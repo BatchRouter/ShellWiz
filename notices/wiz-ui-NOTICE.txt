@@ -1,0 +1,9 @@
+Wiz UI
+Copyright (c) SpaceWiz contributors
+
+The initial source in src/lib.rs comes from SpaceWiz v0.4.0, revision
+b71f70d8eef5a3de4ddcf1528d63048d2cb50792.
+https://github.com/Linkek/SpaceWiz/tree/b71f70d8eef5a3de4ddcf1528d63048d2cb50792/crates/wiz-ui
+
+The CoreWiz distribution of Wiz UI is licensed under Apache License 2.0.
+Dependencies are distributed separately under their own licenses.

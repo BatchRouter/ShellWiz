@@ -1,0 +1,1009 @@
+use crate::{
+    Action, Panel, art,
+    catalog::{Entry, Kind},
+    logo,
+    model::{Model, SearchStyle, StartMark, View},
+    native,
+};
+use eframe::egui::{
+    self, Align2, Color32 as C, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
+};
+use wiz_ui::{
+    Icon, Product,
+    fonts::{BRAND, HEADING, LABEL, REGULAR, font},
+    icons,
+};
+
+fn colors() -> wiz_ui::Palette {
+    wiz_ui::theme::current(Product::CoreWiz)
+}
+
+pub struct Desktop {
+    wallpaper: Option<(usize, egui::TextureHandle)>,
+    pending: Option<std::sync::mpsc::Receiver<(usize, egui::ColorImage)>>,
+    disks: Vec<native::Disk>,
+    refreshed: std::time::Instant,
+}
+impl Desktop {
+    pub fn new() -> Self {
+        Self {
+            wallpaper: None,
+            pending: None,
+            disks: native::disks(),
+            refreshed: std::time::Instant::now(),
+        }
+    }
+    pub fn loaded(&self) -> bool {
+        self.wallpaper.is_some()
+    }
+    pub fn prepare(&mut self, ctx: &egui::Context, theme: usize) {
+        if let Some(rx) = &self.pending
+            && let Ok((id, image)) = rx.try_recv()
+        {
+            self.wallpaper = Some((
+                id,
+                ctx.load_texture("scenery", image, egui::TextureOptions::LINEAR),
+            ));
+            self.pending = None;
+        }
+        if self.pending.is_none() && self.wallpaper.as_ref().map(|(id, _)| *id) != Some(theme) {
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.pending = Some(rx);
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send((theme, art::wallpaper(theme)));
+                ctx.request_repaint();
+            });
+        }
+        if self.refreshed.elapsed().as_secs() > 30 {
+            self.disks = native::disks();
+            self.refreshed = std::time::Instant::now();
+        }
+    }
+    pub fn paint(&self, ui: &mut Ui, area: Rect) {
+        if let Some((_, image)) = &self.wallpaper {
+            ui.painter().image(
+                image.id(),
+                area,
+                Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
+                C::WHITE,
+            );
+        } else {
+            ui.painter().rect_filled(area, 0, colors().bg);
+        }
+    }
+    pub fn ui(&self, ui: &mut Ui, bounds: Rect, model: &Model, background: bool) -> Option<Action> {
+        let mut action = None;
+        let p = ui.painter();
+        let inset = (bounds.width() * 0.03).clamp(23., 54.);
+        let left = bounds.left() + inset;
+        let top = bounds.top() + inset;
+        let right = bounds.right() - inset;
+        if model.appearance.desktop_clock {
+            let factor = (bounds.width() / 1410.).clamp(0.82, 1.35);
+            p.text(
+                pos2(right, top - 5.),
+                Align2::RIGHT_TOP,
+                &model.clock,
+                font(ui.ctx(), 64. * factor, LABEL),
+                colors().text,
+            );
+            p.text(
+                pos2(right, top + 71. * factor),
+                Align2::RIGHT_TOP,
+                &model.long_date,
+                font(ui.ctx(), 18. * factor, LABEL),
+                colors().muted,
+            );
+        }
+        let badge = Rect::from_min_size(pos2(left, top), vec2(151., 43.));
+        let resp = ui
+            .interact(badge, ui.id().with("settings"), Sense::click())
+            .on_hover_text("Desktop settings");
+        if resp.hovered() {
+            p.rect_filled(badge.expand(6.), 9, C::from_white_alpha(14));
+        }
+        logo(p, Rect::from_min_size(badge.min, Vec2::splat(40.)));
+        p.text(
+            pos2(left + 50., badge.center().y - 1.),
+            Align2::LEFT_CENTER,
+            "ShellWiz",
+            font(ui.ctx(), 21., BRAND),
+            colors().text,
+        );
+        if resp.clicked() {
+            action = Some(Action::Settings)
+        }
+        let shortcut_top = top + 75.;
+        let height = (bounds.height() - inset - 100.).clamp(210., 530.);
+        for (i, (name, glyph)) in [
+            ("Home", Icon::Folder),
+            ("Documents", Icon::Document),
+            ("Downloads", Icon::Extract),
+            ("Pictures", Icon::Image),
+        ]
+        .iter()
+        .filter(|_| model.appearance.desktop_shortcuts)
+        .enumerate()
+        {
+            let Some(entry) = model.places.iter().find(|e| e.label == *name) else {
+                continue;
+            };
+            let y = shortcut_top + i as f32 * (height / 4.).clamp(76., 98.);
+            if y + 84. > bounds.bottom() - 48. {
+                break;
+            }
+            let tile = Rect::from_min_size(pos2(left - 9., y), vec2(99., 84.));
+            let hit = ui.interact(tile, ui.id().with(("place", name)), Sense::click());
+            if hit.hovered() || hit.has_focus() {
+                p.rect(
+                    tile,
+                    12,
+                    C::from_white_alpha(20),
+                    Stroke::new(1.0_f32, C::from_white_alpha(33)),
+                    StrokeKind::Inside,
+                );
+            }
+            let at =
+                Rect::from_center_size(pos2(tile.center().x, tile.top() + 29.), Vec2::splat(43.));
+            p.rect(
+                at,
+                11,
+                colors().panel,
+                Stroke::new(1.0_f32, colors().line),
+                StrokeKind::Inside,
+            );
+            icons::paint(p, at.shrink(8.), *glyph, colors().accent, art::ACCENTS[0]);
+            p.text(
+                pos2(tile.center().x, tile.top() + 65.),
+                Align2::CENTER_CENTER,
+                *name,
+                font(ui.ctx(), 13., LABEL),
+                colors().text,
+            );
+            if hit.clicked() {
+                action = Some(Action::Launch(entry.clone()))
+            }
+        }
+
+        if model.appearance.storage
+            && bounds.width() > 700.
+            && bounds.height() > 460.
+            && !self.disks.is_empty()
+        {
+            let count = self.disks.len().min(2);
+            let card = Rect::from_min_size(
+                pos2(
+                    right - 244.,
+                    bounds.bottom() - inset - 45. - count as f32 * 46.,
+                ),
+                vec2(244., 45. + count as f32 * 46.),
+            );
+            let hit = ui
+                .interact(card, ui.id().with("storage"), Sense::click())
+                .on_hover_text("Open SpaceWiz");
+            p.rect(
+                card,
+                16,
+                colors().bg.gamma_multiply(0.9),
+                Stroke::new(
+                    1.0_f32,
+                    C::from_white_alpha(if hit.hovered() { 80 } else { 29 }),
+                ),
+                StrokeKind::Inside,
+            );
+            let ink = colors().accent;
+            let mark = Rect::from_min_size(card.min + vec2(15., 10.), Vec2::splat(23.));
+            wiz_ui::mark::paint(p, mark, Product::SpaceWiz);
+            p.text(
+                pos2(mark.right() + 8., mark.center().y),
+                Align2::LEFT_CENTER,
+                "Storage",
+                font(ui.ctx(), 14., HEADING),
+                colors().text,
+            );
+            icons::paint(
+                p,
+                Rect::from_center_size(pos2(card.right() - 23., mark.center().y), Vec2::splat(16.)),
+                Icon::ChevronRight,
+                colors().muted,
+                ink,
+            );
+            for (i, d) in self.disks.iter().take(2).enumerate() {
+                let y = card.top() + 53. + i as f32 * 46.;
+                let left = card.left() + 17.;
+                let right = card.right() - 17.;
+                p.text(
+                    pos2(left, y),
+                    Align2::LEFT_CENTER,
+                    format!("{}:", d.letter),
+                    font(ui.ctx(), 13., HEADING),
+                    colors().text,
+                );
+                p.text(
+                    pos2(right, y),
+                    Align2::RIGHT_CENTER,
+                    format!("{:.1} GB free", d.free as f64 / 1e9),
+                    font(ui.ctx(), 12., REGULAR),
+                    colors().muted,
+                );
+                let track = Rect::from_min_max(pos2(left, y + 13.), pos2(right, y + 17.));
+                p.rect_filled(track, 2, colors().surface);
+                let used = (1. - d.free as f64 / d.total as f64).clamp(0., 1.) as f32;
+                let mut fill = track;
+                fill.max.x = left + used * track.width();
+                p.rect_filled(
+                    fill,
+                    2,
+                    if used > 0.95 {
+                        C::from_rgb(255, 169, 116)
+                    } else {
+                        ink
+                    },
+                );
+            }
+            if hit.clicked() {
+                action = Some(
+                    model
+                        .apps
+                        .iter()
+                        .find(|e| e.label == "SpaceWiz")
+                        .cloned()
+                        .map(Action::Launch)
+                        .unwrap_or_else(|| {
+                            Action::Launch(Entry {
+                                label: "System drive".into(),
+                                path: format!("{}:\\", self.disks[0].letter).into(),
+                                kind: Kind::Folder,
+                            })
+                        }),
+                );
+            }
+        }
+        let button = Rect::from_min_size(
+            pos2(left, bounds.bottom() - inset - 37.),
+            vec2(if background { 256. } else { 194. }, 37.),
+        );
+        if background {
+            p.text(
+                button.left_center(),
+                Align2::LEFT_CENTER,
+                "Ctrl + Alt + F11   ·   Return to Windows",
+                font(ui.ctx(), 13., LABEL),
+                colors().muted,
+            );
+        } else if control(ui, button, "Enter Wiz desktop", Icon::Forward, false) {
+            action = Some(Action::Session);
+        }
+        action
+    }
+}
+fn control(ui: &Ui, rect: Rect, label: &str, icon: Icon, primary: bool) -> bool {
+    let res = ui.interact(rect, ui.id().with(label), Sense::click());
+    res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    let p = ui.painter();
+    let ink = if primary { colors().ink } else { colors().text };
+    let fill = match (primary, res.hovered() || res.has_focus()) {
+        (true, true) => colors().accent.lerp_to_gamma(C::WHITE, 0.2),
+        (true, false) => colors().accent,
+        (false, true) => colors().hover,
+        (false, false) => colors().surface,
+    };
+    p.rect(
+        rect,
+        9,
+        fill,
+        Stroke::new(
+            1.0_f32,
+            if res.has_focus() {
+                colors().accent
+            } else if primary {
+                fill
+            } else {
+                colors().line
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    icons::paint(
+        p,
+        Rect::from_center_size(rect.left_center() + vec2(21., 0.), Vec2::splat(18.)),
+        icon,
+        ink,
+        ink,
+    );
+    p.text(
+        rect.left_center() + vec2(39., 0.),
+        Align2::LEFT_CENTER,
+        label,
+        font(ui.ctx(), 13., LABEL),
+        ink,
+    );
+    res.clicked()
+}
+struct Shortcut {
+    label: &'static str,
+    icon: Icon,
+    accent: C,
+    action: Option<Action>,
+}
+
+pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
+    let surface = ui.max_rect();
+    let painter = ui.painter();
+    painter.rect(
+        surface,
+        12,
+        colors().panel,
+        Stroke::new(1.0_f32, colors().line),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        surface.left_top() + vec2(17., 15.),
+        Align2::LEFT_TOP,
+        "Desktop shortcuts",
+        font(ui.ctx(), 16., HEADING),
+        colors().text,
+    );
+    let footer_top = surface.bottom() - 47.;
+    painter.hline(
+        surface.x_range().shrink(12.),
+        footer_top,
+        Stroke::new(1.0_f32, colors().line),
+    );
+
+    let catalog_entry = |name| {
+        data.apps
+            .iter()
+            .find(|entry| entry.label.eq_ignore_ascii_case(name))
+            .cloned()
+            .map(Action::Launch)
+    };
+    let task_wiz = catalog_entry("TaskWiz");
+    let manager = if task_wiz.is_some() {
+        ("TaskWiz", task_wiz)
+    } else {
+        ("Task Manager", catalog_entry("Task Manager"))
+    };
+    let shortcuts = [
+        Shortcut {
+            label: "FileWiz",
+            icon: Icon::Folder,
+            accent: colors().accent,
+            action: catalog_entry("FileWiz"),
+        },
+        Shortcut {
+            label: manager.0,
+            icon: Icon::Application,
+            accent: colors().accent,
+            action: manager.1,
+        },
+        Shortcut {
+            label: "KeyWiz",
+            icon: Icon::Code,
+            accent: colors().accent,
+            action: Some(Action::KeyWiz),
+        },
+        Shortcut {
+            label: "Snap layouts",
+            icon: Icon::Map,
+            accent: colors().accent,
+            action: Some(Action::SnapLayouts),
+        },
+        Shortcut {
+            label: "Windows tray",
+            icon: Icon::More,
+            accent: colors().accent,
+            action: Some(Action::WindowsTray),
+        },
+        Shortcut {
+            label: "Snap settings",
+            icon: Icon::Settings,
+            accent: colors().accent,
+            action: Some(Action::Multitasking),
+        },
+        Shortcut {
+            label: "Personalization",
+            icon: Icon::Settings,
+            accent: colors().accent,
+            action: Some(Action::Settings),
+        },
+    ];
+    let shortcuts: Vec<_> = shortcuts
+        .into_iter()
+        .filter(|item| {
+            data.shared
+                || !matches!(
+                    item.action,
+                    Some(Action::WindowsTray | Action::Multitasking)
+                )
+        })
+        .collect();
+    let body = Rect::from_min_max(
+        surface.left_top() + vec2(11., 43.),
+        pos2(surface.right() - 11., footer_top - 3.),
+    );
+    if body.height() > 0. {
+        let action = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+                ui.set_clip_rect(ui.clip_rect().intersect(body));
+                ui.spacing_mut().item_spacing = Vec2::ZERO;
+                ui.spacing_mut().scroll = egui::style::ScrollStyle::thin();
+                egui::ScrollArea::vertical()
+                    .id_salt("shortcuts")
+                    .max_height(body.height())
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let width = ui.available_width() - 7.;
+                        let columns = if width >= 304. { 2 } else { 1 };
+                        let gap = 6.;
+                        let tile_width = (width - (columns - 1) as f32 * gap) / columns as f32;
+                        let mut action = None;
+                        for row in shortcuts.chunks(columns) {
+                            let (slot, _) =
+                                ui.allocate_exact_size(vec2(width, 37.), Sense::hover());
+                            for (column, item) in row.iter().enumerate() {
+                                let rect = Rect::from_min_size(
+                                    slot.min + vec2(column as f32 * (tile_width + gap), 0.),
+                                    vec2(tile_width, 32.),
+                                );
+                                if ui.is_rect_visible(rect) && shortcut_button(ui, rect, item, None)
+                                {
+                                    action = item.action.clone();
+                                }
+                            }
+                        }
+                        action
+                    })
+                    .inner
+            })
+            .inner;
+        if action.is_some() {
+            return action;
+        }
+    }
+
+    let (label, icon) = if data.session {
+        ("Return to Windows", Icon::Back)
+    } else {
+        ("Exit ShellWiz", Icon::Close)
+    };
+    let exit = Shortcut {
+        label,
+        icon,
+        accent: colors().muted,
+        action: Some(Action::Exit),
+    };
+    let row = Rect::from_min_size(
+        pos2(surface.left() + 11., footer_top + 6.),
+        vec2(surface.width() - 22., 34.),
+    );
+    let hint = (data.session && surface.width() >= 270.).then_some("Ctrl+Alt+F11");
+    shortcut_button(ui, row, &exit, hint).then_some(Action::Exit)
+}
+
+fn shortcut_button(ui: &Ui, rect: Rect, item: &Shortcut, hint: Option<&str>) -> bool {
+    let available = item.action.is_some();
+    let response = ui.interact(
+        rect,
+        ui.id().with(item.label),
+        if available {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, available, item.label));
+    let painter = ui.painter();
+    let emphasized = available && (response.hovered() || response.has_focus());
+    painter.rect(
+        rect,
+        7,
+        if emphasized {
+            colors().hover
+        } else {
+            colors().panel
+        },
+        Stroke::new(
+            1.0_f32,
+            if response.has_focus() {
+                colors().accent
+            } else {
+                colors().line
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    let tint = if available {
+        item.accent
+    } else {
+        colors().line
+    };
+    icons::paint(
+        painter,
+        Rect::from_center_size(rect.left_center() + vec2(16.5, 0.), Vec2::splat(18.)),
+        item.icon,
+        tint,
+        tint,
+    );
+    painter.with_clip_rect(rect.shrink(5.)).text(
+        rect.left_center() + vec2(32., 0.),
+        Align2::LEFT_CENTER,
+        item.label,
+        font(ui.ctx(), 12.5, LABEL),
+        if available {
+            colors().text
+        } else {
+            colors().muted
+        },
+    );
+    if let Some(hint) = hint {
+        painter.text(
+            rect.right_center() - vec2(10., 0.),
+            Align2::RIGHT_CENTER,
+            hint,
+            font(ui.ctx(), 11., REGULAR),
+            colors().muted,
+        );
+    }
+    if !available {
+        response.on_hover_text("Unavailable in the app catalog");
+        false
+    } else {
+        response.clicked()
+    }
+}
+
+pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
+    let rect = ui.max_rect();
+    let p = ui.painter().clone();
+    let ctx = ui.ctx().clone();
+    p.rect(
+        rect,
+        12,
+        colors().panel,
+        Stroke::new(1.0_f32, colors().line),
+        StrokeKind::Inside,
+    );
+    let x = rect.left() + 24.;
+    let right = rect.right() - 24.;
+    let top = rect.top() + 23.;
+    let pos = |n: f32| pos2(x, top + n);
+    let title = |n: f32, t: &str| {
+        p.text(
+            pos(n),
+            Align2::LEFT_TOP,
+            t,
+            font(&ctx, 15., HEADING),
+            colors().text,
+        )
+    };
+    let small = |n: f32, t: &str| {
+        p.text(
+            pos(n),
+            Align2::LEFT_TOP,
+            t,
+            font(&ctx, 13., REGULAR),
+            colors().muted,
+        )
+    };
+    let button = Rect::from_min_size(pos2(right - 32., top - 2.), Vec2::splat(32.));
+    let close = ui.interact(button, ui.id().with("close"), Sense::click());
+    close.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Close settings")
+    });
+    if close.hovered() || close.has_focus() {
+        p.rect_filled(button, 7, colors().hover);
+    }
+    icons::paint(
+        &p,
+        button.shrink(7.),
+        Icon::Close,
+        colors().muted,
+        colors().muted,
+    );
+    if close.clicked() {
+        return Some(Action::Dismiss);
+    }
+    if m.panel == Panel::Confirm {
+        p.text(
+            pos(0.),
+            Align2::LEFT_TOP,
+            "Enter the Wiz desktop",
+            font(&ctx, 23., BRAND),
+            colors().text,
+        );
+        small(48., "ShellWiz opens a separate desktop for this session.");
+        small(70., "Your Windows desktop and its open apps stay in place.");
+        small(109., "Some apps may open back on your Windows desktop.");
+        small(
+            131.,
+            "Close your Wiz windows before leaving, or re-enter to find them.",
+        );
+        title(176., "Return with Ctrl + Alt + F11");
+        small(
+            203.,
+            "Or click the chevron by the clock and choose Return to Windows.",
+        );
+        let yes = Rect::from_min_size(pos(251.), vec2(185., 39.));
+        if control(ui, yes, "Enter desktop", Icon::Forward, true) {
+            return Some(Action::Session);
+        }
+        if control(
+            ui,
+            Rect::from_min_size(yes.min + vec2(198., 0.), vec2(115., 39.)),
+            "Cancel",
+            Icon::Back,
+            false,
+        ) {
+            return Some(Action::Dismiss);
+        }
+        return None;
+    }
+    p.text(
+        pos(0.),
+        Align2::LEFT_TOP,
+        "Personalization",
+        font(&ctx, 23., BRAND),
+        colors().text,
+    );
+    let before = m.appearance;
+    let old_wallpaper = m.theme;
+    let old_indexed = m.indexed;
+    let row_y = rect.bottom() - 52.;
+    let footer = Rect::from_min_size(pos2(x, row_y), vec2(right - x, 36.));
+    let body = Rect::from_min_max(pos(45.), pos2(right, row_y - 16.));
+    let mut page = crate::region(ui, body, "settings-pages");
+    let mut state = std::mem::take(&mut m.settings);
+    let mut action = None;
+    wiz_ui::settings::settings_view(&mut page, &mut state, PAGES, |ui, id| {
+        use wiz_ui::settings::settings_card;
+        match id {
+            "themes" => themes(ui, m),
+            "taskbar" => {
+                settings_card(ui, "Start button", None, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for (mark, label) in [
+                            (StartMark::Tiles, "Tiles"),
+                            (StartMark::Spark, "Spark"),
+                            (StartMark::Wiz, "Wiz"),
+                        ] {
+                            let selected = m.appearance.start_mark == mark;
+                            let (area, res) =
+                                ui.allocate_exact_size(vec2(90., 32.), Sense::click());
+                            res.widget_info(|| {
+                                egui::WidgetInfo::selected(
+                                    egui::WidgetType::RadioButton,
+                                    true,
+                                    selected,
+                                    label,
+                                )
+                            });
+                            choice_frame(ui, area, &res, selected);
+                            art::start_mark(
+                                ui.painter(),
+                                Rect::from_center_size(
+                                    area.left_center() + vec2(18., 0.),
+                                    Vec2::splat(18.),
+                                ),
+                                mark,
+                            );
+                            ui.painter().text(
+                                area.left_center() + vec2(34., 0.),
+                                Align2::LEFT_CENTER,
+                                label,
+                                font(ui.ctx(), 13., LABEL),
+                                colors().text,
+                            );
+                            if res.clicked() {
+                                m.appearance.start_mark = mark;
+                            }
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Alignment");
+                        wiz_ui::radio_value(ui, &mut m.appearance.left, true, "Left");
+                        wiz_ui::radio_value(ui, &mut m.appearance.left, false, "Center");
+                    });
+                });
+                settings_card(ui, "Taskbar search", None, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for (style, name) in [
+                            (SearchStyle::Box, "Box"),
+                            (SearchStyle::Icon, "Icon"),
+                            (SearchStyle::Hidden, "Hidden"),
+                        ] {
+                            wiz_ui::radio_value(ui, &mut m.appearance.search, style, name);
+                        }
+                    });
+                    switch_row(ui, "Show pinned apps", &mut m.appearance.show_pins);
+                });
+            }
+            "clock" => {
+                settings_card(
+                    ui,
+                    "Time format",
+                    Some("Choose how the taskbar and desktop display the time."),
+                    |ui| {
+                        switch_row(ui, "Show date", &mut m.appearance.show_date);
+                        ui.horizontal_wrapped(|ui| {
+                            wiz_ui::radio_value(ui, &mut m.appearance.clock_12h, true, "12 hours");
+                            wiz_ui::radio_value(ui, &mut m.appearance.clock_12h, false, "24 hours");
+                        });
+                    },
+                );
+            }
+            "desktop" => {
+                settings_card(
+                    ui,
+                    "Wallpaper",
+                    Some("Applies to the independent Wiz desktop."),
+                    |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            for (index, label) in art::THEMES.into_iter().enumerate() {
+                                wiz_ui::radio_value(ui, &mut m.theme, index, label);
+                            }
+                        });
+                    },
+                );
+                settings_card(ui, "Desktop widgets", None, |ui| {
+                    switch_row(ui, "Clock widget", &mut m.appearance.desktop_clock);
+                    switch_row(ui, "Folder shortcuts", &mut m.appearance.desktop_shortcuts);
+                    switch_row(ui, "Storage widget", &mut m.appearance.storage);
+                });
+            }
+            "shortcuts" => {
+                settings_card(
+                    ui,
+                    "Keyboard shortcuts",
+                    Some("Change Wiz shortcuts and check for conflicts in KeyWiz."),
+                    |ui| {
+                        if ui.button("Open KeyWiz").clicked() {
+                            action = Some(Action::KeyWiz);
+                        }
+                    },
+                );
+                settings_card(ui, "SearchWiz", None, |ui| {
+                    if m.file_search {
+                        switch_row(ui, "SearchWiz file results", &mut m.indexed);
+                        ui.weak("Search the local filename index in Start.");
+                    } else {
+                        ui.weak("Install SearchWiz to include file results in Start.");
+                    }
+                });
+                if m.shared {
+                    settings_card(
+                        ui,
+                        "Window snapping",
+                        Some("ShellWiz requests layouts without suggestions for the next window."),
+                        |ui| {
+                            if ui.button("Windows snap settings").clicked() {
+                                action = Some(Action::Multitasking);
+                            }
+                        },
+                    );
+                }
+            }
+            _ => {}
+        }
+    });
+    m.settings = state;
+    let button_width = ((footer.width() - 16.) / 3.).min(184.);
+    let reset_rect = Rect::from_min_size(footer.min, vec2(button_width, 36.));
+    let reset_pins = reset_rect.translate(vec2(button_width + 8., 0.));
+    let leave = Rect::from_min_size(
+        pos2(footer.right() - button_width, row_y),
+        vec2(button_width, 36.),
+    );
+    if control(ui, reset_rect, "Reset appearance", Icon::Refresh, false) {
+        m.appearance = Default::default();
+        m.theme = 0;
+        m.choose_colors(&ctx, Some(Product::CoreWiz));
+        if m.theme_error.is_none() {
+            m.message("Appearance restored.");
+        }
+    }
+    if before != m.appearance || old_wallpaper != m.theme || old_indexed != m.indexed {
+        m.save();
+    }
+    if control(ui, reset_pins, "Restore pins", Icon::Refresh, false) {
+        m.reset_pins();
+        m.message("Default pins restored.");
+    }
+    let (label, icon, leave_action) = if m.session {
+        ("Return to Windows", Icon::Back, Action::Exit)
+    } else {
+        ("Enter Wiz desktop", Icon::Forward, Action::Session)
+    };
+    if control(ui, leave, label, icon, true) {
+        return Some(leave_action);
+    }
+    action
+}
+
+use wiz_ui::settings::SettingsPage;
+
+const PAGES: &[SettingsPage<'static>] = &[
+    SettingsPage {
+        id: "themes",
+        title: "Themes",
+        keywords: &[
+            "colors colours palette appearance accent apps default blue sky mint teal moss amber coral rose gold",
+        ],
+    },
+    SettingsPage {
+        id: "taskbar",
+        title: "Taskbar",
+        keywords: &[
+            "start alignment left center tiles spark icon wiz pinned apps search box hidden",
+        ],
+    },
+    SettingsPage {
+        id: "clock",
+        title: "Clock",
+        keywords: &["taskbar time format 12 24 hours date"],
+    },
+    SettingsPage {
+        id: "desktop",
+        title: "Desktop",
+        keywords: &[
+            "wallpaper background tide dusk glacier clock widget storage folders shortcuts",
+        ],
+    },
+    SettingsPage {
+        id: "shortcuts",
+        title: "More settings",
+        keywords: &[
+            "keyboard hotkey shortcut keywiz searchwiz file results index window snap layout suggestions",
+        ],
+    },
+];
+
+const THEMES: [(Product, &str); 8] = [
+    (Product::CoreWiz, "Sky"),
+    (Product::ZipWiz, "Teal"),
+    (Product::SpaceWiz, "Mint"),
+    (Product::BenchWiz, "Moss"),
+    (Product::StartWiz, "Gold"),
+    (Product::CopyWiz, "Amber"),
+    (Product::GrepWiz, "Coral"),
+    (Product::WatchWiz, "Rose"),
+];
+
+fn switch_row(ui: &mut Ui, label: &str, value: &mut bool) {
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), wiz_ui::CONTROL_HEIGHT),
+        Sense::hover(),
+    );
+    wiz_ui::switch_at(ui, rect, value, label);
+}
+
+fn choice_frame(ui: &Ui, rect: Rect, response: &egui::Response, selected: bool) {
+    let p = colors();
+    let fill = if selected {
+        p.active
+    } else if response.hovered() {
+        p.hover
+    } else {
+        p.panel
+    };
+    let stroke = if selected || response.has_focus() {
+        p.accent
+    } else {
+        p.line
+    };
+    ui.painter().rect(
+        rect,
+        8,
+        fill,
+        Stroke::new(
+            if response.has_focus() {
+                2.0_f32
+            } else {
+                1.0_f32
+            },
+            stroke,
+        ),
+        StrokeKind::Inside,
+    );
+}
+
+fn themes(ui: &mut Ui, m: &mut Model) {
+    use wiz_ui::settings::settings_card;
+    let selected = wiz_ui::theme::selected(ui.ctx());
+    if let Some(error) = &m.theme_error {
+        ui.colored_label(ui.visuals().error_fg_color, error);
+    }
+    settings_card(ui, "Wiz colors", None, |ui| {
+        let mut own = selected.is_none();
+        switch_row(ui, "Use each app’s original colors", &mut own);
+        if own != selected.is_none() {
+            m.choose_colors(ui.ctx(), (!own).then_some(Product::CoreWiz));
+        }
+        let column_width = ((ui.available_width() - 3. * wiz_ui::metrics::GAP) / 4.).floor();
+        for row in THEMES.chunks(4) {
+            ui.horizontal(|ui| {
+                for &(product, name) in row {
+                    let active = Some(product) == selected;
+                    let (rect, res) =
+                        ui.allocate_exact_size(vec2(column_width, 76.), Sense::click());
+                    res.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::WidgetType::RadioButton,
+                            true,
+                            active,
+                            name,
+                        )
+                    });
+                    choice_frame(ui, rect, &res, active);
+                    let pal = product.palette();
+                    let p = ui.painter();
+                    let tile = Rect::from_min_max(
+                        rect.min + vec2(6., 6.),
+                        rect.right_bottom() - vec2(6., 29.),
+                    );
+                    p.rect_filled(tile, 5, pal.bg);
+                    let pane = tile.shrink(5.);
+                    let nav =
+                        Rect::from_min_size(pane.min, vec2(pane.width() * 0.26, pane.height()));
+                    p.rect_filled(nav, 3, pal.surface);
+                    p.rect_filled(
+                        Rect::from_min_size(nav.min + vec2(3., 4.), vec2(nav.width() - 6., 4.)),
+                        2,
+                        pal.accent,
+                    );
+                    let start = nav.right() + 5.;
+                    let width = pane.right() - start;
+                    for (dy, len, color) in [
+                        (2., 0.74, pal.muted),
+                        (10., 0.94, pal.line),
+                        (20., 0.53, pal.accent),
+                    ] {
+                        p.rect_filled(
+                            Rect::from_min_size(
+                                pos2(start, pane.top() + dy),
+                                vec2(width * len, if dy == 20. { 7. } else { 4. }),
+                            ),
+                            2,
+                            color,
+                        );
+                    }
+                    let dot = pos2(rect.left() + 12., rect.bottom() - 15.);
+                    p.circle_filled(dot, 5., pal.accent);
+                    p.text(
+                        dot + vec2(10., 0.),
+                        Align2::LEFT_CENTER,
+                        name,
+                        font(ui.ctx(), 12., LABEL),
+                        pal.text,
+                    );
+                    if active {
+                        let corner = tile.right_top() + vec2(-7., 7.);
+                        p.circle_filled(corner, 7., pal.accent);
+                        p.line_segment(
+                            [corner + vec2(-3., 0.), corner + vec2(-1., 2.)],
+                            Stroke::new(1.6_f32, pal.ink),
+                        );
+                        p.line_segment(
+                            [corner + vec2(-1., 2.), corner + vec2(3., -2.)],
+                            Stroke::new(1.6_f32, pal.ink),
+                        );
+                    }
+                    if res.clicked() {
+                        m.choose_colors(ui.ctx(), Some(product));
+                    }
+                    res.on_hover_text(format!("{name} · {}", product.name()));
+                }
+            });
+        }
+    });
+    ui.label(
+        egui::RichText::new(if selected.is_none() {
+            "Each app uses its own colors. Pick a theme to share it across Wiz apps."
+        } else {
+            "ShellWiz and compatible Wiz apps update as soon as you choose a theme."
+        })
+        .color(colors().muted),
+    );
+}

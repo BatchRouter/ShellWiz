@@ -1,0 +1,765 @@
+//! Windows integration for the shell. No change to Winlogon, Explorer or system preferences.
+use crate::Panel;
+use eframe::egui;
+pub use shellwiz::native::{hwnd, init_dpi};
+use std::{
+    mem::size_of,
+    ptr::null_mut,
+    sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering},
+};
+use windows_sys::Win32::{
+    Foundation::*,
+    Graphics::Gdi::*,
+    Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
+    System::SystemInformation::GetLocalTime,
+    UI::{HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
+};
+
+const SHORTCUT: i32 = 0x5ca;
+const EXTRA: i32 = 0x611;
+const SHELL_KEYS: [(u32, u16, i32); 12] = [
+    (MOD_WIN, 0x4e, 31),
+    (MOD_WIN, 0x5a, 32),
+    (MOD_WIN, VK_LEFT, 33),
+    (MOD_WIN, VK_RIGHT, 34),
+    (MOD_WIN, VK_UP, 35),
+    (MOD_WIN, VK_DOWN, 36),
+    (MOD_CONTROL, VK_ESCAPE, 1),
+    (MOD_WIN, 0x53, 1),
+    (MOD_WIN, 0x45, 3),
+    (MOD_WIN, 0x44, 4),
+    (MOD_WIN, 0x52, 1),
+    (MOD_WIN, 0x49, 6),
+];
+const APPBAR_CALLBACK: u32 = WM_APP + 721;
+const REQUEST: u32 = WM_APP + 720;
+static WALL: AtomicIsize = AtomicIsize::new(0);
+const BACKDROP_READY: u32 = WM_APP + 722;
+static PENDING: AtomicI32 = AtomicI32::new(0);
+static BACKGROUND: AtomicBool = AtomicBool::new(false);
+static ADJUST: AtomicBool = AtomicBool::new(false);
+static FULLSCREEN: AtomicBool = AtomicBool::new(false);
+
+pub fn shell_window() -> isize {
+    unsafe { GetShellWindow() as isize }
+}
+
+/// The optional User32 export assigns the desktop window on Windows 11.
+/// Never try to supplant an existing shell window, even if a stale shell
+/// process came up between the launcher's check and backdrop initialization.
+pub fn claim_desktop(hwnd: isize) -> Result<(), String> {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    if shell_window() == hwnd {
+        return Ok(());
+    }
+    if shell_window() != 0 {
+        return Err("This desktop already has a Windows shell.".into());
+    }
+    unsafe {
+        let dll = GetModuleHandleW(windows_sys::core::w!("user32.dll"));
+        if dll.is_null() {
+            return Err("Windows desktop services unavailable.".into());
+        }
+        let entry = GetProcAddress(dll, c"SetShellWindow".as_ptr().cast())
+            .ok_or("Windows does not expose desktop window registration.")?;
+        let register: unsafe extern "system" fn(HWND) -> i32 = std::mem::transmute(entry);
+        let rc = register(hwnd as HWND);
+        if shell_window() != hwnd {
+            return Err(format!(
+                "Windows refused desktop window registration ({rc})."
+            ));
+        }
+    }
+    Ok(())
+}
+pub fn clock() -> (String, String, String) {
+    let mut t = SYSTEMTIME::default();
+    unsafe { GetLocalTime(&mut t) };
+    let month = [
+        "",
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ][t.wMonth as usize];
+    let day = [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ][t.wDayOfWeek as usize];
+    (
+        format!("{:02}:{:02}", t.wHour, t.wMinute),
+        format!("{}, {} {}", &day[..3], t.wDay, &month[..3]),
+        format!("{day}, {} {month}", t.wDay),
+    )
+}
+pub struct Disk {
+    pub letter: char,
+    pub free: u64,
+    pub total: u64,
+}
+pub fn disks() -> Vec<Disk> {
+    let mask = unsafe { GetLogicalDrives() };
+    let mut data = vec![];
+    for i in 2u8..26 {
+        if mask & (1 << i) == 0 {
+            continue;
+        }
+        let letter = (b'A' + i) as char;
+        let name = [letter as u16, 58, 92, 0];
+        let (mut free, mut total) = (0, 0);
+        // Only fixed drives. A sleeping network share can block for several seconds.
+        if unsafe {
+            GetDriveTypeW(name.as_ptr()) == 3
+                && GetDiskFreeSpaceExW(name.as_ptr(), &mut free, &mut total, null_mut()) != 0
+        } && total > 0
+        {
+            data.push(Disk {
+                letter,
+                free,
+                total,
+            });
+        }
+    }
+    data
+}
+pub fn dpi() -> f32 {
+    unsafe { GetDpiForSystem().max(96) as f32 / 96.0 }
+}
+pub fn primary() -> RECT {
+    unsafe {
+        RECT {
+            left: 0,
+            top: 0,
+            right: GetSystemMetrics(SM_CXSCREEN),
+            bottom: GetSystemMetrics(SM_CYSCREEN),
+        }
+    }
+}
+pub fn virtual_screen() -> RECT {
+    unsafe {
+        let left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        let top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        RECT {
+            left,
+            top,
+            right: left + GetSystemMetrics(SM_CXVIRTUALSCREEN),
+            bottom: top + GetSystemMetrics(SM_CYVIRTUALSCREEN),
+        }
+    }
+}
+pub fn work() -> RECT {
+    let mut r = primary();
+    unsafe {
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut r as *mut RECT).cast(), 0);
+    }
+    r
+}
+pub fn wallpaper_ready(hwnd: isize, wall: isize) {
+    unsafe {
+        PostMessageW(hwnd as HWND, BACKDROP_READY, wall as usize, 0);
+    }
+}
+pub fn wallpaper_window() -> isize {
+    WALL.swap(0, Ordering::Acquire)
+}
+pub fn owner(hwnd: isize) -> u32 {
+    let mut pid = 0;
+    unsafe {
+        GetWindowThreadProcessId(hwnd as HWND, &mut pid);
+    }
+    pid
+}
+pub fn toggle_requested() -> i32 {
+    PENDING.swap(0, Ordering::Relaxed)
+}
+pub fn notify(hwnd: isize, num: usize) {
+    unsafe {
+        PostMessageW(hwnd as HWND, REQUEST, num, 0);
+    }
+}
+pub fn alive(hwnd: isize, pid: u32) -> bool {
+    let mut owner = 0;
+    unsafe {
+        GetWindowThreadProcessId(hwnd as HWND, &mut owner);
+    }
+    owner != 0 && owner == pid
+}
+pub fn focus(hwnd: isize) {
+    unsafe {
+        SetForegroundWindow(hwnd as HWND);
+    }
+}
+pub fn dim(hwnd: isize) -> (i32, i32) {
+    let mut r = RECT::default();
+    unsafe {
+        GetClientRect(hwnd as HWND, &mut r);
+    }
+    (r.right, r.bottom)
+}
+pub fn positioned(hwnd: isize) -> RECT {
+    let mut r = RECT::default();
+    unsafe {
+        GetWindowRect(hwnd as HWND, &mut r);
+    }
+    r
+}
+pub fn hit(hwnd: isize, x: i32, y: i32) -> bool {
+    unsafe {
+        let r = CreateRectRgn(0, 0, 0, 0);
+        if r.is_null() {
+            return false;
+        }
+        let valid = GetWindowRgn(hwnd as HWND, r) > 0 && PtInRegion(r, x, y) != 0;
+        DeleteObject(r);
+        valid
+    }
+}
+pub fn bottom(hwnd: isize, r: RECT) {
+    unsafe {
+        SetWindowPos(
+            hwnd as HWND,
+            HWND_BOTTOM,
+            r.left,
+            r.top,
+            r.right - r.left,
+            r.bottom - r.top,
+            SWP_NOACTIVATE,
+        );
+    }
+}
+
+unsafe extern "system" fn route(
+    hwnd: HWND,
+    msg: u32,
+    wp: WPARAM,
+    lp: LPARAM,
+    id: usize,
+    _data: usize,
+) -> LRESULT {
+    match msg {
+        WM_HOTKEY if crate::bindings::accept(wp) => return 0,
+        WM_HOTKEY if wp == SHORTCUT as usize => {
+            PENDING.store(1, Ordering::Release);
+            return 0;
+        }
+        WM_HOTKEY if (EXTRA as usize..EXTRA as usize + SHELL_KEYS.len()).contains(&wp) => {
+            PENDING.store(SHELL_KEYS[wp - EXTRA as usize].2, Ordering::Release);
+            return 0;
+        }
+        BACKDROP_READY => {
+            WALL.store(wp as isize, Ordering::Release);
+            return 0;
+        }
+        REQUEST => {
+            PENDING.store(wp as i32, Ordering::Release);
+            return 0;
+        }
+        WM_DISPLAYCHANGE | WM_DPICHANGED => ADJUST.store(true, Ordering::Relaxed),
+        APPBAR_CALLBACK if wp == ABN_POSCHANGED as usize => ADJUST.store(true, Ordering::Relaxed),
+        APPBAR_CALLBACK if wp == ABN_FULLSCREENAPP as usize => {
+            FULLSCREEN.store(lp != 0, Ordering::Relaxed);
+            ADJUST.store(true, Ordering::Relaxed);
+        }
+        WM_WINDOWPOSCHANGING if BACKGROUND.load(Ordering::Relaxed) && lp != 0 => {
+            // A desktop click must never raise the wallpaper over its applications.
+            let p = unsafe { &mut *(lp as *mut WINDOWPOS) };
+            p.hwndInsertAfter = HWND_BOTTOM;
+            p.flags &= !SWP_NOZORDER;
+        }
+        WM_NCDESTROY => unsafe {
+            RemoveWindowSubclass(hwnd, Some(route), id);
+        },
+        _ => {}
+    }
+    unsafe { DefSubclassProc(hwnd, msg, wp, lp) }
+}
+
+// A floating shell has no full-screen input surface. Windows clips drawing
+// to the same region used for hit testing, including egui's hover details.
+#[derive(PartialEq, Eq)]
+struct Shape {
+    bar: [i32; 4],
+    menu: Option<[i32; 4]>,
+    tip: Option<[i32; 4]>,
+}
+
+pub fn tooltip_bounds(ctx: &egui::Context) -> Option<egui::Rect> {
+    // Layer visibility includes the preceding frame. Keep the region only
+    // while a tooltip was actually drawn during this pass.
+    if egui::Tooltip::seconds_since_last_tooltip(ctx) > 0. {
+        return None;
+    }
+    ctx.memory(|m| {
+        m.layer_ids()
+            .filter(|layer| layer.order == egui::Order::Tooltip && m.areas().is_visible(layer))
+            .filter_map(|layer| m.area_rect(layer.id))
+            .filter(|r| r.is_finite() && r.is_positive())
+            .last()
+    })
+}
+
+pub struct Host {
+    pub handle: isize,
+    pub hotkey: &'static str,
+    pub reserved: bool,
+    extra: Vec<i32>,
+    pub session: bool,
+    shared: bool,
+    hidden_by_app: bool,
+    last_shape: Option<Shape>,
+}
+impl Host {
+    pub fn new(
+        handle: isize,
+        floating: bool,
+        session: bool,
+        background: bool,
+        bind: bool,
+        shared: bool,
+    ) -> Self {
+        let h = handle as HWND;
+        BACKGROUND.store(background, Ordering::Relaxed);
+        let installed = unsafe { SetWindowSubclass(h, Some(route), 123, 0) != 0 };
+        if floating || background {
+            // Shell chrome shouldn't appear among the apps in Alt+Tab.
+            unsafe {
+                let style = GetWindowLongW(h, GWL_EXSTYLE) as u32;
+                SetWindowLongW(
+                    h,
+                    GWL_EXSTYLE,
+                    ((style | WS_EX_TOOLWINDOW) & !WS_EX_APPWINDOW) as i32,
+                );
+            }
+        }
+        let hotkey = if installed && bind && !floating {
+            [
+                (VK_SPACE, "Ctrl + Alt + Space"),
+                (0x57, "Ctrl + Alt + W"),
+                (0x4A, "Ctrl + Alt + J"),
+            ]
+            .into_iter()
+            .find(|(key, _)| unsafe {
+                RegisterHotKey(
+                    h,
+                    SHORTCUT,
+                    MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+                    *key as u32,
+                ) != 0
+            })
+            .map_or("", |(_, name)| name)
+        } else {
+            ""
+        };
+        let mut extra = vec![];
+        if session && installed && bind {
+            for (i, (mods, key, _)) in SHELL_KEYS.into_iter().enumerate() {
+                let id = EXTRA + i as i32;
+                if unsafe { RegisterHotKey(h, id, mods | MOD_NOREPEAT, key as u32) } != 0 {
+                    extra.push(id)
+                }
+            }
+            crate::log(&format!("Reserved shell shortcut IDs {extra:?}"));
+        }
+        let mut host = Self {
+            handle,
+            hotkey,
+            reserved: false,
+            extra,
+            session,
+            shared,
+            hidden_by_app: false,
+            last_shape: None,
+        };
+        if floating {
+            if !session && !shared && installed {
+                let mut data = host.data();
+                host.reserved = unsafe { SHAppBarMessage(ABM_NEW, &mut data) != 0 };
+            }
+            host.reposition();
+        }
+        if background {
+            bottom(handle, virtual_screen());
+        }
+        host
+    }
+    fn data(&self) -> APPBARDATA {
+        APPBARDATA {
+            cbSize: size_of::<APPBARDATA>() as u32,
+            hWnd: self.handle as HWND,
+            uCallbackMessage: APPBAR_CALLBACK,
+            uEdge: ABE_BOTTOM,
+            rc: primary(),
+            ..Default::default()
+        }
+    }
+    pub fn check(&mut self, bar: bool, background: bool) {
+        if ADJUST.swap(false, Ordering::Relaxed) {
+            if bar {
+                self.reposition()
+            }
+            if background {
+                bottom(self.handle, virtual_screen())
+            }
+        }
+    }
+    pub fn conceal(&mut self, hidden: bool) {
+        self.hidden_by_app = hidden;
+    }
+    pub fn covering(&self, tray: isize) -> bool {
+        // Walk from the primary Explorer tray towards the front of the z order.
+        let mut cur = tray as HWND;
+        for _ in 0..512 {
+            cur = unsafe { GetWindow(cur, GW_HWNDPREV) };
+            if cur.is_null() {
+                break;
+            }
+            if cur as isize == self.handle {
+                return true;
+            }
+        }
+        false
+    }
+    pub fn raise_without_focus(&self) {
+        unsafe {
+            SetWindowPos(
+                self.handle as HWND,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+    fn reposition(&mut self) {
+        let px = dpi();
+        let height = (crate::BAR_H * px).round() as i32;
+        let mut r = if self.session || self.shared {
+            primary()
+        } else {
+            work()
+        };
+        if self.reserved {
+            let mut data = self.data();
+            data.rc.top = data.rc.bottom - height;
+            unsafe {
+                SHAppBarMessage(ABM_QUERYPOS, &mut data);
+            }
+            data.rc.top = data.rc.bottom - height;
+            unsafe {
+                SHAppBarMessage(ABM_SETPOS, &mut data);
+            }
+            r = data.rc;
+        }
+        let win_h = ((crate::MENU_H + crate::BAR_H + 22.0) * px)
+            .round()
+            .min(r.bottom as f32) as i32;
+        let z = if FULLSCREEN.load(Ordering::Relaxed) {
+            HWND_BOTTOM
+        } else {
+            HWND_TOPMOST
+        };
+        unsafe {
+            SetWindowPos(
+                self.handle as HWND,
+                z,
+                r.left,
+                r.bottom - win_h,
+                r.right - r.left,
+                win_h,
+                SWP_NOACTIVATE,
+            );
+        }
+        self.last_shape = None;
+    }
+    // An Explorer-free desktop may have no reserved work area. Never change
+    // SPI_SETWORKAREA for the user's other desktops. Yield to covering apps,
+    // with an edge reveal while the pointer is over the primary display.
+    pub fn yield_to_app(&mut self, panel: Panel, active: Option<isize>, px: f32) {
+        let hidden = panel == Panel::Closed
+            && active.is_some_and(|id| {
+                let screen = primary();
+                let height = (crate::BAR_H * px).round() as i32;
+                let mut cursor = POINT::default();
+                let pointer = (unsafe { GetCursorPos(&mut cursor) } != 0).then_some(cursor);
+                should_hide_for_app(screen, positioned(id), height, pointer, self.hidden_by_app)
+            });
+        if hidden != self.hidden_by_app {
+            self.last_shape = None;
+            self.hidden_by_app = hidden;
+        }
+    }
+
+    pub fn shape(&mut self, panel: Panel, popup: egui::Rect, px: f32, tip: Option<egui::Rect>) {
+        let (w, h) = dim(self.handle);
+        if w < 1 || h < 1 {
+            return;
+        }
+        let top = if self.hidden_by_app && panel == Panel::Closed {
+            h
+        } else {
+            h - (crate::BAR_H * px).round() as i32
+        };
+        let pixels = |r: egui::Rect| {
+            [r.left(), r.top(), r.right(), r.bottom()].map(|v| (v * px).round() as i32)
+        };
+        let shape = Shape {
+            bar: [0, top, w, h],
+            menu: (panel != Panel::Closed).then(|| pixels(popup)),
+            tip: tip.filter(|_| top < h).map(pixels),
+        };
+        if self.last_shape.as_ref() == Some(&shape) {
+            return;
+        }
+        unsafe {
+            let region = CreateRectRgn(0, top, w, h);
+            if region.is_null() {
+                return;
+            }
+            for (bounds, diameter) in [(shape.menu, 24.0), (shape.tip, 10.0)] {
+                let Some([x, y, right, bottom]) = bounds else {
+                    continue;
+                };
+                let radius = (diameter * px) as i32;
+                let part = CreateRoundRectRgn(x, y, right + 1, bottom + 1, radius, radius);
+                if !part.is_null() {
+                    CombineRgn(region, region, part, RGN_OR);
+                    DeleteObject(part);
+                }
+            }
+            // Ownership transfers to USER32 only on success.
+            if SetWindowRgn(self.handle as HWND, region, 1) == 0 {
+                DeleteObject(region);
+            } else {
+                self.last_shape = Some(shape)
+            }
+        }
+    }
+}
+fn should_hide_for_app(
+    screen: RECT,
+    app: RECT,
+    bar_height: i32,
+    pointer: Option<POINT>,
+    hidden: bool,
+) -> bool {
+    // A standard maximized window's invisible resize border extends beyond
+    // its visible bounds. Only yield when real content can cover the strip.
+    let covers = app.left <= screen.left
+        && app.top <= screen.top
+        && app.right >= screen.right
+        && app.bottom > screen.bottom - bar_height / 2;
+    let reveal_height = if hidden { 3 } else { bar_height };
+    let reveal = pointer.is_some_and(|p| {
+        p.x >= screen.left
+            && p.x < screen.right
+            && p.y >= screen.bottom - reveal_height
+            && p.y < screen.bottom
+    });
+    covers && !reveal
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        unsafe {
+            if self.reserved {
+                SHAppBarMessage(ABM_REMOVE, &mut self.data());
+                self.reserved = false;
+            }
+            for id in self.extra.drain(..) {
+                UnregisterHotKey(self.handle as HWND, id);
+            }
+            if !self.hotkey.is_empty() {
+                UnregisterHotKey(self.handle as HWND, SHORTCUT);
+            }
+            RemoveWindowSubclass(self.handle as HWND, Some(route), 123);
+        }
+    }
+}
+
+/// A Win key tap should open Start in our desktop. On an alternate Win32
+/// desktop Explorer may have reserved the standard hotkeys in the same login
+/// session. Check just the desktop shortcuts in that case, without hooks,
+/// input suppression or any text capture.
+#[derive(Default)]
+struct WinTap {
+    previous: bool,
+    used: bool,
+    started: u32,
+}
+impl WinTap {
+    fn step(&mut self, win: bool, event: u32, chord: Option<i32>, modified: bool) -> Option<i32> {
+        if !win {
+            let tapped =
+                self.previous && !self.used && !modified && event.wrapping_sub(self.started) < 750;
+            *self = Self::default();
+            return tapped.then_some(1);
+        }
+        if !self.previous {
+            self.started = event
+        }
+        self.previous = true;
+        if !self.used
+            && !modified
+            && let Some(command) = chord
+        {
+            self.used = true;
+            return Some(command);
+        }
+        if modified || event != self.started {
+            self.used = true
+        }
+        None
+    }
+}
+pub fn monitor_shortcuts(ctx: &egui::Context, host: &Host) {
+    let ctx = ctx.clone();
+    let reserved = host.extra.clone();
+    let hwnd = host.handle;
+    std::thread::spawn(move || {
+        let mut tap = WinTap::default();
+        let held = |key: u16| unsafe { GetAsyncKeyState(key as i32) < 0 };
+        loop {
+            if !alive(hwnd, std::process::id()) {
+                break;
+            }
+            // Windows supplies no key state while this desktop is not active.
+            let win = held(VK_LWIN) || held(VK_RWIN);
+            if win || tap.previous {
+                let mut stamp = LASTINPUTINFO {
+                    cbSize: size_of::<LASTINPUTINFO>() as u32,
+                    dwTime: 0,
+                };
+                unsafe {
+                    GetLastInputInfo(&mut stamp);
+                }
+                let chord = if win {
+                    SHELL_KEYS
+                        .iter()
+                        .enumerate()
+                        .find(|(_, (modifier, key, _))| *modifier == MOD_WIN && held(*key))
+                        .map(|(i, (_, _, cmd))| {
+                            if reserved.contains(&(EXTRA + i as i32)) {
+                                0
+                            } else {
+                                *cmd
+                            }
+                        })
+                } else {
+                    None
+                };
+                if let Some(cmd) = tap.step(
+                    win,
+                    stamp.dwTime,
+                    chord,
+                    held(VK_CONTROL) || held(VK_MENU) || held(VK_SHIFT),
+                ) && cmd > 0
+                {
+                    PENDING.store(cmd, Ordering::Release);
+                    ctx.request_repaint();
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(if win { 12 } else { 30 }));
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn full_screen_yields_to_the_bottom_edge_but_normal_maximize_keeps_the_bar() {
+        let screen = RECT {
+            left: 0,
+            top: 0,
+            right: 2560,
+            bottom: 1440,
+        };
+        let maximized = RECT {
+            left: -8,
+            top: -8,
+            right: 2568,
+            bottom: 1400,
+        };
+        assert!(!should_hide_for_app(screen, maximized, 48, None, false));
+        assert!(should_hide_for_app(screen, screen, 48, None, false));
+        assert!(!should_hide_for_app(
+            screen,
+            screen,
+            48,
+            Some(POINT { x: 12, y: 1439 }),
+            true
+        ));
+        assert!(should_hide_for_app(
+            screen,
+            screen,
+            48,
+            Some(POINT { x: 12, y: 1410 }),
+            true
+        ));
+        assert!(!should_hide_for_app(
+            screen,
+            screen,
+            48,
+            Some(POINT { x: 12, y: 1410 }),
+            false
+        ));
+        assert!(should_hide_for_app(
+            screen,
+            screen,
+            48,
+            Some(POINT { x: -1, y: 1439 }),
+            true
+        ));
+    }
+    #[test]
+    fn tooltip_region_tracks_the_visible_frame_and_clears_immediately() {
+        let ctx = egui::Context::default();
+        for show in [false, true, true, false] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(820., 615.),
+                )),
+                ..Default::default()
+            };
+            let _ = ctx.run_ui(input, |ui| {
+                if show {
+                    let response = ui.button("Status");
+                    egui::Tooltip::for_widget(&response).show(|ui| ui.label("Network and sound"));
+                }
+                assert_eq!(tooltip_bounds(ui.ctx()).is_some(), show);
+            });
+        }
+    }
+
+    #[test]
+    fn win_tap_ignores_chords_and_modifiers() {
+        let mut tap = WinTap::default();
+        assert_eq!(tap.step(true, 10, None, false), None);
+        assert_eq!(tap.step(false, 180, None, false), Some(1));
+        assert_eq!(tap.step(true, 201, None, false), None);
+        assert_eq!(tap.step(true, 230, Some(3), false), Some(3));
+        assert_eq!(tap.step(true, 230, Some(3), false), None);
+        assert_eq!(tap.step(false, 240, None, false), None);
+        assert_eq!(tap.step(true, 302, None, true), None);
+        assert_eq!(tap.step(false, 430, None, false), None);
+        assert_eq!(tap.step(true, 600, None, false), None);
+        assert_eq!(tap.step(true, 680, None, false), None);
+        assert_eq!(tap.step(false, 705, None, false), None);
+    }
+}

@@ -1,0 +1,114 @@
+# ShellWiz
+
+A Rust desktop shell and taskbar for Windows 11 x64 from [BatchRouter](https://batchrouter.com). [Download the Windows preview](https://github.com/BatchRouter/ShellWiz/releases) or build it from source. Start ShellWiz on your current desktop to keep Chrome, open documents, games and Windows services in the same session.
+
+The Windows ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). Each project owns its source and releases. ShellWiz Setup bundles a tested pair so the suite works offline.
+
+## Try it
+
+1. Extract the whole ZIP. Run **ShellWiz.exe** directly, or open **ShellWizSetup.exe** to install it for your account.
+2. Launch **ShellWiz** with Explorer running. The Wiz taskbar occupies the primary taskbar area. Explorer stays behind it and keeps Windows services, Alt+Tab, the Windows key and native layouts available. Existing windows keep their handles.
+3. Click the blue and mint tiles or use **Ctrl+Alt+Space** to search. Press Enter to open a result or Ctrl+Enter to pin it. Drag pins into the order you want.
+4. Right-click Start or empty space for **Personalization**. Choose Tiles, Spark or Wiz, and left or center alignment. The wallpaper and desktop widget settings apply to the independent Wiz desktop.
+5. Open the chevron and choose **Exit ShellWiz** to reveal the regular taskbar. Apps stay open.
+
+## Themes and settings
+
+Right-click Start and choose **Personalization**, or press **Ctrl+,** when ShellWiz has focus. Search settings with **Ctrl+F**, use the arrow keys to browse results, and clear the search to see all pages. The [DesignWiz gallery](https://github.com/BatchRouter/DesignWiz) demonstrates the shared controls.
+
+- **Themes** offers Sky, Teal, Mint, Moss, Gold, Amber, Coral and Rose. The first regular launch chooses Sky if this account has no saved preference. Selecting a palette immediately updates ShellWiz. Compatible Wiz apps check for changes about once a second. Choose **Use each app’s original colors** to return to product colors across launches.
+- **Taskbar** controls the Start icon, alignment, search box and pinned apps. **Clock** controls date visibility and time format. **Desktop** controls the independent desktop wallpaper and widgets. **More settings** opens KeyWiz and provides SearchWiz and snap options where available.
+- The preference lives in `%LOCALAPPDATA%\ShellWiz\theme.txt`. This feature uses the shared [CoreWiz](https://github.com/BatchRouter/CoreWiz) 0.2 theme API. Older apps need an update to follow ShellWiz. Logos and status warnings keep their identifying colors. Windows and third-party applications keep their own colors.
+
+## Setup
+
+Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. It leaves sign-in and startup alone. Close running Wiz programs before updating them. Setup refuses to replace files it cannot match to the previous install.
+
+Optional downloads start unchecked. Setup asks GitHub for each selected BatchRouter project's latest stable Windows x64 ZIP. It checks the size and published SHA-256 digest and stages files under `Tools\<product>\<version>`. Existing standalone installations stay in place. The digest checks the download against release metadata. These local builds are unsigned. Restart ShellWiz to discover downloaded desktop apps. Find command-line tools in the install folder. TaskWiz has no verified public package yet. The shortcuts panel uses Windows Task Manager when TaskWiz is unavailable.
+
+### Right side of the taskbar
+
+- Click the chevron for **Desktop shortcuts**. Open FileWiz, Task Manager or Personalization, or leave the desktop. In a preview window this last command closes the preview.
+- Hover over the status icons to see connection and audio details, including charge and power information when Windows reports a battery. Click them to open **Quick settings**.
+- Click the clock to open the calendar. The narrow strip against the right edge shows the desktop by minimizing eligible windows.
+- Click the bell on the shared desktop to request [Windows Notification Center](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows) through Win+N. Windows delivers app notifications and handles Do not disturb. Choose **Windows tray** from the chevron to reveal the original notification icons for eight seconds.
+- In the independent desktop and preview, the bell opens recent ShellWiz messages. Clear one or all. Messages are held in memory during the session. These modes lack a general Windows toast or third-party tray icon host.
+
+### Snap and switch
+
+On the current desktop, use [Windows Snap](https://support.microsoft.com/en-us/windows/experience/snap-your-windows) by dragging to the top or edges, hovering over Maximize, pressing Win+Z or using Win+Arrow. Alt+Tab remains under Windows control. The shared launch starts a small guard to request that Windows skip the follow-up offer to fill the rest of the layout. It changes only the current user's `Explorer\Advanced\SnapAssist` value to zero and broadcasts a settings update. It restores the prior value or absence on process exit if the temporary value is still present. It leaves detected user changes alone. The Windows build may cache that preference. **Snap settings** opens Multitasking where the suggestion checkbox can be checked directly. Run `ShellWiz.exe --keep-snap-assist` to skip this change. If both processes are killed, review the checkbox in Multitasking.
+
+Use **Desktop shortcuts → Snap layouts** or **Ctrl+Alt+Z** for the Wiz picker. Select a region with the mouse or arrows and Enter. Escape dismisses it. ShellWiz uses the active eligible application and remembers the recent app while you use the taskbar. The independent desktop adds a top-edge picker while dragging a resizable window. The Wiz picker places one window at a time and never offers another app.
+
+### KeyWiz
+
+Open **KeyWiz.exe**, or choose **KeyWiz** from Desktop shortcuts. Use **Ctrl+F** to filter by action or key combination. Choose a modifier combination and a key, or choose Unassigned. Save to apply changes. ShellWiz rereads settings every second. Review registration status when another app has claimed a combination. These are additional Wiz shortcuts. Windows retains its own shortcuts, including Alt+Tab, Win+E, Win+D and Win+N on the current desktop.
+
+| Action | Default shortcut |
+| --- | --- |
+| Wiz Start | Ctrl+Alt+Space, with W or J as fallback |
+| FileWiz, Show desktop, Personalization | Ctrl+Alt+F, D, I respectively |
+| Notifications, Task Manager, KeyWiz | Ctrl+Alt+N, T, K respectively |
+| Snap layouts | Ctrl+Alt+Z |
+| Snap left or right | Ctrl+Alt+Shift+Left or Right |
+| Maximize or restore | Ctrl+Alt+Shift+Up or Down |
+
+**Keep shortcuts available when ShellWiz is closed** opts into a background ShellWiz hotkey process for the current login. It keeps the Windows taskbar visible until you call a Wiz panel. Uncheck and save to stop it. Keep ShellWiz.exe beside KeyWiz.exe. The editor runs independently and stores settings in `%LOCALAPPDATA%\KeyWiz\shortcuts.json`. It does not register a startup task.
+
+### Search
+
+Matching works locally across Start menu shortcuts, registered package entries, open window titles and familiar folders. The launcher understands initials such as `vsc` and small typos such as `sapcewiz`. Searching for File Explorer opens FileWiz. The managed SearchWiz download or a working installation at `%LOCALAPPDATA%\Programs\SearchWiz\srw.exe` adds file results from the existing index. No new drive scan is started. Queries of two characters or more wait 100 ms for typing to settle. ShellWiz discards outdated results, keeps up to 12 hits per query, and caches recent hits in memory for 15 seconds.
+
+Personalization shows the available launcher shortcut. The preferred combination is Ctrl+Alt+Space, with Ctrl+Alt+W and Ctrl+Alt+J as alternatives. The independent desktop also tries Win, Win+E, Win+D, Win+S, Win+I, Win+R and Ctrl+Esc. Windows can reserve these. Win+I opens Wiz personalization, and Win+R opens search. This build has no command-line Run dialog.
+
+## FileWiz
+
+Run **FileWiz.exe** on either desktop, optionally with a folder path. Open a folder from ShellWiz to use the same browser. FileWiz supports tabbed browsing, local folders and drives, typed addresses, a filter for the current folder, sortable details, selection and Windows file operations.
+
+| Action | Keys |
+| --- | --- |
+| New window, new tab, close tab, switch tabs | Ctrl+N, Ctrl+T, Ctrl+W, Ctrl+Tab |
+| Toggle file preview | Alt+P |
+| Back, forward, parent folder | Alt+Left, Alt+Right, Alt+Up |
+| Edit location, filter, refresh | Ctrl+L, Ctrl+F, F5 |
+| Select all, open, properties | Ctrl+A, Enter, Alt+Enter |
+| New folder, rename | Ctrl+Shift+N, F2 |
+| Copy, cut, paste | Ctrl+C, Ctrl+X, Ctrl+V |
+| Ask to recycle the selection | Delete |
+
+Pin folders you use frequently in the sidebar. Use View to switch to compact rows, include hidden items or open the preview pane. Local text and PNG or JPEG files can be previewed without launching a separate viewer. Previews have size limits.
+
+File operations affect real files. Try a scratch folder first. Native Windows handlers manage conflicts. A cancelled operation can leave some items already processed. Recycle requires confirmation and is restricted to regular items on local fixed drives. FileWiz requests [Windows recycling](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ifileoperation-setoperationflags) and rejects a direct delete in the operation callback. Its Recycle Bin path has not been tested end to end. Clipboard transfers support physical paths. Dropping files onto the window asks before copying them into the current folder. A listing stops after 6,000 visible entries or 24,000 examined items. FileWiz reports incomplete listings. Filtering and sorting operate on those listed items. FileWiz watches the active local folder for changes. F5 refreshes manually, including on network shares.
+
+## How the shell works
+
+| Launch mode | Behavior |
+| --- | --- |
+| ShellWiz.exe with Explorer running, or `--current` | Runs the shared taskbar with your current apps. |
+| `--session` | Starts a separate Win32 desktop. Use Ctrl+Alt+F11 or Return to Windows to come back. Save work and close Wiz windows before leaving. Run `--session` again to reach applications left there. Some apps reuse their original Windows instance. |
+| ShellWiz.exe on an empty default desktop, or `--desktop` | Starts the standalone controller if the default desktop has no shell. The controller owns Ctrl+Alt+F11 and the process handles for the taskbar and wallpaper. It attempts to restore Explorer on exit unless Windows is shutting down. |
+| `--preview` | Opens the design in one ordinary application window. |
+| `--bar` | Optional experimental appbar on the existing desktop. It may temporarily adjust the available work area. |
+
+In the independent modes the desktop is a background window, registered with Windows as the desktop shell window. The taskbar is an independent native window with a hit region shaped around its visible controls. FileWiz and launched applications have their own windows. Windows still handles drawing, focus, window positioning, input and process isolation. The standalone host checks that the registered window belongs to its own wallpaper process.
+
+**Sign-in is unchanged.** Setup does not change Winlogon, inject into Explorer or end it. Microsoft documents [Custom User Interface](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-winlogon#customshell) as a way to select another sign-in shell. The intended command for a future disposable test account is the quoted absolute path to ShellWiz.exe followed by `--desktop`. This prototype has not been tested as a sign-in shell. Keep normal Explorer as your everyday shell. For recovery in a test account, Ctrl+Shift+Esc opens Task Manager where **Run new task** can start `explorer.exe` after ShellWiz exits. A sign-in policy would also need to be reverted separately.
+
+The registration path uses the undocumented User32 export `SetShellWindow` and checks [GetShellWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getshellwindow). Windows updates may change availability. The launcher declines to take over an occupied desktop.
+
+### Prototype boundaries
+
+- One primary taskbar and a background covering the virtual display area. A covering app can hide the bar. Move to the primary display's bottom edge to reveal it.
+- The shared taskbar relies on Explorer for Windows notifications, tray apps and standard shortcuts. Jump lists, a standalone tray host, native task view, shell extensions and full Explorer compatibility are unfinished. Some Windows shortcuts, startup integrations and brokered apps can behave differently without Explorer.
+- FileWiz has no full Explorer namespace, archive browsing, cloud status overlays, thumbnail gallery or full Explorer context menu. Windows still owns file associations and system file dialogs.
+- Windows x64 only. Shared Rust UI and search state are a starting point for Linux and macOS. Their native desktop adapters are still to be built.
+
+### Data and builds
+
+ShellWiz stores settings and pins in `%LOCALAPPDATA%\ShellWiz\desktop.json` after a change. FileWiz stores its own favorites and view options in `%LOCALAPPDATA%\FileWiz\settings.json`. Diagnostics go to `%TEMP%\ShellWiz-prototype.log`. There is no background indexing service in ShellWiz.
+
+Use stable Rust on native x64 Windows with a Windows resource compiler. The supported targets are MSVC with Visual Studio C++ tools and the Windows SDK, and GNU with MinGW. Cargo pins the CoreWiz, FileWiz and KeyWiz repositories to specific revisions. No sibling checkouts are required.
+
+From a source checkout, run `cargo build --release --locked --bins` for ShellWiz and its installer. To build the portable bundle including both companions, run `.\scripts\package.ps1` from PowerShell 7. It verifies formatting, Clippy, tests, release builds, x64 packaging, setup staging, KeyWiz, a pre-existing window and both independent desktop paths. It writes the ZIP with a SHA-256 checksum. The native probes use disposable non-input desktops, exercise FileWiz with temporary fixtures and leave the clipboard alone. They expect a source checkout and an interactive Windows session.
+
+For screenshots run `.\dist\ShellWiz.exe --capture`, with optional `--compact` or `--left`. The compact capture showcases Mint. The left layout showcases Rose, Spark and a 12-hour clock. Captures include the taskbar, Start, Personalization, calendar, Quick settings, notifications and Desktop shortcuts. They use the app renderer and exclude personal window titles and indexed file results. These commands do not change the active desktop. Screenshots are saved locally in the ignored `evidence` folder.

@@ -1,0 +1,45 @@
+[package]
+name = "shellwiz"
+version = "0.1.0"
+edition = "2024"
+description = "An experimental Wiz desktop for Windows"
+license = "Apache-2.0"
+authors = ["BatchRouter"]
+repository = "https://github.com/BatchRouter/ShellWiz"
+homepage = "https://batchrouter.com"
+default-run = "shellwiz"
+
+[workspace]
+
+[dependencies]
+sha2 = "0.10"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+windows-core = "0.62.2"
+windows = { version = "0.62.2", features = ["Win32_UI_Shell","Win32_System_Com","Win32_Foundation","Win32_Graphics_Gdi","Win32_Media_Audio_Endpoints","Win32_Media_Audio","Win32_System_Com_StructuredStorage","Win32_System_Variant"] }
+eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
+wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "98a90d9d38b3e7ae92e9092ec68c0cbffda9acd0" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "59072f7b69652c62c93347c9d13dfa6b5233f81a" }
+keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "7bf941630ab290b870280e80521ff37fdd1230a6" }
+raw-window-handle = "0.6"
+serde = {version = "1", features = ["derive"]}
+serde_json = "1"
+png = "0.18"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+windows-sys = { version = "0.61.2", features = [
+ "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_Security",
+ "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole",
+ "Win32_System_Threading", "Win32_System_JobObjects", "Win32_System_StationsAndDesktops", "Win32_System_Environment",
+ "Win32_System_ProcessStatus", "Win32_System_Com", "Win32_System_LibraryLoader",
+ "Win32_System_Diagnostics_Debug", "Win32_System_SystemInformation", "Win32_System_Time",
+ "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell",
+ "Win32_UI_Shell_Common","Win32_NetworkManagement_IpHelper","Win32_Networking_WinSock", "Win32_UI_HiDpi", "Win32_Storage_FileSystem","Win32_Storage_Packaging_Appx" ] }
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = 2
+strip = "symbols"

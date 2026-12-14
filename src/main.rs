@@ -1,0 +1,918 @@
+#![windows_subsystem = "windows"]
+//! ShellWiz, an experimental Windows desktop with a shared Rust UI.
+mod art;
+mod bindings;
+mod current;
+mod notices;
+mod snap;
+mod snap_pref;
+use shellwiz::{catalog, files, log};
+mod desktop;
+mod model;
+mod native;
+mod package_icon;
+mod session;
+mod surfaces;
+mod tasks;
+mod tray;
+mod verify;
+use art::logo;
+use eframe::egui::{self, Rect, Ui, UiBuilder, pos2, vec2};
+use model::{Action, Model, Panel, View};
+use std::time::{Duration, Instant};
+use std::{env, process::Command};
+
+const BAR_H: f32 = 48.0;
+const MENU_H: f32 = 610.0;
+const MENU_W: f32 = 616.0;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Current,
+    Keys,
+    Preview,
+    Bar,
+    Shell,
+    Backdrop(isize, u32),
+}
+impl Mode {
+    fn floating(self) -> bool {
+        matches!(self, Self::Bar | Self::Shell | Self::Current | Self::Keys)
+    }
+    fn shared(self) -> bool {
+        matches!(self, Self::Current | Self::Keys | Self::Bar)
+    }
+    fn background(self) -> bool {
+        matches!(self, Self::Backdrop(..))
+    }
+    fn session(self) -> bool {
+        self == Self::Shell || self.background()
+    }
+}
+fn report(err: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    let text: Vec<u16> = err.encode_utf16().chain([0]).collect();
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            windows_sys::core::w!("ShellWiz"),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
+fn main() {
+    std::panic::set_hook(Box::new(|err| {
+        log(&format!("Startup/runtime panic: {err}"))
+    }));
+    if let Err(e) = dispatch() {
+        log(&e);
+        if matches!(
+            env::args().nth(1).as_deref(),
+            None | Some(
+                "--session"
+                    | "--bar"
+                    | "--current"
+                    | "--keep-snap-assist"
+                    | "--preview"
+                    | "--desktop"
+            )
+        ) {
+            report(&e)
+        }
+        std::process::exit(1)
+    }
+}
+fn has(name: &str) -> bool {
+    env::args().any(|a| a == name)
+}
+fn dispatch() -> Result<(), String> {
+    let arg = env::args().nth(1);
+    let mode = match arg.as_deref() {
+        Some("--snap-guard") => return snap_pref::run_guard(),
+        Some("--verify-current") => return current::read_only_check(),
+        Some("--verify-attach") => return session::verify_attach(),
+        Some("--attach-probe") => {
+            session::ensure_probe_desktop()?;
+            Mode::Current
+        }
+        Some("--verify-keywiz") => return session::companion("KeyWiz.exe", "--verify-ui"),
+        Some("--capture-setup") => return session::companion("ShellWizSetup.exe", "--capture"),
+        Some("--keys") => Mode::Keys,
+        Some("--current" | "--keep-snap-assist") => Mode::Current,
+        Some("--preflight") => {
+            session::check_watchdog_job()?;
+            log("Current job allows a session watchdog.");
+            return Ok(());
+        }
+        Some("--session-guard") => return session::run_guard(),
+        Some("--session") => return session::run(false),
+        Some("--timed-session") => return session::run_timed(),
+        Some("--files") => {
+            let folder = env::args_os().nth(2).ok_or("Missing folder")?;
+            native::init_dpi();
+            return files::run(folder.into());
+        }
+        Some("--verify-ops") => {
+            session::ensure_probe_desktop()?;
+            return shellwiz::ops_probe::run();
+        }
+        Some("--capture") => return session::capture(has("--left"), has("--compact")),
+        Some("--render") => {
+            session::ensure_probe_desktop()?;
+            Mode::Preview
+        }
+        Some("--verify-desktop") => return session::run_as_shell(true),
+        Some("--desktop") => return session::run_as_shell(false),
+        Some("--verify-session") => return session::run(true),
+        Some("--shell") => Mode::Shell,
+        Some("--backdrop") => {
+            let hwnd = env::args()
+                .nth(2)
+                .and_then(|v| v.parse().ok())
+                .ok_or("Missing parent window")?;
+            let pid = env::args()
+                .nth(3)
+                .and_then(|v| v.parse().ok())
+                .ok_or("Missing parent process")?;
+            if !native::alive(hwnd, pid) {
+                return Err("The taskbar is no longer available.".into());
+            }
+            Mode::Backdrop(hwnd, pid)
+        }
+        Some("--bar") => Mode::Bar,
+        None if native::shell_window() == 0 => return session::run_as_shell(false),
+        None => Mode::Current,
+        Some("--preview" | "--compact") => Mode::Preview,
+        _ => {
+            return Err(
+                "Unknown mode. Try --current, --preview, --session, --desktop or --bar.".into(),
+            );
+        }
+    };
+    let attach = arg.as_deref() == Some("--attach-probe");
+    let instance = if !attach && matches!(mode, Mode::Current | Mode::Keys) {
+        if current::explorer_bar() == 0 {
+            return Err(
+                "The shared taskbar needs Windows Explorer. Use --desktop on an empty desktop."
+                    .into(),
+            );
+        }
+        if mode == Mode::Keys && !shellwiz::keywiz::Settings::read()?.apply_when_closed {
+            return Ok(());
+        }
+        let Some(lock) = current::Instance::claim(mode == Mode::Keys)? else {
+            return Ok(());
+        };
+        Some(lock)
+    } else {
+        None
+    };
+    let verify = has("--verify-shell") || attach;
+    let capture = has("--render");
+    let compact = has("--compact");
+    native::init_dpi();
+    if verify || capture {
+        log(&format!("Starting {mode:?}"))
+    }
+    let screen = native::primary();
+    let px = native::dpi();
+    let (width, height) = (screen.right as f32 / px, screen.bottom as f32 / px);
+    let mut viewport = egui::ViewportBuilder::default().with_icon(art::icon());
+    let title = if mode.floating() {
+        let h = (BAR_H + MENU_H + 22.).min(height);
+        let b = if mode == Mode::Shell || matches!(mode, Mode::Current | Mode::Keys) {
+            height
+        } else {
+            native::work().bottom as f32 / px
+        };
+        viewport = viewport
+            .with_inner_size([width, h])
+            .with_position([0., b - h])
+            .with_resizable(false)
+            .with_decorations(false)
+            .with_always_on_top()
+            .with_taskbar(false)
+            .with_active(false);
+        "ShellWiz Taskbar"
+    } else if mode.background() {
+        viewport = viewport
+            .with_inner_size([width, height])
+            .with_position([0., 0.])
+            .with_resizable(false)
+            .with_decorations(false)
+            .with_window_level(egui::WindowLevel::AlwaysOnBottom)
+            .with_taskbar(false)
+            .with_active(false);
+        "ShellWiz Desktop"
+    } else {
+        let size = if compact {
+            vec2(820., 615.)
+        } else {
+            vec2(1360f32.min(width - 72.), 820f32.min(height - 98.))
+        };
+        viewport = viewport
+            .with_inner_size(size)
+            .with_min_inner_size([650., 540.])
+            .with_position([(width - size.x) / 2., (height - size.y) / 2. - 25.])
+            .with_active(!capture);
+        "ShellWiz"
+    };
+    let options = eframe::NativeOptions {
+        viewport,
+        centered: false,
+        vsync: true,
+        persist_window: false,
+        ..Default::default()
+    };
+    eframe::run_native(
+        title,
+        options,
+        Box::new(move |cc| {
+            let isolated = verify || capture;
+            let mut theme_error = None;
+            if !isolated && matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) {
+                theme_error = wiz_ui::theme::initialize(wiz_ui::Product::CoreWiz)
+                    .and_then(|_| wiz_ui::theme::read())
+                    .err()
+                    .map(|error| format!("Couldn’t load colors. {error}"));
+            }
+            shellwiz::configure_ui(&cc.egui_ctx, isolated);
+            if capture {
+                use wiz_ui::Product;
+                let palette = if has("--left") {
+                    Product::WatchWiz
+                } else if compact {
+                    Product::SpaceWiz
+                } else {
+                    Product::CoreWiz
+                };
+                wiz_ui::theme::apply(&cc.egui_ctx, Product::CoreWiz, Some(palette));
+            }
+            cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+            let hwnd = native::hwnd(cc);
+            let mut host = native::Host::new(
+                hwnd,
+                mode.floating(),
+                mode == Mode::Shell,
+                mode.background(),
+                !capture && !mode.background() && !verify,
+                matches!(mode, Mode::Current | Mode::Keys),
+            );
+            if let Mode::Backdrop(parent, pid) = mode {
+                if !native::alive(parent, pid) {
+                    return Err("Lost the ShellWiz taskbar before desktop registration.".into());
+                }
+                native::claim_desktop(hwnd)?;
+                log("Registered ShellWiz as the Windows shell desktop window");
+            }
+            if mode == Mode::Shell && !verify {
+                native::monitor_shortcuts(&cc.egui_ctx, &host);
+            }
+            if mode.floating() {
+                host.conceal(mode == Mode::Keys);
+                host.shape(Panel::Closed, Rect::NOTHING, px, None);
+            }
+            let mut model = Model::new(
+                &cc.egui_ctx,
+                mode.session(),
+                mode.background(),
+                verify || capture,
+            );
+            model.shared = mode.shared();
+            model.theme_error = theme_error;
+            model.hotkey = host.hotkey.into();
+            let bindings =
+                (mode.floating() && !verify).then(|| bindings::Runtime::new(hwnd, mode.shared()));
+            if mode == Mode::Current
+                && !verify
+                && !has("--keep-snap-assist")
+                && let Err(e) = snap_pref::start_guard()
+            {
+                model.message(e);
+            }
+            if capture && has("--left") {
+                model.appearance.left = true;
+                model.appearance.start_mark = model::StartMark::Spark;
+                model.appearance.search = model::SearchStyle::Icon;
+                model.appearance.clock_12h = true;
+                model.appearance.storage = false;
+                model.theme = 1;
+            }
+            let backdrop_pid = if mode == Mode::Shell {
+                session::background(hwnd, verify)?
+            } else {
+                0
+            };
+            if mode == Mode::Bar && !host.reserved {
+                log("Appbar reservation unavailable, using work area.")
+            }
+            let (launch_tx, launch_rx) = std::sync::mpsc::channel();
+            Ok(Box::new(App {
+                bindings,
+                current: Default::default(),
+                snap: Default::default(),
+                launch_tx,
+                launch_rx,
+                host,
+                mode,
+                model,
+                desktop: (!mode.floating()).then(desktop::Desktop::new),
+                ui: Default::default(),
+                tray: Default::default(),
+                started: Instant::now(),
+                ready: false,
+                backdrop_pid,
+                backdrop: 0,
+                opened: Instant::now(),
+                minimized: vec![],
+                verify,
+                capture,
+                check: verify::Probe::new(),
+                last_wallpaper: None,
+            }))
+        }),
+    )
+    .map_err(|e| format!("Could not start the Windows renderer. {e}"))?;
+    drop(instance);
+    if mode == Mode::Current
+        && !verify
+        && shellwiz::keywiz::Settings::read().is_ok_and(|s| s.apply_when_closed)
+    {
+        let _ = env::current_exe().and_then(|exe| Command::new(exe).arg("--keys").spawn());
+    }
+    if verify || capture {
+        log(&format!("Closed {mode:?}"))
+    }
+    Ok(())
+}
+type LaunchResult = Result<Option<std::process::Child>, String>;
+
+struct App {
+    bindings: Option<bindings::Runtime>,
+    current: current::Desktop,
+    snap: snap::Snap,
+    launch_tx: std::sync::mpsc::Sender<LaunchResult>,
+    launch_rx: std::sync::mpsc::Receiver<LaunchResult>,
+    tray: tray::Tray,
+    host: native::Host,
+    mode: Mode,
+    model: Model,
+    desktop: Option<desktop::Desktop>,
+    ui: surfaces::Surfaces,
+    started: Instant,
+    ready: bool,
+    backdrop_pid: u32,
+    backdrop: isize,
+    opened: Instant,
+    minimized: Vec<(isize, u32)>,
+    verify: bool,
+    capture: bool,
+    check: verify::Probe,
+    last_wallpaper: Option<usize>,
+}
+fn region(ui: &mut Ui, r: Rect, name: &str) -> Ui {
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .id_salt(name)
+            .max_rect(r)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    child.set_clip_rect(r.intersect(ui.clip_rect()));
+    child
+}
+fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
+    let bar = Rect::from_min_max(
+        pos2(r.left(), (r.bottom() - BAR_H).max(r.top())),
+        r.right_bottom(),
+    );
+    let (width, height) = match panel {
+        Panel::Quick => (355f32, 260f32),
+        Panel::Shortcuts => (356., 252.),
+        Panel::Notifications => (366., 400.),
+        Panel::Calendar => (355., 394.),
+        Panel::Confirm => (MENU_W, 337.),
+        Panel::Settings => (744., 532.),
+        _ => (MENU_W, MENU_H),
+    };
+    let size = vec2(
+        width.min(r.width() - 24.),
+        height.min(bar.top() - r.top() - 20.),
+    );
+    let x = if matches!(
+        panel,
+        Panel::Calendar | Panel::Quick | Panel::Shortcuts | Panel::Notifications
+    ) {
+        r.right() - size.x - 12.
+    } else if left {
+        r.left() + 12.
+    } else {
+        (r.center().x - size.x / 2.).round()
+    };
+    let popup = Rect::from_min_size(pos2(x, bar.top() - 10. - size.y), size);
+    (bar, popup)
+}
+fn file_browser_command() -> std::io::Result<Command> {
+    let exe = env::current_exe()?;
+    let standalone = exe.with_file_name("FileWiz.exe");
+    if standalone.is_file() {
+        return Ok(Command::new(standalone));
+    }
+    // A copy of ShellWiz.exe on its own still includes the file browser.
+    let mut command = Command::new(exe);
+    command.arg("--files");
+    Ok(command)
+}
+fn launch_files(path: &std::path::Path) -> std::io::Result<std::process::Child> {
+    file_browser_command()?.arg(path).spawn()
+}
+fn open_entry(entry: &catalog::Entry) -> LaunchResult {
+    let files = entry.kind == catalog::Kind::App
+        && entry
+            .path
+            .file_name()
+            .is_some_and(|s| s.eq_ignore_ascii_case("explorer.exe"));
+    if entry.kind == catalog::Kind::Folder || files {
+        let path = if files {
+            std::path::PathBuf::from(env::var_os("USERPROFILE").ok_or("Home folder unavailable.")?)
+        } else {
+            entry.path.clone()
+        };
+        launch_files(&path)
+            .map(Some)
+            .map_err(|e| format!("Couldn’t open FileWiz: {e}"))
+    } else {
+        catalog::launch(entry).map(|_| None)
+    }
+}
+impl App {
+    fn panel(&mut self, new: Panel) {
+        self.model.panel = new;
+        self.ui.reset();
+        self.model.query("");
+        self.opened = Instant::now();
+        if new != Panel::Closed && !self.verify && !self.capture {
+            native::focus(self.host.handle);
+        }
+    }
+    fn toggle_panel(&mut self, panel: Panel) {
+        self.panel(if self.model.panel == panel {
+            Panel::Closed
+        } else {
+            panel
+        });
+    }
+    fn action(&mut self, action: Action, ctx: &egui::Context) {
+        let menu_was_open = self.model.panel != Panel::Closed;
+        match action {
+            Action::Notifications if self.mode.shared() => {
+                self.panel(Panel::Closed);
+                self.current.notices();
+            }
+            Action::Notifications => self.toggle_panel(Panel::Notifications),
+            Action::WindowsTray => {
+                self.panel(Panel::Closed);
+                self.current.show_tray();
+            }
+            Action::Multitasking => {
+                self.panel(Panel::Closed);
+                if let Err(e) = current::multitasking() {
+                    self.model.message(e);
+                    self.panel(Panel::Start);
+                }
+            }
+            Action::KeyWiz => {
+                self.panel(Panel::Closed);
+                if let Err(e) = env::current_exe()
+                    .and_then(|p| Command::new(p.with_file_name("KeyWiz.exe")).spawn())
+                {
+                    self.model.message(format!("Couldn’t open KeyWiz. {e}"));
+                    self.panel(Panel::Start);
+                }
+            }
+            Action::SnapLayouts => self.snap_window(snap::Command::Picker),
+            Action::Quick => self.toggle_panel(Panel::Quick),
+            Action::Shortcuts => self.toggle_panel(Panel::Shortcuts),
+            Action::Calendar => self.toggle_panel(Panel::Calendar),
+            Action::Toggle => self.toggle_panel(Panel::Start),
+            Action::Dismiss => self.panel(Panel::Closed),
+            Action::Settings => {
+                if let Mode::Backdrop(parent, _) = self.mode {
+                    native::notify(parent, 2)
+                } else {
+                    self.panel(Panel::Settings)
+                }
+            }
+            Action::Exit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Action::Pin(entry) => self.model.pin(entry),
+            Action::MovePin(from, to) => self.model.move_pin(from, to),
+            Action::Session => {
+                if self.mode.session() {
+                    return;
+                }
+                if self.model.panel != Panel::Confirm {
+                    self.panel(Panel::Confirm);
+                    return;
+                }
+                self.panel(Panel::Closed);
+                let result =
+                    env::current_exe().and_then(|path| Command::new(path).arg("--session").spawn());
+                if let Err(e) = result {
+                    self.model.message(format!("Couldn’t open desktop: {e}"));
+                    self.panel(Panel::Start)
+                }
+            }
+            Action::Launch(entry) => {
+                self.panel(Panel::Closed);
+                // COM launch handlers can take an arbitrary amount of time. Keep
+                // the shell responsive and report failures on its own UI thread.
+                let tx = self.launch_tx.clone();
+                let wake = ctx.clone();
+                if let Err(e) = std::thread::Builder::new()
+                    .name("launch".into())
+                    .spawn(move || {
+                        let _ = tx.send(open_entry(&entry));
+                        wake.request_repaint();
+                    })
+                {
+                    self.model
+                        .message(format!("Couldn’t start a launch worker: {e}"));
+                    if !self.mode.background() {
+                        self.panel(Panel::Start);
+                    }
+                }
+            }
+            Action::Task(id) => {
+                self.panel(Panel::Closed);
+                let result = if self.model.active == id && !menu_was_open {
+                    tasks::minimize(id)
+                } else {
+                    tasks::activate(id)
+                };
+                if let Err(e) = result {
+                    self.model.message(e);
+                    self.panel(Panel::Start)
+                }
+            }
+            Action::MinimizeAll => {
+                self.panel(Panel::Closed);
+                if self.minimized.is_empty() {
+                    for t in self.model.tasks.iter().filter(|t| !t.minimized) {
+                        if tasks::minimize(t.id).is_ok() {
+                            self.minimized.push((t.id, native::owner(t.id)))
+                        }
+                    }
+                } else {
+                    for (id, owner) in self.minimized.drain(..) {
+                        if owner != 0
+                            && native::alive(id, owner)
+                            && self.model.tasks.iter().any(|t| t.id == id)
+                        {
+                            let _ = tasks::activate(id);
+                        }
+                    }
+                }
+            }
+        }
+        ctx.request_repaint();
+    }
+    fn desktop_area(&mut self, ui: &mut Ui, area: Rect) -> Option<Action> {
+        let d = self.desktop.as_mut()?;
+        d.prepare(ui.ctx(), self.model.theme);
+        let mut surface = area;
+        if self.mode.background() {
+            let v = native::virtual_screen();
+            let pri = native::primary();
+            let px = ui.ctx().pixels_per_point();
+            let origin = area.min + vec2(-v.left as f32, -v.top as f32) / px;
+            surface = Rect::from_min_size(origin, vec2(pri.right as f32, pri.bottom as f32) / px);
+            d.paint(ui, area);
+            d.paint(ui, surface);
+            surface.max.y -= BAR_H * native::dpi() / px;
+        } else {
+            d.paint(ui, area)
+        }
+        let mut layer = region(ui, surface, "wall");
+        let showing = self.model.panel != Panel::Closed;
+        if showing {
+            layer.disable()
+        }
+        let result = d.ui(&mut layer, surface, &self.model, self.mode.background());
+        if !showing { result } else { None }
+    }
+    fn snap_window(&mut self, command: snap::Command) {
+        self.panel(Panel::Closed);
+        if let Err(e) = self.snap.command(command) {
+            self.model.message(e);
+            self.panel(Panel::Start);
+        }
+    }
+    fn shortcut(&mut self, key: shellwiz::keywiz::Action, ctx: &egui::Context) {
+        use shellwiz::keywiz::Action as Key;
+        match key {
+            Key::Start => self.action(Action::Toggle, ctx),
+            Key::FileWiz | Key::TaskManager => {
+                let names = if key == Key::TaskManager {
+                    ["TaskWiz", "Task Manager"]
+                } else {
+                    ["FileWiz", "File Explorer"]
+                };
+                let item = names
+                    .iter()
+                    .find_map(|name| self.model.apps.iter().find(|e| e.label == *name))
+                    .cloned();
+                if let Some(item) = item {
+                    self.action(Action::Launch(item), ctx)
+                } else {
+                    self.model.message("The app isn’t available in Start yet.");
+                    self.panel(Panel::Start);
+                }
+            }
+            Key::ShowDesktop => self.action(Action::MinimizeAll, ctx),
+            Key::Settings => self.action(Action::Settings, ctx),
+            Key::Notifications => self.action(Action::Notifications, ctx),
+            Key::KeyWiz => self.action(Action::KeyWiz, ctx),
+            Key::SnapLayouts => self.action(Action::SnapLayouts, ctx),
+            Key::SnapLeft => self.snap_window(snap::Command::Left),
+            Key::SnapRight => self.snap_window(snap::Command::Right),
+            Key::Maximize => self.snap_window(snap::Command::Maximize),
+            Key::Restore => self.snap_window(snap::Command::Restore),
+        }
+    }
+    fn handle_background(&mut self, ctx: &egui::Context) {
+        if let Mode::Backdrop(hwnd, pid) = self.mode {
+            if !native::alive(hwnd, pid) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            if !self.ready && self.desktop.as_ref().is_some_and(|d| d.loaded()) && self.model.loaded
+            {
+                self.ready = true;
+                native::wallpaper_ready(hwnd, self.host.handle);
+                log("Wallpaper rendered and shortcuts ready");
+            }
+        }
+        if self.mode == Mode::Shell {
+            let candidate = native::wallpaper_window();
+            // In standalone mode the controller starts both UI processes and
+            // independently validates the shell window against its child handle.
+            if self.backdrop_pid == 0 && candidate != 0 && candidate == native::shell_window() {
+                self.backdrop_pid = native::owner(candidate);
+            }
+            if candidate != 0 && native::alive(candidate, self.backdrop_pid) {
+                self.backdrop = candidate;
+            }
+            if self.backdrop != 0 && !native::alive(self.backdrop, self.backdrop_pid) {
+                log("The wallpaper closed unexpectedly, leaving the independent desktop.");
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            if !self.ready
+                && self.backdrop != 0
+                && self.model.loaded
+                && self.started.elapsed() > Duration::from_millis(450)
+            {
+                if native::shell_window() != self.backdrop {
+                    log("Desktop registration was lost before startup.");
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    return;
+                }
+                if let Err(e) = session::signal_ready() {
+                    log(&e);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    return;
+                }
+                self.ready = true;
+                self.check.reset_clock();
+                log("Shell ready on independent desktop");
+            }
+            let wallpaper = self.model.appearance.wallpaper_message(self.model.theme);
+            if self.backdrop != 0 && self.last_wallpaper != Some(wallpaper) {
+                native::notify(self.backdrop, wallpaper);
+                self.last_wallpaper = Some(wallpaper);
+            }
+            if !self.ready && self.started.elapsed() > Duration::from_secs(22) {
+                log("Timeout while waiting for the wallpaper and app catalog.");
+                std::process::exit(2)
+            }
+        }
+    }
+}
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let r = ui.max_rect();
+        self.host
+            .check(self.mode.floating(), self.mode.background());
+        self.model.poll(&ctx);
+        if let Some(bindings) = &mut self.bindings {
+            if let Some(e) = bindings.poll() {
+                self.model.message(e);
+            }
+            if self.model.hotkey != bindings.start {
+                self.model.hotkey.clone_from(&bindings.start);
+            }
+            if self.mode == Mode::Keys
+                && (current::Instance::bar_running() || !bindings.background_enabled())
+            {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            if let Some(e) = self.snap.update(&ctx, self.mode == Mode::Shell) {
+                self.model.message(e);
+            }
+            if let Some(key) = bindings::pending() {
+                self.shortcut(key, &ctx);
+            }
+        }
+        while let Ok(result) = self.launch_rx.try_recv() {
+            match result {
+                Ok(Some(child)) if self.verify => self.check.launched(child),
+                Err(message) => {
+                    self.model.message(message);
+                    if !self.mode.background() && self.model.panel == Panel::Closed {
+                        self.panel(Panel::Start);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if self.capture {
+            self.model.tasks.clear();
+        }
+        match native::toggle_requested() {
+            31 if self.mode == Mode::Shell => self.action(Action::Notifications, &ctx),
+            32 if self.mode == Mode::Shell => self.action(Action::SnapLayouts, &ctx),
+            33 if self.mode == Mode::Shell => self.snap_window(snap::Command::Left),
+            34 if self.mode == Mode::Shell => self.snap_window(snap::Command::Right),
+            35 if self.mode == Mode::Shell => self.snap_window(snap::Command::Maximize),
+            36 if self.mode == Mode::Shell => self.snap_window(snap::Command::Restore),
+            1 => self.action(Action::Toggle, &ctx),
+            2 => self.panel(Panel::Settings),
+            3 if self.mode == Mode::Shell => {
+                if let Some(home) = self.model.places.first().cloned() {
+                    self.action(Action::Launch(home), &ctx)
+                }
+            }
+            4 if self.mode == Mode::Shell => self.action(Action::MinimizeAll, &ctx),
+            6 if self.mode == Mode::Shell => self.panel(Panel::Settings),
+            t @ 0x100..=0x13f if self.mode.background() => {
+                self.model.theme = self.model.appearance.apply_wallpaper_message(t as usize);
+            }
+            _ => {}
+        }
+        if self.mode.shared()
+            && let Err(e) = self.current.poll(
+                &mut self.host,
+                &ctx,
+                self.mode == Mode::Keys,
+                self.model.panel == Panel::Closed,
+            )
+        {
+            self.model.message(e);
+            self.panel(Panel::Start);
+        }
+        if !self.mode.background()
+            && self.model.panel != Panel::Confirm
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma))
+        {
+            self.panel(Panel::Settings);
+        }
+        let (bar, mut popup) = layout(r, self.model.panel, self.model.appearance.left);
+        let showing = self.model.panel != Panel::Closed;
+        if showing && !self.capture && !self.verify {
+            let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+            let outside = ctx.input(|i| {
+                i.pointer.any_pressed()
+                    && i.pointer
+                        .interact_pos()
+                        .is_some_and(|p| !popup.contains(p) && !bar.contains(p))
+            });
+            let lost =
+                self.opened.elapsed() > Duration::from_millis(320) && !ctx.input(|i| i.focused);
+            if escape || outside || lost {
+                self.panel(Panel::Closed)
+            }
+        }
+        let mut action = None;
+        if self.mode.floating() {
+            if self.mode == Mode::Shell {
+                let active = tasks::foreground();
+                let app = self
+                    .model
+                    .tasks
+                    .iter()
+                    .any(|task| task.id == active && !task.minimized)
+                    .then_some(active);
+                self.host
+                    .yield_to_app(self.model.panel, app, ctx.pixels_per_point());
+            }
+        } else {
+            let area = if self.mode.background() {
+                r
+            } else {
+                Rect::from_min_max(r.min, bar.right_top())
+            };
+            action = self.desktop_area(ui, area);
+        }
+        if !self.mode.background() {
+            let mut strip = region(ui, bar, "taskbar");
+            action = self
+                .ui
+                .bar(&mut strip, &self.model.view(), &mut self.tray)
+                .or(action);
+            if self.model.panel != Panel::Closed {
+                popup = layout(r, self.model.panel, self.model.appearance.left).1;
+                if !self.mode.floating() {
+                    ui.painter().rect_filled(
+                        popup.expand(3.),
+                        15,
+                        egui::Color32::from_black_alpha(30),
+                    );
+                }
+                let mut pane = region(ui, popup, "popup");
+                if self.model.panel == Panel::Start {
+                    action = self.ui.menu(&mut pane, &self.model.view()).or(action);
+                    self.model.query(&self.ui.query);
+                } else if self.model.panel == Panel::Shortcuts {
+                    let mut view = self.model.view();
+                    // Render the shared bar's complete shortcuts in the capture harness.
+                    if self.capture {
+                        view.shared = true;
+                    }
+                    action = desktop::shortcuts(&mut pane, &view).or(action)
+                } else if self.model.panel == Panel::Notifications {
+                    self.model.notifications.show(&mut pane);
+                } else if self.model.panel == Panel::Quick {
+                    action = self.tray.quick(&mut pane).or(action)
+                } else if self.model.panel == Panel::Calendar {
+                    self.tray.calendar(&mut pane)
+                } else {
+                    action = desktop::options(&mut pane, &mut self.model).or(action)
+                }
+            }
+        }
+        if self.mode.floating() {
+            self.host.shape(
+                self.model.panel,
+                popup,
+                ctx.pixels_per_point(),
+                native::tooltip_bounds(&ctx),
+            );
+        }
+        if let Some(a) = action {
+            self.action(a, &ctx)
+        }
+        if self.mode.session() {
+            self.handle_background(&ctx)
+        }
+        if self.verify && self.mode == Mode::Current {
+            self.probe_attach(&ctx, bar, popup);
+        }
+        if (self.verify && self.mode == Mode::Shell) || self.capture {
+            self.probe(&ctx, bar, popup)
+        }
+        if self.mode == Mode::Shell && self.ready && has("--timed") {
+            self.demo(&ctx)
+        }
+        ctx.request_repaint_after(Duration::from_millis(if self.mode.background() {
+            700
+        } else if self.capture || self.verify {
+            70
+        } else if self.model.panel != Panel::Closed {
+            100
+        } else {
+            210
+        }));
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn panels_fit_above_bar() {
+        for (w, h) in [(640., 510.), (820., 615.), (2560., 1440.), (3840., 2160.)] {
+            let r = Rect::from_min_size(pos2(0., 0.), vec2(w, h));
+            for p in [
+                Panel::Start,
+                Panel::Settings,
+                Panel::Confirm,
+                Panel::Quick,
+                Panel::Calendar,
+                Panel::Shortcuts,
+                Panel::Notifications,
+            ] {
+                let (bar, popup) = layout(r, p, false);
+                let (_, aligned) = layout(r, p, true);
+                assert!(r.contains_rect(aligned));
+                if p == Panel::Start {
+                    assert_eq!(aligned.left(), 12.);
+                }
+                assert!(r.contains_rect(popup) && r.contains_rect(bar));
+                assert!(bar.top() - popup.bottom() >= 9.9);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod ui_tests;
