@@ -16,7 +16,9 @@ $readme = Get-Content -LiteralPath (Join-Path $projectRoot 'README.md') -Raw -En
 $quickStart = $readme.IndexOf('## Quick start', [StringComparison]::Ordinal)
 if ($quickStart -lt 0) { throw 'The portable guide needs the Quick start section.' }
 $portableGuide = @'
-# ShellWiz for Windows 11 x64
+<p align="center"><img src="notices/shellwiz.svg" width="96" height="96" alt=""></p>
+<h1 align="center">ShellWiz</h1>
+<p align="center">Windows 11 x64 portable preview</p>
 
 Extract the whole ZIP. Exit any running copy of ShellWiz from its taskbar chevron.
 Open ShellWiz.exe for a portable session or ShellWizSetup.exe to install for your account.
