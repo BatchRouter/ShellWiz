@@ -1319,7 +1319,22 @@ mod tests {
 
     #[test]
     fn ico_art_is_decoded_at_its_resource_size() {
-        let ico = include_bytes!(concat!(env!("OUT_DIR"), "/ShellWiz.ico"));
+        let ico = include_bytes!("../assets/shellwiz.ico");
+        let count = u16::from_le_bytes([ico[4], ico[5]]) as usize;
+        let sizes: Vec<_> = ico[6..6 + count * 16]
+            .as_chunks::<16>()
+            .0
+            .iter()
+            .map(|entry| {
+                assert_eq!(entry[0], entry[1]);
+                if entry[0] == 0 {
+                    256
+                } else {
+                    usize::from(entry[0])
+                }
+            })
+            .collect();
+        assert_eq!(sizes, [16, 24, 32, 48, 64, 128, 256]);
         let frame = best_icon_frame(ico, 16).unwrap();
         let length = u32::from_le_bytes(frame[8..12].try_into().unwrap()) as usize;
         let offset = u32::from_le_bytes(frame[12..16].try_into().unwrap()) as usize;
@@ -1369,11 +1384,7 @@ mod tests {
         let icon = fixture.0.join("custom.ico");
         let shortcut = fixture.0.join("app.lnk");
         std::fs::write(&target, b"shellwiz icon test").unwrap();
-        std::fs::write(
-            &icon,
-            include_bytes!(concat!(env!("OUT_DIR"), "/ShellWiz.ico")),
-        )
-        .unwrap();
+        std::fs::write(&icon, include_bytes!("../assets/shellwiz.ico")).unwrap();
         let wide = |path: &Path| {
             path.as_os_str()
                 .encode_wide()
