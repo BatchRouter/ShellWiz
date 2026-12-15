@@ -1,8 +1,10 @@
 #![windows_subsystem = "windows"]
 //! ShellWiz, an experimental Windows desktop with a shared Rust UI.
 mod art;
+mod bars;
 mod bindings;
 mod current;
+mod displays;
 mod notices;
 mod snap;
 mod snap_pref;
@@ -29,6 +31,7 @@ const MENU_W: f32 = 616.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
     Current,
+    Secondary,
     Keys,
     Preview,
     Bar,
@@ -37,10 +40,16 @@ enum Mode {
 }
 impl Mode {
     fn floating(self) -> bool {
-        matches!(self, Self::Bar | Self::Shell | Self::Current | Self::Keys)
+        matches!(
+            self,
+            Self::Bar | Self::Shell | Self::Current | Self::Secondary | Self::Keys
+        )
     }
     fn shared(self) -> bool {
-        matches!(self, Self::Current | Self::Keys | Self::Bar)
+        self.overlay() || matches!(self, Self::Keys | Self::Bar)
+    }
+    fn overlay(self) -> bool {
+        matches!(self, Self::Current | Self::Secondary)
     }
     fn background(self) -> bool {
         matches!(self, Self::Backdrop(..))
@@ -103,6 +112,8 @@ fn dispatch() -> Result<(), String> {
         Some("--verify-keywiz") => return session::companion("KeyWiz.exe", "--verify-ui"),
         Some("--capture-setup") => return session::companion("ShellWizSetup.exe", "--capture"),
         Some("--keys") => Mode::Keys,
+        Some("--listen-win") => return win_key::run_listener(),
+        Some("--display-bar") => Mode::Secondary,
         Some("--current" | "--keep-snap-assist" | "--native-start") => Mode::Current,
         Some("--preflight") => {
             session::check_watchdog_job()?;
@@ -119,7 +130,9 @@ fn dispatch() -> Result<(), String> {
         }
         Some("--verify-ops") => {
             session::ensure_probe_desktop()?;
-            return shellwiz::ops_probe::run();
+            shellwiz::ops_probe::run()?;
+            log("PASS FileWiz finished verification and cleaned up its temporary fixtures.");
+            return Ok(());
         }
         Some("--capture") => return session::capture(has("--left"), has("--compact")),
         Some("--render") => {
@@ -179,20 +192,31 @@ fn dispatch() -> Result<(), String> {
     if verify || capture {
         log(&format!("Starting {mode:?}"))
     }
-    let screen = native::primary();
-    let px = native::dpi();
-    let (width, height) = (screen.right as f32 / px, screen.bottom as f32 / px);
+    let (bars, display) = if mode.overlay() && !verify && !capture {
+        let (bars, display) = bars::Bars::new(mode == Mode::Secondary)?;
+        (Some(bars), display)
+    } else {
+        (None, None)
+    };
+    let screen = display.as_ref().map_or_else(native::primary, |d| d.bounds);
+    let px = display
+        .as_ref()
+        .map_or_else(native::dpi, |d| d.dpi as f32 / 96.);
+    let (width, height) = (
+        (screen.right - screen.left) as f32 / px,
+        (screen.bottom - screen.top) as f32 / px,
+    );
     let mut viewport = egui::ViewportBuilder::default().with_icon(art::icon());
     let title = if mode.floating() {
         let h = (BAR_H + MENU_H + 22.).min(height);
-        let b = if mode == Mode::Shell || matches!(mode, Mode::Current | Mode::Keys) {
-            height
+        let b = if mode.overlay() || matches!(mode, Mode::Shell | Mode::Keys) {
+            screen.bottom as f32 / px
         } else {
             native::work().bottom as f32 / px
         };
         viewport = viewport
             .with_inner_size([width, h])
-            .with_position([0., b - h])
+            .with_position([screen.left as f32 / px, b - h])
             .with_resizable(false)
             .with_decorations(false)
             .with_always_on_top()
@@ -261,7 +285,8 @@ fn dispatch() -> Result<(), String> {
                 mode == Mode::Shell,
                 mode.background(),
                 !capture && !mode.background() && !verify,
-                matches!(mode, Mode::Current | Mode::Keys),
+                mode.overlay() || mode == Mode::Keys,
+                display,
             );
             if let Mode::Backdrop(parent, pid) = mode {
                 if !native::alive(parent, pid) {
@@ -286,11 +311,11 @@ fn dispatch() -> Result<(), String> {
             model.shared = mode.shared();
             model.theme_error = theme_error;
             model.hotkey = host.hotkey.into();
-            let bindings =
-                (mode.floating() && !verify).then(|| bindings::Runtime::new(hwnd, mode.shared()));
+            let bindings = (mode.floating() && mode != Mode::Secondary && !verify)
+                .then(|| bindings::Runtime::new(hwnd, mode.shared()));
             let win_key = if mode.handles_win(verify, capture, has("--native-start")) {
-                match host.install_win_key() {
-                    Ok(guard) => Some(guard),
+                match win_key::Listener::start(hwnd) {
+                    Ok(listener) => Some(listener),
                     Err(error) => {
                         log(&format!("Windows key unavailable: {error}"));
                         model.message("Windows is handling Start. Use the Wiz Start shortcut.");
@@ -325,7 +350,9 @@ fn dispatch() -> Result<(), String> {
             }
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();
             Ok(Box::new(App {
-                _win_key: win_key,
+                win_key,
+                bars,
+                return_focus: None,
                 bindings,
                 current: Default::default(),
                 snap: Default::default(),
@@ -369,8 +396,9 @@ fn dispatch() -> Result<(), String> {
 type LaunchResult = Result<Option<std::process::Child>, String>;
 
 struct App {
-    // Drop the tap listener before destroying the window's message route.
-    _win_key: Option<win_key::WinKey>,
+    win_key: Option<win_key::Listener>,
+    bars: Option<bars::Bars>,
+    return_focus: Option<(isize, u32)>,
     bindings: Option<bindings::Runtime>,
     current: current::Desktop,
     snap: snap::Snap,
@@ -485,6 +513,21 @@ impl App {
     }
 
     fn panel(&mut self, new: Panel) {
+        if self.mode.overlay() && !self.verify && !self.capture {
+            if new == Panel::Closed {
+                if let Some((origin, pid)) = self.return_focus.take()
+                    && tasks::foreground() == self.host.handle
+                    && native::alive(origin, pid)
+                {
+                    native::focus(origin);
+                }
+            } else if self.model.panel == Panel::Closed {
+                let origin = tasks::foreground();
+                if origin != 0 && origin != self.host.handle {
+                    self.return_focus = Some((origin, native::owner(origin)));
+                }
+            }
+        }
         if new != Panel::Windows {
             self.window_picker = None;
         }
@@ -493,14 +536,14 @@ impl App {
         self.model.query("");
         self.opened = Instant::now();
         self.unfocused_start = None;
-        if self.mode == Mode::Current && new != Panel::Closed {
+        if self.mode.overlay() && new != Panel::Closed {
             self.host.conceal(false);
             self.host.raise_without_focus();
         }
         let activate = new != Panel::Closed && !self.verify && !self.capture;
         if activate
             && !native::focus(self.host.handle)
-            && self.mode == Mode::Current
+            && self.mode.overlay()
             && matches!(new, Panel::Start | Panel::Windows)
         {
             // Windows can refuse activation while a different application
@@ -565,7 +608,15 @@ impl App {
                     self.panel(Panel::Settings)
                 }
             }
-            Action::Exit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Action::Exit => {
+                if !self
+                    .bars
+                    .as_ref()
+                    .is_some_and(|bars| bars.forward(bars::EXIT))
+                {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
             Action::Pin(entry) => self.model.pin(entry),
             Action::MovePin(from, to) => self.model.move_pin(from, to),
             Action::Session => {
@@ -623,6 +674,13 @@ impl App {
             }
             Action::MinimizeAll => {
                 self.panel(Panel::Closed);
+                if self
+                    .bars
+                    .as_ref()
+                    .is_some_and(|bars| bars.forward(bars::SHOW_DESKTOP))
+                {
+                    return;
+                }
                 if let Err(message) = self
                     .show_desktop
                     .toggle(&self.model.tasks, self.model.active)
@@ -759,6 +817,19 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let r = ui.max_rect();
+        if self.win_key.as_mut().is_some_and(win_key::Listener::exited) {
+            self.win_key = None;
+            self.model
+                .message("Windows is handling Start. Use the Wiz Start shortcut.");
+        }
+        if self
+            .bars
+            .as_mut()
+            .is_some_and(|bars| !bars.poll(&mut self.host))
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
         self.host
             .check(self.mode.floating(), self.mode.background());
         self.model.poll(&ctx, self.host.handle);
@@ -781,12 +852,16 @@ impl eframe::App for App {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 return;
             }
-            if let Some(e) = self.snap.update(&ctx, self.mode == Mode::Shell) {
-                self.model.message(e);
-            }
-            if let Some(key) = bindings::pending() {
-                self.shortcut(key, &ctx);
-            }
+        }
+        if (self.bindings.is_some() || self.mode == Mode::Secondary)
+            && let Some(e) = self.snap.update(&ctx, self.mode == Mode::Shell)
+        {
+            self.model.message(e);
+        }
+        if self.bindings.is_some()
+            && let Some(key) = bindings::pending()
+        {
+            self.shortcut(key, &ctx);
         }
         while let Ok((serial, result)) = self.launch_rx.try_recv() {
             match result {
@@ -829,6 +904,12 @@ impl eframe::App for App {
             self.action(Action::Toggle, &ctx);
         }
         match native::toggle_requested() {
+            code if self.mode == Mode::Current && code == bars::EXIT as i32 => {
+                self.action(Action::Exit, &ctx)
+            }
+            code if self.mode == Mode::Current && code == bars::SHOW_DESKTOP as i32 => {
+                self.action(Action::MinimizeAll, &ctx)
+            }
             31 if self.mode == Mode::Shell => self.action(Action::Notifications, &ctx),
             32 if self.mode == Mode::Shell => self.action(Action::SnapLayouts, &ctx),
             33 if self.mode == Mode::Shell => self.snap_window(snap::Command::Left),
@@ -932,7 +1013,7 @@ impl eframe::App for App {
         if !self.mode.background() {
             let mut strip = region(ui, bar, "taskbar");
             self.tray
-                .set_live_volume_wheel(self.mode == Mode::Current && !self.verify && !self.capture);
+                .set_live_volume_wheel(self.mode.overlay() && !self.verify && !self.capture);
             action = self
                 .ui
                 .bar(
@@ -1024,6 +1105,7 @@ mod tests {
         assert!(!Mode::Current.handles_win(false, true, false));
         assert!(!Mode::Current.handles_win(false, false, true));
         for mode in [
+            Mode::Secondary,
             Mode::Keys,
             Mode::Preview,
             Mode::Shell,

@@ -15,8 +15,8 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::StationsAndDesktops::{GetThreadDesktop, SetThreadDesktop};
 use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
-    VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP, SendInput, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetWindowThreadProcessId, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN,
@@ -26,10 +26,111 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
-// An unassigned virtual key in the documented SendInput range. The goal is
-// to make the sequence non-bare without generating another Windows shortcut.
-const MASK_KEY: u16 = 0xE8;
-const MASK_MARKER: usize = 0x5749_5A53;
+// Route a bare tap through a registered hotkey so that Windows can give
+// the taskbar foreground permission for typing. Only use Win+F23 if
+// Windows grants the reservation to the primary taskbar.
+const MASK_KEY: u16 = windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_F23;
+pub const START_ID: i32 = 0x5ca0;
+pub(crate) const CHORD_MARKER: usize = 0x5749_5A53;
+const MASK_MARKER: usize = 0x5749_5A54;
+
+/// Keep the desktop shortcut on a non-activating process. On some systems
+/// the in-process listener misses the next tap when its own menu has focus.
+/// Only the current desktop's primary bar starts a listener.
+pub struct Listener {
+    child: std::process::Child,
+    hwnd: isize,
+}
+
+impl Drop for Listener {
+    fn drop(&mut self) {
+        unsafe {
+            windows_sys::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey(
+                self.hwnd as HWND,
+                START_ID,
+            );
+        }
+    }
+}
+
+impl Listener {
+    pub fn start(hwnd: isize) -> Result<Self, String> {
+        WindowOwner::capture(hwnd, std::process::id())?;
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+            MOD_NOREPEAT, MOD_WIN, RegisterHotKey, UnregisterHotKey,
+        };
+        if unsafe {
+            RegisterHotKey(
+                hwnd as HWND,
+                START_ID,
+                MOD_WIN | MOD_NOREPEAT,
+                MASK_KEY.into(),
+            )
+        } == 0
+        {
+            return Err(last_error("Reserving Wiz Start"));
+        }
+        std::env::current_exe()
+            .and_then(|exe| {
+                std::process::Command::new(exe)
+                    .arg("--listen-win")
+                    .arg(hwnd.to_string())
+                    .arg(std::process::id().to_string())
+                    .spawn()
+            })
+            .map(|child| Self { child, hwnd })
+            .map_err(|error| {
+                unsafe {
+                    UnregisterHotKey(hwnd as HWND, START_ID);
+                }
+                format!("Starting the Windows key listener: {error}")
+            })
+    }
+
+    pub fn exited(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(Some(_)))
+    }
+}
+
+pub fn run_listener() -> Result<(), String> {
+    let mut args = std::env::args().skip(2);
+    let hwnd = args
+        .next()
+        .and_then(|n| n.parse().ok())
+        .ok_or("Missing taskbar window")?;
+    let pid = args
+        .next()
+        .and_then(|n| n.parse().ok())
+        .ok_or("Missing taskbar process")?;
+    if args.next().is_some() || pid == std::process::id() || !crate::native::alive(hwnd, pid) {
+        return Err("The Windows key listener needs a running taskbar.".into());
+    }
+    let parent = crate::snap_pref::open_parent(pid)?;
+    let guard = WinKey::install_for(hwnd, pid)?;
+    while crate::snap_pref::running(&parent)? && crate::native::alive(hwnd, pid) {
+        if guard.worker.as_ref().is_none_or(|t| t.is_finished()) {
+            return Err("The Windows key listener stopped.".into());
+        }
+        thread::sleep(Duration::from_millis(150));
+    }
+    Ok(())
+}
+
+fn remote_desktop() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
+    let mut class = [0u16; 64];
+    let len = unsafe {
+        GetClassNameW(
+            GetForegroundWindow(),
+            class.as_mut_ptr(),
+            class.len() as i32,
+        )
+    };
+    class[..len as usize]
+        .iter()
+        .copied()
+        .eq("TscShellContainerClass".encode_utf16())
+}
 
 pub struct WinKey {
     thread_id: u32,
@@ -39,7 +140,11 @@ pub struct WinKey {
 
 impl WinKey {
     pub fn install(hwnd: isize) -> Result<Self, String> {
-        let owner = WindowOwner::capture(hwnd)?;
+        Self::install_for(hwnd, unsafe { GetCurrentProcessId() })
+    }
+
+    fn install_for(hwnd: isize, pid: u32) -> Result<Self, String> {
+        let owner = WindowOwner::capture(hwnd, pid)?;
         let desktop = unsafe { GetThreadDesktop(owner.thread_id) };
         if desktop.is_null() {
             return Err(last_error("Getting the ShellWiz taskbar desktop"));
@@ -101,10 +206,10 @@ struct WindowOwner {
 }
 
 impl WindowOwner {
-    fn capture(hwnd: isize) -> Result<Self, String> {
+    fn capture(hwnd: isize, expected_pid: u32) -> Result<Self, String> {
         let mut process_id = 0;
         let thread_id = unsafe { GetWindowThreadProcessId(hwnd as HWND, &mut process_id) };
-        if thread_id == 0 || process_id != unsafe { GetCurrentProcessId() } {
+        if thread_id == 0 || process_id != expected_pid {
             return Err(
                 "The Windows key shortcut requires an owned ShellWiz taskbar window.".into(),
             );
@@ -208,7 +313,9 @@ unsafe extern "system" fn keyboard(code: i32, message: WPARAM, data: LPARAM) -> 
 
     let event = unsafe { &*(data as *const KBDLLHOOKSTRUCT) };
     let origin = input_origin(event.vkCode, event.flags, event.dwExtraInfo);
-    if origin == InputOrigin::OwnMask {
+    if origin == InputOrigin::OwnMask
+        || (event.flags & LLKHF_INJECTED != 0 && event.dwExtraInfo == CHORD_MARKER)
+    {
         return unsafe { CallNextHookEx(null_mut(), code, message, data) };
     }
 
@@ -222,7 +329,7 @@ unsafe extern "system" fn keyboard(code: i32, message: WPARAM, data: LPARAM) -> 
             state.tap.mark_combination();
             return None;
         };
-        if origin == InputOrigin::LowerIntegrity {
+        if origin == InputOrigin::LowerIntegrity || remote_desktop() {
             state.tap.mark_combination();
             return None;
         }
@@ -236,30 +343,30 @@ unsafe extern "system" fn keyboard(code: i32, message: WPARAM, data: LPARAM) -> 
         state.tap.release(key, modified).then_some(state.owner)
     });
 
-    // SendInput can enter a hook again. Release the thread-local borrow
-    // before submitting the tagged input. The original Win key is always
-    // forwarded, including if UIPI, another hook, or shutdown blocks masking.
-    let target = owner.filter(|owner| owner.alive() && mask_menu());
-    let result = unsafe { CallNextHookEx(null_mut(), code, message, data) };
-    if let Some(owner) = target
-        && result == 0
+    // Do not race a physical release with a queued mask. Keep the original
+    // release on every chord, and on any failure to submit the full batch.
+    // SendInput can re-enter this hook, so no thread-local borrow is held.
+    if let Some(owner) = owner
+        && owner.alive()
+        && masked_release(event)
     {
-        post_start(owner.hwnd);
+        return 1;
     }
-    result
+    unsafe { CallNextHookEx(null_mut(), code, message, data) }
 }
 
 fn held(virtual_key: u16) -> bool {
     unsafe { GetAsyncKeyState(i32::from(virtual_key)) < 0 }
 }
 
-fn mask_menu() -> bool {
-    fn mask_event(flags: u32) -> INPUT {
+fn release_events(event: &KBDLLHOOKSTRUCT) -> [INPUT; 3] {
+    fn tagged(key: u16, scan: u16, flags: u32) -> INPUT {
         INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
                 ki: KEYBDINPUT {
-                    wVk: MASK_KEY,
+                    wVk: key,
+                    wScan: scan,
                     dwFlags: flags,
                     dwExtraInfo: MASK_MARKER,
                     ..Default::default()
@@ -267,14 +374,24 @@ fn mask_menu() -> bool {
             },
         }
     }
+    [
+        tagged(MASK_KEY, 0, 0),
+        tagged(MASK_KEY, 0, KEYEVENTF_KEYUP),
+        tagged(
+            event.vkCode as u16,
+            event.scanCode as u16,
+            KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP,
+        ),
+    ]
+}
 
-    let events = [mask_event(0), mask_event(KEYEVENTF_KEYUP)];
+fn masked_release(event: &KBDLLHOOKSTRUCT) -> bool {
+    let events = release_events(event);
     let size = size_of::<INPUT>() as i32;
     match unsafe { SendInput(events.len() as u32, events.as_ptr(), size) } {
-        2 => true,
+        3 => true,
         1 => {
-            // Best effort to clear the neutral key if Windows accepted only
-            // its down event. Never replay or suppress a physical Win release.
+            // Clear the neutral key and pass through the original Win release.
             unsafe { SendInput(1, &events[1], size) };
             false
         }
@@ -290,7 +407,11 @@ enum InputOrigin {
 }
 
 fn input_origin(key: u32, flags: u32, marker: usize) -> InputOrigin {
-    if key == u32::from(MASK_KEY) && flags & LLKHF_INJECTED != 0 && marker == MASK_MARKER {
+    if (key == u32::from(MASK_KEY) || WindowsKey::from_virtual_key(key).is_some())
+        && flags & LLKHF_INJECTED != 0
+        && marker == MASK_MARKER
+        && flags & LLKHF_LOWER_IL_INJECTED == 0
+    {
         InputOrigin::OwnMask
     } else if flags & LLKHF_LOWER_IL_INJECTED != 0 {
         InputOrigin::LowerIntegrity
@@ -425,6 +546,30 @@ mod tests {
         tap.mark_combination();
         tap.press(Left, false, false);
         assert!(tap.release(Left, false));
+    }
+
+    #[test]
+    fn masked_release_is_ordered_and_keeps_the_windows_key_side() {
+        for key in [VK_LWIN, VK_RWIN] {
+            let event = KBDLLHOOKSTRUCT {
+                vkCode: key.into(),
+                scanCode: key.into(),
+                ..Default::default()
+            };
+            let inputs = release_events(&event).map(|input| unsafe { input.Anonymous.ki });
+            assert_eq!(inputs.map(|k| k.wVk), [MASK_KEY, MASK_KEY, key]);
+            assert_eq!(
+                inputs.map(|k| k.dwFlags),
+                [0, KEYEVENTF_KEYUP, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP]
+            );
+            assert_eq!(inputs[2].wScan, key);
+            for k in inputs {
+                assert_eq!(
+                    input_origin(k.wVk.into(), LLKHF_INJECTED, k.dwExtraInfo),
+                    InputOrigin::OwnMask
+                );
+            }
+        }
     }
 
     #[test]
