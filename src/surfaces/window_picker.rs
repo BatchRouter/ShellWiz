@@ -331,6 +331,7 @@ mod tests {
             apps: &[],
             places: &[],
             pins: &[],
+            taskbar_pins: None,
             files: &[],
             tasks,
             active,

@@ -5,6 +5,7 @@ mod bars;
 mod bindings;
 mod current;
 mod displays;
+mod hover;
 mod notices;
 mod snap;
 mod snap_pref;
@@ -386,6 +387,9 @@ fn dispatch() -> Result<(), String> {
                 desktop: (!mode.floating()).then(|| desktop::Desktop::new(capture)),
                 ui: Default::default(),
                 window_picker: None,
+                previews: None,
+                app_menu: None,
+                hover: Default::default(),
                 tray: Default::default(),
                 started: Instant::now(),
                 ready: false,
@@ -434,6 +438,9 @@ struct App {
     desktop: Option<desktop::Desktop>,
     ui: surfaces::Surfaces,
     window_picker: Option<surfaces::WindowPicker>,
+    previews: Option<surfaces::Previews>,
+    app_menu: Option<surfaces::AppMenu>,
+    hover: hover::Hover,
     started: Instant,
     ready: bool,
     backdrop_pid: u32,
@@ -526,6 +533,16 @@ impl App {
             bounds.min.y += wiz_ui::header::HEIGHT;
         }
         let (bar, popup) = layout(bounds, self.model.panel, self.model.appearance.left);
+        if self.model.panel == Panel::TaskMenu
+            && let Some(menu) = &self.app_menu
+        {
+            return (bar, menu.rect(bar, bounds, &self.model.view()));
+        }
+        if self.model.panel == Panel::Previews
+            && let Some(previews) = &self.previews
+        {
+            return (bar, previews.rect(bar, bounds, &self.model.view()));
+        }
         if self.model.panel == Panel::Windows
             && let Some(picker) = &self.window_picker
         {
@@ -557,6 +574,14 @@ impl App {
         if new != Panel::Windows {
             self.window_picker = None;
         }
+        if new != Panel::TaskMenu {
+            self.app_menu = None;
+        }
+        self.hover
+            .dismiss(self.previews.as_ref().map(surfaces::Previews::key));
+        if new != Panel::Previews {
+            self.previews = None;
+        }
         self.model.panel = new;
         self.ui.reset();
         self.model.query("");
@@ -566,16 +591,70 @@ impl App {
             self.host.conceal(false);
             self.host.raise_without_focus();
         }
-        let activate = new != Panel::Closed && !self.verify && !self.capture;
+        let activate =
+            !matches!(new, Panel::Closed | Panel::Previews) && !self.verify && !self.capture;
         if activate
             && !native::focus(self.host.handle)
             && interactive
-            && matches!(new, Panel::Start | Panel::Windows)
+            && matches!(new, Panel::Start | Panel::Windows | Panel::TaskMenu)
         {
             // Windows can refuse activation while a different application
             // owns the foreground. Leave a clickable menu in that case.
             self.unfocused_start = Some(tasks::foreground());
         }
+    }
+    fn preview_windows(&mut self, key: String, center_x: f32) {
+        self.panel(Panel::Previews);
+        self.previews = Some(surfaces::Previews::new(key, center_x));
+    }
+
+    fn preview_hover(&mut self, ctx: &egui::Context, bar: Rect, popup: Rect) {
+        if self.verify
+            || self.capture
+            || !matches!(self.model.panel, Panel::Closed | Panel::Previews)
+        {
+            return;
+        }
+        let current = self.previews.as_ref().map(surfaces::Previews::key);
+        if current.is_none() && self.ui.hovered_group.is_none() {
+            self.hover = Default::default();
+            return;
+        }
+        let pointer = if self.mode.floating() {
+            self.host.pointer(ctx.pixels_per_point())
+        } else {
+            ctx.pointer_hover_pos()
+        };
+        let group = self
+            .ui
+            .hovered_group
+            .take()
+            .filter(|_| pointer.is_some_and(|p| bar.contains(p)));
+        let over = pointer.is_some_and(|p| popup.contains(p));
+        let change = self.hover.update(Instant::now(), group, current, over);
+        if current.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
+        match change {
+            hover::Change::Open(key, center) => self.preview_windows(key, center),
+            hover::Change::Close => self.panel(Panel::Closed),
+            hover::Change::Wait(delay) => {
+                ctx.request_repaint_after(delay);
+                return;
+            }
+            hover::Change::None => return,
+        }
+        ctx.request_repaint();
+    }
+
+    fn window_op(&self, op: tasks::ops::Op, id: isize, pid: u32) -> Result<(), String> {
+        let task = self
+            .model
+            .tasks
+            .iter()
+            .find(|t| t.id == id && t.pid == pid)
+            .ok_or("That window is no longer available.")?;
+        tasks::ops::apply(op, task)
     }
     fn toggle_panel(&mut self, panel: Panel) {
         self.panel(if self.model.panel == panel {
@@ -618,6 +697,32 @@ impl App {
             Action::Shortcuts => self.toggle_panel(Panel::Shortcuts),
             Action::Calendar => self.toggle_panel(Panel::Calendar),
             Action::Toggle => self.toggle_panel(Panel::Start),
+            Action::TaskMenu(key, center_x, target) => {
+                self.app_menu = Some(surfaces::AppMenu::new(key, center_x, target));
+                self.panel(Panel::TaskMenu);
+            }
+            Action::WindowOp(op, id, pid) => {
+                if self.model.panel != Panel::Previews || op != tasks::ops::Op::Close {
+                    self.panel(Panel::Closed);
+                }
+                if let Err(error) = self.window_op(op, id, pid) {
+                    self.model.message(error);
+                    self.panel(Panel::Notifications);
+                }
+            }
+            Action::CloseGroup(windows) => {
+                self.panel(Panel::Closed);
+                let failed = windows
+                    .into_iter()
+                    .filter(|(id, pid)| self.window_op(tasks::ops::Op::Close, *id, *pid).is_err())
+                    .count();
+                if failed != 0 {
+                    self.model.message(format!(
+                        "Couldn’t request a normal close for {failed} windows."
+                    ));
+                    self.panel(Panel::Notifications);
+                }
+            }
             Action::WindowGroup(key, center_x) => {
                 if self.window_picker.as_ref().is_some_and(|p| p.key() == key) {
                     self.panel(Panel::Closed);
@@ -642,6 +747,10 @@ impl App {
                 {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
+            }
+            Action::Pin(entry) if self.model.panel == Panel::TaskMenu => {
+                self.model.pin_taskbar(entry);
+                self.panel(Panel::Closed);
             }
             Action::Pin(entry) => self.model.pin(entry),
             Action::MovePin(from, to) => self.model.move_pin(from, to),
@@ -927,7 +1036,10 @@ impl eframe::App for App {
         }
         if self.capture {
             self.model.tasks.clear();
-            if self.model.panel == Panel::Windows {
+            if matches!(
+                self.model.panel,
+                Panel::Windows | Panel::Previews | Panel::TaskMenu
+            ) {
                 for (i, title) in ["Projects", "Downloads", "Vacation photos"]
                     .into_iter()
                     .enumerate()
@@ -1028,7 +1140,8 @@ impl eframe::App for App {
             if focused {
                 self.unfocused_start = None;
             }
-            let lost = !focused
+            let lost = self.model.panel != Panel::Previews
+                && !focused
                 && self.opened.elapsed() > Duration::from_millis(320)
                 && self.unfocused_start.is_none_or(|origin| {
                     tasks::foreground() != origin || self.opened.elapsed() > Duration::from_secs(8)
@@ -1086,6 +1199,23 @@ impl eframe::App for App {
                 if self.model.panel == Panel::Start {
                     action = self.ui.menu(&mut pane, &self.model.view()).or(action);
                     self.model.query(self.ui.file_query());
+                } else if self.model.panel == Panel::Previews {
+                    let destination = if self.capture { 0 } else { self.host.handle };
+                    action = self
+                        .previews
+                        .as_mut()
+                        .map_or(Some(Action::Dismiss), |gallery| {
+                            gallery.show(&mut pane, &self.model.view(), destination)
+                        })
+                        .or(action);
+                } else if self.model.panel == Panel::TaskMenu {
+                    action = self
+                        .app_menu
+                        .as_mut()
+                        .map_or(Some(Action::Dismiss), |menu| {
+                            menu.show(&mut pane, &self.model.view())
+                        })
+                        .or(action);
                 } else if self.model.panel == Panel::Windows {
                     let selection = self
                         .window_picker
@@ -1128,6 +1258,8 @@ impl eframe::App for App {
         }
         if let Some(a) = action {
             self.action(a, &ctx)
+        } else if self.mode.floating() || self.mode == Mode::Preview {
+            self.preview_hover(&ctx, bar, popup);
         }
         if self.mode.session() {
             self.handle_background(&ctx)

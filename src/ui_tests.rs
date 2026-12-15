@@ -21,6 +21,7 @@ fn test_context() -> Context {
 }
 
 struct Launcher {
+    tasks: Vec<crate::tasks::Task>,
     context: Context,
     surfaces: Surfaces,
     apps: Vec<Entry>,
@@ -34,6 +35,7 @@ impl Launcher {
     fn new() -> Self {
         let context = test_context();
         Self {
+            tasks: vec![],
             context,
             surfaces: Surfaces::default(),
             // Catalog order differs from exact-match search order.
@@ -94,6 +96,7 @@ impl Launcher {
         mut draw: impl FnMut(&mut Surfaces, &mut Ui, &View<'_>) -> Option<Action>,
     ) -> (Option<Action>, FullOutput) {
         let view = View {
+            taskbar_pins: None,
             apps: &self.apps,
             places: &[],
             pins: if self.pinned {
@@ -102,7 +105,7 @@ impl Launcher {
                 &[]
             },
             files: &[],
-            tasks: &[],
+            tasks: &self.tasks,
             active: 0,
             icons: &self.task_icons,
             app_icons: &self.app_icons,
@@ -156,6 +159,45 @@ impl Launcher {
             }),
         )
         .0
+    }
+}
+
+#[test]
+fn right_click_over_an_app_beats_the_bar_background_and_hover_only_targets_groups() {
+    for count in [1, 2] {
+        let mut launcher = Launcher::new();
+        launcher.shared = true;
+        launcher.tasks = (1..=count)
+            .map(|id| crate::tasks::Task {
+                id,
+                pid: id as u32,
+                title: format!("Document {id}"),
+                app: "Editor".into(),
+                package: None,
+                icon: None,
+                minimized: false,
+            })
+            .collect();
+        let (_, output) = launcher.taskbar_frame(1080., Panel::Closed, []);
+        let pos = button_center(&output, "Editor");
+        launcher.taskbar_frame(1080., Panel::Closed, [Event::PointerMoved(pos)]);
+        assert_eq!(launcher.surfaces.hovered_group.is_some(), count > 1);
+        let click = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        assert!(
+            launcher
+                .taskbar_frame(1080., Panel::Closed, [click(true)])
+                .0
+                .is_none()
+        );
+        let (action, _) = launcher.taskbar_frame(1080., Panel::Closed, [click(false)]);
+        assert!(
+            matches!(action,Some(Action::TaskMenu(key, x, None)) if key=="editor" && (x - pos.x).abs() < 1.)
+        );
     }
 }
 

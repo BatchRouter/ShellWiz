@@ -172,7 +172,7 @@ impl App {
         ctx.request_repaint_after(Duration::from_millis(60));
     }
     pub(super) fn probe_attach(&mut self, ctx: &egui::Context, bar: Rect, popup: Rect) {
-        if self.started.elapsed() > Duration::from_secs(18) {
+        if self.started.elapsed() > Duration::from_secs(28) {
             fail("Shared desktop verification timed out")
         }
         let Some(id) = std::env::args()
@@ -184,6 +184,19 @@ impl App {
         let Some(pid) = std::env::args().nth(3).and_then(|v| v.parse::<u32>().ok()) else {
             fail("Missing shared fixture PID")
         };
+        let Some(extra_pid) = std::env::args()
+            .nth(4)
+            .and_then(|v| v.parse::<u32>().ok())
+            .filter(|v| *v != pid)
+        else {
+            fail("Missing distinct secondary fixture PID")
+        };
+        let other = self
+            .model
+            .tasks
+            .iter()
+            .find(|t| t.pid == extra_pid && t.app == "FileWiz" && native::alive(t.id, t.pid))
+            .map(|t| t.id);
         if !self.model.loaded || self.check.at.elapsed() < Duration::from_millis(320) {
             return;
         }
@@ -239,9 +252,48 @@ impl App {
                 self.model.tasks.retain(|t| t.pid == pid && t.id == id);
                 self.action(crate::Action::MinimizeAll, ctx);
             }
-            6 if unsafe { IsIconic(id as HWND) } == 0 && !self.show_desktop.is_pending() => {
+            6 if unsafe { IsIconic(id as HWND) } == 0
+                && !self.show_desktop.is_pending()
+                && other.is_some() =>
+            {
                 log(
                     "PASS Show desktop minimized and restored the original shared FileWiz fixture.",
+                );
+                self.preview_windows("filewiz".into(), bar.center().x);
+            }
+            7 if self.model.panel == Panel::Previews && hit(popup.center()) && other.is_some() => {
+                let count = self.previews.as_ref().unwrap().live_count();
+                log(&format!(
+                    "PASS grouped preview panel has two FileWiz windows and {count} live DWM thumbnails on the non-input desktop."
+                ));
+                self.action(
+                    crate::Action::TaskMenu(
+                        "filewiz".into(),
+                        bar.center().x,
+                        Some((other.unwrap(), extra_pid)),
+                    ),
+                    ctx,
+                );
+            }
+            8 if self.model.panel == Panel::TaskMenu && hit(popup.center()) => {
+                if self.previews.is_some() || self.app_menu.is_none() {
+                    fail("Preview gallery survived the switch to a window menu");
+                }
+                let Some(other) = other else {
+                    fail("Second fixture was lost before Close window")
+                };
+                self.check.task_id = other;
+                self.action(
+                    crate::Action::WindowOp(crate::tasks::ops::Op::Close, other, extra_pid),
+                    ctx,
+                );
+            }
+            9 if self.model.panel == Panel::Closed
+                && !native::alive(self.check.task_id, extra_pid)
+                && native::alive(id, pid) =>
+            {
+                log(
+                    "PASS Close window closed only the requested FileWiz window after a preview-to-menu transition.",
                 );
                 log(
                     "PASS shared bar found the pre-existing FileWiz window, opened shortcuts, yielded the tray area and returned to Start.",
@@ -330,6 +382,15 @@ impl App {
                     );
                 }
                 13 if self.check.capture(ctx, "window-picker") => {
+                    self.preview_windows("filewiz".into(), bar.center().x);
+                }
+                14 if self.check.capture(ctx, "hover-previews") => {
+                    self.action(
+                        crate::Action::TaskMenu("filewiz".into(), bar.center().x, None),
+                        ctx,
+                    );
+                }
+                15 if self.check.capture(ctx, "task-menu") => {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close)
                 }
                 _ => {}

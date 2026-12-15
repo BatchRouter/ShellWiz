@@ -99,6 +99,7 @@ pub struct View<'a> {
     pub apps: &'a [Entry],
     pub places: &'a [Entry],
     pub pins: &'a [Entry],
+    pub taskbar_pins: Option<&'a [Entry]>,
     pub files: &'a [Entry],
     pub tasks: &'a [Task],
     pub active: isize,
@@ -127,6 +128,9 @@ pub enum Action {
     Pin(Entry),
     MovePin(usize, usize),
     WindowGroup(String, f32),
+    TaskMenu(String, f32, Option<(isize, u32)>),
+    WindowOp(crate::tasks::ops::Op, isize, u32),
+    CloseGroup(Vec<(isize, u32)>),
     Task(isize),
     MinimizeAll,
     Exit,
@@ -141,6 +145,8 @@ pub enum Panel {
     Notifications,
     Closed,
     Windows,
+    Previews,
+    TaskMenu,
     Start,
     Settings,
     Confirm,
@@ -189,6 +195,8 @@ impl StoredPin {
 #[derive(Default, Serialize, Deserialize)]
 struct Preferences {
     pins: Vec<StoredPin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    taskbar_pins: Option<Vec<StoredPin>>,
     #[serde(default)]
     indexed: Option<bool>,
     #[serde(default)]
@@ -198,6 +206,14 @@ struct Preferences {
 }
 
 impl Preferences {
+    fn taskbar_entries(&self) -> Option<Vec<Entry>> {
+        self.taskbar_pins.as_ref().map(|list| {
+            list.iter()
+                .filter_map(StoredPin::entry)
+                .filter(|e| e.kind == Kind::App)
+                .collect()
+        })
+    }
     fn store(&self, path: &Path) -> io::Result<Vec<u8>> {
         let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
         fs::create_dir_all(parent)?;
@@ -263,7 +279,7 @@ impl Preferences {
         latest.theme = settings.theme;
         latest.appearance = settings.appearance;
         for edit in edits.pins {
-            edit.apply(&mut latest.pins, edits.apps);
+            edit.apply(&mut latest, edits.apps);
         }
         let bytes = latest.store(path)?;
         Ok((latest, bytes))
@@ -323,6 +339,7 @@ struct PreferenceEdits<'a> {
 }
 
 enum PinEdit {
+    Taskbar(StoredPin, bool),
     Add(StoredPin),
     Remove(PathBuf),
     Move {
@@ -334,8 +351,25 @@ enum PinEdit {
 }
 
 impl PinEdit {
-    fn apply(&self, pins: &mut Vec<StoredPin>, apps: &[Entry]) {
+    fn apply(&self, prefs: &mut Preferences, apps: &[Entry]) {
+        let pins = &mut prefs.pins;
         match self {
+            Self::Taskbar(pin, add) => {
+                let bar = prefs.taskbar_pins.get_or_insert_with(|| {
+                    pins.iter()
+                        .filter(|pin| pin.kind == "App")
+                        .take(DEFAULT_BAR_PINS)
+                        .cloned()
+                        .collect()
+                });
+                if *add {
+                    if !bar.iter().any(|other| other.path == pin.path) {
+                        bar.push(pin.clone());
+                    }
+                } else {
+                    bar.retain(|other| other.path != pin.path);
+                }
+            }
             Self::Add(pin) => {
                 if !pins.iter().any(|other| other.path == pin.path) {
                     pins.push(pin.clone());
@@ -357,7 +391,10 @@ impl PinEdit {
                     pins.insert(anchor_index + usize::from(*after), pin);
                 }
             }
-            Self::Reset => *pins = stored_defaults(apps),
+            Self::Reset => {
+                *pins = stored_defaults(apps);
+                prefs.taskbar_pins = None;
+            }
         }
     }
 }
@@ -377,6 +414,7 @@ pub struct Model {
     pub apps: Vec<Entry>,
     pub places: Vec<Entry>,
     pub pins: Vec<Entry>,
+    taskbar_pins: Option<Vec<Entry>>,
     pub files: Vec<Entry>,
     pub tasks: Vec<Task>,
     pub active: isize,
@@ -410,6 +448,8 @@ pub struct Model {
     save_when_loaded: bool,
     persist: bool,
 }
+pub const DEFAULT_BAR_PINS: usize = 6;
+
 fn default_pins(apps: &[Entry]) -> Vec<Entry> {
     let mut pins = Vec::new();
     for label in [
@@ -627,6 +667,7 @@ impl Model {
             apps: vec![],
             places: vec![],
             pins: prefs.entries(),
+            taskbar_pins: prefs.taskbar_entries(),
             files: vec![],
             tasks: vec![],
             active: 0,
@@ -653,6 +694,7 @@ impl Model {
             apps: &self.apps,
             places: &self.places,
             pins: &self.pins,
+            taskbar_pins: self.taskbar_pins.as_deref(),
             files: &self.files,
             tasks: &self.tasks,
             active: self.active,
@@ -727,11 +769,12 @@ impl Model {
         let saved = prefs.settings();
         let settings = saved.with_changes(self.saved_settings, self.desktop_settings());
         for edit in &self.pin_edits {
-            edit.apply(&mut prefs.pins, &self.apps);
+            edit.apply(&mut prefs, &self.apps);
         }
         self.prefs_bytes = Some(bytes);
         self.saved_settings = saved;
         self.pins = prefs.entries();
+        self.taskbar_pins = prefs.taskbar_entries();
         self.apply_settings(settings);
     }
 
@@ -761,6 +804,7 @@ impl Model {
                 self.prefs_bytes = Some(bytes);
                 self.pin_edits.clear();
                 self.pins = prefs.entries();
+                self.taskbar_pins = prefs.taskbar_entries();
                 self.apply_settings(self.saved_settings);
             }
             Err(_) => self.message("Couldn’t save your desktop preferences."),
@@ -775,6 +819,7 @@ impl Model {
     }
 
     pub fn reset_pins(&mut self) {
+        self.taskbar_pins = None;
         self.pins = default_pins(&self.apps);
         self.save_pin_edit(PinEdit::Reset);
     }
@@ -788,6 +833,27 @@ impl Model {
                 after,
             });
         }
+    }
+    pub fn pin_taskbar(&mut self, entry: Entry) {
+        if entry.kind != Kind::App || !catalog::valid_path(&entry) {
+            return;
+        }
+        let bar = self.taskbar_pins.get_or_insert_with(|| {
+            self.pins
+                .iter()
+                .filter(|item| item.kind == Kind::App)
+                .take(DEFAULT_BAR_PINS)
+                .cloned()
+                .collect()
+        });
+        let add = !bar.iter().any(|item| item.path == entry.path);
+        let edit = PinEdit::Taskbar(StoredPin::from(&entry), add);
+        if add {
+            bar.push(entry);
+        } else {
+            bar.retain(|item| item.path != entry.path);
+        }
+        self.save_pin_edit(edit);
     }
     pub fn pin(&mut self, entry: Entry) {
         let edit = if let Some(i) = self.pins.iter().position(|p| p.path == entry.path) {
@@ -1016,6 +1082,33 @@ mod tests {
         assert_eq!(persisted.appearance, prefs.appearance);
         assert_eq!(persisted.theme, 2);
         assert_eq!(persisted.pins[0].path, root);
+    }
+
+    #[test]
+    fn taskbar_edits_survive_independent_start_changes_and_reset() {
+        let root = temporary_profile();
+        let apps: Vec<_> = (0..8)
+            .map(|n| test_entry(&root, &format!("App{n}")))
+            .collect();
+        let mut prefs = Preferences {
+            pins: apps.iter().map(StoredPin::from).collect(),
+            ..Default::default()
+        };
+        assert!(prefs.taskbar_entries().is_none());
+        PinEdit::Taskbar(StoredPin::from(&apps[7]), true).apply(&mut prefs, &apps);
+        assert_eq!(prefs.taskbar_entries().unwrap().len(), 7);
+        PinEdit::Taskbar(StoredPin::from(&apps[0]), false).apply(&mut prefs, &apps);
+        assert_eq!(prefs.entries(), apps);
+        PinEdit::Remove(apps[7].path.clone()).apply(&mut prefs, &apps);
+        let stored: Preferences =
+            serde_json::from_slice(&serde_json::to_vec(&prefs).unwrap()).unwrap();
+        let bar = stored.taskbar_entries().unwrap();
+        assert_eq!(bar.len(), 6);
+        assert_eq!(bar.last(), Some(&apps[7]));
+        assert!(!bar.contains(&apps[0]));
+        PinEdit::Reset.apply(&mut prefs, &apps);
+        assert!(prefs.taskbar_entries().is_none());
+        fs::remove_dir(&root).unwrap();
     }
 
     #[test]

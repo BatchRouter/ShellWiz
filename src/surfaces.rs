@@ -22,6 +22,10 @@ mod search_filters;
 use search_filters::Scope;
 mod window_picker;
 pub(crate) use window_picker::WindowPicker;
+mod previews;
+pub(crate) use previews::Previews;
+mod app_menu;
+pub(crate) use app_menu::AppMenu;
 
 fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
@@ -31,6 +35,7 @@ const TASK_PITCH: f32 = 42.0;
 const TASK_HEIGHT: f32 = 38.0;
 
 pub struct Surfaces {
+    pub hovered_group: Option<(String, f32)>,
     pub query: String,
     scope: Scope,
     all_apps: bool,
@@ -42,6 +47,7 @@ pub struct Surfaces {
 impl Default for Surfaces {
     fn default() -> Self {
         Self {
+            hovered_group: None,
             query: String::new(),
             scope: Scope::All,
             all_apps: false,
@@ -102,6 +108,7 @@ impl Surfaces {
         indicators: impl FnOnce(&mut Ui, Rect) -> String,
     ) -> Option<Action> {
         let surface = ui.max_rect();
+        self.hovered_group = None;
         let show_date = data.appearance.show_date && !data.date.is_empty();
         let clock_width =
             taskbar_clock_width(ui.painter(), data.clock, show_date.then_some(data.date));
@@ -170,8 +177,14 @@ impl Surfaces {
                                     {
                                         picker.follow(slot, app_strip);
                                     }
-                                    action = bar_app(ui, slot.shrink2(vec2(1.0, 0.0)), app, data)
-                                        .or(action);
+                                    action = bar_app(
+                                        ui,
+                                        slot.shrink2(vec2(1.0, 0.0)),
+                                        app,
+                                        data,
+                                        &mut self.hovered_group,
+                                    )
+                                    .or(action);
                                 }
                                 action
                             })
@@ -1539,11 +1552,16 @@ impl BarApp<'_> {
 
 fn bar_apps<'a>(data: &View<'a>) -> Vec<BarApp<'a>> {
     let mut groups: Vec<BarApp<'_>> = Vec::new();
-    for pin in data
-        .pins
+    let pins = data.taskbar_pins.unwrap_or(data.pins);
+    let limit = if data.taskbar_pins.is_some() {
+        pins.len()
+    } else {
+        crate::model::DEFAULT_BAR_PINS
+    };
+    for pin in pins
         .iter()
         .filter(|entry| entry.kind == Kind::App)
-        .take(6)
+        .take(limit)
     {
         let key = app_key(&pin.label);
         if groups.iter().all(|group| group.key != key) {
@@ -1612,7 +1630,13 @@ fn app_key(label: &str) -> String {
     }
 }
 
-fn bar_app(ui: &Ui, rect: Rect, app: &BarApp<'_>, data: &View<'_>) -> Option<Action> {
+fn bar_app(
+    ui: &Ui,
+    rect: Rect,
+    app: &BarApp<'_>,
+    data: &View<'_>,
+    hovered: &mut Option<(String, f32)>,
+) -> Option<Action> {
     let window = app
         .windows
         .iter()
@@ -1659,25 +1683,26 @@ fn bar_app(ui: &Ui, rect: Rect, app: &BarApp<'_>, data: &View<'_>) -> Option<Act
     if !app.windows.is_empty() {
         running_indicator(painter, rect, active, app.windows.len() > 1);
     }
-    let tooltip = if let [window] = app.windows.as_slice() {
-        window.title.clone()
-    } else if app.windows.len() > 1 {
-        format!(
-            "{label} · {} open windows\nClick to choose a window. Ctrl+click to cycle.",
-            app.windows.len()
-        )
+    let anchor = rect.intersect(ui.clip_rect()).center().x;
+    if response.secondary_clicked() {
+        return Some(Action::TaskMenu(app.key.clone(), anchor, None));
+    }
+    if matches!(data.panel, Panel::Closed | Panel::Previews)
+        && app.windows.len() > 1
+        && response.hovered()
+        && !ui.input(|i| i.pointer.any_down())
+    {
+        *hovered = Some((app.key.clone(), anchor));
+    }
+    let response = if data.panel == Panel::Closed && app.windows.len() <= 1 {
+        response.on_hover_text(window.map_or(label, |task| task.title.as_str()))
     } else {
-        label.to_owned()
+        response
     };
-    let response = response.on_hover_text(tooltip);
     if response.clicked() {
         let cycle = response.clicked_by(egui::PointerButton::Primary)
             && ui.input(|input| input.modifiers.ctrl);
-        return app.click_action(
-            data.active,
-            rect.intersect(ui.clip_rect()).center().x,
-            cycle,
-        );
+        return app.click_action(data.active, anchor, cycle);
     }
     None
 }
@@ -2217,6 +2242,7 @@ mod tests {
             minimized: false,
         }];
         let data = View {
+            taskbar_pins: None,
             apps: &apps,
             places: &places,
             pins: &[],
@@ -2521,6 +2547,7 @@ mod tests {
             },
         ];
         let data = View {
+            taskbar_pins: None,
             apps: &[],
             places: &[],
             pins: &pins,
