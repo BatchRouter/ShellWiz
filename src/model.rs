@@ -47,6 +47,7 @@ pub struct Appearance {
     pub search: SearchStyle,
     pub show_pins: bool,
     pub sunset_icons: bool,
+    pub replace_taskbar: bool,
     pub show_date: bool,
     pub clock_12h: bool,
     pub desktop_clock: bool,
@@ -61,6 +62,7 @@ impl Default for Appearance {
             search: SearchStyle::Box,
             show_pins: true,
             sunset_icons: true,
+            replace_taskbar: true,
             show_date: true,
             clock_12h: false,
             desktop_clock: true,
@@ -302,6 +304,7 @@ impl DesktopSettings {
                 search: field!(search),
                 show_pins: field!(show_pins),
                 sunset_icons: field!(sunset_icons),
+                replace_taskbar: field!(replace_taskbar),
                 show_date: field!(show_date),
                 clock_12h: field!(clock_12h),
                 desktop_clock: field!(desktop_clock),
@@ -367,6 +370,8 @@ enum Event {
     Results(u64, Result<Vec<Entry>, String>),
 }
 pub struct Model {
+    pub shell_mode: crate::replacement::Status,
+    pub signin: Option<shellwiz::signin::SignInStatus>,
     pub settings: wiz_ui::settings::SettingsState,
     pub theme_error: Option<String>,
     pub apps: Vec<Entry>,
@@ -602,6 +607,8 @@ impl Model {
             async_sources(ctx, session, wallpaper, verify, capture, latest.clone());
         Self {
             settings: wiz_ui::settings::SettingsState::on_page("themes"),
+            shell_mode: Default::default(),
+            signin: None,
             theme_error: None,
             event_rx,
             query_tx,
@@ -696,7 +703,7 @@ impl Model {
     }
 
     fn refresh_preferences(&mut self, ctx: &egui::Context) {
-        if !self.persist || !self.shared {
+        if !self.persist || !(self.shared || self.session) {
             return;
         }
         let now = Instant::now();

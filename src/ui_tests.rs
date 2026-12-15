@@ -487,6 +487,28 @@ impl Personalization {
 }
 
 #[test]
+fn taskbar_replacement_is_a_distinct_account_setting() {
+    let mut settings = Personalization::new();
+    settings.model.shared = true;
+    settings.model.session = false;
+    settings.model.shell_mode = crate::replacement::Status::Active;
+    settings.model.signin = Some(shellwiz::signin::SignInStatus {
+        install: Err("Test installation".into()),
+        policy: Ok(shellwiz::signin::PolicyState::Unset),
+    });
+    settings.click("Windows shell");
+    let frame = settings.frame([]);
+    assert!(find_button_bounds(&frame, "Exit ShellWiz").is_some());
+    assert!(find_button_bounds(&frame, "Copy installed path").is_none());
+    settings.click("Replace Windows taskbar");
+    assert!(!settings.model.appearance.replace_taskbar);
+    settings.click("Reset appearance");
+    assert!(!settings.model.appearance.replace_taskbar);
+    settings.click("Replace Windows taskbar");
+    assert!(settings.model.appearance.replace_taskbar);
+}
+
+#[test]
 fn personalization_can_restore_native_icons() {
     let mut settings = Personalization::new();
     assert!(settings.model.appearance.sunset_icons);

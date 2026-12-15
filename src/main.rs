@@ -13,12 +13,14 @@ mod desktop;
 mod model;
 mod native;
 mod package_icon;
+mod replacement;
 mod session;
 mod show_desktop;
 mod sunset;
 mod surfaces;
 mod tasks;
 mod tray;
+mod tray_guard;
 mod verify;
 mod win_key;
 use eframe::egui::{self, Rect, Ui, UiBuilder, pos2, vec2};
@@ -88,6 +90,7 @@ fn main() {
                     | "--current"
                     | "--keep-snap-assist"
                     | "--native-start"
+                    | "--overlay"
                     | "--preview"
                     | "--desktop"
             )
@@ -104,6 +107,7 @@ fn dispatch() -> Result<(), String> {
     let arg = env::args().nth(1);
     let mode = match arg.as_deref() {
         Some("--snap-guard") => return snap_pref::run_guard(),
+        Some("--tray-guard") => return tray_guard::run_guard(),
         Some("--verify-current") => return current::read_only_check(),
         Some("--verify-attach") => return session::verify_attach(),
         Some("--attach-probe") => {
@@ -114,8 +118,13 @@ fn dispatch() -> Result<(), String> {
         Some("--capture-setup") => return session::companion("ShellWizSetup.exe", "--capture"),
         Some("--keys") => Mode::Keys,
         Some("--listen-win") => return win_key::run_listener(),
-        Some("--display-bar") => Mode::Secondary,
-        Some("--current" | "--keep-snap-assist" | "--native-start") => Mode::Current,
+        Some("--display-bar") => {
+            if has("--verify-shell") {
+                session::ensure_probe_desktop()?;
+            }
+            Mode::Secondary
+        }
+        Some("--current" | "--keep-snap-assist" | "--native-start" | "--overlay") => Mode::Current,
         Some("--preflight") => {
             session::check_watchdog_job()?;
             log("Current job allows a session watchdog.");
@@ -164,7 +173,8 @@ fn dispatch() -> Result<(), String> {
         Some("--preview" | "--compact") => Mode::Preview,
         _ => {
             return Err(
-                "Unknown mode. Try --current, --preview, --session, --desktop or --bar.".into(),
+                "Unknown mode. Try --current, --overlay, --preview, --session, --desktop or --bar."
+                    .into(),
             );
         }
     };
@@ -193,8 +203,10 @@ fn dispatch() -> Result<(), String> {
     if verify || capture {
         log(&format!("Starting {mode:?}"))
     }
-    let (bars, display) = if mode.overlay() && !verify && !capture {
-        let (bars, display) = bars::Bars::new(mode == Mode::Secondary)?;
+    let standalone = (mode == Mode::Shell && has("--standalone"))
+        || (mode == Mode::Secondary && has(bars::STANDALONE_FLAG));
+    let (bars, display) = if (standalone || (mode.overlay() && !verify)) && !capture {
+        let (bars, display) = bars::Bars::new(mode == Mode::Secondary, standalone, verify)?;
         (Some(bars), display)
     } else {
         (None, None)
@@ -283,10 +295,10 @@ fn dispatch() -> Result<(), String> {
             let mut host = native::Host::new(
                 hwnd,
                 mode.floating(),
-                mode == Mode::Shell,
+                mode == Mode::Shell || standalone,
                 mode.background(),
-                !capture && !mode.background() && !verify,
-                mode.overlay() || mode == Mode::Keys,
+                !capture && !mode.background() && !verify && mode != Mode::Secondary,
+                (mode.overlay() && !standalone) || mode == Mode::Keys,
                 display,
             );
             if let Mode::Backdrop(parent, pid) = mode {
@@ -305,11 +317,18 @@ fn dispatch() -> Result<(), String> {
             }
             let mut model = Model::new(
                 &cc.egui_ctx,
-                mode.session(),
+                mode.session() || standalone,
                 mode.background(),
                 verify || capture,
             );
-            model.shared = mode.shared();
+            model.shared = mode.shared() && !standalone;
+            let replacement = replacement::Controller::new(
+                mode,
+                standalone,
+                verify || capture,
+                has(bars::OVERLAY_FLAG),
+            );
+            model.shell_mode = replacement.status;
             model.theme_error = theme_error;
             model.hotkey = host.hotkey.into();
             let bindings = (mode.floating() && mode != Mode::Secondary && !verify)
@@ -351,6 +370,7 @@ fn dispatch() -> Result<(), String> {
             }
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();
             Ok(Box::new(App {
+                replacement,
                 win_key,
                 bars,
                 return_focus: None,
@@ -397,6 +417,7 @@ fn dispatch() -> Result<(), String> {
 type LaunchResult = Result<Option<std::process::Child>, String>;
 
 struct App {
+    replacement: replacement::Controller,
     win_key: Option<win_key::Listener>,
     bars: Option<bars::Bars>,
     return_focus: Option<(isize, u32)>,
@@ -514,7 +535,11 @@ impl App {
     }
 
     fn panel(&mut self, new: Panel) {
-        if self.mode.overlay() && !self.verify && !self.capture {
+        if new != Panel::Settings {
+            self.model.signin = None;
+        }
+        let interactive = self.mode.overlay() || self.mode == Mode::Shell;
+        if interactive && !self.verify && !self.capture {
             if new == Panel::Closed {
                 if let Some((origin, pid)) = self.return_focus.take()
                     && tasks::foreground() == self.host.handle
@@ -537,14 +562,14 @@ impl App {
         self.model.query("");
         self.opened = Instant::now();
         self.unfocused_start = None;
-        if self.mode.overlay() && new != Panel::Closed {
+        if interactive && new != Panel::Closed {
             self.host.conceal(false);
             self.host.raise_without_focus();
         }
         let activate = new != Panel::Closed && !self.verify && !self.capture;
         if activate
             && !native::focus(self.host.handle)
-            && self.mode.overlay()
+            && interactive
             && matches!(new, Panel::Start | Panel::Windows)
         {
             // Windows can refuse activation while a different application
@@ -563,7 +588,7 @@ impl App {
         self.action_serial = self.action_serial.wrapping_add(1);
         let menu_was_open = self.model.panel != Panel::Closed;
         match action {
-            Action::Notifications if self.mode.shared() => {
+            Action::Notifications if self.model.shared => {
                 self.panel(Panel::Closed);
                 self.current.notices();
             }
@@ -873,7 +898,7 @@ impl eframe::App for App {
             }
         }
         if (self.bindings.is_some() || self.mode == Mode::Secondary)
-            && let Some(e) = self.snap.update(&ctx, self.mode == Mode::Shell)
+            && let Some(e) = self.snap.update(&ctx, self.host.session)
         {
             self.model.message(e);
         }
@@ -924,10 +949,14 @@ impl eframe::App for App {
             self.action(Action::Toggle, &ctx);
         }
         match native::toggle_requested() {
-            code if self.mode == Mode::Current && code == bars::EXIT as i32 => {
+            code if matches!(self.mode, Mode::Current | Mode::Shell)
+                && code == bars::EXIT as i32 =>
+            {
                 self.action(Action::Exit, &ctx)
             }
-            code if self.mode == Mode::Current && code == bars::SHOW_DESKTOP as i32 => {
+            code if matches!(self.mode, Mode::Current | Mode::Shell)
+                && code == bars::SHOW_DESKTOP as i32 =>
+            {
                 self.action(Action::MinimizeAll, &ctx)
             }
             31 if self.mode == Mode::Shell => self.action(Action::Notifications, &ctx),
@@ -950,12 +979,14 @@ impl eframe::App for App {
             }
             _ => {}
         }
-        if self.mode.shared()
+        if self.model.shared
+            && !self.capture
             && let Err(e) = self.current.poll(
                 &mut self.host,
                 &ctx,
                 self.mode == Mode::Keys,
                 self.model.panel == Panel::Closed,
+                self.replacement.active(),
             )
         {
             self.model.message(e);
@@ -1008,7 +1039,7 @@ impl eframe::App for App {
         }
         let mut action = None;
         if self.mode.floating() {
-            if self.mode == Mode::Shell {
+            if self.host.session {
                 let active = tasks::foreground();
                 let app = self
                     .model
@@ -1088,6 +1119,12 @@ impl eframe::App for App {
                 ctx.pixels_per_point(),
                 native::tooltip_bounds(&ctx),
             );
+            self.replacement.sync(
+                &self.host,
+                self.model.appearance.replace_taskbar,
+                self.current.handing_off(),
+            );
+            self.model.shell_mode = self.replacement.status;
         }
         if let Some(a) = action {
             self.action(a, &ctx)

@@ -1,5 +1,5 @@
-//! Integration with Explorer on the existing input desktop. Never hide,
-//! terminate, reparent or change the Windows taskbar and other people's windows.
+//! Focus, handoff and layout on the current desktop. Only the separate
+//! tray guard can change the visibility of an Explorer taskbar.
 use std::{
     mem::size_of,
     ptr::null_mut,
@@ -128,6 +128,9 @@ pub struct Desktop {
     order_check: Option<Instant>,
 }
 impl Desktop {
+    pub fn handing_off(&self) -> bool {
+        !matches!(self.tray, TrayHandoff::Idle)
+    }
     pub fn show_tray(&mut self) {
         self.tray = TrayHandoff::Waiting(Instant::now() + Duration::from_millis(2500));
     }
@@ -140,6 +143,7 @@ impl Desktop {
         ctx: &eframe::egui::Context,
         keys_only: bool,
         closed: bool,
+        replacing: bool,
     ) -> Result<(), String> {
         let now = Instant::now();
         if let Some(deadline) = self.notify {
@@ -206,10 +210,11 @@ impl Desktop {
         // prolong a handoff if the user requested the native tray.
         let over_tray = hover == NativeSurface::Tray && explicit_handoff;
         let in_flyout = hover == NativeSurface::Flyout || active == NativeSurface::Flyout;
-        if self
-            .tray
-            .update(now, over_tray || in_flyout || self.native_keyboard_focus)
-        {
+        if self.tray.update(
+            now,
+            (!replacing || explicit_handoff)
+                && (over_tray || in_flyout || self.native_keyboard_focus),
+        ) {
             self.edge.reset();
             self.present(host, Visibility::Yielded, foreground, tray);
             ctx.request_repaint_after(Duration::from_millis(60));
@@ -249,7 +254,10 @@ impl Desktop {
         // when it actually moved ahead. Never take keyboard focus.
         let check = self.check_order(visibility, changed || foreground_changed, Instant::now());
         if (visibility == Visibility::Edge && changed)
-            || (check && tray != 0 && !host.covering(tray))
+            || (check
+                && tray != 0
+                && unsafe { IsWindowVisible(tray as _) } != 0
+                && !host.covering(tray))
         {
             host.raise_without_focus();
         }

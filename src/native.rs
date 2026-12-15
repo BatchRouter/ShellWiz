@@ -471,6 +471,17 @@ impl Host {
     pub fn conceal(&mut self, hidden: bool) {
         self.hidden_by_app = hidden;
     }
+    /// Do not lease a Windows taskbar until we have placed and shaped our
+    /// window on this monitor. A deliberately empty fullscreen region is OK.
+    pub fn placed(&self) -> bool {
+        let screen = self.location().0;
+        let window = positioned(self.handle);
+        self.last_shape.is_some()
+            && window.bottom == screen.bottom
+            && window.left == screen.left
+            && window.right == screen.right
+            && window.bottom > window.top
+    }
     pub fn covering(&self, tray: isize) -> bool {
         // Walk from this monitor's Explorer tray towards the front of the z order.
         let mut cur = tray as HWND;
@@ -551,11 +562,11 @@ impl Host {
     }
     // An Explorer-free desktop may have no reserved work area. Never change
     // SPI_SETWORKAREA for the user's other desktops. Yield to covering apps,
-    // with an edge reveal while the pointer is over the primary display.
+    // with an edge reveal on each bar's own display.
     pub fn yield_to_app(&mut self, panel: Panel, active: Option<isize>, px: f32) {
         let hidden = panel == Panel::Closed
             && active.is_some_and(|id| {
-                let screen = primary();
+                let screen = self.location().0;
                 let height = (crate::BAR_H * px).round() as i32;
                 let mut cursor = POINT::default();
                 let pointer = (unsafe { GetCursorPos(&mut cursor) } != 0).then_some(cursor);
