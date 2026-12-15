@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en" data-product="shellwiz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>ShellWiz | Windows 11 preview</title>
+  <meta name="description" content="Search apps, switch windows, snap layouts and give compatible Wiz tools a shared palette. Start with the Windows apps and desktop you already have open.">
+  <link rel="canonical" href="https://batchrouter.github.io/ShellWiz/">
+  <link rel="stylesheet" href="assets/product.css">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ShellWiz | Windows 11 preview">
+  <meta property="og:description" content="Search apps, switch windows, snap layouts and give compatible Wiz tools a shared palette. Start with the Windows apps and desktop you already have open.">
+  <meta property="og:url" content="https://batchrouter.github.io/ShellWiz/">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <nav class="frame nav" aria-label="Main navigation">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true"></span>ShellWiz</a>
+      <div class="nav-links">
+        <a href="#quick-start">Quick start</a>
+        <a href="https://batchrouter.github.io/StartWiz/#downloads">Wiz tools</a>
+        <a href="https://github.com/BatchRouter/ShellWiz">GitHub</a>
+      </div>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="page-title">
+      <div class="frame hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">Windows 11 x64 · v0.1.0 preview</p>
+          <h1 id="page-title">Make the Windows taskbar yours</h1>
+          <p>Search apps, switch windows, snap layouts and give compatible Wiz tools a shared palette. Start with the Windows apps and desktop you already have open.</p>
+          <div class="actions">
+            <a class="button button-primary" href="https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.0/ShellWiz-windows-x64.zip"><span aria-hidden="true">↓</span> Download Windows ZIP</a>
+            <a href="https://github.com/BatchRouter/ShellWiz/releases/tag/v0.1.0">Release notes</a>
+          </div>
+        </div>
+        <figure>
+          <img class="capture" src="themes.png" width="1360" height="820" alt="ShellWiz desktop with the Rose theme and the Themes page open"><figcaption>ShellWiz personalization and the Rose desktop theme.</figcaption>
+        </figure>
+      </div>
+    </section>
+    <div class="frame">
+      <section class="section" aria-labelledby="features-title">
+        <h2 id="features-title">What ShellWiz does</h2>
+        <div class="feature-grid">
+          <div class="feature-card"><span class="feature-glyph" aria-hidden="true">⌕</span><h3>Find apps and windows</h3><p>Type an app name, initials or a window title. A compatible SearchWiz installation can add indexed filenames.</p></div>
+          <div class="feature-card"><span class="feature-glyph" aria-hidden="true">◫</span><h3>Snap an active window</h3><p>Choose a half, third or corner layout with the Wiz picker. The regular Windows Snap controls keep working on the current desktop.</p></div>
+          <div class="feature-card"><span class="feature-glyph" aria-hidden="true">◩</span><h3>Personalize the taskbar</h3><p>Switch Start styles and alignment, set the clock format and apply a shared palette to compatible Wiz apps.</p></div>
+        </div>
+      </section>
+      <section class="section" id="quick-start" aria-labelledby="quick-start-title">
+        <h2 id="quick-start-title">Quick start</h2>
+        <ol class="steps">
+          <li><strong>Extract the entire ZIP.</strong>Run <code>ShellWiz.exe</code> for a portable session, or <code>ShellWizSetup.exe</code> to install ShellWiz and its companions for your account.</li>
+          <li><strong>Open ShellWiz while Explorer is running.</strong>Your existing apps stay open. Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> or click Start to search. Press Enter to open a result.</li>
+          <li><strong>Right-click Start and choose Personalization.</strong>Change the theme, Start icon or alignment. To return to the regular taskbar, choose <strong>Exit ShellWiz</strong> from Desktop shortcuts.</li>
+        </ol>
+      </section>
+      <section class="section" aria-labelledby="detail-title">
+        <div class="detail-grid">
+          <div><h2 id="detail-title">Pick a layout and keep working</h2><p>Open <strong>Desktop shortcuts → Snap layouts</strong> or press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Z</kbd>. Use the arrow keys and Enter, or click a region. Escape dismisses the picker.</p><p>ShellWiz normally runs over the existing taskbar. An experimental separate desktop is available with <code>--session</code>. Use <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F11</kbd> to return.</p></div>
+          <figure><img class="capture" src="snap.png" width="564" height="237" loading="lazy" alt="ShellWiz snap picker showing halves, corners and thirds"><figcaption>The Wiz picker places one window at a time.</figcaption></figure>
+        </div>
+      </section>
+      <section class="section" id="preview" aria-labelledby="preview-title">
+        <h2 id="preview-title">Preview limits</h2>
+        <ul class="preview-notes">
+          <li><strong>Explorer mode.</strong> Setup leaves Explorer and sign-in configuration in place. The standalone shell mode has yet to be verified at sign-in.</li>
+          <li><strong>Windows integration.</strong> The current desktop relies on Explorer for standard shortcuts, notifications and tray apps. Preview and independent modes have limited tray and notification support.</li>
+          <li><strong>Displays and apps.</strong> The taskbar targets the primary display. Some apps may reopen on the original Windows desktop when launched from the experimental separate desktop.</li>
+        </ul>
+        <p>This Windows preview is unsigned. Compare the ZIP with the <a href="https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.0/SHA256SUMS">SHA-256 checksums</a> before extracting it.</p>
+        <p>See the <a href="https://github.com/BatchRouter/ShellWiz#readme">source and build instructions</a> for more detail.</p>
+      </section>
+      <section class="section" aria-labelledby="related-title">
+        <h2 id="related-title">The Wiz family</h2>
+        <ul class="next-grid">
+          <li class="feature-card"><a href="https://github.com/BatchRouter/FileWiz">FileWiz</a><p>Browse folders and preview files.</p></li>
+          <li class="feature-card"><a href="https://github.com/BatchRouter/KeyWiz">KeyWiz</a><p>Set shortcuts for Wiz actions.</p></li>
+          <li class="feature-card"><a href="https://github.com/BatchRouter/DesignWiz">DesignWiz</a><p>Explore the common UI and palettes.</p></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <div class="frame footer-line">
+      <p>ShellWiz is part of the Wiz family from <a href="https://batchrouter.com">BatchRouter</a>.</p>
+      <p><a href="https://batchrouter.github.io/StartWiz/#downloads">More Wiz tools</a> · <a href="https://github.com/BatchRouter/ShellWiz">Source</a></p>
+    </div>
+  </footer>
+</body>
+</html>
