@@ -112,3 +112,8 @@ Use stable Rust on native x64 Windows with a Windows resource compiler. The supp
 From a source checkout, run `cargo build --release --locked --bins` for ShellWiz and its installer. To build the portable bundle including both companions, run `.\scripts\package.ps1` from PowerShell 7. It verifies formatting, Clippy, tests, release builds, x64 packaging, setup staging, KeyWiz, a pre-existing window and both independent desktop paths. It writes the ZIP with a SHA-256 checksum. The native probes use disposable non-input desktops, exercise FileWiz with temporary fixtures and leave the clipboard alone. They expect a source checkout and an interactive Windows session.
 
 For screenshots run `.\dist\ShellWiz.exe --capture`, with optional `--compact` or `--left`. The compact capture showcases Mint. The left layout showcases Rose, Spark and a 12-hour clock. Captures include the taskbar, Start, Personalization, calendar, Quick settings, notifications and Desktop shortcuts. They use the app renderer and exclude personal window titles and indexed file results. These commands do not change the active desktop. Screenshots are saved locally in the ignored `evidence` folder.
+
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch and checks. Use [SECURITY.md](SECURITY.md) for private vulnerability reports.
