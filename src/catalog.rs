@@ -33,13 +33,84 @@ const TOOL_MANIFEST: &str = ".shellwiz-tool.json";
 const MAX_MANIFEST_BYTES: u64 = 16 * 1024;
 const SEARCHWIZ_TOOL: &str = "searchwiz";
 const SEARCHWIZ_EXE: &str = "searchwiz.exe";
-const MANAGED_DESKTOP_APPS: &[(&str, &str, &str)] = &[
-    ("apiwiz", "ApiWiz", "apiwiz.exe"),
-    ("diskwiz", "DiskWiz", "diskwiz.exe"),
-    (SEARCHWIZ_TOOL, "SearchWiz", SEARCHWIZ_EXE),
-    ("spacewiz", "SpaceWiz", "spacewiz.exe"),
-    ("zipwiz", "ZipWiz", "zipwiz-desktop.exe"),
+struct DesktopTool {
+    id: &'static str,
+    name: &'static str,
+    executables: &'static [&'static str],
+    desktop_since: [u64; 3],
+    desktop_subcommand: bool,
+}
+
+impl DesktopTool {
+    const fn new(
+        id: &'static str,
+        name: &'static str,
+        executables: &'static [&'static str],
+        desktop_since: [u64; 3],
+    ) -> Self {
+        Self {
+            id,
+            name,
+            executables,
+            desktop_since,
+            desktop_subcommand: false,
+        }
+    }
+
+    const fn with_desktop_subcommand(mut self) -> Self {
+        self.desktop_subcommand = true;
+        self
+    }
+}
+
+const DESKTOP_TOOLS: &[DesktopTool] = &[
+    DesktopTool::new("apiwiz", "ApiWiz", &["awz.exe", "apiwiz.exe"], [0, 0, 0])
+        .with_desktop_subcommand(),
+    DesktopTool::new("benchwiz", "BenchWiz", &["bwiz.exe"], [0, 2, 0]).with_desktop_subcommand(),
+    DesktopTool::new("copywiz", "CopyWiz", &["copywiz-desktop.exe"], [0, 5, 0]),
+    DesktopTool::new("diskwiz", "DiskWiz", &["dwz.exe", "diskwiz.exe"], [0, 0, 0])
+        .with_desktop_subcommand(),
+    DesktopTool::new("grepwiz", "GrepWiz", &["gwz.exe"], [0, 2, 0]).with_desktop_subcommand(),
+    DesktopTool::new("hashwiz", "HashWiz", &["hwz.exe"], [0, 2, 0]).with_desktop_subcommand(),
+    DesktopTool::new("mcpwiz", "McpWiz", &["mwz.exe"], [0, 3, 0]).with_desktop_subcommand(),
+    DesktopTool::new(SEARCHWIZ_TOOL, "SearchWiz", &[SEARCHWIZ_EXE], [0, 0, 0]),
+    DesktopTool::new("spacewiz", "SpaceWiz", &["spacewiz.exe"], [0, 0, 0]),
+    DesktopTool::new("watchwiz", "WatchWiz", &["wwz.exe"], [0, 2, 0]).with_desktop_subcommand(),
+    DesktopTool::new("zipwiz", "ZipWiz", &["zipwiz-desktop.exe"], [0, 0, 0]),
 ];
+
+/// The desktop executable candidates for this release, in preference order.
+pub fn desktop_executables(id: &str, tag: &str) -> &'static [&'static str] {
+    let Some(version) = managed_version(tag) else {
+        return &[];
+    };
+    DESKTOP_TOOLS
+        .iter()
+        .find(|tool| tool.id == id && version >= tool.desktop_since)
+        .map_or(&[], |tool| tool.executables)
+}
+
+fn desktop_arguments(path: &Path) -> &'static [&'static str] {
+    if path.file_name().is_some_and(|name| {
+        DESKTOP_TOOLS
+            .iter()
+            .any(|tool| tool.desktop_subcommand && name.eq_ignore_ascii_case(tool.executables[0]))
+    }) {
+        &["desktop"]
+    } else {
+        &[]
+    }
+}
+
+/// Prepare the product's desktop invocation without starting a process.
+pub fn desktop_command(path: &Path) -> Command {
+    let mut command = Command::new(path);
+    let arguments = desktop_arguments(path);
+    if !arguments.is_empty() {
+        command.args(arguments).creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -60,21 +131,23 @@ pub fn apps() -> Vec<Entry> {
     if let Some(local) = known_folder(&FOLDERID_LocalAppData) {
         let programs = local.join("Programs");
         if let Some(root) = managed_tools_root(&programs) {
-            for &(id, label, executable) in MANAGED_DESKTOP_APPS {
-                if let Some(tool) = latest_managed_app(&root, id, executable) {
-                    add_app(&mut entries, label.to_owned(), tool.launch_path);
+            for app in DESKTOP_TOOLS {
+                if let Some(tool) = latest_managed_app(&root, app.id) {
+                    add_app(&mut entries, app.name.to_owned(), tool.launch_path);
+                }
+            }
+        }
+        for app in DESKTOP_TOOLS {
+            for executable in app.executables {
+                for base in [&programs, &local] {
+                    add_executable(&mut entries, app.name, base.join(app.name).join(executable));
                 }
             }
         }
         for (label, binary) in [
-            ("ApiWiz", "ApiWiz/apiwiz.exe"),
-            ("DiskWiz", "DiskWiz/diskwiz.exe"),
             ("FindWiz", "FindWiz/findwiz.exe"),
             ("FindWiz", "SearchWiz/findwiz.exe"),
-            ("SearchWiz", "SearchWiz/searchwiz.exe"),
-            ("SpaceWiz", "SpaceWiz/spacewiz.exe"),
             ("TaskWiz", "TaskWiz/taskwiz.exe"),
-            ("ZipWiz", "ZipWiz/zipwiz-desktop.exe"),
         ] {
             add_executable(&mut entries, label, programs.join(binary));
         }
@@ -150,6 +223,11 @@ pub fn launch(entry: &Entry) -> Result<(), String> {
     if !valid_path(entry) || path.contains(&0) {
         return Err("The selected item has an invalid path.".into());
     }
+    let arguments = if entry.kind == Kind::App {
+        desktop_arguments(&entry.path)
+    } else {
+        &[]
+    };
     if entry.path.is_absolute()
         && entry.kind != Kind::Folder
         && entry
@@ -157,7 +235,12 @@ pub fn launch(entry: &Entry) -> Result<(), String> {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
     {
-        match Command::new(&entry.path).spawn() {
+        let mut command = if entry.kind == Kind::App {
+            desktop_command(&entry.path)
+        } else {
+            Command::new(&entry.path)
+        };
+        match command.spawn() {
             Ok(_) => return Ok(()),
             Err(error) if error.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED as i32) => {}
             Err(error) => {
@@ -193,12 +276,17 @@ pub fn launch(entry: &Entry) -> Result<(), String> {
             .map_err(|error| format!("Windows could not activate the selected app ({error})."));
     }
     let open = [b'o' as u16, b'p' as u16, b'e' as u16, b'n' as u16, 0];
+    let parameters = if arguments.is_empty() {
+        null()
+    } else {
+        windows_sys::core::w!("desktop")
+    };
     let result = unsafe {
         ShellExecuteW(
             null_mut(),
             open.as_ptr(),
             path.as_ptr(),
-            null(),
+            parameters,
             null(),
             SW_SHOWNORMAL,
         )
@@ -327,7 +415,7 @@ fn searchwiz_cli() -> Option<PathBuf> {
 
 fn managed_searchwiz_cli(programs: &Path) -> Option<PathBuf> {
     if let Some(root) = managed_tools_root(programs)
-        && let Some(tool) = latest_managed_app(&root, SEARCHWIZ_TOOL, SEARCHWIZ_EXE)
+        && let Some(tool) = latest_managed_app(&root, SEARCHWIZ_TOOL)
     {
         let bundled = tool.launch_path.with_file_name("srw.exe");
         if ordinary_entry(&bundled, false) {
@@ -363,7 +451,7 @@ fn managed_tools_root(programs: &Path) -> Option<PathBuf> {
     safe.then_some(tools)
 }
 
-fn latest_managed_app(root: &Path, id: &str, executable: &str) -> Option<ManagedApp> {
+fn latest_managed_app(root: &Path, id: &str) -> Option<ManagedApp> {
     let product = root.join(id);
     if !ordinary_entry(&product, true) {
         return None;
@@ -404,7 +492,11 @@ fn latest_managed_app(root: &Path, id: &str, executable: &str) -> Option<Managed
                 return None;
             }
             let relative = manifest.launch_path?;
-            if !relative.file_name()?.eq_ignore_ascii_case(executable) {
+            let filename = relative.file_name()?;
+            if !desktop_executables(id, tag)
+                .iter()
+                .any(|executable| filename.eq_ignore_ascii_case(executable))
+            {
                 return None;
             }
             let launch_path = managed_executable(&directory, &relative)?;
@@ -700,19 +792,51 @@ mod tests {
         let fixture = ManagedFixture::new();
         let digest = "a".repeat(64);
         let old = fixture.write("diskwiz", "v1.9.0", "diskwiz.exe", &digest);
-        let newer = fixture.write("diskwiz", "v1.10.0", "bundle/diskwiz.exe", &digest);
+        let newer = fixture.write("diskwiz", "v1.10.0", "bundle/dwz.exe", &digest);
         let malformed = fixture.write("diskwiz", "v9.0.0", "diskwiz.exe", "invalid");
         let escape = fixture.write("diskwiz", "v9.1.0", "../diskwiz.exe", &digest);
         fs::write(old.join("diskwiz.exe"), b"fixture").unwrap();
-        let expected = newer.join("bundle/diskwiz.exe");
+        let expected = newer.join("bundle/dwz.exe");
         fs::create_dir_all(expected.parent().unwrap()).unwrap();
         fs::write(&expected, b"fixture").unwrap();
         fs::write(malformed.join("diskwiz.exe"), b"fixture").unwrap();
         fs::write(escape.parent().unwrap().join("diskwiz.exe"), b"fixture").unwrap();
 
         let root = managed_tools_root(&fixture.0).unwrap();
-        let app = latest_managed_app(&root, "diskwiz", "diskwiz.exe").unwrap();
+        let app = latest_managed_app(&root, "diskwiz").unwrap();
         assert_eq!(app.launch_path, expected);
+    }
+
+    #[test]
+    fn desktop_commands_keep_each_tools_launch_contract() {
+        for (id, tag, executable) in [
+            ("apiwiz", "v0.2.0", "awz.exe"),
+            ("benchwiz", "v0.2.0", "bwiz.exe"),
+            ("diskwiz", "v0.2.0", "dwz.exe"),
+            ("grepwiz", "v0.2.0", "gwz.exe"),
+            ("hashwiz", "v0.2.0", "hwz.exe"),
+            ("mcpwiz", "v0.3.0", "mwz.exe"),
+            ("watchwiz", "v0.2.0", "wwz.exe"),
+        ] {
+            assert_eq!(desktop_executables(id, tag).first(), Some(&executable));
+            let command = desktop_command(Path::new(executable));
+            assert!(command.get_args().eq(["desktop"]));
+        }
+        assert_eq!(
+            desktop_executables("copywiz", "v0.5.0"),
+            &["copywiz-desktop.exe"]
+        );
+        assert!(desktop_executables("copywiz", "v0.4.1").is_empty());
+        assert!(desktop_executables("mcpwiz", "v0.2.1").is_empty());
+        for executable in [
+            "apiwiz.exe",
+            "diskwiz.exe",
+            "copywiz-desktop.exe",
+            "FileWiz.exe",
+            "KeyWiz.exe",
+        ] {
+            assert_eq!(desktop_command(Path::new(executable)).get_args().len(), 0);
+        }
     }
 
     #[test]

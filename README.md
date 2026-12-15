@@ -12,24 +12,24 @@ Open the file with [ExeWiz](https://github.com/BatchRouter/ExeWiz). StartWiz ope
 
 ---
 
-**Windows 11 x64 · v0.1.11 preview**
+**Windows 11 x64 · v0.1.12 preview**
 
 If ShellWiz is already running, open its taskbar chevron and choose **Exit ShellWiz** before updating. Run in PowerShell from the folder where you want the preview files.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.11-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
+    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.12-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
     $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
-    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.11/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
-    $expected = 'd6f7d48bc275339b54c706050622bf88a0319e7acbd631795d068d6e5e90b967'
+    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.12/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
+    $expected = 'cf41f02b936a7aa676571e582cc0133d736ea8ab9d3ac4d1b429c4d88f38993d'
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
     Expand-Archive -LiteralPath $zip -DestinationPath $folder
     & (Join-Path $folder 'ShellWizSetup.exe')
 }
 ```
 
-Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.11/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.11/SHA256SUMS)
+Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.12/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.12/SHA256SUMS)
 
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
@@ -73,6 +73,8 @@ Right-click Start or press **Ctrl+Alt+I** with the default KeyWiz shortcuts. She
 Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. It leaves sign-in and startup alone. Close running Wiz programs before updating them. Setup refuses to replace files it cannot match to the previous install.
 
 Optional downloads start unchecked. Setup asks GitHub for each selected BatchRouter project's latest stable Windows x64 ZIP. It checks the size and published SHA-256 digest and stages files under `Tools\<product>\<version>`. Existing standalone installations stay in place. The digest checks the download against release metadata. These local builds are unsigned. Restart ShellWiz to discover downloaded desktop apps. Find command-line tools in the install folder. TaskWiz has no verified public package yet. The shortcuts panel uses Windows Task Manager when TaskWiz is unavailable.
+
+Setup can open the desktop in the installed versions of ApiWiz, BenchWiz, CopyWiz, DiskWiz, GrepWiz, HashWiz, McpWiz, SearchWiz, SpaceWiz, WatchWiz and ZipWiz. Earlier terminal-only releases can still be installed and accessed from their install folders.
 
 ### Running apps
 
@@ -155,6 +157,8 @@ File operations affect real files. Try a scratch folder first. Native Windows ha
 | ShellWiz.exe on an empty default desktop, or `--desktop` | Starts the standalone controller if the default desktop has no shell. The controller owns Ctrl+Alt+F11 and the process handles for the taskbar and wallpaper. It attempts to restore Explorer on exit unless Windows is shutting down. |
 | `--preview` | Opens the design in one ordinary application window. |
 | `--bar` | Optional experimental appbar on the existing desktop. It may temporarily adjust the available work area. |
+
+The offline `.ewz` preview opens `ShellWiz-Preview.exe` without arguments. It displays ShellWiz in its own window without attaching to the Windows desktop, registering system-wide shortcuts or saving ShellWiz preferences.
 
 In the independent modes the desktop is a background window, registered with Windows as the desktop shell window. The taskbar is an independent native window with a hit region shaped around its visible controls. FileWiz and launched applications have their own windows. Windows still handles drawing, focus, window positioning, input and process isolation. The standalone host checks that the registered window belongs to its own wallpaper process.
 

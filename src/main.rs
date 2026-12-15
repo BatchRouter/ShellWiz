@@ -112,8 +112,15 @@ fn main() {
 fn has(name: &str) -> bool {
     env::args().any(|a| a == name)
 }
+fn is_preview_executable(path: &std::path::Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("ShellWiz-Preview.exe"))
+}
+
 fn dispatch() -> Result<(), String> {
     let arg = env::args().nth(1);
+    let offline_preview =
+        arg.is_none() && env::current_exe().is_ok_and(|exe| is_preview_executable(&exe));
     let mode = match arg.as_deref() {
         Some("--snap-guard") => return snap_pref::run_guard(),
         Some("--tray-guard") => return tray_guard::run_guard(),
@@ -177,6 +184,7 @@ fn dispatch() -> Result<(), String> {
             Mode::Backdrop(hwnd, pid)
         }
         Some("--bar") => Mode::Bar,
+        None if offline_preview => Mode::Preview,
         None if native::shell_window() == 0 => return session::run_as_shell(false),
         None => Mode::Current,
         Some("--preview" | "--compact") => Mode::Preview,
@@ -279,7 +287,7 @@ fn dispatch() -> Result<(), String> {
         title,
         options,
         Box::new(move |cc| {
-            let isolated = verify || capture;
+            let isolated = verify || capture || offline_preview;
             let mut theme_error = None;
             if !isolated && matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) {
                 theme_error = wiz_ui::theme::initialize(wiz_ui::Product::ShellWiz)
@@ -306,7 +314,7 @@ fn dispatch() -> Result<(), String> {
                 mode.floating(),
                 mode == Mode::Shell || standalone,
                 mode.background(),
-                !capture && !mode.background() && !verify && mode != Mode::Secondary,
+                !isolated && !mode.background() && mode != Mode::Secondary,
                 (mode.overlay() && !standalone) || mode == Mode::Keys,
                 display,
             );
@@ -328,15 +336,11 @@ fn dispatch() -> Result<(), String> {
                 &cc.egui_ctx,
                 mode.session() || standalone,
                 mode.background(),
-                verify || capture,
+                isolated,
             );
             model.shared = mode.shared() && !standalone;
-            let replacement = replacement::Controller::new(
-                mode,
-                standalone,
-                verify || capture,
-                has(bars::OVERLAY_FLAG),
-            );
+            let replacement =
+                replacement::Controller::new(mode, standalone, isolated, has(bars::OVERLAY_FLAG));
             model.shell_mode = replacement.status;
             model.theme_error = theme_error;
             model.hotkey = host.hotkey.into();
@@ -1328,6 +1332,21 @@ impl eframe::App for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn offline_preview_executable_is_matched_by_case_insensitive_basename() {
+        use std::path::Path;
+
+        assert!(is_preview_executable(Path::new(
+            r"C:\Preview files\SHELLWIZ-preview.EXE"
+        )));
+        assert!(!is_preview_executable(Path::new(
+            r"C:\ShellWiz-Preview.exe\ShellWiz.exe"
+        )));
+        assert!(!is_preview_executable(Path::new(
+            "ShellWiz-Preview.exe.old"
+        )));
+    }
+
     #[test]
     fn only_a_live_shared_taskbar_owns_the_windows_key() {
         assert!(Mode::Current.handles_win(false, false, false));
