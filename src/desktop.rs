@@ -1,7 +1,6 @@
 use crate::{
     Action, Panel, art,
     catalog::{Entry, Kind},
-    logo,
     model::{Model, SearchStyle, StartMark, View},
     native,
 };
@@ -15,7 +14,7 @@ use wiz_ui::{
 };
 
 fn colors() -> wiz_ui::Palette {
-    wiz_ui::theme::current(Product::CoreWiz)
+    wiz_ui::theme::current(Product::ShellWiz)
 }
 
 pub struct Desktop {
@@ -23,14 +22,24 @@ pub struct Desktop {
     pending: Option<std::sync::mpsc::Receiver<(usize, egui::ColorImage)>>,
     disks: Vec<native::Disk>,
     refreshed: std::time::Instant,
+    capture: bool,
 }
 impl Desktop {
-    pub fn new() -> Self {
+    pub fn new(capture: bool) -> Self {
         Self {
             wallpaper: None,
             pending: None,
-            disks: native::disks(),
+            disks: if capture {
+                vec![native::Disk {
+                    letter: 'C',
+                    free: 320 * 1024 * 1024 * 1024,
+                    total: 512 * 1024 * 1024 * 1024,
+                }]
+            } else {
+                native::disks()
+            },
             refreshed: std::time::Instant::now(),
+            capture,
         }
     }
     pub fn loaded(&self) -> bool {
@@ -55,7 +64,7 @@ impl Desktop {
                 ctx.request_repaint();
             });
         }
-        if self.refreshed.elapsed().as_secs() > 30 {
+        if !self.capture && self.refreshed.elapsed().as_secs() > 30 {
             self.disks = native::disks();
             self.refreshed = std::time::Instant::now();
         }
@@ -103,7 +112,11 @@ impl Desktop {
         if resp.hovered() {
             p.rect_filled(badge.expand(6.), 9, C::from_white_alpha(14));
         }
-        logo(p, Rect::from_min_size(badge.min, Vec2::splat(40.)));
+        wiz_ui::mark::paint(
+            p,
+            Rect::from_min_size(badge.min, Vec2::splat(40.)),
+            Product::ShellWiz,
+        );
         p.text(
             pos2(left + 50., badge.center().y - 1.),
             Align2::LEFT_CENTER,
@@ -641,8 +654,10 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
         }
         return None;
     }
+    let mark = Rect::from_min_size(pos(-4.), Vec2::splat(32.));
+    wiz_ui::mark::paint(&p, mark, Product::ShellWiz);
     p.text(
-        pos(0.),
+        pos2(mark.right() + 8.0, top),
         Align2::LEFT_TOP,
         "Personalization",
         font(&ctx, 23., BRAND),
