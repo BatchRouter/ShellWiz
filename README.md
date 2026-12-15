@@ -4,24 +4,24 @@ Make the Windows taskbar yours with app search, pinned shortcuts, and a shared W
 
 ## Install
 
-**Windows 11 x64 · v0.1.1 preview**
+**Windows 11 x64 · v0.1.2 preview**
 
-Run in PowerShell from the folder where you want the preview files.
+If ShellWiz is already running, open its taskbar chevron and choose **Exit ShellWiz** before updating. Run in PowerShell from the folder where you want the preview files.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.1-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
+    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.2-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
     $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
-    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.1/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
-    $expected = 'cf4b54f942b97e46f4de6819b8ed0c24933ec6f18283cd6d5831beb977c771cd'
+    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.2/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
+    $expected = '1fe9477b57140db98cb830f73b9b444b06813bb126935daa6933d44a9e40c567'
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
     Expand-Archive -LiteralPath $zip -DestinationPath $folder
     & (Join-Path $folder 'ShellWizSetup.exe')
 }
 ```
 
-Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.1/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.1/SHA256SUMS)
+Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.2/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.2/SHA256SUMS)
 
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
@@ -31,8 +31,8 @@ Setup installs for your account. For a portable session, open ShellWiz.exe from 
 
 ## Quick start
 
-1. Launch **ShellWiz** with Explorer running. The Wiz taskbar occupies the primary taskbar area. Explorer stays behind it and keeps Windows services, Alt+Tab, the Windows key and native layouts available. Existing windows keep their handles.
-2. Click the blue and mint tiles or use **Ctrl+Alt+Space** to search. Press Enter to open a result or Ctrl+Enter to pin it. Drag pins into the order you want.
+1. Launch **ShellWiz** with Explorer running. The Wiz taskbar occupies the primary taskbar area. Your open apps, Alt+Tab, notifications and native snap layouts stay available.
+2. Tap either **Windows key** to open Wiz Start and type to search. Tap again to close it. Clicking Start or pressing **Ctrl+Alt+Space** also works. Press Enter to open a result or Ctrl+Enter to pin it. Drag pins into the order you want.
 3. Right-click Start or empty space for **Personalization**. Choose Tiles, Spark or Wiz, and left or center alignment. The wallpaper and desktop widget settings apply to the independent Wiz desktop.
 4. Open the chevron and choose **Exit ShellWiz** to reveal the regular taskbar. Apps stay open.
 
@@ -65,6 +65,8 @@ On the current desktop, use [Windows Snap](https://support.microsoft.com/en-us/w
 Use **Desktop shortcuts → Snap layouts** or **Ctrl+Alt+Z** for the Wiz picker. Select a region with the mouse or arrows and Enter. Escape dismisses it. ShellWiz uses the active eligible application and remembers the recent app while you use the taskbar. The independent desktop adds a top-edge picker while dragging a resizable window. The Wiz picker places one window at a time and never offers another app.
 
 ### KeyWiz
+
+The shared taskbar listens for the Windows key on the current desktop while ShellWiz is running. It treats a tap by itself as Start. Windows combinations such as **Win+E**, **Win+L** and **Win+Arrow** remain available. No typed text is stored or sent. Exit ShellWiz to restore the usual Windows key behavior, or launch `ShellWiz.exe --native-start` to leave the key with Explorer. The keys-only background process never takes over this key.
 
 Open **KeyWiz.exe**, or choose **KeyWiz** from Desktop shortcuts. Use **Ctrl+F** to filter by action or key combination. Choose a modifier combination and a key, or choose Unassigned. Save to apply changes. ShellWiz rereads settings every second. Review registration status when another app has claimed a combination. These are additional Wiz shortcuts. Windows retains its own shortcuts, including Alt+Tab, Win+E, Win+D and Win+N on the current desktop.
 

@@ -10,12 +10,27 @@ $distDirectory = Join-Path $projectRoot 'dist'
 
 $archiveName = 'ShellWiz-windows-x64.zip'
 $archivePath = Join-Path $distDirectory $archiveName
+# The public installer pins this ZIP's checksum. Ship offline directions
+# instead of embedding a stale (or self-referential) checksum in the ZIP.
+$readme = Get-Content -LiteralPath (Join-Path $projectRoot 'README.md') -Raw -Encoding UTF8
+$quickStart = $readme.IndexOf('## Quick start', [StringComparison]::Ordinal)
+if ($quickStart -lt 0) { throw 'The portable guide needs the Quick start section.' }
+$portableGuide = @'
+# ShellWiz for Windows 11 x64
+
+Extract the whole ZIP. Exit any running copy of ShellWiz from its taskbar chevron.
+Open ShellWiz.exe for a portable session or ShellWizSetup.exe to install for your account.
+Keep the companion apps, guide and notices together.
+
+'@
+$guidePath = Join-Path $distDirectory 'README.md'
+Set-Content -LiteralPath $guidePath -Value ($portableGuide + "`r`n" + $readme.Substring($quickStart)) -Encoding UTF8
 $archiveInputs = @(
     (Join-Path $distDirectory 'ShellWiz.exe')
     (Join-Path $distDirectory 'FileWiz.exe')
     (Join-Path $distDirectory 'KeyWiz.exe')
     (Join-Path $distDirectory 'ShellWizSetup.exe')
-    (Join-Path $projectRoot 'README.md')
+    $guidePath
     (Join-Path $projectRoot 'LICENSE')
     (Join-Path $projectRoot 'NOTICE')
     (Join-Path $projectRoot 'notices')

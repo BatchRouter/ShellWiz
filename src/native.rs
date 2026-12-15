@@ -35,6 +35,8 @@ const APPBAR_CALLBACK: u32 = WM_APP + 721;
 const REQUEST: u32 = WM_APP + 720;
 static WALL: AtomicIsize = AtomicIsize::new(0);
 const BACKDROP_READY: u32 = WM_APP + 722;
+pub(crate) const WIN_START: u32 = WM_APP + 723;
+static WIN_TAP: AtomicBool = AtomicBool::new(false);
 static PENDING: AtomicI32 = AtomicI32::new(0);
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 static ADJUST: AtomicBool = AtomicBool::new(false);
@@ -185,6 +187,9 @@ pub fn owner(hwnd: isize) -> u32 {
 pub fn toggle_requested() -> i32 {
     PENDING.swap(0, Ordering::Relaxed)
 }
+pub fn win_start_requested() -> bool {
+    WIN_TAP.swap(false, Ordering::AcqRel)
+}
 pub fn notify(hwnd: isize, num: usize) {
     unsafe {
         PostMessageW(hwnd as HWND, REQUEST, num, 0);
@@ -197,10 +202,8 @@ pub fn alive(hwnd: isize, pid: u32) -> bool {
     }
     owner != 0 && owner == pid
 }
-pub fn focus(hwnd: isize) {
-    unsafe {
-        SetForegroundWindow(hwnd as HWND);
-    }
+pub fn focus(hwnd: isize) -> bool {
+    unsafe { SetForegroundWindow(hwnd as HWND) != 0 || GetForegroundWindow() == hwnd as HWND }
 }
 pub fn dim(hwnd: isize) -> (i32, i32) {
     let mut r = RECT::default();
@@ -250,6 +253,12 @@ unsafe extern "system" fn route(
     _data: usize,
 ) -> LRESULT {
     match msg {
+        WIN_START => {
+            // Two taps between frames should leave the menu as it was.
+            WIN_TAP.fetch_xor(true, Ordering::Release);
+            unsafe { InvalidateRect(hwnd, std::ptr::null(), 0) };
+            return 0;
+        }
         WM_HOTKEY if crate::bindings::accept(wp) => return 0,
         WM_HOTKEY if wp == SHORTCUT as usize => {
             PENDING.store(1, Ordering::Release);
@@ -313,6 +322,7 @@ pub fn tooltip_bounds(ctx: &egui::Context) -> Option<egui::Rect> {
 
 pub struct Host {
     pub handle: isize,
+    routed: bool,
     pub hotkey: &'static str,
     pub reserved: bool,
     extra: Vec<i32>,
@@ -375,6 +385,7 @@ impl Host {
         }
         let mut host = Self {
             handle,
+            routed: installed,
             hotkey,
             reserved: false,
             extra,
@@ -414,6 +425,12 @@ impl Host {
                 bottom(self.handle, virtual_screen())
             }
         }
+    }
+    pub fn install_win_key(&self) -> Result<crate::win_key::WinKey, String> {
+        if !self.routed {
+            return Err("ShellWiz could not receive the Windows key.".into());
+        }
+        crate::win_key::WinKey::install(self.handle)
     }
     pub fn conceal(&mut self, hidden: bool) {
         self.hidden_by_app = hidden;
