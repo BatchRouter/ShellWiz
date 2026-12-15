@@ -784,6 +784,7 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
                     switch_row(ui, "Storage widget", &mut m.appearance.storage);
                 });
             }
+            "windows" => m.window_style_controls(ui),
             "shortcuts" => {
                 settings_card(
                     ui,
@@ -880,6 +881,13 @@ const PAGES: &[SettingsPage<'static>] = &[
         title: "Desktop",
         keywords: &[
             "wallpaper background tide dusk glacier clock widget storage folders shortcuts",
+        ],
+    },
+    SettingsPage {
+        id: "windows",
+        title: "Windows",
+        keywords: &[
+            "window styling border outline title bars caption standard native desktop discord app exclude inclusion remove executable exe reset",
         ],
     },
     SettingsPage {

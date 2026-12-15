@@ -47,6 +47,16 @@ Right-click Start and choose **Personalization**, or press **Ctrl+,** when Shell
 - **Taskbar** controls the Start icon, alignment, search box and pinned apps. **Clock** controls date visibility and time format. **Desktop** controls the independent desktop wallpaper and widgets. **More settings** opens KeyWiz and provides SearchWiz and snap options where available.
 - The preference lives in `%LOCALAPPDATA%\ShellWiz\theme.txt`. This feature uses the shared [CoreWiz](https://github.com/BatchRouter/CoreWiz) 0.2 theme API. Older apps need an update to follow ShellWiz. Logos and status warnings keep their identifying colors. Windows and third-party applications keep their own colors.
 
+### Window styling preview
+
+Run `ShellWiz.exe --window-style` to try the controls without starting a taskbar or changing sign-in. In this build’s current-desktop mode, open **Personalization → Windows**. Turn **Show Wiz window outlines** and **Use Wiz title bars** on or off separately. To leave an app alone, add its executable name under **Excluded apps**. Settings are saved in `%LOCALAPPDATA%\ShellWiz\window-chrome.json`.
+
+ShellWiz paints a click-through layer over a verified standard Windows caption. The application still handles dragging, sizing, snapping and the window buttons. The outline follows focus and disappears when maximized. Wiz apps that already draw a shared native border keep it. Closing the standalone preview removes its layers. If an updated ShellWiz taskbar is also running, use the switches to turn styling off there.
+
+Custom frames such as Discord, browsers, packaged apps, dialogs, always-on-top and elevated windows are skipped. A window can keep its own frame if its button locations cannot be verified. High contrast pauses styling. You may briefly see the original caption while moving or resizing a window.
+
+Developers can run `ShellWiz.exe --verify-chrome` to exercise a standard and a custom frame on an isolated desktop.
+
 ## Setup
 
 Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. It leaves sign-in and startup alone. Close running Wiz programs before updating them. Setup refuses to replace files it cannot match to the previous install.
