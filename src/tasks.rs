@@ -53,6 +53,8 @@ const ICON_MESSAGE_TIMEOUT_MS: u32 = 35;
 #[derive(Clone)]
 pub struct Task {
     pub id: isize,
+    /// Owner of the top-level HWND. A packaged child can use a different PID.
+    pub pid: u32,
     pub title: String,
     pub app: String,
     pub icon: Option<Arc<ColorImage>>,
@@ -121,6 +123,7 @@ pub fn scan() -> Vec<Task> {
         pending.push((
             Task {
                 id: hwnd as isize,
+                pid,
                 title,
                 app,
                 icon: None,
@@ -196,6 +199,18 @@ pub fn foreground() -> isize {
         hwnd = parent;
     }
     hwnd as isize
+}
+
+pub fn switch_to(task: &Task, minimize_active: bool) -> Result<(), String> {
+    let hwnd = action_window(task.id)?;
+    if window_pid(hwnd) != task.pid || is_cloaked(hwnd) || is_shell_class(&window_class(hwnd)) {
+        return Err("The window is no longer available on this desktop.".into());
+    }
+    if minimize_active && unsafe { IsIconic(hwnd) } == 0 {
+        minimize(task.id)
+    } else {
+        activate(task.id)
+    }
 }
 
 pub fn activate(id: isize) -> Result<(), String> {

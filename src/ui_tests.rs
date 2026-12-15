@@ -77,7 +77,7 @@ impl Launcher {
             Modifiers::NONE,
             events,
             |surfaces, ui, view| {
-                surfaces.bar_with_indicators(ui, view, 88.0, |_, _| {
+                surfaces.bar_with_indicators(ui, view, 88.0, None, |_, _| {
                     "Battery 80%\nWi-Fi connected\nVolume 45%".to_owned()
                 })
             },
@@ -292,6 +292,51 @@ fn assert_launch(action: Option<Action>, expected: &str) {
         matches!(&action, Some(Action::Launch(entry)) if entry.label == expected),
         "Expected to launch {expected}, got {action:?}"
     );
+}
+
+#[test]
+fn filtering_excludes_other_results_and_restores_keyboard_search() {
+    let mut launcher = Launcher::new();
+    launcher.frame(Modifiers::NONE, []);
+    let out = launcher.type_text("notepad");
+    let windows = button_center(&out, "Windows");
+    assert!(find_button_bounds(&out, "Files").is_none());
+    launcher.frame(Modifiers::NONE, [Event::PointerMoved(windows)]);
+    launcher.frame(Modifiers::NONE, [pointer_button(windows, true)]);
+    launcher.frame(Modifiers::NONE, [pointer_button(windows, false)]);
+    let (_, filtered) = launcher.frame(Modifiers::NONE, []);
+    assert!(find_button_bounds(&filtered, "Notepad").is_none());
+    assert!(launcher.surfaces.file_query().is_empty());
+    assert!(launcher.key(Key::Enter, Modifiers::NONE).is_none());
+    launcher.key(Key::Tab, Modifiers::CTRL | Modifiers::SHIFT);
+    launcher.frame(Modifiers::NONE, []);
+    assert_launch(launcher.key(Key::Enter, Modifiers::NONE), "Notepad");
+    assert!(launcher.surfaces.back_from_search());
+    assert!(launcher.surfaces.query.is_empty());
+    assert!(!launcher.surfaces.back_from_search());
+    launcher.frame(Modifiers::NONE, []);
+    launcher.type_text("notepad++");
+    assert_eq!(launcher.surfaces.file_query(), "notepad++");
+    assert_launch(launcher.key(Key::Enter, Modifiers::NONE), "Notepad++");
+}
+
+#[test]
+fn back_from_all_apps_returns_to_pins_before_dismissal() {
+    let mut launcher = Launcher::new();
+    let (_, output) = launcher.frame(Modifiers::NONE, []);
+    let all = button_center(&output, "All apps");
+    launcher.frame(Modifiers::NONE, [Event::PointerMoved(all)]);
+    launcher.frame(Modifiers::NONE, [pointer_button(all, true)]);
+    launcher.frame(Modifiers::NONE, [pointer_button(all, false)]);
+    launcher.frame(Modifiers::NONE, []);
+    launcher.type_text("notepad");
+    assert!(launcher.surfaces.back_from_search());
+    let (_, apps) = launcher.frame(Modifiers::NONE, []);
+    assert!(find_button_bounds(&apps, "Back").is_some());
+    assert!(launcher.surfaces.back_from_search());
+    let (_, pinned) = launcher.frame(Modifiers::NONE, []);
+    assert!(find_button_bounds(&pinned, "All apps").is_some());
+    assert!(!launcher.surfaces.back_from_search());
 }
 
 #[test]

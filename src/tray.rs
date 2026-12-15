@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use eframe::egui::{
-    Align2, Color32, Context, Painter, Pos2, Rect, Response, Sense, Shape, Slider, Stroke,
-    StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
+    self, Align2, Color32, Context, Event, Key, Modifiers, MouseWheelUnit, Painter, Pos2, Rect,
+    Response, Sense, Shape, Slider, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType,
+    pos2, vec2,
 };
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eMultimedia, eRender};
@@ -48,14 +49,27 @@ const MONTHS: [&str; 12] = [
     "December",
 ];
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const VOLUME_FEEDBACK_SECONDS: f64 = 1.0;
+const VOLUME_WHEEL_STEP: i32 = 2;
 
 #[derive(Default)]
 pub struct Tray {
     worker: Option<StatusWorker>,
-    month: Option<Month>,
+    calendar_selection: Option<Date>,
+    live_volume_wheel: bool,
+    wheel_fraction: f32,
+    volume_feedback_until: f64,
 }
 
 impl Tray {
+    pub fn set_live_volume_wheel(&mut self, enabled: bool) {
+        self.live_volume_wheel = enabled;
+        if !enabled {
+            self.wheel_fraction = 0.0;
+            self.volume_feedback_until = 0.0;
+        }
+    }
+
     pub fn indicator_width(&mut self, ctx: &Context) -> f32 {
         if self.worker(ctx).snapshot().battery.is_some() {
             88.0
@@ -65,22 +79,77 @@ impl Tray {
     }
 
     pub fn indicators(&mut self, ui: &mut Ui, rect: Rect) -> String {
-        let status = self.worker(ui.ctx()).snapshot();
+        let mut status = self.worker(ui.ctx()).snapshot();
         let center = rect.center();
         let count = if status.battery.is_some() { 3.0 } else { 2.0 };
         let pitch = ((rect.width() - 13.0) / count).clamp(0.0, 24.0);
         let first = center - vec2(pitch * (count - 1.0) * 0.5, 0.0);
+        let speaker = first + vec2(pitch, 0.0);
+        let speaker_hit =
+            Rect::from_center_size(speaker, vec2(pitch.min(20.0), 24.0)).intersect(rect);
+        let now = ui.input(|input| input.time);
+        if self.live_volume_wheel && status.audio.is_some() && ui.rect_contains_pointer(speaker_hit)
+        {
+            let steps = self.wheel_steps(ui);
+            if steps != 0
+                && let Some(audio) = self.worker(ui.ctx()).update_volume(|volume| {
+                    i32::from(volume)
+                        .saturating_add(steps.saturating_mul(VOLUME_WHEEL_STEP))
+                        .clamp(0, 100) as u8
+                })
+            {
+                status.audio = Some(audio);
+                self.volume_feedback_until = now + VOLUME_FEEDBACK_SECONDS;
+            }
+        } else {
+            self.wheel_fraction = 0.0;
+        }
         network_icon(ui.painter(), first, 18.0, status.network);
-        speaker_icon(ui.painter(), first + vec2(pitch, 0.0), 18.0, status.audio);
+        if let Some(audio) = status.audio.filter(|_| now < self.volume_feedback_until) {
+            text(
+                ui.painter(),
+                speaker,
+                Align2::CENTER_CENTER,
+                format!("{}%", audio.volume),
+                10.0,
+                fonts::LABEL,
+                colors().accent,
+            );
+            ui.ctx()
+                .request_repaint_after(Duration::from_secs_f64(self.volume_feedback_until - now));
+        } else {
+            speaker_icon(ui.painter(), speaker, 18.0, status.audio);
+        }
         if let Some(battery) = status.battery {
             battery_icon(ui.painter(), first + vec2(2.0 * pitch, 0.0), 18.0, battery);
         }
-        status.hover_label()
+        let mut hint = status.hover_label();
+        if self.live_volume_wheel && status.audio.is_some() {
+            hint.push_str("\nScroll over the speaker to adjust volume");
+        }
+        hint
+    }
+
+    fn wheel_steps(&mut self, ui: &Ui) -> i32 {
+        let mut movement = 0.0;
+        ui.ctx().input_mut(|input| {
+            input.events.retain(|event| {
+                let Some(lines) = volume_scroll_lines(event) else {
+                    return true;
+                };
+                movement += lines;
+                false
+            });
+        });
+        self.wheel_fraction += movement;
+        let steps = self.wheel_fraction.trunc() as i32;
+        self.wheel_fraction = self.wheel_fraction.fract();
+        steps
     }
 
     pub fn quick(&mut self, ui: &mut Ui) -> Option<Action> {
         let worker = self.worker(ui.ctx());
-        let status = worker.snapshot();
+        let mut status = worker.snapshot();
         let surface = ui.max_rect();
         let left = surface.left() + 18.0;
         let right = surface.right() - 18.0;
@@ -159,6 +228,7 @@ impl Tray {
             let label = if audio.muted { "Unmute" } else { "Mute" };
             if button(ui, mute, "tray_mute", label).clicked() {
                 worker.set_mute(!audio.muted);
+                status = worker.snapshot();
             }
         }
         speaker_icon(ui.painter(), mute.center(), 20.0, status.audio);
@@ -179,23 +249,28 @@ impl Tray {
                 )
             })
             .inner;
-        if response.changed() && response.interact_pointer_pos().is_some() {
-            worker.set_volume(volume);
-        }
         let volume_label = if status.audio.is_some() {
             format!("{volume}%")
         } else {
             "Unavailable".to_owned()
         };
-        text(
-            ui.painter(),
-            pos2(left + 54.0, top + 134.0),
-            Align2::LEFT_CENTER,
-            "Volume",
-            13.5,
-            fonts::LABEL,
-            colors().text,
-        );
+        let label = ui
+            .scope_builder(
+                UiBuilder::new()
+                    .max_rect(at(left + 54.0, top + 125.0, 100.0, 18.0))
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                |ui| {
+                    ui.label(
+                        fonts::weight(ui.ctx(), "Volume", fonts::LABEL)
+                            .size(13.5)
+                            .color(colors().text),
+                    )
+                },
+            )
+            .inner;
+        if response.labelled_by(label.id).changed() {
+            let _ = worker.update_volume(|_| volume);
+        }
         text(
             ui.painter(),
             pos2(right - 14.0, top + 134.0),
@@ -231,11 +306,48 @@ impl Tray {
     pub fn calendar(&mut self, ui: &mut Ui) {
         let mut now = SYSTEMTIME::default();
         unsafe { GetLocalTime(&mut now) };
-        let today = Month {
-            year: i32::from(now.wYear),
-            month: now.wMonth.clamp(1, 12),
+        let today = Date {
+            month: Month {
+                year: i32::from(now.wYear),
+                month: now.wMonth.clamp(1, 12),
+            },
+            day: now.wDay,
         };
-        let mut month = self.month.unwrap_or(today);
+        let mut selected = self.calendar_selection.unwrap_or(today);
+        let grid_focus = ui.make_persistent_id("tray_calendar_grid");
+        let grid_focused = ui.ctx().memory_mut(|memory| {
+            memory.set_focus_lock_filter(
+                grid_focus,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            );
+            memory.has_focus(grid_focus)
+        });
+        ui.ctx().input_mut(|input| {
+            if input.consume_key(Modifiers::NONE, Key::Home) {
+                selected = today;
+            } else if grid_focused {
+                for (key, days) in [
+                    (Key::ArrowLeft, -1),
+                    (Key::ArrowRight, 1),
+                    (Key::ArrowUp, -7),
+                    (Key::ArrowDown, 7),
+                ] {
+                    if input.consume_key(Modifiers::NONE, key) {
+                        selected = selected.shift_days(days);
+                    }
+                }
+                if input.consume_key(Modifiers::NONE, Key::PageUp) {
+                    selected = selected.shift_month(-1);
+                }
+                if input.consume_key(Modifiers::NONE, Key::PageDown) {
+                    selected = selected.shift_month(1);
+                }
+            }
+        });
         let surface = ui.max_rect();
         let left = surface.left() + 18.0;
         let right = surface.right() - 18.0;
@@ -256,7 +368,7 @@ impl Tray {
                 "Saturday"
             ][usize::from(now.wDayOfWeek)],
             now.wDay,
-            today.name()
+            today.month.name()
         );
         text(
             ui.painter(),
@@ -286,26 +398,17 @@ impl Tray {
         let next = at(right - 32.0, top + 94.0, 32.0, 30.0);
         let jump = at(right - 74.0, footer + 6.0, 74.0, 29.0);
         if button(ui, previous, "tray_calendar_previous", "Previous month").clicked() {
-            month = month.shift(-1);
+            selected = selected.shift_month(-1);
         }
         if button(ui, next, "tray_calendar_next", "Next month").clicked() {
-            month = month.shift(1);
+            selected = selected.shift_month(1);
         }
-        if button(ui, jump, "tray_calendar_today", "Today").clicked() {
-            month = today;
+        if button(ui, jump, "tray_calendar_today", "Return to today (Home)").clicked() {
+            selected = today;
         }
-        self.month = (month != today).then_some(month);
         chevron(ui.painter(), previous.center(), -1.0);
         chevron(ui.painter(), next.center(), 1.0);
-        text(
-            ui.painter(),
-            jump.center(),
-            Align2::CENTER_CENTER,
-            "Today",
-            12.5,
-            fonts::LABEL,
-            colors().accent,
-        );
+        let month = selected.month;
         text(
             ui.painter(),
             pos2(left, top + 109.0),
@@ -332,6 +435,7 @@ impl Tray {
         let leading = month.first_weekday() as i32;
         let days = i32::from(month.days());
         let previous_days = i32::from(month.shift(-1).days());
+        let mut selected_day = selected;
         for index in 0..42 {
             let x = left + ((index % 7) as f32 + 0.5) * cell_width;
             let y = top + 172.0 + (index / 7) as f32 * 31.0;
@@ -341,11 +445,53 @@ impl Tray {
                 (day + previous_days, colors().muted)
             } else if day > days {
                 (day - days, colors().muted)
-            } else if month == today && day == i32::from(now.wDay) {
-                ui.painter().circle_filled(center, 13.0, colors().accent);
-                (day, colors().panel)
             } else {
-                (day, colors().text)
+                let date = Date {
+                    month,
+                    day: day as u16,
+                };
+                let active = date == selected;
+                let is_today = date == today;
+                let cell = Rect::from_center_size(center, vec2(cell_width - 4.0, 28.0));
+                let (id, sense) = if active {
+                    (grid_focus, Sense::click())
+                } else {
+                    (grid_focus.with(day), Sense::CLICK)
+                };
+                let response = ui.interact(cell, id, sense);
+                let mut label = date.label();
+                if is_today {
+                    label.push_str(" · Today");
+                }
+                response.widget_info(|| {
+                    WidgetInfo::selected(WidgetType::SelectableLabel, true, active, &label)
+                });
+                if response.clicked() {
+                    selected_day = date;
+                    ui.ctx()
+                        .memory_mut(|memory| memory.request_focus(grid_focus));
+                }
+                if active {
+                    ui.painter().circle_filled(center, 13.0, colors().accent);
+                } else if is_today {
+                    ui.painter()
+                        .circle_stroke(center, 13.0, Stroke::new(1.0_f32, colors().accent));
+                } else if response.hovered() {
+                    ui.painter().rect_filled(cell, 6.0, colors().hover);
+                }
+                if response.has_focus() {
+                    ui.painter().rect_stroke(
+                        cell,
+                        6.0,
+                        Stroke::new(1.0_f32, colors().accent),
+                        StrokeKind::Inside,
+                    );
+                }
+                if active {
+                    label.push_str("\nArrow keys move by day or week · Page Up/Down changes month · Home returns to today");
+                }
+                response.on_hover_text(label);
+                (day, if active { colors().ink } else { colors().text })
             };
             text(
                 ui.painter(),
@@ -357,6 +503,31 @@ impl Tray {
                 color,
             );
         }
+        self.calendar_selection = (selected_day != today).then_some(selected_day);
+        if selected_day != today {
+            text(
+                ui.painter(),
+                pos2(left, footer + 21.0),
+                Align2::LEFT_CENTER,
+                selected_day.label(),
+                12.5,
+                fonts::REGULAR,
+                colors().muted,
+            );
+        }
+        text(
+            ui.painter(),
+            jump.center(),
+            Align2::CENTER_CENTER,
+            "Today",
+            12.5,
+            fonts::LABEL,
+            if selected_day == today {
+                colors().muted
+            } else {
+                colors().accent
+            },
+        );
     }
 
     fn worker(&mut self, ctx: &Context) -> &StatusWorker {
@@ -367,6 +538,27 @@ impl Tray {
 
 fn at(x: f32, y: f32, width: f32, height: f32) -> Rect {
     Rect::from_min_size(pos2(x, y), vec2(width, height))
+}
+
+fn volume_scroll_lines(event: &Event) -> Option<f32> {
+    let Event::MouseWheel {
+        unit,
+        delta,
+        modifiers,
+        ..
+    } = event
+    else {
+        return None;
+    };
+    if *modifiers != Modifiers::NONE || !delta.y.is_finite() || delta.y.abs() <= delta.x.abs() {
+        return None;
+    }
+    let lines = match unit {
+        MouseWheelUnit::Line => delta.y,
+        MouseWheelUnit::Point => delta.y / 40.0,
+        MouseWheelUnit::Page => return None,
+    };
+    Some(lines.clamp(-50.0, 50.0))
 }
 
 fn draw_surface(painter: &Painter, surface: Rect, footer: f32) {
@@ -595,10 +787,71 @@ fn battery_icon(painter: &Painter, center: Pos2, size: f32, battery: Battery) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Month {
     year: i32,
     month: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Date {
+    month: Month,
+    day: u16,
+}
+
+impl Date {
+    fn shift_month(self, direction: i32) -> Self {
+        let month = self.month.shift(direction);
+        Self {
+            month,
+            day: self.day.min(month.days()),
+        }
+    }
+
+    fn shift_days(self, offset: i32) -> Self {
+        debug_assert!((-7..=7).contains(&offset));
+        let day = i32::from(self.day) + offset;
+        let days = i32::from(self.month.days());
+        if day < 1 {
+            let month = self.month.shift(-1);
+            let day = if month == self.month {
+                1
+            } else {
+                i32::from(month.days()) + day
+            };
+            Self {
+                month,
+                day: day as u16,
+            }
+        } else if day > days {
+            let month = self.month.shift(1);
+            let day = if month == self.month {
+                days
+            } else {
+                day - days
+            };
+            Self {
+                month,
+                day: day as u16,
+            }
+        } else {
+            Self {
+                day: day as u16,
+                ..self
+            }
+        }
+    }
+
+    fn label(self) -> String {
+        let weekday = (self.month.first_weekday() + usize::from(self.day - 1)) % 7;
+        format!(
+            "{}, {} {} {}",
+            WEEKDAYS[weekday],
+            self.day,
+            self.month.name(),
+            self.month.year
+        )
+    }
 }
 
 impl Month {
@@ -793,6 +1046,30 @@ struct SharedStatus {
     pending: AudioChanges,
 }
 
+impl SharedStatus {
+    fn update_volume(&mut self, change: impl FnOnce(u8) -> u8) -> Option<(Audio, bool)> {
+        let audio = self.status.audio.as_mut()?;
+        let volume = change(audio.volume);
+        let changed = volume != audio.volume;
+        if changed {
+            audio.volume = volume;
+            self.pending.volume = Some(volume);
+        }
+        Some((*audio, changed))
+    }
+
+    fn publish(&mut self, mut status: Status) -> bool {
+        if self.pending.volume.is_some() || self.pending.mute.is_some() {
+            status.audio = status.audio.or(self.status.audio);
+            if let Some(audio) = &mut status.audio {
+                audio.volume = self.pending.volume.unwrap_or(audio.volume);
+                audio.muted = self.pending.mute.unwrap_or(audio.muted);
+            }
+        }
+        mem::replace(&mut self.status, status) != status
+    }
+}
+
 struct StatusWorker {
     shared: Arc<Mutex<SharedStatus>>,
     wake: SyncSender<()>,
@@ -815,19 +1092,12 @@ impl StatusWorker {
                 let audio = devices
                     .as_ref()
                     .and_then(|devices| read_audio(devices, pending));
-                let mut status = Status {
+                let status = Status {
                     network: Network::read(),
                     audio,
                     battery: Battery::read(),
                 };
-                let changed = {
-                    let mut shared = thread_state.lock().unwrap();
-                    if let Some(audio) = &mut status.audio {
-                        audio.volume = shared.pending.volume.unwrap_or(audio.volume);
-                        audio.muted = shared.pending.mute.unwrap_or(audio.muted);
-                    }
-                    mem::replace(&mut shared.status, status) != status
-                };
+                let changed = thread_state.lock().unwrap().publish(status);
                 if changed {
                     ctx.request_repaint();
                 }
@@ -849,13 +1119,12 @@ impl StatusWorker {
         self.shared.lock().unwrap().status
     }
 
-    fn set_volume(&self, volume: u8) {
-        let mut shared = self.shared.lock().unwrap();
-        if let Some(audio) = &mut shared.status.audio {
-            audio.volume = volume;
-            shared.pending.volume = Some(volume);
+    fn update_volume(&self, change: impl FnOnce(u8) -> u8) -> Option<Audio> {
+        let (audio, changed) = self.shared.lock().unwrap().update_volume(change)?;
+        if changed {
             let _ = self.wake.try_send(());
         }
+        Some(audio)
     }
 
     fn set_mute(&self, mute: bool) {
@@ -997,5 +1266,82 @@ mod tests {
             .days(),
             28
         );
+    }
+
+    #[test]
+    fn selected_date_movement_crosses_months_and_clamps_to_valid_days() {
+        let date = |year, month, day| Date {
+            month: Month { year, month },
+            day,
+        };
+        assert_eq!(date(2024, 3, 1).shift_days(-1), date(2024, 2, 29));
+        assert_eq!(date(2026, 12, 31).shift_days(7), date(2027, 1, 7));
+        assert_eq!(date(2026, 1, 31).shift_month(1), date(2026, 2, 28));
+        assert_eq!(date(1, 1, 2).shift_days(-7), date(1, 1, 1));
+        assert_eq!(date(9999, 12, 30).shift_days(7), date(9999, 12, 31));
+        assert_eq!(date(2026, 12, 15).label(), "Tue, 15 December 2026");
+    }
+
+    #[test]
+    fn only_plain_vertical_wheel_input_moves_volume() {
+        let event = |unit, x, y, modifiers| Event::MouseWheel {
+            unit,
+            delta: vec2(x, y),
+            phase: egui::TouchPhase::Move,
+            modifiers,
+        };
+        assert_eq!(
+            volume_scroll_lines(&event(MouseWheelUnit::Line, 0.0, 1.0, Modifiers::NONE)),
+            Some(1.0)
+        );
+        assert_eq!(
+            volume_scroll_lines(&event(MouseWheelUnit::Point, 0.0, -20.0, Modifiers::NONE)),
+            Some(-0.5)
+        );
+        assert_eq!(
+            volume_scroll_lines(&event(MouseWheelUnit::Line, 2.0, 1.0, Modifiers::NONE)),
+            None
+        );
+        assert_eq!(
+            volume_scroll_lines(&event(MouseWheelUnit::Line, 0.0, 1.0, Modifiers::CTRL)),
+            None
+        );
+        assert_eq!(
+            volume_scroll_lines(&event(MouseWheelUnit::Page, 0.0, 1.0, Modifiers::NONE)),
+            None
+        );
+    }
+
+    #[test]
+    fn rapid_volume_requests_keep_the_latest_value_during_worker_refresh() {
+        let status = |volume| Status {
+            audio: Some(Audio {
+                volume,
+                muted: true,
+            }),
+            ..Default::default()
+        };
+        let mut state = SharedStatus {
+            status: status(30),
+            ..Default::default()
+        };
+        assert_eq!(
+            state.update_volume(|volume| volume + 2).unwrap().0.volume,
+            32
+        );
+        let previous_write = mem::take(&mut state.pending);
+        assert_eq!(
+            state.update_volume(|volume| volume + 2).unwrap().0.volume,
+            34
+        );
+        state.publish(status(previous_write.volume.unwrap()));
+        assert_eq!(state.status.audio.unwrap().volume, 34);
+        assert!(state.status.audio.unwrap().muted);
+        state.publish(Status::default());
+        assert_eq!(state.status.audio.unwrap().volume, 34);
+        assert_eq!(state.pending.volume, Some(34));
+        mem::take(&mut state.pending);
+        state.publish(status(34));
+        assert_eq!(state.status.audio.unwrap().volume, 34);
     }
 }

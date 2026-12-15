@@ -7,7 +7,11 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::*,
-    System::Threading::{CreateMutexW, MUTEX_MODIFY_STATE, OpenMutexW},
+    Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
+    System::Threading::{
+        CreateMutexW, MUTEX_MODIFY_STATE, OpenMutexW, OpenProcess,
+        PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    },
     UI::{Input::KeyboardAndMouse::*, Shell::ShellExecuteW, WindowsAndMessaging::*},
 };
 use windows_sys::core::{PCWSTR, w};
@@ -114,14 +118,17 @@ pub fn multitasking() -> Result<(), String> {
 
 #[derive(Default)]
 pub struct Desktop {
-    reveal: Option<Instant>,
     notify: Option<Instant>,
-    yielded: bool,
-    last_raise: Option<Instant>,
+    tray: TrayHandoff,
+    edge: EdgeReveal,
+    visibility: Visibility,
+    foreground: isize,
+    last_app: isize,
+    native_keyboard_focus: bool,
 }
 impl Desktop {
     pub fn show_tray(&mut self) {
-        self.reveal = Some(Instant::now() + Duration::from_secs(8));
+        self.tray = TrayHandoff::Waiting(Instant::now() + Duration::from_millis(2500));
     }
     pub fn notices(&mut self) {
         self.notify = Some(Instant::now() + Duration::from_secs(2));
@@ -150,45 +157,286 @@ impl Desktop {
                 ctx.request_repaint_after(Duration::from_millis(28));
             }
         }
-        let tray = explorer_bar();
-        let hidden = closed && (keys_only || self.reveal.is_some_and(|t| now < t));
+        let foreground = unsafe { GetForegroundWindow() } as isize;
         if !closed {
-            self.reveal = None;
+            self.tray = TrayHandoff::Idle;
+            self.native_keyboard_focus = false;
+            self.present(host, Visibility::Panel, foreground, 0);
+            return Ok(());
         }
-        if hidden != self.yielded {
-            self.yielded = hidden;
-            self.last_raise = None;
+        if keys_only {
+            self.present(host, Visibility::Yielded, foreground, 0);
+            return Ok(());
         }
-        host.conceal(hidden);
-        // Keep Explorer's reservation and its notification area intact. Yield
-        // while the user is interacting with a native flyout, menu or game.
-        if !hidden
-            && self
-                .last_raise
-                .is_none_or(|t| now.duration_since(t) > Duration::from_millis(480))
+
+        let tray = explorer_bar();
+        let mut point = POINT::default();
+        let pointer = (unsafe { GetCursorPos(&mut point) } != 0).then_some(point);
+        let hover = pointer.map_or(NativeSurface::None, |p| {
+            native_surface(unsafe { WindowFromPoint(p) } as isize, tray)
+        });
+        let active = native_surface(foreground, tray);
+        let shell = crate::native::shell_window();
+        let app = if foreground == host.handle {
+            self.last_app
+        } else if foreground != 0 && active == NativeSurface::None && foreground != shell {
+            self.last_app = foreground;
+            foreground
+        } else {
+            if active == NativeSurface::None {
+                self.last_app = 0;
+            }
+            0
+        };
+        let screen = crate::native::primary();
+        let fullscreen = is_fullscreen(app, screen);
+        let explicit_handoff = !matches!(self.tray, TrayHandoff::Idle);
+        // Win+T and other native keyboard navigation can focus Explorer's tray
+        // directly. An explicit mouse handoff can end when the pointer leaves,
+        // even if Explorer keeps its focus after that interaction.
+        if active != NativeSurface::Tray
+            || explicit_handoff
+            || unsafe { GetAsyncKeyState(i32::from(VK_ESCAPE)) < 0 }
         {
-            self.last_raise = Some(now);
-            let fg = crate::tasks::foreground();
-            if fg == tray && tray != 0 {
-                return Ok(());
-            }
-            if closed && fg != 0 && fg != host.handle && fg != crate::native::shell_window() {
-                let r = crate::native::positioned(fg);
-                let d = crate::native::primary();
-                if r.left <= d.left && r.right >= d.right && r.top <= d.top && r.bottom >= d.bottom
-                {
-                    host.conceal(true);
-                    self.yielded = true;
-                    self.last_raise = None;
-                    return Ok(());
-                }
-            }
-            if tray != 0 && !host.covering(tray) && closed {
-                host.raise_without_focus();
-            }
+            self.native_keyboard_focus = false;
+        } else if foreground != self.foreground {
+            self.native_keyboard_focus = true;
         }
+        let over_tray = hover == NativeSurface::Tray && (explicit_handoff || !fullscreen);
+        let in_flyout = hover == NativeSurface::Flyout || active == NativeSurface::Flyout;
+        if self
+            .tray
+            .update(now, over_tray || in_flyout || self.native_keyboard_focus)
+        {
+            self.edge.reset();
+            self.present(host, Visibility::Yielded, foreground, tray);
+            ctx.request_repaint_after(Duration::from_millis(60));
+            return Ok(());
+        }
+
+        let visibility = if fullscreen {
+            let bar_height = (crate::BAR_H * ctx.pixels_per_point()).round() as i32;
+            ctx.request_repaint_after(Duration::from_millis(60));
+            if self.edge.update(app, now, screen, bar_height, pointer) {
+                Visibility::Edge
+            } else {
+                Visibility::Yielded
+            }
+        } else {
+            self.edge.reset();
+            Visibility::Ordinary
+        };
+        self.present(host, visibility, foreground, tray);
         Ok(())
     }
+
+    fn present(
+        &mut self,
+        host: &mut crate::native::Host,
+        visibility: Visibility,
+        foreground: isize,
+        tray: isize,
+    ) {
+        let changed = self.visibility != visibility;
+        let foreground_changed = self.foreground != foreground;
+        self.visibility = visibility;
+        self.foreground = foreground;
+        host.conceal(visibility == Visibility::Yielded);
+        // Use the topmost level when returning to the desktop or when the
+        // user reveals the bar, without continually raising over Explorer.
+        if (visibility == Visibility::Edge && changed)
+            || (visibility == Visibility::Ordinary
+                && (changed || foreground_changed)
+                && tray != 0
+                && !host.covering(tray))
+        {
+            host.raise_without_focus();
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+enum Visibility {
+    #[default]
+    Ordinary,
+    Yielded,
+    Edge,
+    Panel,
+}
+
+#[derive(Default)]
+enum TrayHandoff {
+    #[default]
+    Idle,
+    Waiting(Instant),
+    Interacting(Instant),
+}
+
+impl TrayHandoff {
+    fn update(&mut self, now: Instant, using_tray: bool) -> bool {
+        if using_tray {
+            if !matches!(*self, Self::Idle) {
+                *self = Self::Interacting(now + Duration::from_millis(220));
+            }
+            return true;
+        }
+        match *self {
+            Self::Waiting(deadline) | Self::Interacting(deadline) if now < deadline => true,
+            _ => {
+                *self = Self::Idle;
+                false
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct EdgeReveal {
+    app: isize,
+    entered: Option<Instant>,
+    shown: bool,
+}
+
+impl EdgeReveal {
+    fn update(
+        &mut self,
+        app: isize,
+        now: Instant,
+        screen: RECT,
+        height: i32,
+        pointer: Option<POINT>,
+    ) -> bool {
+        if self.app != app {
+            *self = Self {
+                app,
+                ..Self::default()
+            };
+        }
+        let band = if self.shown { height.max(3) } else { 3 };
+        if !pointer.is_some_and(|p| {
+            p.x >= screen.left
+                && p.x < screen.right
+                && p.y >= screen.bottom - band
+                && p.y < screen.bottom
+        }) {
+            self.entered = None;
+            self.shown = false;
+        } else if !self.shown {
+            let entered = *self.entered.get_or_insert(now);
+            self.shown = now.saturating_duration_since(entered) >= Duration::from_millis(120);
+        }
+        self.shown
+    }
+
+    fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
+
+fn is_fullscreen(app: isize, screen: RECT) -> bool {
+    if app == 0 {
+        return false;
+    }
+    let hwnd = app as HWND;
+    let mut bounds = RECT::default();
+    unsafe {
+        if IsIconic(hwnd) != 0 || IsWindowVisible(hwnd) == 0 {
+            return false;
+        }
+        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        let maximized_with_frame = IsZoomed(hwnd) != 0 && style & (WS_CAPTION | WS_THICKFRAME) != 0;
+        let valid = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS as u32,
+            (&mut bounds as *mut RECT).cast(),
+            size_of::<RECT>() as u32,
+        ) >= 0;
+        valid && fullscreen_bounds(bounds, screen, maximized_with_frame)
+    }
+}
+
+fn fullscreen_bounds(bounds: RECT, screen: RECT, maximized_with_frame: bool) -> bool {
+    !maximized_with_frame
+        && screen.right > screen.left
+        && screen.bottom > screen.top
+        && bounds.left <= screen.left
+        && bounds.top <= screen.top
+        && bounds.right >= screen.right
+        && bounds.bottom >= screen.bottom
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum NativeSurface {
+    None,
+    Tray,
+    Flyout,
+}
+
+fn native_surface(window: isize, tray: isize) -> NativeSurface {
+    if window == 0 || tray == 0 {
+        return NativeSurface::None;
+    }
+    let root = unsafe { GetAncestor(window as HWND, GA_ROOT) };
+    if root as isize == tray {
+        return NativeSurface::Tray;
+    }
+    if unsafe { GetAncestor(root, GA_ROOTOWNER) } as isize == tray {
+        return NativeSurface::Flyout;
+    }
+    let mut class = [0u16; 96];
+    let len = unsafe { GetClassNameW(root, class.as_mut_ptr(), class.len() as i32) };
+    if len == 0 {
+        return NativeSurface::None;
+    }
+    let class = String::from_utf16_lossy(&class[..len as usize]);
+    let explorer_popup = matches!(
+        class.as_str(),
+        "NotifyIconOverflowWindow" | "TopLevelWindowForOverflowXamlIsland" | "#32768"
+    );
+    let xaml_popup = matches!(
+        class.as_str(),
+        "Windows.UI.Core.CoreWindow"
+            | "XamlExplorerHostIslandWindow"
+            | "Windows.UI.Composition.DesktopWindowContentBridge"
+    );
+    let explorer_owned = (explorer_popup || xaml_popup) && {
+        let pid = crate::native::owner(root as isize);
+        pid != 0 && pid == crate::native::owner(tray)
+    };
+    if explorer_owned || (xaml_popup && system_flyout(root)) {
+        NativeSurface::Flyout
+    } else {
+        NativeSurface::None
+    }
+}
+
+fn system_flyout(hwnd: HWND) -> bool {
+    // On Windows 11 several native flyouts are hosted outside Explorer. A
+    // generic XAML class alone also matches ordinary applications.
+    let pid = crate::native::owner(hwnd as isize);
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process.is_null() {
+        return false;
+    }
+    let mut path = [0u16; MAX_PATH as usize];
+    let mut len = path.len() as u32;
+    let found = unsafe { QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut len) != 0 };
+    unsafe { CloseHandle(process) };
+    if !found {
+        return false;
+    }
+    let name = path[..len as usize]
+        .rsplit(|&part| part == b'\\' as u16)
+        .next()
+        .unwrap_or_default();
+    let name = String::from_utf16_lossy(name);
+    [
+        "ShellExperienceHost.exe",
+        "StartMenuExperienceHost.exe",
+        "ShellHost.exe",
+    ]
+    .iter()
+    .any(|host| name.eq_ignore_ascii_case(host))
 }
 fn open_notifications() -> Result<(), String> {
     if explorer_bar() == 0 {
@@ -225,4 +473,88 @@ fn open_notifications() -> Result<(), String> {
         return Err("Windows could not open notifications. Try Win+N.".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn primary() -> RECT {
+        RECT {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+        }
+    }
+
+    #[test]
+    fn only_a_visible_primary_screen_cover_counts_as_fullscreen() {
+        let screen = primary();
+        assert!(fullscreen_bounds(screen, screen, false));
+        assert!(!fullscreen_bounds(screen, screen, true));
+        assert!(!fullscreen_bounds(
+            RECT {
+                bottom: 1032,
+                ..screen
+            },
+            screen,
+            false
+        ));
+        assert!(!fullscreen_bounds(
+            RECT {
+                left: 1920,
+                right: 3840,
+                ..screen
+            },
+            screen,
+            false
+        ));
+    }
+
+    #[test]
+    fn reveal_requires_primary_edge_dwell_and_stays_within_the_bar() {
+        let mut edge = EdgeReveal::default();
+        let now = Instant::now();
+        let screen = primary();
+        let bottom = Some(POINT { x: 900, y: 1079 });
+        assert!(!edge.update(1, now, screen, 58, bottom));
+        assert!(!edge.update(1, now + Duration::from_millis(100), screen, 58, bottom));
+        assert!(edge.update(1, now + Duration::from_millis(120), screen, 58, bottom));
+        assert!(edge.update(
+            1,
+            now + Duration::from_millis(130),
+            screen,
+            58,
+            Some(POINT { x: 900, y: 1040 })
+        ));
+        assert!(!edge.update(
+            1,
+            now + Duration::from_millis(140),
+            screen,
+            58,
+            Some(POINT { x: 1920, y: 1079 })
+        ));
+        assert!(!edge.update(2, now + Duration::from_millis(150), screen, 58, bottom));
+    }
+
+    #[test]
+    fn tray_wait_expires_without_interaction() {
+        let now = Instant::now();
+        let deadline = now + Duration::from_millis(1200);
+        let mut tray = TrayHandoff::Waiting(deadline);
+        assert!(tray.update(now, false));
+        assert!(!tray.update(deadline, false));
+    }
+
+    #[test]
+    fn tray_interaction_extends_past_the_wait_and_finishes_after_exit() {
+        let now = Instant::now();
+        let mut tray = TrayHandoff::Waiting(now + Duration::from_millis(1200));
+        assert!(tray.update(now, true));
+        let late = now + Duration::from_secs(30);
+        assert!(tray.update(late, true));
+        assert!(tray.update(late + Duration::from_millis(200), false));
+        assert!(!tray.update(late + Duration::from_millis(220), false));
+    }
 }

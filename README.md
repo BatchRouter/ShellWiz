@@ -33,8 +33,9 @@ Setup installs for your account. For a portable session, open ShellWiz.exe from 
 
 1. Launch **ShellWiz** with Explorer running. The Wiz taskbar occupies the primary taskbar area. Your open apps, Alt+Tab, notifications and native snap layouts stay available.
 2. Tap either **Windows key** to open Wiz Start and type to search. Tap again to close it. Clicking Start or pressing **Ctrl+Alt+Space** also works. Press Enter to open a result or Ctrl+Enter to pin it. Drag pins into the order you want.
-3. Right-click Start or empty space for **Personalization**. Choose Tiles, Spark or Wiz, and left or center alignment. The wallpaper and desktop widget settings apply to the independent Wiz desktop.
-4. Open the chevron and choose **Exit ShellWiz** to reveal the regular taskbar. Apps stay open.
+3. Type to filter Start. Click **Apps**, **Windows**, **Places** or **Files**, or use Ctrl+Tab and Ctrl+Shift+Tab to change categories. Files appears when indexed search is available and enabled. Escape clears a search, backs out of All apps and then closes Start.
+4. Right-click Start or empty space for **Personalization**. Choose Tiles, Spark or Wiz, and left or center alignment. The wallpaper and desktop widget settings apply to the optional separate desktop.
+5. Open the chevron and choose **Exit ShellWiz** to reveal the regular taskbar. Apps stay open.
 
 ## Themes and settings
 
@@ -53,9 +54,11 @@ Optional downloads start unchecked. Setup asks GitHub for each selected BatchRou
 ### Right side of the taskbar
 
 - Click the chevron for **Desktop shortcuts**. Open FileWiz, Task Manager or Personalization, or leave the desktop. In a preview window this last command closes the preview.
-- Hover over the status icons to see connection and audio details, including charge and power information when Windows reports a battery. Click them to open **Quick settings**.
-- Click the clock to open the calendar. The narrow strip against the right edge shows the desktop by minimizing eligible windows.
-- Click the bell on the shared desktop to request [Windows Notification Center](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows) through Win+N. Windows delivers app notifications and handles Do not disturb. Choose **Windows tray** from the chevron to reveal the original notification icons for eight seconds.
+- Click an app with several windows to choose a window by title. Use the up and down arrows and Enter to switch, or Escape to cancel. Ctrl+click the app to cycle directly. A single-window button still toggles minimize and restore.
+- Hover over the status icons to see connection and audio details. On the shared taskbar, scroll over the speaker to change volume without changing mute. Click the status area to open **Quick settings**.
+- Click the clock to browse dates. Use the arrow keys to move between days, Page Up and Page Down to change months, and **Today** or Home to return to today.
+- Click the narrow strip at the right edge to show the desktop. Click again to restore the windows ShellWiz minimized. Windows you already minimized stay minimized.
+- Click the bell on the shared desktop to request [Windows Notification Center](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows) through Win+N. Windows delivers app notifications and handles Do not disturb. Choose **Windows tray** from the chevron and move to the original notification icons. ShellWiz yields while you interact with the tray and returns when you leave it.
 - In the independent desktop and preview, the bell opens recent ShellWiz messages. Clear one or all. Messages are held in memory during the session. These modes lack a general Windows toast or third-party tray icon host.
 
 ### Snap and switch
