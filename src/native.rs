@@ -205,6 +205,13 @@ pub fn alive(hwnd: isize, pid: u32) -> bool {
 pub fn focus(hwnd: isize) -> bool {
     unsafe { SetForegroundWindow(hwnd as HWND) != 0 || GetForegroundWindow() == hwnd as HWND }
 }
+const SHARED_BAR: windows_sys::core::PCWSTR = windows_sys::core::w!("ShellWiz.SharedBar.1");
+
+/// This hint is only for tracking app focus across our own tool windows.
+/// Never use a window property as authorization to control another process.
+pub fn shared_bar(hwnd: isize) -> bool {
+    hwnd != 0 && unsafe { GetPropW(hwnd as HWND, SHARED_BAR) as isize == hwnd }
+}
 pub fn dim(hwnd: isize) -> (i32, i32) {
     let mut r = RECT::default();
     unsafe {
@@ -253,6 +260,10 @@ unsafe extern "system" fn route(
     _data: usize,
 ) -> LRESULT {
     match msg {
+        WM_HOTKEY if wp == crate::win_key::START_ID as usize => {
+            crate::win_key::post_start(hwnd as isize);
+            return 0;
+        }
         WIN_START => {
             // Two taps between frames should leave the menu as it was.
             WIN_TAP.fetch_xor(true, Ordering::Release);
@@ -322,6 +333,7 @@ pub fn tooltip_bounds(ctx: &egui::Context) -> Option<egui::Rect> {
 
 pub struct Host {
     pub handle: isize,
+    display: Option<crate::displays::Display>,
     routed: bool,
     pub hotkey: &'static str,
     pub reserved: bool,
@@ -339,10 +351,14 @@ impl Host {
         background: bool,
         bind: bool,
         shared: bool,
+        display: Option<crate::displays::Display>,
     ) -> Self {
         let h = handle as HWND;
         BACKGROUND.store(background, Ordering::Relaxed);
         let installed = unsafe { SetWindowSubclass(h, Some(route), 123, 0) != 0 };
+        if shared {
+            unsafe { SetPropW(h, SHARED_BAR, h) };
+        }
         if floating || background {
             // Shell chrome shouldn't appear among the apps in Alt+Tab.
             unsafe {
@@ -385,6 +401,7 @@ impl Host {
         }
         let mut host = Self {
             handle,
+            display,
             routed: installed,
             hotkey,
             reserved: false,
@@ -432,11 +449,30 @@ impl Host {
         }
         crate::win_key::WinKey::install(self.handle)
     }
+    pub fn location(&self) -> (RECT, isize) {
+        self.display.as_ref().map_or_else(
+            || (primary(), crate::current::explorer_bar()),
+            |display| (display.bounds, display.tray),
+        )
+    }
+    pub fn set_display(&mut self, display: crate::displays::Display) {
+        let changed = self.display.as_ref().is_none_or(|old| {
+            let a = old.bounds;
+            let b = display.bounds;
+            old.dpi != display.dpi
+                || old.tray != display.tray
+                || [a.left, a.top, a.right, a.bottom] != [b.left, b.top, b.right, b.bottom]
+        });
+        self.display = Some(display);
+        if changed {
+            self.reposition()
+        }
+    }
     pub fn conceal(&mut self, hidden: bool) {
         self.hidden_by_app = hidden;
     }
     pub fn covering(&self, tray: isize) -> bool {
-        // Walk from the primary Explorer tray towards the front of the z order.
+        // Walk from this monitor's Explorer tray towards the front of the z order.
         let mut cur = tray as HWND;
         for _ in 0..512 {
             cur = unsafe { GetWindow(cur, GW_HWNDPREV) };
@@ -463,10 +499,15 @@ impl Host {
         }
     }
     fn reposition(&mut self) {
-        let px = dpi();
+        let px = self
+            .display
+            .as_ref()
+            .map_or_else(dpi, |display| display.dpi as f32 / 96.);
         let height = (crate::BAR_H * px).round() as i32;
         let mut r = if self.session || self.shared {
-            primary()
+            self.display
+                .as_ref()
+                .map_or_else(primary, |display| display.bounds)
         } else {
             work()
         };
@@ -482,9 +523,14 @@ impl Host {
             }
             r = data.rc;
         }
-        let win_h = ((crate::MENU_H + crate::BAR_H + 22.0) * px)
-            .round()
-            .min(r.bottom as f32) as i32;
+        // An appbar reservation is a narrow strip. Its menu extends above
+        // that strip, whereas a shared bar is bounded by the whole monitor.
+        let available = if self.reserved {
+            primary().bottom
+        } else {
+            r.bottom - r.top
+        };
+        let win_h = bar_window_height(px, available);
         let z = if FULLSCREEN.load(Ordering::Relaxed) {
             HWND_BOTTOM
         } else {
@@ -567,6 +613,10 @@ impl Host {
         }
     }
 }
+fn bar_window_height(px: f32, available: i32) -> i32 {
+    (((crate::MENU_H + crate::BAR_H + 22.0) * px).round() as i32).min(available.max(1))
+}
+
 fn should_hide_for_app(
     screen: RECT,
     app: RECT,
@@ -593,6 +643,9 @@ fn should_hide_for_app(
 impl Drop for Host {
     fn drop(&mut self) {
         unsafe {
+            if self.shared {
+                RemovePropW(self.handle as HWND, SHARED_BAR);
+            }
             if self.reserved {
                 SHAppBarMessage(ABM_REMOVE, &mut self.data());
                 self.reserved = false;
@@ -698,6 +751,16 @@ pub fn monitor_shortcuts(ctx: &egui::Context, host: &Host) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn menu_height_is_independent_of_monitor_origin() {
+        for (top, bottom, scale, height) in [
+            (-1200, 0, 1.5, 1020),
+            (-243, 1677, 1., 680),
+            (200, 800, 1.25, 600),
+        ] {
+            assert_eq!(bar_window_height(scale, bottom - top), height);
+        }
+    }
     #[test]
     fn full_screen_yields_to_the_bottom_edge_but_normal_maximize_keeps_the_bar() {
         let screen = RECT {

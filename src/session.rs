@@ -48,6 +48,8 @@ const DESKTOP_ACCESS: u32 =
     DESKTOP_READOBJECTS | DESKTOP_CREATEWINDOW | DESKTOP_ENUMERATE | DESKTOP_SWITCHDESKTOP;
 const STARTUP_TIMEOUT_MS: u32 = 30_000;
 const VERIFY_EXIT_TIMEOUT_MS: u32 = 55_000;
+// Includes navigation and the disposable shell file-operation process.
+const VERIFY_SHELL_TIMEOUT_MS: u32 = 140_000;
 const VERIFY_GUARD_TIMEOUT_MS: u32 = 5_000;
 const SHELL_CLOSE_TIMEOUT_MS: u32 = 3_000;
 const TIMED_SESSION_MS: u32 = 9_000;
@@ -320,7 +322,7 @@ fn run_standalone_children(
         if let Some(wake) = &test_wake {
             match wait_standalone(
                 &[shell.0.handle.0, child.0.handle.0, wake.0],
-                Some(VERIFY_EXIT_TIMEOUT_MS),
+                Some(VERIFY_SHELL_TIMEOUT_MS),
                 true,
             )? {
                 StandaloneWake::Object(2) => Ok(()),
@@ -623,7 +625,11 @@ fn run_verification(token: &str) -> Result<(), String> {
     verify_watchdog(token, shell.0.id, &original_name)?;
 
     wait_until_ready(&ready, &shell.0, "Shell verification child")?;
-    wait_for_exit(&shell.0, VERIFY_EXIT_TIMEOUT_MS, "Shell verification child")?;
+    wait_for_exit(
+        &shell.0,
+        VERIFY_SHELL_TIMEOUT_MS,
+        "Shell verification child",
+    )?;
     check_verification_input(&original_name)
 }
 

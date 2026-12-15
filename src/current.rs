@@ -169,7 +169,7 @@ impl Desktop {
             return Ok(());
         }
 
-        let tray = explorer_bar();
+        let (screen, tray) = host.location();
         let mut point = POINT::default();
         let pointer = (unsafe { GetCursorPos(&mut point) } != 0).then_some(point);
         let hover = pointer.map_or(NativeSurface::None, |p| {
@@ -177,7 +177,7 @@ impl Desktop {
         });
         let active = native_surface(foreground, tray);
         let shell = crate::native::shell_window();
-        let app = if foreground == host.handle {
+        let app = if foreground == host.handle || crate::native::shared_bar(foreground) {
             self.last_app
         } else if foreground != 0 && active == NativeSurface::None && foreground != shell {
             self.last_app = foreground;
@@ -188,7 +188,6 @@ impl Desktop {
             }
             0
         };
-        let screen = crate::native::primary();
         let fullscreen = is_fullscreen(app, screen);
         let explicit_handoff = !matches!(self.tray, TrayHandoff::Idle);
         // Win+T and other native keyboard navigation can focus Explorer's tray
@@ -403,10 +402,18 @@ fn native_surface(window: isize, tray: isize) -> NativeSurface {
         let pid = crate::native::owner(root as isize);
         pid != 0 && pid == crate::native::owner(tray)
     };
-    if explorer_owned || (xaml_popup && system_flyout(root)) {
+    if (explorer_owned || (xaml_popup && system_flyout(root))) && same_display(root, tray as HWND) {
         NativeSurface::Flyout
     } else {
         NativeSurface::None
+    }
+}
+
+fn same_display(a: HWND, b: HWND) -> bool {
+    use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+    unsafe {
+        MonitorFromWindow(a, MONITOR_DEFAULTTONEAREST)
+            == MonitorFromWindow(b, MONITOR_DEFAULTTONEAREST)
     }
 }
 
@@ -454,6 +461,7 @@ fn open_notifications() -> Result<(), String> {
             ki: KEYBDINPUT {
                 wVk: key,
                 dwFlags: flags,
+                dwExtraInfo: crate::win_key::CHORD_MARKER,
                 ..Default::default()
             },
         },
