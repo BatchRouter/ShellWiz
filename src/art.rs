@@ -6,7 +6,7 @@ pub fn start_mark(p: &egui::Painter, r: Rect, style: crate::model::StartMark) {
     use crate::model::StartMark;
     let size = r.width().min(r.height());
     let center = r.center();
-    let palette = wiz_ui::theme::current(wiz_ui::Product::CoreWiz);
+    let palette = wiz_ui::theme::current(wiz_ui::Product::ShellWiz);
     let tint = |original, shade| {
         if palette == wiz_ui::Product::CoreWiz.palette() {
             original

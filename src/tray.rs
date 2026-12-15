@@ -30,7 +30,7 @@ use wiz_ui::{
 use crate::Action;
 
 fn colors() -> wiz_ui::Palette {
-    wiz_ui::theme::current(Product::CoreWiz)
+    wiz_ui::theme::current(Product::ShellWiz)
 }
 const AMBER: Color32 = Color32::from_rgb(242, 194, 123);
 const MONTHS: [&str; 12] = [

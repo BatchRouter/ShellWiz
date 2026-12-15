@@ -257,11 +257,12 @@ fn async_sources(
     session: bool,
     wallpaper: bool,
     verify: bool,
+    capture: bool,
     latest: Arc<AtomicU64>,
 ) -> (Receiver<Event>, Sender<(u64, String)>) {
     let (tx, rx) = mpsc::channel();
     let (qtx, qrx) = mpsc::channel::<(u64, String)>();
-    if !wallpaper {
+    if !wallpaper && !capture {
         let tx = tx.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
@@ -279,6 +280,35 @@ fn async_sources(
         let tx = tx.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
+            if capture {
+                let apps = [
+                    "FileWiz",
+                    "SearchWiz",
+                    "SpaceWiz",
+                    "KeyWiz",
+                    "ZipWiz",
+                    "CopyWiz",
+                ]
+                .into_iter()
+                .map(|label| Entry {
+                    label: label.to_owned(),
+                    path: PathBuf::from(format!("fixture-{label}.exe")),
+                    kind: Kind::App,
+                })
+                .collect();
+                let places = ["Home", "Documents", "Downloads", "Pictures"]
+                    .into_iter()
+                    .map(|label| Entry {
+                        label: label.to_owned(),
+                        path: PathBuf::from(label),
+                        kind: Kind::Folder,
+                    })
+                    .collect();
+                let _ = tx.send(Event::Apps(apps, places, false));
+                let _ = tx.send(Event::IconsLoaded);
+                ctx.request_repaint();
+                return;
+            }
             let mut apps = catalog::apps();
             for entry in &mut apps {
                 if entry.label == "File Explorer" {
@@ -389,7 +419,9 @@ impl Model {
             })
             .collect();
         let latest = Arc::new(AtomicU64::new(0));
-        let (event_rx, query_tx) = async_sources(ctx, session, wallpaper, verify, latest.clone());
+        let capture = std::env::args().nth(1).as_deref() == Some("--render");
+        let (event_rx, query_tx) =
+            async_sources(ctx, session, wallpaper, verify, capture, latest.clone());
         Self {
             settings: wiz_ui::settings::SettingsState::on_page("themes"),
             theme_error: None,
@@ -461,7 +493,7 @@ impl Model {
             return;
         }
         self.theme_error = None;
-        wiz_ui::theme::apply(ctx, wiz_ui::Product::CoreWiz, choice);
+        wiz_ui::theme::apply(ctx, wiz_ui::Product::ShellWiz, choice);
     }
 
     pub fn save(&mut self) {

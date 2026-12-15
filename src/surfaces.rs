@@ -14,13 +14,12 @@ use crate::{
     Action, View,
     art::start_mark,
     catalog::{Entry, Kind},
-    logo,
     model::{Appearance, Panel, SearchStyle},
     tasks::Task,
 };
 
 fn colors() -> wiz_ui::Palette {
-    wiz_ui::theme::current(Product::CoreWiz)
+    wiz_ui::theme::current(Product::ShellWiz)
 }
 const RADIUS: f32 = 8.0;
 const TASK_PITCH: f32 = 42.0;
@@ -1619,7 +1618,11 @@ fn shortcut_label(label: &str, hotkey: &str) -> String {
 
 fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
     let painter = ui.painter();
-    logo(painter, square(rect.left_center() + vec2(13.0, 0.0), 25.0));
+    mark::paint(
+        painter,
+        square(rect.left_center() + vec2(13.0, 0.0), 25.0),
+        Product::ShellWiz,
+    );
     let name = if data.session {
         "Wiz desktop"
     } else {
@@ -1768,10 +1771,8 @@ fn row_background(painter: &Painter, rect: Rect, response: &Response, selected: 
 
 fn entry_icon(painter: &Painter, center: Pos2, size: f32, entry: &Entry, data: &View<'_>) {
     let rect = square(center, size);
-    if entry.kind == Kind::App && entry.label.eq_ignore_ascii_case("ShellWiz") {
-        logo(painter, rect);
-    } else if entry.kind == Kind::App && filewiz_named(&entry.label) {
-        filewiz_mark(painter, rect);
+    if entry.kind == Kind::App && filewiz_named(&entry.label) {
+        mark::paint(painter, rect, Product::FileWiz);
     } else if entry.kind == Kind::App
         && let Some(product) = product_named(&entry.label)
     {
@@ -1794,7 +1795,7 @@ fn entry_icon(painter: &Painter, center: Pos2, size: f32, entry: &Entry, data: &
 fn task_icon(painter: &Painter, center: Pos2, size: f32, task: &Task, data: &View<'_>) {
     let rect = square(center, size);
     if filewiz_named(&task.app) {
-        filewiz_mark(painter, rect);
+        mark::paint(painter, rect, Product::FileWiz);
     } else if let Some(product) = product_named(&task.app) {
         mark::paint(painter, rect, product);
     } else if let Some(texture) = data.icons.get(&task.id) {
@@ -1819,17 +1820,6 @@ fn filewiz_named(label: &str) -> bool {
     ]
     .iter()
     .any(|name| label.eq_ignore_ascii_case(name))
-}
-
-fn filewiz_mark(painter: &Painter, rect: Rect) {
-    panel(painter, rect, 6.0, colors().active, colors().line);
-    icon(
-        painter,
-        rect.center(),
-        rect.width() * 0.73,
-        Icon::Folder,
-        colors().accent,
-    );
 }
 
 fn texture_icon(painter: &Painter, rect: Rect, texture: &egui::TextureHandle) {

@@ -86,7 +86,7 @@ impl State {
             restore: Cell::new(false),
             active: Cell::new(false),
             layout: Cell::new(layout),
-            palette: Cell::new(theme::current(Product::CoreWiz)),
+            palette: Cell::new(theme::current(Product::ShellWiz)),
             selection: Cell::new(None),
             event: Cell::new(None),
         }
@@ -244,7 +244,7 @@ impl Popup {
         self.state.manual.set(manual);
         self.state.restore.set(restore);
         self.state.layout.set(layout);
-        self.state.palette.set(theme::current(Product::CoreWiz));
+        self.state.palette.set(theme::current(Product::ShellWiz));
         self.state.selection.set(manual.then_some(0));
         self.state.event.set(None);
         self.bounds = RECT {
@@ -297,7 +297,7 @@ impl Popup {
     }
 
     pub(super) fn refresh_palette(&self) {
-        let palette = theme::current(Product::CoreWiz);
+        let palette = theme::current(Product::ShellWiz);
         if self.state.palette.replace(palette) != palette {
             unsafe { InvalidateRect(self.hwnd, null(), 0) };
         }
