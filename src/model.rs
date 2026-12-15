@@ -2,6 +2,7 @@
 //! never run in the event loop. Only the newest accepted search reaches the view.
 use crate::{
     catalog::{self, Entry, Kind},
+    sunset::NativeIcon,
     tasks::{self, Task},
 };
 use eframe::egui;
@@ -45,6 +46,7 @@ pub struct Appearance {
     pub start_mark: StartMark,
     pub search: SearchStyle,
     pub show_pins: bool,
+    pub sunset_icons: bool,
     pub show_date: bool,
     pub clock_12h: bool,
     pub desktop_clock: bool,
@@ -58,6 +60,7 @@ impl Default for Appearance {
             start_mark: StartMark::Tiles,
             search: SearchStyle::Box,
             show_pins: true,
+            sunset_icons: true,
             show_date: true,
             clock_12h: false,
             desktop_clock: true,
@@ -77,12 +80,14 @@ impl Appearance {
             | (usize::from(self.desktop_shortcuts) << 3)
             | (usize::from(self.storage) << 4)
             | (usize::from(self.clock_12h) << 5)
+            | (usize::from(self.sunset_icons) << 6)
     }
     pub fn apply_wallpaper_message(&mut self, value: usize) -> usize {
         self.desktop_clock = value & 4 != 0;
         self.desktop_shortcuts = value & 8 != 0;
         self.storage = value & 16 != 0;
         self.clock_12h = value & 32 != 0;
+        self.sunset_icons = value & 64 != 0;
         (value & 3).min(2)
     }
 }
@@ -95,8 +100,8 @@ pub struct View<'a> {
     pub files: &'a [Entry],
     pub tasks: &'a [Task],
     pub active: isize,
-    pub icons: &'a HashMap<isize, egui::TextureHandle>,
-    pub app_icons: &'a HashMap<PathBuf, egui::TextureHandle>,
+    pub icons: &'a HashMap<isize, NativeIcon>,
+    pub app_icons: &'a HashMap<PathBuf, NativeIcon>,
     pub hotkey: &'a str,
     pub clock: &'a str,
     pub date: &'a str,
@@ -296,6 +301,7 @@ impl DesktopSettings {
                 start_mark: field!(start_mark),
                 search: field!(search),
                 show_pins: field!(show_pins),
+                sunset_icons: field!(sunset_icons),
                 show_date: field!(show_date),
                 clock_12h: field!(clock_12h),
                 desktop_clock: field!(desktop_clock),
@@ -369,7 +375,7 @@ pub struct Model {
     pub files: Vec<Entry>,
     pub tasks: Vec<Task>,
     pub active: isize,
-    pub icons: HashMap<isize, egui::TextureHandle>,
+    pub icons: HashMap<isize, NativeIcon>,
     pub searching: bool,
     pub file_search: bool,
     pub indexed: bool,
@@ -386,7 +392,7 @@ pub struct Model {
     pub shared: bool,
     pub hotkey: String,
     pub notifications: crate::notices::History,
-    pub app_icons: HashMap<PathBuf, egui::TextureHandle>,
+    pub app_icons: HashMap<PathBuf, NativeIcon>,
     event_rx: Receiver<Event>,
     query_tx: Sender<(u64, String)>,
     query_id: u64,
@@ -472,6 +478,12 @@ fn async_sources(
                     "KeyWiz",
                     "ZipWiz",
                     "CopyWiz",
+                    "Notepad",
+                    "Calculator",
+                    "Paint",
+                    "Task Manager",
+                    "Windows Terminal",
+                    "Settings",
                 ]
                 .into_iter()
                 .map(|label| Entry {
@@ -823,11 +835,8 @@ impl Model {
                 }
                 Event::IconsLoaded => self.icons_loaded = true,
                 Event::Icon(path, image) => {
-                    let label = format!("app-{}", self.app_icons.len());
-                    self.app_icons.insert(
-                        path,
-                        ctx.load_texture(label, image, egui::TextureOptions::LINEAR),
-                    );
+                    self.app_icons
+                        .insert(path, NativeIcon::new(Arc::new(image)));
                 }
                 Event::Tasks(mut fresh) => {
                     // Keep the task strip stable as Windows changes its Z-order.
@@ -846,13 +855,11 @@ impl Model {
                     });
                     for t in &fresh {
                         if let Some(icon) = &t.icon {
-                            self.icons.entry(t.id).or_insert_with(|| {
-                                ctx.load_texture(
-                                    format!("app-{}", t.id),
-                                    icon.clone(),
-                                    egui::TextureOptions::LINEAR,
-                                )
-                            });
+                            // An executable's larger source may arrive after the initial window icon.
+                            self.icons
+                                .entry(t.id)
+                                .and_modify(|cached| cached.refresh(icon))
+                                .or_insert_with(|| NativeIcon::new(icon.clone()));
                         }
                     }
                     self.tasks = fresh;
@@ -1108,13 +1115,14 @@ mod tests {
     }
     #[test]
     fn backdrop_receives_all_widget_combinations_together() {
-        for bits in 0..16 {
+        for bits in 0..32 {
             for theme in 0..3 {
                 let sent = Appearance {
                     desktop_clock: bits & 1 != 0,
                     desktop_shortcuts: bits & 2 != 0,
                     storage: bits & 4 != 0,
                     clock_12h: bits & 8 != 0,
+                    sunset_icons: bits & 16 != 0,
                     ..Default::default()
                 };
                 let mut target = Appearance::default();

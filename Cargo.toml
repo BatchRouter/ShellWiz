@@ -1,6 +1,6 @@
 [package]
 name = "shellwiz"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2024"
 description = "An experimental Wiz desktop for Windows"
 license = "Apache-2.0"
@@ -12,6 +12,7 @@ default-run = "shellwiz"
 [workspace]
 
 [dependencies]
+wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "ac7d4a3033ef9a89b01f990646d6086291cb4266", features = ["raster"] }
 sha2 = "0.10"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 windows-core = "0.62.2"

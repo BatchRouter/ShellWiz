@@ -1,14 +1,15 @@
 use std::{collections::HashMap, mem::discriminant, path::PathBuf};
 
 use eframe::egui::{
-    self, Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect,
-    TextureHandle, Ui, UiBuilder, pos2, vec2,
+    self, Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Ui,
+    UiBuilder, pos2, vec2,
 };
 
 use crate::{
     Action, View,
     catalog::{Entry, Kind},
     model::{Appearance, Model, Panel, SearchStyle, StartMark},
+    sunset::NativeIcon,
     surfaces::Surfaces,
 };
 
@@ -25,8 +26,8 @@ struct Launcher {
     apps: Vec<Entry>,
     pinned: bool,
     shared: bool,
-    task_icons: HashMap<isize, TextureHandle>,
-    app_icons: HashMap<PathBuf, TextureHandle>,
+    task_icons: HashMap<isize, NativeIcon>,
+    app_icons: HashMap<PathBuf, NativeIcon>,
 }
 
 impl Launcher {
@@ -483,6 +484,17 @@ impl Personalization {
         self.frame([pointer_button(position, true)]);
         self.frame([pointer_button(position, false)]);
     }
+}
+
+#[test]
+fn personalization_can_restore_native_icons() {
+    let mut settings = Personalization::new();
+    assert!(settings.model.appearance.sunset_icons);
+    settings.click("Icons");
+    settings.click("Windows defaults");
+    assert!(!settings.model.appearance.sunset_icons);
+    settings.click("Wiz Sunset");
+    assert!(settings.model.appearance.sunset_icons);
 }
 
 #[test]

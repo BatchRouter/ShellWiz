@@ -307,12 +307,15 @@ impl App {
                     self.model.settings.select("desktop");
                 }
                 10 if self.check.capture(ctx, "desktop-settings") => {
+                    self.model.settings.select("icons");
+                }
+                11 if self.check.capture(ctx, "icon-settings") => {
                     self.action(
                         crate::Action::WindowGroup("filewiz".into(), bar.center().x),
                         ctx,
                     );
                 }
-                11 if self.check.capture(ctx, "window-picker") => {
+                12 if self.check.capture(ctx, "window-picker") => {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close)
                 }
                 _ => {}

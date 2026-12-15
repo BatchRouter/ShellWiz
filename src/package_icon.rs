@@ -6,7 +6,7 @@ use eframe::egui::ColorImage;
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::Shell::{
-    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_ICONONLY, SIIGBF_SCALEUP,
+    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
 };
 use windows::core::PCWSTR;
 use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
@@ -17,7 +17,7 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::Storage::Packaging::Appx::GetPackagesByPackageFamily;
 
 const PREFIX: &str = "shell:AppsFolder\\";
-const ICON_SIZE: i32 = 48;
+const ICON_SIZE: i32 = 64;
 const MAX_BITMAP_SIZE: i32 = 256;
 
 /// Looks up the icon for a packaged app registered for the current Windows user.
@@ -39,9 +39,14 @@ pub fn load(path: &Path) -> Option<ColorImage> {
         cx: ICON_SIZE,
         cy: ICON_SIZE,
     };
-    let bitmap = unsafe { factory.GetImage(size, SIIGBF_ICONONLY | SIIGBF_SCALEUP) }.ok()?;
-    let bitmap = OwnedBitmap(bitmap.0);
-    bitmap.image()
+    // Let high-resolution assets reach our downsampler before falling back to
+    // the Shell's requested-size bitmap.
+    [SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY]
+        .into_iter()
+        .find_map(|flags| {
+            let bitmap = unsafe { factory.GetImage(size, flags) }.ok()?;
+            OwnedBitmap(bitmap.0).image()
+        })
 }
 
 fn packaged_address(path: &Path) -> Option<(&str, &str)> {
@@ -181,12 +186,11 @@ fn texture(mut bgra: Vec<u8>, size: [usize; 2], has_alpha: bool) -> Option<Color
             pixel[3] = 255;
         }
     }
-    if bgra.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0)
-        || bgra
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .all(|pixel| *pixel == [0, 0, 0, 255])
+    if bgra
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|pixel| *pixel == [0, 0, 0, 255])
     {
         return None;
     }
@@ -208,7 +212,7 @@ fn texture(mut bgra: Vec<u8>, size: [usize; 2], has_alpha: bool) -> Option<Color
             };
         }
     }
-    Some(ColorImage::from_rgba_premultiplied(size, &bgra))
+    crate::tasks::icon_texture(bgra, size)
 }
 
 #[cfg(test)]

@@ -159,14 +159,18 @@ impl Desktop {
             }
             let at =
                 Rect::from_center_size(pos2(tile.center().x, tile.top() + 29.), Vec2::splat(43.));
-            p.rect(
-                at,
-                11,
-                colors().panel,
-                Stroke::new(1.0_f32, colors().line),
-                StrokeKind::Inside,
-            );
-            icons::paint(p, at.shrink(8.), *glyph, colors().accent, art::ACCENTS[0]);
+            if !model.appearance.sunset_icons
+                || !crate::sunset::paint(p, at, wiz_icons::identity::folder(name))
+            {
+                p.rect(
+                    at,
+                    11,
+                    colors().panel,
+                    Stroke::new(1.0_f32, colors().line),
+                    StrokeKind::Inside,
+                );
+                icons::paint(p, at.shrink(8.), *glyph, colors().accent, art::ACCENTS[0]);
+            }
             p.text(
                 pos2(tile.center().x, tile.top() + 65.),
                 Align2::CENTER_CENTER,
@@ -751,6 +755,39 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
                     switch_row(ui, "Show pinned apps", &mut m.appearance.show_pins);
                 });
             }
+            "icons" => {
+                settings_card(
+                    ui,
+                    "Icon style",
+                    Some("Applies to the taskbar, Start, search and Wiz desktop."),
+                    |ui| {
+                        wiz_ui::radio_value(ui, &mut m.appearance.sunset_icons, true, "Wiz Sunset");
+                        ui.horizontal_wrapped(|ui| {
+                            for id in [
+                                "explorer",
+                                "photos",
+                                "calculator",
+                                "terminal",
+                                "paint",
+                                "settings",
+                                "folder-downloads",
+                                "file-pdf",
+                            ] {
+                                let (area, _) =
+                                    ui.allocate_exact_size(Vec2::splat(28.), Sense::hover());
+                                crate::sunset::paint(ui.painter(), area, id);
+                            }
+                        });
+                        wiz_ui::radio_value(
+                            ui,
+                            &mut m.appearance.sunset_icons,
+                            false,
+                            "Windows defaults",
+                        );
+                    },
+                );
+                ui.label("Wiz apps and unmatched apps keep their own icons.");
+            }
             "clock" => {
                 settings_card(
                     ui,
@@ -868,6 +905,13 @@ const PAGES: &[SettingsPage<'static>] = &[
         title: "Taskbar",
         keywords: &[
             "start alignment left center tiles spark icon wiz pinned apps search box hidden",
+        ],
+    },
+    SettingsPage {
+        id: "icons",
+        title: "Icons",
+        keywords: &[
+            "taskbar appearance sunset native defaults files folders start applications icons",
         ],
     },
     SettingsPage {
