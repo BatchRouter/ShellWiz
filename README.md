@@ -14,7 +14,7 @@ If ShellWiz is already running, open its taskbar chevron and choose **Exit Shell
     $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.9-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
     $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
     Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.9/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
-    $expected = 'f1b9ff60678bbaf00d13ba8ff8490344491cece2c0159cbf110cc955986d9702'
+    $expected = 'e2e5d2e49a7b40badd55c4bd59c539ba3678ec5faeb2ef4ccd330f82c7defb5e'
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
     Expand-Archive -LiteralPath $zip -DestinationPath $folder
     & (Join-Path $folder 'ShellWizSetup.exe')
@@ -45,7 +45,7 @@ Click Start on any display to search there. The Windows key and KeyWiz shortcuts
 
 - **Mouse**, **Keyboard** and **Accessibility** include pointer speed, the primary button, wheel behavior, repeat timing, text cursor width, animation and notification timing. **Power & sleep** offers display and sleep timeouts and power modes where Windows supports them. Review a page, then choose **Apply changes**. ShellWiz reads the result back. Leaving the window without applying discards pending edits.
 - **Display** shows the monitor layout and scaling. Select a display, resolution and refresh rate. **Preview mode** tests a temporary mode before saving. Choose **Keep changes** within 15 seconds or the preview worker requests the previous mode. A hardware or driver change may prevent recovery.
-- **Network** shows adapter status, IP addresses, gateways, link speeds and nearby Wi-Fi. Connect with a saved Windows profile or confirm a disconnect. Joining a new network, granting location access or enabling a disabled radio uses Windows. [Wi-Fi permission details](https://learn.microsoft.com/windows/win32/nativewifi/wi-fi-access-location-changes)
+- **Network** shows adapter status, IP addresses, gateways and link speeds. Choose **Show nearby networks** to request Wi-Fi discovery. Windows may ask for location permission. Connect with a saved Windows profile or confirm a disconnect. Joining a new network, granting location access or enabling a disabled radio uses Windows. [Wi-Fi permission details](https://learn.microsoft.com/windows/win32/nativewifi/wi-fi-access-location-changes)
 - **Audio mixer** adjusts master and per-session volume and mute immediately. Select the playback device to **mix**. This leaves the system default and app routing unchanged. One app may have several sessions.
 - **Storage** shows free space and opens local drives in FileWiz. **About this PC** lists hardware and Windows details. **Windows settings** links to system pages such as Bluetooth, accounts, privacy and Windows Update that still require Windows.
 

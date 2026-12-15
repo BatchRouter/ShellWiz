@@ -18,6 +18,7 @@ const READ_INTERVAL: Duration = Duration::from_secs(15);
 
 #[derive(Default)]
 pub struct Network {
+    discover: bool,
     snapshot: Option<Snapshot>,
     pending: Option<Pending>,
     last_read: Option<Instant>,
@@ -32,6 +33,14 @@ struct Pending {
 }
 
 impl Network {
+    fn status_request(&self, refresh: bool) -> Request {
+        match (self.discover, refresh) {
+            (false, _) => Request::Adapters,
+            (true, false) => Request::Read,
+            (true, true) => Request::Refresh,
+        }
+    }
+
     pub fn show(&mut self, ui: &mut Ui) {
         self.receive();
         if self.pending.is_none()
@@ -40,7 +49,7 @@ impl Network {
                 .last_read
                 .is_none_or(|last| last.elapsed() >= READ_INTERVAL)
         {
-            self.start(ui, Request::Read);
+            self.start(ui, self.status_request(false));
         }
         if let Some(last) = self.last_read
             && self.pending.is_none()
@@ -66,7 +75,7 @@ impl Network {
                 )
                 .clicked()
             {
-                action = Some(UiAction::Request(Request::Refresh));
+                action = Some(UiAction::Request(self.status_request(true)));
             }
             if ui
                 .add(Button::quiet(Icon::Settings, "Windows network settings"))
@@ -147,6 +156,21 @@ impl Network {
             Ok(interfaces) if interfaces.is_empty() => {
                 ui.label(secondary("No Wi-Fi interfaces are available.", p.muted));
             }
+            Ok(_) if !self.discover => {
+                card(ui, |ui| {
+                    ui.label("Windows may ask for location access to list nearby Wi-Fi networks.");
+                    ui.add_space(5.);
+                    if ui
+                        .add_enabled(
+                            self.pending.as_ref().is_none_or(|pending| pending.quiet),
+                            Button::secondary(Icon::Network, "Show nearby networks"),
+                        )
+                        .clicked()
+                    {
+                        action = Some(UiAction::Discover);
+                    }
+                });
+            }
             Ok(interfaces) => {
                 for interface in interfaces {
                     if let Some(next) = self.wifi_section(ui, interface) {
@@ -208,6 +232,11 @@ impl Network {
 
     fn apply(&mut self, ui: &Ui, action: UiAction) {
         match action {
+            UiAction::Discover => {
+                self.discover = true;
+                self.message = None;
+                self.start(ui, Request::Refresh);
+            }
             UiAction::Request(request) => {
                 self.confirm = None;
                 self.message = None;
@@ -232,7 +261,7 @@ impl Network {
         // receiver means it can never replace the result of the newer request.
         let (sender, result) = mpsc::channel();
         let progress = request.progress();
-        let quiet = self.snapshot.is_some() && matches!(request, Request::Read);
+        let quiet = self.snapshot.is_some() && matches!(request, Request::Read | Request::Adapters);
         let ctx = ui.ctx().clone();
         let viewport = ctx.viewport_id();
         let task = thread::Builder::new()
@@ -292,6 +321,7 @@ fn can_disconnect(snapshot: &Snapshot, id: InterfaceId, key: &NetworkKey) -> boo
 }
 
 enum UiAction {
+    Discover,
     Request(Request),
     Confirm(InterfaceId, NetworkKey),
     Cancel,
@@ -380,6 +410,7 @@ fn adapter_card(ui: &mut Ui, adapter: &Adapter) -> Option<String> {
 
 pub fn sample(ui: &mut Ui) {
     let _ = Network {
+        discover: true,
         snapshot: Some(native::sample()),
         ..Default::default()
     }
@@ -558,6 +589,15 @@ mod tests {
         }
     }
 
+    #[test]
+    fn opening_or_refreshing_the_panel_does_not_request_wifi_location() {
+        let mut network = Network::default();
+        assert!(matches!(network.status_request(false), Request::Adapters));
+        assert!(matches!(network.status_request(true), Request::Adapters));
+        network.discover = true;
+        assert!(matches!(network.status_request(true), Request::Refresh));
+        assert!(matches!(network.status_request(false), Request::Read));
+    }
     #[test]
     fn link_speed_labels_handle_asymmetry_and_disconnected_adapters() {
         let mut row = adapter();

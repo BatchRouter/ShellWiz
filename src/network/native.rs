@@ -210,6 +210,7 @@ pub(super) fn sample() -> Snapshot {
 }
 
 pub(super) enum Request {
+    Adapters,
     Read,
     Refresh,
     Connect(InterfaceId, NetworkKey),
@@ -219,7 +220,7 @@ pub(super) enum Request {
 impl Request {
     pub fn progress(&self) -> &'static str {
         match self {
-            Self::Read => "Reading network status…",
+            Self::Adapters | Self::Read => "Reading network status…",
             Self::Refresh => "Refreshing network status and nearby Wi-Fi…",
             Self::Connect(..) => "Connecting to Wi-Fi…",
             Self::Disconnect(..) => "Disconnecting from Wi-Fi…",
@@ -237,6 +238,24 @@ pub(super) fn run(request: Request) -> Update {
     let mut message = None;
     let connect = matches!(request, Request::Connect(..));
     let wifi = match request {
+        // WlanGetAvailableNetworkList and WlanScan can raise a Windows consent
+        // dialog. Even a manual adapter refresh must not issue either call.
+        Request::Adapters => wlan
+            .and_then(|client| client.interfaces())
+            .map(|interfaces| {
+                interfaces
+                    .into_iter()
+                    .map(|interface| Wifi {
+                        id: InterfaceId::from(interface.InterfaceGuid),
+                        name: String::from_utf16_lossy(wide_prefix(
+                            &interface.strInterfaceDescription,
+                        )),
+                        status: wlan_status(interface.isState),
+                        networks: Ok(Vec::new()),
+                        scan_error: None,
+                    })
+                    .collect()
+            }),
         Request::Read => wlan.and_then(|client| client.read_wifi(false)),
         Request::Refresh => wlan.and_then(|client| client.read_wifi(true)),
         Request::Connect(id, key) | Request::Disconnect(id, key) => {
