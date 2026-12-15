@@ -38,6 +38,22 @@ struct Tray {
 
 /// Collect the displays that should have a bar. Call after process DPI initialization.
 pub fn snapshot(standalone: bool) -> Result<Vec<Display>, String> {
+    let monitors = enumerate()?;
+    let mut trays = Vec::new();
+    if !standalone && unsafe { EnumWindows(Some(add_tray), &raw mut trays as LPARAM) } == 0 {
+        return Err(format!(
+            "Enumerating taskbars: {}",
+            io::Error::last_os_error()
+        ));
+    }
+    taskbar_displays(monitors, &trays, multi_monitor_preference(), standalone)
+}
+
+pub fn all() -> Result<Vec<Display>, String> {
+    Ok(enumerate()?.into_iter().map(|m| m.display).collect())
+}
+
+fn enumerate() -> Result<Vec<Monitor>, String> {
     let mut monitors = Vec::new();
     if unsafe {
         EnumDisplayMonitors(
@@ -54,14 +70,7 @@ pub fn snapshot(standalone: bool) -> Result<Vec<Display>, String> {
         ));
     }
 
-    let mut trays = Vec::new();
-    if !standalone && unsafe { EnumWindows(Some(add_tray), &raw mut trays as LPARAM) } == 0 {
-        return Err(format!(
-            "Enumerating taskbars: {}",
-            io::Error::last_os_error()
-        ));
-    }
-    taskbar_displays(monitors, &trays, multi_monitor_preference(), standalone)
+    Ok(monitors)
 }
 
 unsafe extern "system" fn add_monitor(

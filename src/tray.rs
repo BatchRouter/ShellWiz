@@ -82,7 +82,7 @@ impl Tray {
         let mut status = self.worker(ui.ctx()).snapshot();
         let center = rect.center();
         let count = if status.battery.is_some() { 3.0 } else { 2.0 };
-        let pitch = ((rect.width() - 13.0) / count).clamp(0.0, 24.0);
+        let pitch = rect.width() / count;
         let first = center - vec2(pitch * (count - 1.0) * 0.5, 0.0);
         let speaker = first + vec2(pitch, 0.0);
         let speaker_hit =
@@ -200,6 +200,17 @@ impl Tray {
                 StrokeKind::Inside,
             );
         }
+        let details = button(ui, network, "tray_network", "Network manager");
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(network.right_center() - vec2(20., 0.), vec2(16., 16.)),
+            Icon::ChevronRight,
+            colors().muted,
+            colors().muted,
+        );
+        if details.clicked() {
+            return Some(Action::Network);
+        }
         let network_center = network.left_center() + vec2(28.0, 0.0);
         ui.painter()
             .circle_filled(network_center, 17.0, colors().bg);
@@ -281,6 +292,27 @@ impl Tray {
             colors().muted,
         );
 
+        let mixer = at(left, footer + 8.0, 120.0, 31.0);
+        let audio = button(ui, mixer, "tray_mixer", "Audio mixer");
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(mixer.left_center() + vec2(18., 0.), vec2(16., 16.)),
+            Icon::Audio,
+            colors().accent,
+            colors().accent,
+        );
+        text(
+            ui.painter(),
+            mixer.left_center() + vec2(34., 0.),
+            Align2::LEFT_CENTER,
+            "Audio mixer",
+            12.5,
+            fonts::LABEL,
+            colors().text,
+        );
+        if audio.clicked() {
+            return Some(Action::Mixer);
+        }
         let settings = at(right - 104.0, footer + 8.0, 104.0, 31.0);
         let response = button(ui, settings, "tray_settings", "Settings");
         let center = settings.left_center() + vec2(18.0, 0.0);
@@ -561,7 +593,7 @@ fn volume_scroll_lines(event: &Event) -> Option<f32> {
     Some(lines.clamp(-50.0, 50.0))
 }
 
-fn draw_surface(painter: &Painter, surface: Rect, footer: f32) {
+pub(crate) fn draw_surface(painter: &Painter, surface: Rect, footer: f32) {
     painter.rect_filled(surface, 12.0, colors().panel);
     painter.rect_filled(
         Rect::from_min_max(pos2(surface.left(), footer), surface.right_bottom()),
@@ -604,7 +636,7 @@ fn text(
     );
 }
 
-fn button(ui: &Ui, rect: Rect, id: &str, label: &str) -> Response {
+pub(crate) fn button(ui: &Ui, rect: Rect, id: &str, label: &str) -> Response {
     let response = ui.interact(rect, ui.make_persistent_id(id), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
     if response.hovered() || response.has_focus() {

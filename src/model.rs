@@ -135,8 +135,11 @@ pub enum Action {
     MinimizeAll,
     Exit,
     Settings,
+    SettingsPage(&'static str),
     Session,
     Quick,
+    Network,
+    Mixer,
     Shortcuts,
     Calendar,
 }
@@ -151,6 +154,8 @@ pub enum Panel {
     Settings,
     Confirm,
     Quick,
+    Network,
+    Mixer,
     Shortcuts,
     Calendar,
 }

@@ -1,0 +1,601 @@
+//! Network controls shared by the tray flyout and the full settings window.
+mod native;
+
+use std::fmt::Display;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, Color32, RichText, Ui};
+use wiz_ui::{Button, fonts, icons::Icon};
+
+use native::{
+    Adapter, InterfaceId, Nearby, NetworkKey, Page, Request, Snapshot, Update, Wifi, WifiAction,
+    WifiError,
+};
+
+const READ_INTERVAL: Duration = Duration::from_secs(15);
+
+#[derive(Default)]
+pub struct Network {
+    snapshot: Option<Snapshot>,
+    pending: Option<Pending>,
+    last_read: Option<Instant>,
+    message: Option<String>,
+    confirm: Option<(InterfaceId, NetworkKey)>,
+}
+
+struct Pending {
+    result: Receiver<Update>,
+    progress: &'static str,
+    quiet: bool,
+}
+
+impl Network {
+    pub fn show(&mut self, ui: &mut Ui) {
+        self.receive();
+        if self.pending.is_none()
+            && self.confirm.is_none()
+            && self
+                .last_read
+                .is_none_or(|last| last.elapsed() >= READ_INTERVAL)
+        {
+            self.start(ui, Request::Read);
+        }
+        if let Some(last) = self.last_read
+            && self.pending.is_none()
+            && self.confirm.is_none()
+        {
+            ui.ctx()
+                .request_repaint_after(READ_INTERVAL.saturating_sub(last.elapsed()));
+        }
+
+        if let Some(action) = self.draw(ui) {
+            self.apply(ui, action);
+            ui.ctx().request_repaint();
+        }
+    }
+    fn draw(&self, ui: &mut Ui) -> Option<UiAction> {
+        let p = wiz_ui::palette(ui.ctx());
+        let mut action = None;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    self.pending.is_none(),
+                    Button::secondary(Icon::Refresh, "Refresh"),
+                )
+                .clicked()
+            {
+                action = Some(UiAction::Request(Request::Refresh));
+            }
+            if ui
+                .add(Button::quiet(Icon::Settings, "Windows network settings"))
+                .clicked()
+            {
+                action = Some(UiAction::Open(Page::Network));
+            }
+        });
+        if let Some(pending) = &self.pending
+            && !pending.quiet
+        {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(secondary(pending.progress, p.muted));
+            });
+        } else if let Some(message) = &self.message {
+            ui.label(secondary(message, p.muted));
+        }
+        ui.add_space(6.0);
+
+        egui::ScrollArea::vertical()
+            .id_salt("network-content")
+            .auto_shrink([false, false])
+            .max_height(ui.available_height())
+            .show(ui, |ui| {
+                if let Some(snapshot) = &self.snapshot
+                    && let Some(next) = self.content(ui, snapshot)
+                {
+                    action = Some(next);
+                }
+            });
+
+        action
+    }
+
+    fn content(&self, ui: &mut Ui, snapshot: &Snapshot) -> Option<UiAction> {
+        let p = wiz_ui::palette(ui.ctx());
+        heading(ui, "Adapters");
+        let mut action = None;
+        match &snapshot.adapters {
+            Ok(rows) if rows.is_empty() => {
+                ui.label(secondary("No Ethernet or Wi-Fi adapters found.", p.muted));
+            }
+            Ok(rows) => {
+                // Show the default routes first. Virtual and inactive links can
+                // otherwise push the first nearby network many screens away.
+                let count = rows
+                    .iter()
+                    .take_while(|r| r.connected && !r.gateways.is_empty())
+                    .count()
+                    .clamp(1, 3);
+                for adapter in rows.iter().take(count) {
+                    if let Some(details) = adapter_card(ui, adapter) {
+                        action = Some(UiAction::Copy(details));
+                    }
+                }
+                if rows.len() > count {
+                    ui.collapsing(format!("Other adapters ({})", rows.len() - count), |ui| {
+                        for adapter in &rows[count..] {
+                            if let Some(details) = adapter_card(ui, adapter) {
+                                action = Some(UiAction::Copy(details));
+                            }
+                        }
+                    });
+                }
+            }
+            Err(code) => {
+                ui.label(secondary(
+                    format!("Could not read adapter status (Windows error {code})."),
+                    p.muted,
+                ));
+            }
+        }
+
+        ui.add_space(10.0);
+        heading(ui, "Nearby Wi-Fi");
+        match &snapshot.wifi {
+            Ok(interfaces) if interfaces.is_empty() => {
+                ui.label(secondary("No Wi-Fi interfaces are available.", p.muted));
+            }
+            Ok(interfaces) => {
+                for interface in interfaces {
+                    if let Some(next) = self.wifi_section(ui, interface) {
+                        action = Some(next);
+                    }
+                }
+            }
+            Err(error) => {
+                if let Some(next) = wifi_error(ui, *error) {
+                    action = Some(next);
+                }
+            }
+        }
+        action
+    }
+
+    fn wifi_section(&self, ui: &mut Ui, interface: &Wifi) -> Option<UiAction> {
+        let p = wiz_ui::palette(ui.ctx());
+        ui.push_id(interface.id, |ui| {
+            ui.label(secondary(
+                format!("{} · {}", interface.name, interface.status),
+                p.muted,
+            ));
+            let mut action = None;
+            match &interface.networks {
+                Ok(networks) => {
+                    if networks.is_empty() {
+                        ui.label(secondary("No nearby networks found.", p.muted));
+                    }
+                    if let Some(error) = interface.scan_error {
+                        ui.label(secondary(
+                            "Showing the last network list from Windows.",
+                            p.muted,
+                        ));
+                        action = wifi_error(ui, error);
+                    }
+                    for row in networks {
+                        let confirmation = self
+                            .confirm
+                            .as_ref()
+                            .is_some_and(|(id, key)| *id == interface.id && *key == row.key);
+                        let enabled = self.pending.as_ref().is_none_or(|pending| pending.quiet);
+                        if let Some(next) = ui
+                            .push_id(&row.key, |ui| {
+                                wifi_card(ui, row, interface.id, confirmation, enabled)
+                            })
+                            .inner
+                        {
+                            action = Some(next);
+                        }
+                    }
+                }
+                Err(error) => action = wifi_error(ui, *error),
+            }
+            action
+        })
+        .inner
+    }
+
+    fn apply(&mut self, ui: &Ui, action: UiAction) {
+        match action {
+            UiAction::Request(request) => {
+                self.confirm = None;
+                self.message = None;
+                self.start(ui, request);
+            }
+            UiAction::Confirm(interface, key) => self.confirm = Some((interface, key)),
+            UiAction::Cancel => self.confirm = None,
+            UiAction::Copy(details) => {
+                ui.ctx().copy_text(details);
+                self.message = Some("Adapter details copied.".into());
+            }
+            UiAction::Open(page) => {
+                if !native::open_settings(page) {
+                    self.message = Some("Could not open Windows Settings.".into());
+                }
+            }
+        }
+    }
+
+    fn start(&mut self, ui: &Ui, request: Request) {
+        // A quiet status read can finish after a user action starts. Dropping its
+        // receiver means it can never replace the result of the newer request.
+        let (sender, result) = mpsc::channel();
+        let progress = request.progress();
+        let quiet = self.snapshot.is_some() && matches!(request, Request::Read);
+        let ctx = ui.ctx().clone();
+        let viewport = ctx.viewport_id();
+        let task = thread::Builder::new()
+            .name("network-status".into())
+            .spawn(move || {
+                let _ = sender.send(native::run(request));
+                ctx.request_repaint_of(viewport);
+            });
+        if task.is_err() {
+            self.last_read = Some(Instant::now());
+            self.message = Some("Could not start the network worker. Try Refresh.".into());
+        } else {
+            self.pending = Some(Pending {
+                result,
+                progress,
+                quiet,
+            });
+        }
+    }
+
+    fn receive(&mut self) {
+        let Some(pending) = &self.pending else { return };
+        match pending.result.try_recv() {
+            Ok(update) => {
+                if !pending.quiet {
+                    self.message = update.message;
+                }
+                self.snapshot = Some(update.snapshot);
+                if self.confirm.as_ref().is_some_and(|(id, key)| {
+                    !self
+                        .snapshot
+                        .as_ref()
+                        .is_some_and(|snapshot| can_disconnect(snapshot, *id, key))
+                }) {
+                    self.confirm = None;
+                    self.message = Some("The Wi-Fi connection changed.".into());
+                }
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.message = Some("The network worker stopped. Try Refresh.".into());
+            }
+            Err(TryRecvError::Empty) => return,
+        }
+        self.pending = None;
+        self.last_read = Some(Instant::now());
+    }
+}
+
+fn can_disconnect(snapshot: &Snapshot, id: InterfaceId, key: &NetworkKey) -> bool {
+    snapshot
+        .wifi
+        .as_ref()
+        .ok()
+        .and_then(|interfaces| interfaces.iter().find(|interface| interface.id == id))
+        .and_then(|interface| interface.networks.as_ref().ok())
+        .is_some_and(|rows| rows.iter().any(|row| row.key == *key && row.connected))
+}
+
+enum UiAction {
+    Request(Request),
+    Confirm(InterfaceId, NetworkKey),
+    Cancel,
+    Copy(String),
+    Open(Page),
+}
+
+fn card<R>(ui: &mut Ui, draw: impl FnOnce(&mut Ui) -> R) -> R {
+    let p = wiz_ui::palette(ui.ctx());
+    let result = egui::Frame::new()
+        .fill(p.surface)
+        .stroke(egui::Stroke::new(1.0_f32, p.line))
+        .corner_radius(8)
+        .inner_margin(egui::Margin::symmetric(
+            wiz_ui::metrics::CARD_PADDING as i8,
+            8,
+        ))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            draw(ui)
+        })
+        .inner;
+    ui.add_space(3.0);
+    result
+}
+
+fn heading(ui: &mut Ui, title: &str) {
+    let p = wiz_ui::palette(ui.ctx());
+    ui.label(
+        fonts::weight(ui.ctx(), title, fonts::HEADING)
+            .size(15.0)
+            .color(p.text),
+    );
+    ui.add_space(2.0);
+}
+
+fn secondary(text: impl Into<String>, color: Color32) -> RichText {
+    RichText::new(text).size(12.0).color(color)
+}
+
+fn adapter_card(ui: &mut Ui, adapter: &Adapter) -> Option<String> {
+    let p = wiz_ui::palette(ui.ctx());
+    card(ui, |ui| {
+        let summary = format!("{} · {}", adapter.name, adapter.status);
+        // CollapsingHeader uses an unwrapped title by default.
+        let title_width =
+            ui.available_width() - ui.spacing().indent - ui.spacing().button_padding.x;
+        let title =
+            egui::WidgetText::from(fonts::weight(ui.ctx(), summary, fonts::LABEL).size(13.0))
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Wrap),
+                    title_width.max(0.0),
+                    egui::TextStyle::Button,
+                );
+        egui::CollapsingHeader::new(title)
+            .id_salt((adapter.kind, adapter.index))
+            .show(ui, |ui| {
+                let addresses = joined(&adapter.addresses);
+                let gateways = joined(&adapter.gateways);
+                let speed = link_speed(adapter);
+                for (title, value) in [
+                    ("Type", adapter.kind.label()),
+                    ("IPv4", addresses.as_str()),
+                    ("IPv4 gateway", gateways.as_str()),
+                    ("Link speed", speed.as_str()),
+                ] {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(secondary(title, p.muted));
+                        ui.label(secondary(value, p.text));
+                    });
+                }
+                ui.add(Button::quiet(Icon::Copy, "Copy details")).clicked().then(|| {
+                    format!(
+                        "{} ({})\nStatus: {}\nIPv4: {addresses}\nIPv4 gateway: {gateways}\nLink speed: {speed}",
+                        adapter.name,
+                        adapter.kind.label(),
+                        adapter.status
+                    )
+                })
+            })
+            .body_returned
+            .flatten()
+    })
+}
+
+pub fn sample(ui: &mut Ui) {
+    let _ = Network {
+        snapshot: Some(native::sample()),
+        ..Default::default()
+    }
+    .draw(ui);
+}
+
+fn joined<T: Display>(values: &[T]) -> String {
+    if values.is_empty() {
+        "Unavailable".into()
+    } else {
+        values
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
+fn speed_label(speed: u64) -> String {
+    match speed {
+        0 | u64::MAX => "Unavailable".into(),
+        1_000_000_000.. => format!("{} Gbps", speed as f64 / 1_000_000_000.0),
+        1_000_000.. => format!("{} Mbps", speed as f64 / 1_000_000.0),
+        1_000.. => format!("{} Kbps", speed as f64 / 1_000.0),
+        _ => format!("{speed} bps"),
+    }
+}
+
+fn link_speed(adapter: &Adapter) -> String {
+    if !adapter.connected {
+        return "Unavailable".into();
+    }
+    let receive = speed_label(adapter.receive_speed);
+    if adapter.receive_speed == adapter.transmit_speed {
+        receive
+    } else {
+        let transmit = speed_label(adapter.transmit_speed);
+        format!("Receive {receive} · Transmit {transmit}")
+    }
+}
+
+fn wifi_card(
+    ui: &mut Ui,
+    row: &Nearby,
+    interface: InterfaceId,
+    confirmation: bool,
+    enabled: bool,
+) -> Option<UiAction> {
+    let p = wiz_ui::palette(ui.ctx());
+    card(ui, |ui| {
+        let action = ui
+            .horizontal(|ui| {
+                let width = if confirmation {
+                    ui.available_width()
+                } else {
+                    (ui.available_width() - 144.).max(120.)
+                };
+                ui.allocate_ui_with_layout(
+                    egui::vec2(width, 38.),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.y = 3.;
+                        ui.set_width(width);
+                        ui.add(
+                            egui::Label::new(
+                                fonts::weight(ui.ctx(), &row.name, fonts::LABEL)
+                                    .size(13.5)
+                                    .color(p.text),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(&row.name);
+                        let state = if row.connected {
+                            "Connected · "
+                        } else if row.is_saved() {
+                            "Saved · "
+                        } else {
+                            ""
+                        };
+                        ui.label(secondary(
+                            format!("{state}{} · {}%", row.security(), row.signal),
+                            if row.connected { p.accent } else { p.muted },
+                        ));
+                        if let Some(profile) = row.profile_label() {
+                            ui.label(secondary(format!("Profile {profile}"), p.muted));
+                        }
+                    },
+                );
+                if confirmation {
+                    return None;
+                }
+                match row.action() {
+                    WifiAction::Disconnect => ui
+                        .add_enabled(enabled, Button::quiet(Icon::Close, "Disconnect"))
+                        .clicked()
+                        .then(|| UiAction::Confirm(interface, row.key.clone())),
+                    WifiAction::Connect => ui
+                        .add_enabled(enabled, Button::secondary(Icon::Link, "Connect"))
+                        .clicked()
+                        .then(|| UiAction::Request(Request::Connect(interface, row.key.clone()))),
+                    WifiAction::WindowsSettings => ui
+                        .add(Button::quiet(Icon::Open, "Windows…"))
+                        .on_hover_text("Open Windows Wi-Fi to join this network")
+                        .clicked()
+                        .then_some(UiAction::Open(Page::Wifi)),
+                }
+            })
+            .inner;
+
+        if confirmation {
+            ui.label(secondary(
+                "Disconnect this Wi-Fi adapter from this network?",
+                p.text,
+            ));
+            return ui
+                .horizontal_wrapped(|ui| {
+                    let confirm = ui
+                        .add_enabled(enabled, Button::primary(Icon::Close, "Disconnect"))
+                        .clicked();
+                    let cancel = ui.add(Button::quiet(Icon::Back, "Cancel")).clicked();
+                    if confirm {
+                        Some(UiAction::Request(Request::Disconnect(
+                            interface,
+                            row.key.clone(),
+                        )))
+                    } else {
+                        cancel.then_some(UiAction::Cancel)
+                    }
+                })
+                .inner;
+        }
+
+        action
+    })
+}
+
+fn wifi_error(ui: &mut Ui, error: WifiError) -> Option<UiAction> {
+    let p = wiz_ui::palette(ui.ctx());
+    card(ui, |ui| {
+        ui.label(secondary(error.message(), p.muted));
+        ui.horizontal_wrapped(|ui| {
+            let windows = ui
+                .add(Button::quiet(Icon::Settings, "Open Windows Wi-Fi"))
+                .clicked();
+            let location = error == WifiError::AccessDenied
+                && ui
+                    .add(Button::quiet(Icon::Settings, "Location settings"))
+                    .clicked();
+            if location {
+                Some(UiAction::Open(Page::Location))
+            } else {
+                windows.then_some(UiAction::Open(Page::Wifi))
+            }
+        })
+        .inner
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use native::Kind;
+    use std::net::Ipv4Addr;
+
+    fn adapter() -> Adapter {
+        Adapter {
+            index: 1,
+            name: "Example Ethernet adapter used for an offline layout test".into(),
+            kind: Kind::Ethernet,
+            connected: true,
+            status: "Connected",
+            addresses: vec![Ipv4Addr::new(192, 0, 2, 1)],
+            gateways: vec![Ipv4Addr::new(192, 0, 2, 254)],
+            receive_speed: 2_500_000_000,
+            transmit_speed: 1_000_000_000,
+        }
+    }
+
+    #[test]
+    fn link_speed_labels_handle_asymmetry_and_disconnected_adapters() {
+        let mut row = adapter();
+        assert_eq!(link_speed(&row), "Receive 2.5 Gbps · Transmit 1 Gbps");
+        row.receive_speed = 1_000_000_000;
+        assert_eq!(link_speed(&row), "1 Gbps");
+        row.connected = false;
+        assert_eq!(link_speed(&row), "Unavailable");
+        assert_eq!(speed_label(u64::MAX), "Unavailable");
+    }
+
+    #[test]
+    fn network_pane_fits_flyout_and_settings_with_wifi_access_denied() {
+        for (width, height) in [(320.0, 300.0), (900.0, 460.0)] {
+            let ctx = egui::Context::default();
+            let mut network = Network {
+                snapshot: Some(Snapshot {
+                    adapters: Ok((1..=16)
+                        .map(|index| Adapter { index, ..adapter() })
+                        .collect()),
+                    wifi: Err(WifiError::AccessDenied),
+                }),
+                last_read: Some(Instant::now()),
+                ..Network::default()
+            };
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(width, height),
+                )),
+                ..egui::RawInput::default()
+            };
+            let _ = ctx.run_ui(input, |ui| {
+                let bounds = ui.max_rect();
+                network.show(ui);
+                assert!(ui.min_rect().right() <= bounds.right() + 1.0);
+                assert!(ui.min_rect().bottom() <= bounds.bottom() + 1.0);
+            });
+        }
+    }
+}
