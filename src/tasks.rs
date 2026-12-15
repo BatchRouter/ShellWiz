@@ -69,6 +69,7 @@ pub struct Task {
     pub pid: u32,
     pub title: String,
     pub app: String,
+    pub package: Option<PathBuf>,
     pub icon: Option<Arc<ColorImage>>,
     pub minimized: bool,
 }
@@ -176,12 +177,20 @@ pub fn scan() -> Vec<Task> {
         let Some(app) = task_app(name.as_deref().and_then(executable_stem), &title) else {
             continue;
         };
+        let package = if class == "ApplicationFrameWindow"
+            || app.eq_ignore_ascii_case("ApplicationFrameHost")
+        {
+            crate::package_icon::frame_path(hwnd)
+        } else {
+            None
+        };
         pending.push((
             Task {
                 id: hwnd as isize,
                 pid,
                 title,
                 app,
+                package,
                 icon: None,
                 minimized: unsafe { IsIconic(hwnd) } != 0,
             },

@@ -8,6 +8,13 @@ use eframe::egui::{
 use std::{cell::RefCell, sync::Arc};
 use wiz_icons::identity;
 
+pub fn window_id(app: &str, package: Option<&std::path::Path>) -> Option<&'static str> {
+    match package {
+        Some(path) => identity::app(path.to_str()?),
+        None => identity::app(app),
+    }
+}
+
 pub fn entry_id(entry: &Entry) -> Option<&'static str> {
     let path = entry.path.to_string_lossy();
     match entry.kind {
@@ -305,6 +312,23 @@ mod tests {
 
     #[test]
     fn known_entries_and_unrelated_brands() {
+        assert_eq!(
+            window_id(
+                "ApplicationFrameHost",
+                Some(std::path::Path::new(
+                    r"shell:AppsFolder\Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI"
+                ))
+            ),
+            Some("security")
+        );
+        assert_eq!(
+            window_id(
+                "Photos",
+                Some(std::path::Path::new(r"shell:AppsFolder\ThirdParty_123!App"))
+            ),
+            None
+        );
+        assert_eq!(window_id("Notepad", None), Some("notepad"));
         let check = |label: &str, path: &str, kind| {
             entry_id(&Entry {
                 label: label.into(),

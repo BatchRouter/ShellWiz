@@ -1922,8 +1922,11 @@ fn task_icon(painter: &Painter, center: Pos2, size: f32, task: &Task, data: &Vie
         painter,
         rect,
         data.appearance.sunset_icons,
-        || wiz_icons::identity::app(&task.app),
-        data.icons.get(&task.id),
+        || crate::sunset::window_id(&task.app, task.package.as_deref()),
+        task.package
+            .as_ref()
+            .and_then(|path| data.app_icons.get(path))
+            .or_else(|| data.icons.get(&task.id)),
     ) {
         icon(
             painter,
@@ -2209,6 +2212,7 @@ mod tests {
             pid: 1,
             title: "App panel".to_owned(),
             app: "Toolkit".to_owned(),
+            package: None,
             icon: None,
             minimized: false,
         }];
@@ -2484,6 +2488,7 @@ mod tests {
                 pid: 1,
                 title: "First archive".into(),
                 app: "zipwiz-desktop".into(),
+                package: None,
                 icon: None,
                 minimized: false,
             },
@@ -2492,6 +2497,7 @@ mod tests {
                 pid: 1,
                 title: "Second archive".into(),
                 app: "ZipWiz".into(),
+                package: None,
                 icon: None,
                 minimized: true,
             },
@@ -2500,6 +2506,7 @@ mod tests {
                 pid: 1,
                 title: "FileWiz".into(),
                 app: "FileWiz".into(),
+                package: None,
                 icon: None,
                 minimized: false,
             },
@@ -2508,6 +2515,7 @@ mod tests {
                 pid: 1,
                 title: "Files".into(),
                 app: "Explorer".into(),
+                package: None,
                 icon: None,
                 minimized: false,
             },

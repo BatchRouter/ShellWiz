@@ -839,6 +839,16 @@ impl Model {
                         .insert(path, NativeIcon::new(Arc::new(image)));
                 }
                 Event::Tasks(mut fresh) => {
+                    for task in &mut fresh {
+                        if let Some(path) = &task.package
+                            && let Some(entry) = self.apps.iter().find(|app| {
+                                app.path.as_os_str().eq_ignore_ascii_case(path.as_os_str())
+                            })
+                        {
+                            task.app.clone_from(&entry.label);
+                            task.package = Some(entry.path.clone());
+                        }
+                    }
                     // Keep the task strip stable as Windows changes its Z-order.
                     fresh.sort_by_key(|t| {
                         self.tasks
@@ -965,6 +975,7 @@ mod tests {
             pid: 3,
             app: "Browser".into(),
             title: "My page".into(),
+            package: None,
             icon: None,
             minimized: false,
         }];

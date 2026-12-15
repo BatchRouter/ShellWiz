@@ -912,6 +912,7 @@ impl eframe::App for App {
                         pid: 0,
                         title: title.into(),
                         app: "FileWiz".into(),
+                        package: None,
                         icon: None,
                         minimized: i == 1,
                     });
