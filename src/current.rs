@@ -125,6 +125,7 @@ pub struct Desktop {
     foreground: isize,
     last_app: isize,
     native_keyboard_focus: bool,
+    order_check: Option<Instant>,
 }
 impl Desktop {
     pub fn show_tray(&mut self) {
@@ -161,7 +162,7 @@ impl Desktop {
         if !closed {
             self.tray = TrayHandoff::Idle;
             self.native_keyboard_focus = false;
-            self.present(host, Visibility::Panel, foreground, 0);
+            self.present(host, Visibility::Panel, foreground, host.location().1);
             return Ok(());
         }
         if keys_only {
@@ -201,7 +202,9 @@ impl Desktop {
         } else if foreground != self.foreground {
             self.native_keyboard_focus = true;
         }
-        let over_tray = hover == NativeSurface::Tray && (explicit_handoff || !fullscreen);
+        // Explorer can reorder the trays under a stationary pointer. Only
+        // prolong a handoff if the user requested the native tray.
+        let over_tray = hover == NativeSurface::Tray && explicit_handoff;
         let in_flyout = hover == NativeSurface::Flyout || active == NativeSurface::Flyout;
         if self
             .tray
@@ -241,16 +244,25 @@ impl Desktop {
         self.visibility = visibility;
         self.foreground = foreground;
         host.conceal(visibility == Visibility::Yielded);
-        // Use the topmost level when returning to the desktop or when the
-        // user reveals the bar, without continually raising over Explorer.
+        // Explorer may reorder its trays asynchronously, even without a
+        // foreground transition. Only raise over our own monitor's tray
+        // when it actually moved ahead. Never take keyboard focus.
+        let check = self.check_order(visibility, changed || foreground_changed, Instant::now());
         if (visibility == Visibility::Edge && changed)
-            || (visibility == Visibility::Ordinary
-                && (changed || foreground_changed)
-                && tray != 0
-                && !host.covering(tray))
+            || (check && tray != 0 && !host.covering(tray))
         {
             host.raise_without_focus();
         }
+    }
+    fn check_order(&mut self, visibility: Visibility, transition: bool, now: Instant) -> bool {
+        if visibility == Visibility::Yielded {
+            return false;
+        }
+        if !transition && self.order_check.is_some_and(|next| now < next) {
+            return false;
+        }
+        self.order_check = Some(now + Duration::from_millis(600));
+        true
     }
 }
 
@@ -494,6 +506,23 @@ mod tests {
             right: 1920,
             bottom: 1080,
         }
+    }
+
+    #[test]
+    fn rechecks_after_late_explorer_raise_but_respects_native_handoffs() {
+        let mut desktop = Desktop::default();
+        let now = Instant::now();
+        let later = now + Duration::from_millis(650);
+        assert!(desktop.check_order(Visibility::Ordinary, false, now));
+        assert!(!desktop.check_order(
+            Visibility::Ordinary,
+            false,
+            now + Duration::from_millis(200)
+        ));
+        assert!(desktop.check_order(Visibility::Ordinary, false, later));
+        assert!(!desktop.check_order(Visibility::Yielded, true, later));
+        assert!(!desktop.check_order(Visibility::Yielded, false, later + Duration::from_secs(3)));
+        assert!(desktop.check_order(Visibility::Panel, true, later));
     }
 
     #[test]

@@ -14,7 +14,7 @@ If ShellWiz is already running, open its taskbar chevron and choose **Exit Shell
     $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.5-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
     $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
     Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.5/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
-    $expected = '2e1c0179a36454c60711bf6bd502bff6b7c0e0b6845520cf1780451f635a8251'
+    $expected = 'd32a58744130538ff0e36c62fa5a7161e6e842796e988dd15aca99bce396eb6f'
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
     Expand-Archive -LiteralPath $zip -DestinationPath $folder
     & (Join-Path $folder 'ShellWizSetup.exe')
