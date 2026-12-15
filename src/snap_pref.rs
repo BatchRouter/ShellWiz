@@ -148,7 +148,7 @@ fn observe(registry: &Registry, parent: &Handle, changed: &Handle) -> Result<boo
     }
 }
 
-struct Handle(HANDLE);
+pub(crate) struct Handle(HANDLE);
 
 impl Handle {
     fn checked(handle: HANDLE, description: &str) -> Result<Self, String> {
@@ -190,7 +190,8 @@ fn acquire_lock(parent: &Handle) -> Result<Option<RunLock>, String> {
     }
 }
 
-fn open_parent(pid: u32) -> Result<Handle, String> {
+/// A helper can only be attached to a live copy of this exact binary.
+pub(crate) fn open_parent(pid: u32) -> Result<Handle, String> {
     let parent = Handle::checked(
         unsafe {
             OpenProcess(
@@ -199,14 +200,12 @@ fn open_parent(pid: u32) -> Result<Handle, String> {
                 pid,
             )
         },
-        "Opening the Snap Assist guard's parent process",
+        "Opening the ShellWiz parent process",
     )?;
     let mut buffer = vec![0u16; 32_768];
     let mut count = buffer.len() as u32;
     if unsafe { QueryFullProcessImageNameW(parent.0, 0, buffer.as_mut_ptr(), &mut count) } == 0 {
-        return Err(win_error(
-            "Checking the Snap Assist guard's parent executable",
-        ));
+        return Err(win_error("Checking the ShellWiz parent executable"));
     }
     let image = PathBuf::from(OsString::from_wide(&buffer[..count as usize]));
     let expected = std::env::current_exe()
@@ -219,12 +218,12 @@ fn open_parent(pid: u32) -> Result<Handle, String> {
         .to_string_lossy()
         .eq_ignore_ascii_case(&expected.to_string_lossy())
     {
-        return Err("The Snap Assist guard must be owned by this ShellWiz executable.".into());
+        return Err("The helper must be owned by this ShellWiz executable.".into());
     }
     Ok(parent)
 }
 
-fn running(parent: &Handle) -> Result<bool, String> {
+pub(crate) fn running(parent: &Handle) -> Result<bool, String> {
     match unsafe { WaitForSingleObject(parent.0, 0) } {
         WAIT_OBJECT_0 => Ok(false),
         WAIT_TIMEOUT => Ok(true),

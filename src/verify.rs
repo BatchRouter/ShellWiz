@@ -322,7 +322,15 @@ impl App {
         if !self.ready || self.mode != Mode::Shell {
             return;
         }
-        if t.as_secs() > if self.check.step == 7 { 30 } else { 12 } {
+        // Explorer file-operation providers can spend up to a minute
+        // unloading on a non-input desktop, even after fixture cleanup.
+        // Require a successful process exit, with a bounded wait.
+        let timeout = match self.check.step {
+            7 => 30,
+            8 => 90,
+            _ => 12,
+        };
+        if t.as_secs() > timeout {
             self.check
                 .abort(&format!("Timeout in step {}", self.check.step))
         }
