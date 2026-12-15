@@ -4,6 +4,14 @@
 
 ## Install
 
+**[Download the universal installer for ShellWiz (.ewz)](https://github.com/BatchRouter/StartWiz/releases/latest/download/ShellWiz-Setup.ewz)**
+
+Windows 11 x64 only.
+
+Open the file with [ExeWiz](https://github.com/BatchRouter/ExeWiz). StartWiz opens with ShellWiz selected and downloads it over the internet after you confirm. [Installer SHA-256 checksums](https://github.com/BatchRouter/StartWiz/releases/latest/download/SHA256SUMS)
+
+---
+
 **Windows 11 x64 · v0.1.11 preview**
 
 If ShellWiz is already running, open its taskbar chevron and choose **Exit ShellWiz** before updating. Run in PowerShell from the folder where you want the preview files.
