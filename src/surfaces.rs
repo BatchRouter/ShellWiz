@@ -196,12 +196,15 @@ impl Surfaces {
             action = selected.or(action);
         }
 
-        let shortcuts = control(ui, right.shortcuts, "shortcuts", "Desktop shortcuts");
-        let shortcuts_open = data.panel == Panel::Shortcuts;
+        let shortcuts = control(ui, right.shortcuts, "shortcuts", "Tray apps and services")
+            .on_hover_text("Tray apps and services\nRight-click for desktop shortcuts");
+        let shortcuts_open = matches!(data.panel, Panel::Shortcuts | Panel::TrayApps);
         let painter = ui.painter();
         tray_background(painter, right.shortcuts, &shortcuts, shortcuts_open);
         tray_caret(painter, right.shortcuts.center(), shortcuts_open);
-        if shortcuts.on_hover_text("Desktop shortcuts").clicked() {
+        if shortcuts.clicked() {
+            action = Some(Action::TrayApps);
+        } else if shortcuts.secondary_clicked() {
             action = Some(Action::Shortcuts);
         }
 

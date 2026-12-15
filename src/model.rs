@@ -140,6 +140,7 @@ pub enum Action {
     Quick,
     Network,
     Mixer,
+    TrayApps,
     Shortcuts,
     Calendar,
 }
@@ -156,6 +157,7 @@ pub enum Panel {
     Quick,
     Network,
     Mixer,
+    TrayApps,
     Shortcuts,
     Calendar,
 }

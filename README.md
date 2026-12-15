@@ -4,24 +4,24 @@ Replace the Windows taskbar on your existing desktop, or try ShellWiz as the des
 
 ## Install
 
-**Windows 11 x64 · v0.1.9 preview**
+**Windows 11 x64 · v0.1.10 preview**
 
 If ShellWiz is already running, open its taskbar chevron and choose **Exit ShellWiz** before updating. Run in PowerShell from the folder where you want the preview files.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.9-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
+    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.10-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
     $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
-    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.9/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
-    $expected = 'e2e5d2e49a7b40badd55c4bd59c539ba3678ec5faeb2ef4ccd330f82c7defb5e'
+    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.10/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
+    $expected = 'c7536ed019d3dafde8ad0a16c6fbb8ad3c6bfe0d59c031fc5e2ab41e74096d54'
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
     Expand-Archive -LiteralPath $zip -DestinationPath $folder
     & (Join-Path $folder 'ShellWizSetup.exe')
 }
 ```
 
-Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.9/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.9/SHA256SUMS)
+Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.10/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.10/SHA256SUMS)
 
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
@@ -76,7 +76,10 @@ Optional downloads start unchecked. Setup asks GitHub for each selected BatchRou
 
 ### Right side of the taskbar
 
-- Click the chevron for **Desktop shortcuts**. Open FileWiz, Task Manager or Settings, or leave the desktop. In a preview window this last command closes the preview.
+- Click the **up arrow** beside Network. **Tray apps** shows live Windows notification icons. Hover for the full tooltip, click for the default action or right-click for the app's menu. Icons refresh every five seconds while this view is open. ShellWiz uses Explorer's local artwork when it can match the icon and a Wiz icon or initial otherwise.
+- Select **Services** to see active Windows services visible to this account, including services with no tray icon. Search by display name, service name or exact process ID. This view refreshes automatically and is read-only. You can also use **Refresh** in either view.
+- Right-click the arrow or choose **Desktop shortcuts** to open FileWiz, Task Manager or Settings, or leave the desktop. In a preview window this last command closes the preview.
+- If an app or its menu is missing, choose **Windows tray** on the shared desktop. Expand Windows' hidden icons once and reopen the ShellWiz arrow. The list depends on what Explorer makes available through UI Automation. **Services** also works without Explorer.
 - Click an app with several windows to choose a window by title. Use the up and down arrows and Enter to switch, or Escape to cancel. Ctrl+click the app to cycle directly. A single-window button still toggles minimize and restore.
 - Hover over the status icons to see connection and audio details. On the shared taskbar, scroll over the speaker to change volume without changing mute. Click the network icon for **Network** or the speaker for **Audio mixer**. Right-click either for **Quick settings**.
 - Click the clock to browse dates. Use the arrow keys to move between days, Page Up and Page Down to change months, and **Today** or Home to return to today.
@@ -180,7 +183,7 @@ Use stable Rust on native x64 Windows with a Windows resource compiler. The supp
 
 From a source checkout, run `cargo build --release --locked --bins` for ShellWiz and its installer. To build the portable bundle including both companions, run `.\scripts\package.ps1` from PowerShell 7. It verifies formatting, Clippy, tests, release builds, x64 packaging, setup staging, KeyWiz, a pre-existing window and both independent desktop paths. It writes the ZIP with a SHA-256 checksum. The native probes use disposable non-input desktops, exercise FileWiz with temporary fixtures and leave the clipboard alone. They expect a source checkout and an interactive Windows session.
 
-For screenshots run `.\dist\ShellWiz.exe --capture`, with optional `--compact` or `--left`. The compact capture showcases Mint. The left layout showcases Rose, Spark and a 12-hour clock. Captures include the taskbar, Start, Settings pages, calendar, Quick settings, a sample mixer and network panel, notifications and Desktop shortcuts. They use the app renderer and exclude personal window titles and indexed file results. These commands do not change the active desktop. Screenshots are saved locally in the ignored `evidence` folder.
+For screenshots run `.\dist\ShellWiz.exe --capture`, with optional `--compact` or `--left`. The compact capture showcases Mint. The left layout showcases Rose, Spark and a 12-hour clock. Captures include the taskbar, Start, Settings pages, calendar, Quick settings, sample audio, network, tray app and service panels, notifications and Desktop shortcuts. They use the app renderer and exclude personal window titles and indexed file results. These commands do not change the active desktop. Screenshots are saved locally in the ignored `evidence` folder.
 
 ## Contributing
 
