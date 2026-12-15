@@ -319,6 +319,7 @@ mod tests {
             pid: 1,
             title: format!("Editor document {id}"),
             app: "Editor".into(),
+            package: None,
             icon: None,
             minimized: false,
         }

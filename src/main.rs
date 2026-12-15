@@ -15,6 +15,7 @@ mod native;
 mod package_icon;
 mod session;
 mod show_desktop;
+mod sunset;
 mod surfaces;
 mod tasks;
 mod tray;
@@ -832,7 +833,25 @@ impl eframe::App for App {
         }
         self.host
             .check(self.mode.floating(), self.mode.background());
+        let prepare_sample = self.capture && !self.model.loaded;
         self.model.poll(&ctx, self.host.handle);
+        if prepare_sample && self.model.loaded {
+            // Show both Wiz product marks and Windows art on the six visible fixture pins.
+            let sample = [
+                "SearchWiz",
+                "Notepad",
+                "Calculator",
+                "FileWiz",
+                "Task Manager",
+                "Windows Terminal",
+            ];
+            self.model.pins.sort_by_key(|entry| {
+                sample
+                    .iter()
+                    .position(|label| *label == entry.label)
+                    .unwrap_or(sample.len())
+            });
+        }
         if let Err(message) = self.show_desktop.poll() {
             self.model.message(message);
         }
@@ -893,6 +912,7 @@ impl eframe::App for App {
                         pid: 0,
                         title: title.into(),
                         app: "FileWiz".into(),
+                        package: None,
                         icon: None,
                         minimized: i == 1,
                     });

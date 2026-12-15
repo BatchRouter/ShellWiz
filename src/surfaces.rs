@@ -1644,7 +1644,11 @@ fn bar_app(ui: &Ui, rect: Rect, app: &BarApp<'_>, data: &View<'_>) -> Option<Act
     if let Some(entry) = app.pin.filter(|entry| {
         filewiz_named(&entry.label)
             || product_named(&entry.label).is_some()
-            || data.app_icons.contains_key(&entry.path)
+            || (data.appearance.sunset_icons && crate::sunset::entry_id(entry).is_some())
+            || data.app_icons.get(&entry.path).is_some_and(|pin| {
+                let task = window.and_then(|task| data.icons.get(&task.id));
+                pin.prefer_pin(task)
+            })
     }) {
         entry_icon(painter, center, 26.0, entry, data);
     } else if let Some(window) = window {
@@ -1891,11 +1895,13 @@ fn entry_icon(painter: &Painter, center: Pos2, size: f32, entry: &Entry, data: &
         && let Some(product) = product_named(&entry.label)
     {
         mark::paint(painter, rect, product);
-    } else if entry.kind == Kind::App
-        && let Some(texture) = data.app_icons.get(&entry.path)
-    {
-        texture_icon(painter, rect, texture);
-    } else {
+    } else if !crate::sunset::paint_item(
+        painter,
+        rect,
+        data.appearance.sunset_icons,
+        || crate::sunset::entry_id(entry),
+        data.app_icons.get(&entry.path),
+    ) {
         let (symbol, tint) = match entry.kind {
             Kind::App => (application_icon(&entry.label), colors().accent),
             Kind::Folder => (place_icon(&entry.label), colors().accent),
@@ -1912,9 +1918,16 @@ fn task_icon(painter: &Painter, center: Pos2, size: f32, task: &Task, data: &Vie
         mark::paint(painter, rect, Product::FileWiz);
     } else if let Some(product) = product_named(&task.app) {
         mark::paint(painter, rect, product);
-    } else if let Some(texture) = data.icons.get(&task.id) {
-        texture_icon(painter, rect, texture);
-    } else {
+    } else if !crate::sunset::paint_item(
+        painter,
+        rect,
+        data.appearance.sunset_icons,
+        || crate::sunset::window_id(&task.app, task.package.as_deref()),
+        task.package
+            .as_ref()
+            .and_then(|path| data.app_icons.get(path))
+            .or_else(|| data.icons.get(&task.id)),
+    ) {
         icon(
             painter,
             center,
@@ -1934,18 +1947,6 @@ fn filewiz_named(label: &str) -> bool {
     ]
     .iter()
     .any(|name| label.eq_ignore_ascii_case(name))
-}
-
-fn texture_icon(painter: &Painter, rect: Rect, texture: &egui::TextureHandle) {
-    let size = texture.size_vec2();
-    let fit = (rect.width() / size.x).min(rect.height() / size.y);
-    let image = Rect::from_center_size(rect.center(), size * fit);
-    painter.image(
-        texture.id(),
-        image,
-        Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
-        Color32::WHITE,
-    );
 }
 
 fn product_named(name: &str) -> Option<Product> {
@@ -2211,6 +2212,7 @@ mod tests {
             pid: 1,
             title: "App panel".to_owned(),
             app: "Toolkit".to_owned(),
+            package: None,
             icon: None,
             minimized: false,
         }];
@@ -2486,6 +2488,7 @@ mod tests {
                 pid: 1,
                 title: "First archive".into(),
                 app: "zipwiz-desktop".into(),
+                package: None,
                 icon: None,
                 minimized: false,
             },
@@ -2494,6 +2497,7 @@ mod tests {
                 pid: 1,
                 title: "Second archive".into(),
                 app: "ZipWiz".into(),
+                package: None,
                 icon: None,
                 minimized: true,
             },
@@ -2502,6 +2506,7 @@ mod tests {
                 pid: 1,
                 title: "FileWiz".into(),
                 app: "FileWiz".into(),
+                package: None,
                 icon: None,
                 minimized: false,
             },
@@ -2510,6 +2515,7 @@ mod tests {
                 pid: 1,
                 title: "Files".into(),
                 app: "Explorer".into(),
+                package: None,
                 icon: None,
                 minimized: false,
             },
