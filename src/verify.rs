@@ -453,6 +453,12 @@ impl App {
                     self.panel(Panel::Settings);
                 }
                 18 if self.check.capture(ctx, "settings-home") => {
+                    self.panel(Panel::TrayApps);
+                }
+                19 if self.check.capture(ctx, "tray-apps") => {
+                    self.tray_apps.sample_services();
+                }
+                20 if self.check.capture(ctx, "services") => {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close)
                 }
                 _ => {}

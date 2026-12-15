@@ -21,12 +21,14 @@ mod model;
 mod native;
 mod package_icon;
 mod replacement;
+mod services;
 mod session;
 mod show_desktop;
 mod sunset;
 mod surfaces;
 mod tasks;
 mod tray;
+mod tray_apps;
 mod tray_guard;
 mod verify;
 mod win_key;
@@ -397,6 +399,7 @@ fn dispatch() -> Result<(), String> {
                 app_menu: None,
                 hover: Default::default(),
                 tray: Default::default(),
+                tray_apps: Default::default(),
                 settings: Default::default(),
                 started: Instant::now(),
                 ready: false,
@@ -439,6 +442,7 @@ struct App {
     launch_rx: std::sync::mpsc::Receiver<(u64, LaunchResult)>,
     action_serial: u64,
     tray: tray::Tray,
+    tray_apps: tray_apps::Flyout,
     settings: settings::Center,
     host: native::Host,
     mode: Mode,
@@ -479,6 +483,7 @@ fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
     let (width, height) = match panel {
         Panel::Quick => (355f32, 260f32),
         Panel::Mixer | Panel::Network => (412., 576.),
+        Panel::TrayApps => (412., 546.),
         Panel::Shortcuts => (356., 252.),
         Panel::Notifications => (366., 400.),
         Panel::Calendar => (355., 394.),
@@ -495,6 +500,7 @@ fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
         Panel::Calendar
             | Panel::Quick
             | Panel::Shortcuts
+            | Panel::TrayApps
             | Panel::Notifications
             | Panel::Mixer
             | Panel::Network
@@ -571,6 +577,9 @@ impl App {
         }
         if self.model.panel != new {
             self.settings.dismiss_flyout();
+            if self.model.panel == Panel::TrayApps {
+                self.tray_apps = Default::default();
+            }
         }
         let interactive = self.mode.overlay() || self.mode == Mode::Shell;
         if interactive && !self.verify && !self.capture {
@@ -713,6 +722,7 @@ impl App {
             Action::Quick => self.toggle_panel(Panel::Quick),
             Action::Network => self.toggle_panel(Panel::Network),
             Action::Mixer => self.toggle_panel(Panel::Mixer),
+            Action::TrayApps => self.toggle_panel(Panel::TrayApps),
             Action::Shortcuts => self.toggle_panel(Panel::Shortcuts),
             Action::Calendar => self.toggle_panel(Panel::Calendar),
             Action::Toggle => self.toggle_panel(Panel::Start),
@@ -1240,6 +1250,11 @@ impl eframe::App for App {
                             picker.show(&mut pane, &self.model.view())
                         });
                     action = action.or(selection);
+                } else if self.model.panel == Panel::TrayApps {
+                    action = self
+                        .tray_apps
+                        .show(&mut pane, self.model.shared, self.capture)
+                        .or(action);
                 } else if self.model.panel == Panel::Shortcuts {
                     let mut view = self.model.view();
                     // Render the shared bar's complete shortcuts in the capture harness.
@@ -1341,6 +1356,7 @@ mod tests {
                 Panel::Quick,
                 Panel::Network,
                 Panel::Mixer,
+                Panel::TrayApps,
                 Panel::Calendar,
                 Panel::Shortcuts,
                 Panel::Notifications,

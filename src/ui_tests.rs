@@ -216,7 +216,11 @@ fn desktop_tray_splits_network_and_mixer_and_retains_quick_settings() {
             },
         )
     };
-    for (name, expected) in [("Network", Action::Network), ("Audio mixer", Action::Mixer)] {
+    for (name, expected) in [
+        ("Tray apps and services", Action::TrayApps),
+        ("Network", Action::Network),
+        ("Audio mixer", Action::Mixer),
+    ] {
         let (_, output) = frame(vec![]);
         let pos = button_center(&output, name);
         for button in [PointerButton::Primary, PointerButton::Secondary] {
@@ -231,11 +235,55 @@ fn desktop_tray_splits_network_and_mixer_and_retains_quick_settings() {
             let got = frame(vec![click(false)]).0.expect("Missing status action");
             let wanted = if button == PointerButton::Primary {
                 &expected
+            } else if matches!(expected, Action::TrayApps) {
+                &Action::Shortcuts
             } else {
                 &Action::Quick
             };
             assert_eq!(discriminant(&got), discriminant(wanted));
         }
+    }
+}
+
+#[test]
+fn arrow_flyout_switches_views_and_preserves_shortcuts_and_native_tray() {
+    for height in [352., 546.] {
+        let ctx = test_context();
+        let mut flyout = crate::tray_apps::Flyout::default();
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(412., height));
+        let mut frame = |events: Vec<Event>| {
+            let mut action = None;
+            let output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(area),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    action = flyout.show(ui, true, true);
+                },
+            );
+            (action, output)
+        };
+        let mut click = |name| {
+            let bounds = button_bounds(&frame(vec![]).1, name);
+            assert!(area.contains_rect(bounds), "{name} outside the tray");
+            let pos = bounds.center();
+            frame(vec![Event::PointerMoved(pos)]);
+            frame(vec![pointer_button(pos, true)]);
+            frame(vec![pointer_button(pos, false)]).0
+        };
+        assert!(click("Windows Security").is_none());
+        assert!(click("Services").is_none());
+        assert!(click("Refresh").is_none());
+        assert!(matches!(
+            click("Desktop shortcuts"),
+            Some(Action::Shortcuts)
+        ));
+        assert!(click("Tray apps").is_none());
+        assert!(click("Windows Security").is_none());
+        assert!(matches!(click("Windows tray"), Some(Action::WindowsTray)));
+        assert!(matches!(click("Close"), Some(Action::Dismiss)));
     }
 }
 
@@ -281,7 +329,7 @@ fn compact_taskbar_controls_dispatch_their_own_pointer_actions() {
         launcher.shared = shared;
         for (label, expected) in [
             ("Start", Action::Toggle),
-            ("Desktop shortcuts", Action::Shortcuts),
+            ("Tray apps and services", Action::TrayApps),
             ("Network", Action::Network),
             ("Audio mixer", Action::Mixer),
             ("Quick settings", Action::Quick),

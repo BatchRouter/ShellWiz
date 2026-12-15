@@ -1,0 +1,434 @@
+//! Live notification icons belong to the desktop's Explorer instance.
+//! The service browser is independent and works without Explorer.
+mod art;
+mod uia;
+
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
+
+use eframe::egui::{
+    self, Align2, Color32, ColorImage, Pos2, Rect, Sense, TextureHandle, Ui, WidgetInfo,
+    WidgetType, pos2, vec2,
+};
+use wiz_ui::{Icon, fonts, icons};
+
+use crate::{Action, desktop, services::Services, tray};
+
+const REFRESH: Duration = Duration::from_secs(5);
+
+struct Tile {
+    target: Option<uia::Key>,
+    name: String,
+    image: Option<TextureHandle>,
+    enabled: bool,
+}
+
+enum Reply {
+    Icons(Result<Vec<(uia::Item, Option<ColorImage>)>, String>),
+    Activated(Result<(), String>),
+}
+
+fn discover() -> Reply {
+    Reply::Icons(uia::read().map(|items| {
+        let names = items
+            .iter()
+            .map(|item| item.name.clone())
+            .collect::<Vec<_>>();
+        items.into_iter().zip(art::icons(&names)).collect()
+    }))
+}
+
+#[derive(Default)]
+pub struct Flyout {
+    services_tab: bool,
+    services: Services,
+    items: Vec<Tile>,
+    scan: Option<Receiver<Reply>>,
+    activation: Option<Receiver<Reply>>,
+    last_scan: Option<Instant>,
+    error: Option<String>,
+}
+
+fn run(ui: &Ui, work: impl FnOnce() -> Reply + Send + 'static) -> Receiver<Reply> {
+    let (tx, rx) = mpsc::channel();
+    let ctx = ui.ctx().clone();
+    let viewport = ctx.viewport_id();
+    // A disconnected receiver also covers failure to create a worker. No
+    // automation objects or app-owned windows cross into the paint thread.
+    let _ = std::thread::Builder::new()
+        .name("tray-apps".into())
+        .spawn(move || {
+            let _ = tx.send(work());
+            ctx.request_repaint_of(viewport);
+        });
+    ui.ctx().request_repaint();
+    rx
+}
+
+fn receive(slot: &mut Option<Receiver<Reply>>) -> Option<Reply> {
+    let reply = match slot.as_ref()?.try_recv() {
+        Ok(reply) => reply,
+        Err(TryRecvError::Empty) => return None,
+        Err(TryRecvError::Disconnected) => {
+            Reply::Icons(Err("Unable to read tray apps. Try Refresh.".into()))
+        }
+    };
+    *slot = None;
+    Some(reply)
+}
+
+impl Flyout {
+    fn poll(&mut self, ui: &Ui) -> Option<Action> {
+        for reply in [receive(&mut self.scan), receive(&mut self.activation)]
+            .into_iter()
+            .flatten()
+        {
+            match reply {
+                Reply::Icons(Ok(entries)) => {
+                    self.last_scan = Some(Instant::now());
+                    self.items = entries
+                        .into_iter()
+                        .map(|(item, icon)| Tile {
+                            target: Some(item.key),
+                            name: item.name,
+                            image: icon.map(|image| {
+                                ui.ctx().load_texture(
+                                    "tray-app",
+                                    image,
+                                    egui::TextureOptions::LINEAR,
+                                )
+                            }),
+                            enabled: item.enabled,
+                        })
+                        .collect();
+                }
+                Reply::Icons(Err(message)) => {
+                    self.last_scan = Some(Instant::now());
+                    self.error = Some(message);
+                    self.items.clear();
+                }
+                Reply::Activated(Ok(())) => return Some(Action::Dismiss),
+                Reply::Activated(Err(message)) => self.error = Some(message),
+            }
+        }
+        None
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, shared: bool, capture: bool) -> Option<Action> {
+        let shared = shared || capture;
+        if let Some(action) = self.poll(ui) {
+            return Some(action);
+        }
+        let bounds = ui.max_rect();
+        let footer = bounds.bottom() - 54.;
+        tray::draw_surface(ui.painter(), bounds, footer);
+        let x = bounds.left() + 14.;
+        let y = bounds.top() + 13.;
+        let width = bounds.width() - 28.;
+        let tab_width = ((width - 51.) / 2.).min(151.);
+        let first = Rect::from_min_size(pos2(x, y), vec2(tab_width, 34.));
+        let second = first.translate(vec2(tab_width + 7., 0.));
+        if desktop::control(ui, first, "Tray apps", Icon::Grid, !self.services_tab) {
+            self.services_tab = false;
+        }
+        if desktop::control(ui, second, "Services", Icon::List, self.services_tab) {
+            self.services_tab = true;
+        }
+        let close = Rect::from_min_size(pos2(bounds.right() - 47., y), vec2(34., 34.));
+        let color = wiz_ui::palette(ui.ctx()).muted;
+        let dismiss = tray::button(ui, close, "close-tray", "Close");
+        icons::paint(ui.painter(), close.shrink(8.), Icon::Close, color, color);
+        if dismiss.clicked() {
+            return Some(Action::Dismiss);
+        }
+        let body = Rect::from_min_max(pos2(x, y + 46.), pos2(x + width, footer - 9.));
+        let mut content = crate::region(ui, body, "tray-content");
+        if self.services_tab {
+            if capture {
+                Services::sample(&mut content);
+            } else {
+                self.services.show(&mut content);
+            }
+        } else {
+            self.apps(&mut content, shared, capture);
+        }
+        let left = Rect::from_min_size(pos2(x, footer + 10.), vec2(166., 34.));
+        if desktop::control(ui, left, "Desktop shortcuts", Icon::Application, false) {
+            return Some(Action::Shortcuts);
+        }
+        let right = Rect::from_min_size(pos2(x + width - 146., footer + 10.), vec2(146., 34.));
+        if shared && desktop::control(ui, right, "Windows tray", Icon::More, false) {
+            return Some(Action::WindowsTray);
+        }
+        None
+    }
+
+    fn apps(&mut self, ui: &mut Ui, shared: bool, capture: bool) {
+        if capture && self.items.is_empty() {
+            self.items = sample_icons();
+        }
+        let p = wiz_ui::palette(ui.ctx());
+        let waiting = self.scan.is_some() || self.activation.is_some();
+        let refresh = ui
+            .horizontal(|ui| {
+                let count = self.items.len();
+                let summary = if self.activation.is_some() {
+                    "Opening tray app…".into()
+                } else if self.last_scan.is_none() && !capture {
+                    "Reading tray apps…".into()
+                } else if count == 1 {
+                    "1 tray icon".into()
+                } else {
+                    format!("{count} tray icons")
+                };
+                ui.label(
+                    fonts::weight(ui.ctx(), summary, fonts::LABEL)
+                        .size(14.)
+                        .color(p.text),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_enabled(
+                        !waiting,
+                        wiz_ui::Button::secondary(Icon::Refresh, "Refresh"),
+                    )
+                    .clicked()
+                })
+                .inner
+            })
+            .inner;
+        if !capture && !waiting && !ui.ctx().will_discard() {
+            let delay = self.last_scan.map_or(Duration::ZERO, |last| {
+                REFRESH.saturating_sub(last.elapsed())
+            });
+            if refresh || delay.is_zero() {
+                self.error = None;
+                self.scan = Some(run(ui, discover));
+            } else {
+                ui.ctx().request_repaint_after(delay);
+            }
+        }
+        if let Some(message) = &self.error {
+            ui.colored_label(p.muted, message);
+        }
+        if self.items.is_empty() {
+            if self.scan.is_some() {
+                ui.spinner();
+            } else if shared {
+                ui.colored_label(p.muted, "No tray icons found. Open Windows tray, expand the hidden icons once, then try Refresh.");
+            } else {
+                ui.colored_label(p.muted, "No Windows tray icons on this desktop. Select Services to see active Windows services.");
+            }
+            return;
+        }
+        ui.colored_label(
+            p.muted,
+            "Click an app to open it. Right-click for its menu.",
+        );
+        ui.add_space(3.);
+        let interactive = self.activation.is_none();
+        let mut requested = None;
+        egui::ScrollArea::vertical()
+            .id_salt("tray-app-list")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let columns = if ui.available_width() >= 302. { 2 } else { 1 };
+                let gap = 6.;
+                let w =
+                    ((ui.available_width() - gap * (columns - 1) as f32) / columns as f32).floor();
+                ui.spacing_mut().item_spacing.y = gap;
+                for row in self.items.chunks(columns) {
+                    let (strip, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 37.), Sense::hover());
+                    for (i, tile) in row.iter().enumerate() {
+                        let rect = Rect::from_min_size(
+                            strip.min + vec2(i as f32 * (w + gap), 0.),
+                            vec2(w, strip.height()),
+                        );
+                        if let Some(context) = tile.show(ui, rect, interactive)
+                            && let Some(target) = tile.target.clone()
+                        {
+                            requested = Some((target, context));
+                        }
+                    }
+                }
+            });
+        if let Some((key, context)) = requested
+            && !ui.ctx().will_discard()
+        {
+            self.error = None;
+            self.activation = Some(run(ui, move || Reply::Activated(uia::act(&key, context))));
+        }
+    }
+
+    pub fn sample_services(&mut self) {
+        self.services_tab = true;
+    }
+}
+
+impl Tile {
+    fn show(&self, ui: &Ui, rect: Rect, interactive: bool) -> Option<bool> {
+        let p = wiz_ui::palette(ui.ctx());
+        let enabled = self.enabled && interactive;
+        let id = ui.make_persistent_id(("tray-icon", &self.target, &self.name));
+        let res = ui.interact(
+            rect,
+            id,
+            if enabled {
+                Sense::click()
+            } else {
+                Sense::hover()
+            },
+        );
+        res.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, &self.name));
+        let res = res.on_hover_text(&self.name);
+        let painter = ui.painter();
+        painter.rect_filled(
+            rect,
+            8,
+            if enabled && (res.hovered() || res.has_focus()) {
+                p.hover
+            } else {
+                p.surface
+            },
+        );
+        if res.has_focus() {
+            painter.rect_stroke(
+                rect,
+                8,
+                egui::Stroke::new(1.0_f32, p.accent),
+                egui::StrokeKind::Inside,
+            );
+        }
+
+        let name = self.name.trim().lines().next().unwrap_or_default();
+        let icon = Rect::from_center_size(rect.left_center() + vec2(20., 0.), vec2(23., 23.));
+        if let Some(texture) = &self.image {
+            painter.image(
+                texture.id(),
+                icon,
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                Color32::WHITE,
+            );
+        } else if !crate::sunset::window_id(name, None)
+            .is_some_and(|id| crate::sunset::paint(painter, icon, id))
+        {
+            let letter = name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?');
+            let colors = [
+                Color32::from_rgb(93, 200, 224),
+                Color32::from_rgb(250, 173, 124),
+                Color32::from_rgb(181, 166, 247),
+                Color32::from_rgb(104, 217, 178),
+                Color32::from_rgb(253, 153, 176),
+                Color32::from_rgb(238, 207, 112),
+            ];
+            painter.rect_filled(icon, 7, colors[letter as usize % colors.len()]);
+            painter.text(
+                icon.center(),
+                Align2::CENTER_CENTER,
+                letter.to_uppercase(),
+                fonts::font(ui.ctx(), 13., fonts::HEADING),
+                Color32::from_rgb(25, 27, 36),
+            );
+        }
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            name.into(),
+            fonts::font(ui.ctx(), 13., fonts::LABEL),
+            if self.enabled { p.text } else { p.muted },
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - 48.).max(1.));
+        let galley = painter.layout_job(job);
+        painter.galley(
+            rect.left_center() + vec2(39., -galley.size().y / 2.),
+            galley,
+            p.text,
+        );
+        if enabled && res.secondary_clicked() {
+            Some(true)
+        } else if enabled && res.clicked() {
+            Some(false)
+        } else {
+            None
+        }
+    }
+}
+
+fn sample_icons() -> Vec<Tile> {
+    [
+        "Windows Security",
+        "Audio manager",
+        "OneDrive",
+        "Bluetooth devices",
+        "FileWiz",
+        "Battery monitor",
+        "Microsoft Edge",
+        "Screen recorder",
+        "Terminal",
+        "Display control",
+        "Task Manager",
+        "Calendar",
+        "VPN",
+        "Media Player",
+        "Phone Link",
+        "Backup and sync",
+        "Print queue",
+    ]
+    .into_iter()
+    .map(|name| Tile {
+        name: name.into(),
+        image: None,
+        target: None,
+        enabled: true,
+    })
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "read-only count of the live notification icons and local artwork"]
+    fn live_icons_and_artwork() {
+        let Reply::Icons(Ok(entries)) = discover() else {
+            panic!("Windows tray unavailable")
+        };
+        let artwork = entries
+            .iter()
+            .filter(|(_, picture)| picture.is_some())
+            .count();
+        println!(
+            "{} live tray items, {artwork} matching cached images",
+            entries.len()
+        );
+        assert_eq!(
+            entries.len(),
+            entries
+                .iter()
+                .map(|(item, _)| &item.key)
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+        );
+    }
+
+    #[test]
+    fn empty_or_unavailable_tray_still_exposes_services() {
+        let ctx = egui::Context::default();
+        wiz_ui::configure(&ctx);
+        for result in [Ok(vec![]), Err("Offline".to_owned())] {
+            let (tx, rx) = mpsc::channel();
+            tx.send(Reply::Icons(result)).unwrap();
+            let mut view = Flyout {
+                items: sample_icons(),
+                scan: Some(rx),
+                ..Default::default()
+            };
+            let _ = ctx.run_ui(Default::default(), |ui| {
+                assert!(view.show(ui, false, false).is_none());
+                assert!(view.items.is_empty());
+                assert!(view.last_scan.is_some() && view.scan.is_none());
+                view.services_tab = true;
+                assert!(view.show(ui, false, true).is_none());
+            });
+        }
+    }
+}
