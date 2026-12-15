@@ -18,6 +18,11 @@ use crate::{
     tasks::Task,
 };
 
+mod search_filters;
+use search_filters::Scope;
+mod window_picker;
+pub(crate) use window_picker::WindowPicker;
+
 fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
 }
@@ -27,6 +32,7 @@ const TASK_HEIGHT: f32 = 38.0;
 
 pub struct Surfaces {
     pub query: String,
+    scope: Scope,
     all_apps: bool,
     selected: Option<usize>,
     focus_search: bool,
@@ -37,6 +43,7 @@ impl Default for Surfaces {
     fn default() -> Self {
         Self {
             query: String::new(),
+            scope: Scope::All,
             all_apps: false,
             selected: None,
             focus_search: true,
@@ -50,14 +57,38 @@ impl Surfaces {
         *self = Self::default();
     }
 
+    pub fn file_query(&self) -> &str {
+        if self.scope.includes(Scope::Files) {
+            &self.query
+        } else {
+            ""
+        }
+    }
+
+    pub fn back_from_search(&mut self) -> bool {
+        if !self.query.is_empty() {
+            self.query.clear();
+        } else if self.all_apps {
+            self.all_apps = false;
+        } else {
+            return false;
+        }
+        self.scope = Scope::All;
+        self.selected = None;
+        self.focus_search = true;
+        self.reset_scroll = true;
+        true
+    }
+
     pub fn bar(
         &mut self,
         ui: &mut Ui,
         data: &View<'_>,
         tray: &mut crate::tray::Tray,
+        picker: Option<&mut WindowPicker>,
     ) -> Option<Action> {
         let indicator_width = tray.indicator_width(ui.ctx());
-        self.bar_with_indicators(ui, data, indicator_width, |ui, rect| {
+        self.bar_with_indicators(ui, data, indicator_width, picker, |ui, rect| {
             tray.indicators(ui, rect)
         })
     }
@@ -67,6 +98,7 @@ impl Surfaces {
         ui: &mut Ui,
         data: &View<'_>,
         indicator_width: f32,
+        mut picker: Option<&mut WindowPicker>,
         indicators: impl FnOnce(&mut Ui, Rect) -> String,
     ) -> Option<Action> {
         let surface = ui.max_rect();
@@ -133,6 +165,11 @@ impl Surfaces {
                                         vec2(TASK_PITCH, TASK_HEIGHT),
                                         Sense::hover(),
                                     );
+                                    if let Some(picker) = picker.as_deref_mut()
+                                        && picker.key() == app.key
+                                    {
+                                        picker.follow(slot, app_strip);
+                                    }
                                     action = bar_app(ui, slot.shrink2(vec2(1.0, 0.0)), app, data)
                                         .or(action);
                                 }
@@ -286,6 +323,7 @@ impl Surfaces {
         let keys = self.search(ui, data, search);
         let query_present = !self.query.trim().is_empty();
         if !query_present {
+            self.scope = Scope::All;
             let (label, icon) = if self.all_apps {
                 ("Back", Icon::Back)
             } else {
@@ -317,20 +355,34 @@ impl Surfaces {
         } else {
             "Pinned"
         };
-        text(
-            ui.painter(),
-            pos2(left + 2.0, top + 91.0),
-            Align2::LEFT_CENTER,
-            heading,
-            15.0,
-            fonts::HEADING,
-            colors().text,
-        );
+        if query_present {
+            if self
+                .scope
+                .show(ui, at(left, top + 76., right - left, 30.), data.file_search)
+            {
+                self.selected = None;
+                self.focus_search = true;
+                self.reset_scroll = true;
+                ui.ctx().request_repaint();
+            }
+        } else {
+            text(
+                ui.painter(),
+                pos2(left + 2.0, top + 91.0),
+                Align2::LEFT_CENTER,
+                heading,
+                15.0,
+                fonts::HEADING,
+                colors().text,
+            );
+        }
         let query = self.query.trim();
-        let groups = menu_groups(data, self.all_apps, query, !keys.changed);
+        let groups = menu_groups(data, self.all_apps, query, !keys.changed, self.scope);
         let searchable = self.all_apps || !query.is_empty();
-        let searching =
-            data.file_search && query.chars().count() >= 2 && (data.searching || keys.changed);
+        let searching = self.scope.includes(Scope::Files)
+            && data.file_search
+            && query.chars().count() >= 2
+            && (data.searching || keys.changed);
         let count = groups.iter().map(|group| group.items.len()).sum::<usize>();
         self.selected = move_selection(self.selected, count, keys.move_by, searchable);
         let selected = self.selected;
@@ -398,7 +450,7 @@ impl Surfaces {
                             let mut action = None;
                             let mut base_index = 0;
                             if groups.is_empty() {
-                                empty_results(ui, searching, query);
+                                empty_results(ui, searching, query, self.scope);
                             }
                             for group in &groups {
                                 if let Some(a) = draw_group(
@@ -800,7 +852,13 @@ struct Group<'a> {
     items: Vec<MenuItem<'a>>,
 }
 
-fn menu_groups<'a>(data: &View<'a>, all: bool, query: &str, files_current: bool) -> Vec<Group<'a>> {
+fn menu_groups<'a>(
+    data: &View<'a>,
+    all: bool,
+    query: &str,
+    files_current: bool,
+    scope: Scope,
+) -> Vec<Group<'a>> {
     let task_items = |query: Option<&SearchQuery>| {
         data.tasks
             .iter()
@@ -821,7 +879,16 @@ fn menu_groups<'a>(data: &View<'a>, all: bool, query: &str, files_current: bool)
         } else {
             vec![
                 group("Pinned", GroupLayout::Tiles, data.pins),
-                group("Places", GroupLayout::Places, data.places),
+                Group {
+                    label: "Places",
+                    layout: GroupLayout::Places,
+                    items: data
+                        .places
+                        .iter()
+                        .filter(|place| !data.pins.iter().any(|entry| entry.path == place.path))
+                        .map(MenuItem::Entry)
+                        .collect(),
+                },
                 Group {
                     label: "Open windows",
                     layout: GroupLayout::Rows,
@@ -831,24 +898,24 @@ fn menu_groups<'a>(data: &View<'a>, all: bool, query: &str, files_current: bool)
         }
     } else {
         let query = SearchQuery::new(query);
-        vec![
-            matching("Apps", data.apps, data.pins, &query),
-            Group {
+        let mut groups = Vec::new();
+        if scope.includes(Scope::Apps) {
+            groups.push(matching("Apps", data.apps, data.pins, &query));
+        }
+        if scope.includes(Scope::Windows) {
+            groups.push(Group {
                 label: "Open windows",
                 layout: GroupLayout::Rows,
                 items: task_items(Some(&query)),
-            },
-            matching("Places", data.places, data.pins, &query),
-            group(
-                "Files and folders",
-                GroupLayout::Rows,
-                if files_current && data.file_search {
-                    data.files
-                } else {
-                    &[]
-                },
-            ),
-        ]
+            });
+        }
+        if scope.includes(Scope::Places) {
+            groups.push(matching("Places", data.places, data.pins, &query));
+        }
+        if scope.includes(Scope::Files) && files_current && data.file_search {
+            groups.push(group("Files and folders", GroupLayout::Rows, data.files));
+        }
+        groups
     };
     groups.retain(|group| !group.items.is_empty() || group.layout == GroupLayout::Tiles);
     groups
@@ -1127,6 +1194,30 @@ fn draw_group(
 
 struct PinDrag(usize);
 
+fn draw_pin(painter: &Painter, center: Pos2, pinned: bool, color: Color32) {
+    let ink = if pinned { colors().accent } else { color };
+    let stroke = Stroke::new(1.35_f32, ink);
+    // Draw the two plates and central post as a tilted thumbtack.
+    let point = |x: f32, y: f32| center + vec2(x - y, x + y) * std::f32::consts::FRAC_1_SQRT_2;
+    let head = vec![
+        point(-2.6, -6.),
+        point(2.6, -6.),
+        point(3., -0.8),
+        point(-3., -0.8),
+    ];
+    let foot = vec![
+        point(-3., -0.8),
+        point(3., -0.8),
+        point(5., 1.8),
+        point(-5., 1.8),
+    ];
+    let fill = if pinned { ink } else { Color32::TRANSPARENT };
+    for vertices in [head, foot] {
+        painter.add(egui::Shape::convex_polygon(vertices, fill, stroke));
+    }
+    painter.line_segment([point(0., 2.), point(0., 7.5)], stroke);
+}
+
 fn entry_button(
     ui: &Ui,
     rect: Rect,
@@ -1288,13 +1379,7 @@ fn entry_button(
         || group.layout == GroupLayout::Rows
     {
         quiet_background(painter, pin, &pin_response);
-        icon(
-            painter,
-            pin.center(),
-            15.0,
-            if pinned { Icon::Close } else { Icon::Plus },
-            color,
-        );
+        draw_pin(painter, pin.center(), pinned, color);
     }
     if pin_response
         .on_hover_text(format!("{pin_label} (Ctrl+Enter)"))
@@ -1423,6 +1508,23 @@ struct BarApp<'a> {
 }
 
 impl BarApp<'_> {
+    fn label(&self) -> &str {
+        self.pin
+            .map(|pin| pin.label.as_str())
+            .or_else(|| self.windows.first().map(|window| window.app.as_str()))
+            .filter(|label| !label.is_empty())
+            .unwrap_or("Application")
+    }
+
+    fn click_action(&self, active: isize, center_x: f32, cycle: bool) -> Option<Action> {
+        if self.windows.len() > 1 && !cycle {
+            return Some(Action::WindowGroup(self.key.clone(), center_x));
+        }
+        self.window_to_activate(active)
+            .map(|window| Action::Task(window.id))
+            .or_else(|| self.pin.map(|entry| Action::Launch(entry.clone())))
+    }
+
     fn window_to_activate(&self, active: isize) -> Option<&Task> {
         if let Some(index) = self.windows.iter().position(|window| window.id == active) {
             return self.windows.get((index + 1) % self.windows.len()).copied();
@@ -1517,11 +1619,7 @@ fn bar_app(ui: &Ui, rect: Rect, app: &BarApp<'_>, data: &View<'_>) -> Option<Act
         .find(|window| window.id == data.active)
         .copied()
         .or_else(|| app.windows.first().copied());
-    let label = app
-        .pin
-        .map(|pin| pin.label.as_str())
-        .or_else(|| window.map(|window| window.app.as_str()))
-        .unwrap_or("Application");
+    let label = app.label();
     let response = control(ui, rect, ("app_group", &app.key), label);
     if !ui.is_rect_visible(rect) {
         return None;
@@ -1561,17 +1659,21 @@ fn bar_app(ui: &Ui, rect: Rect, app: &BarApp<'_>, data: &View<'_>) -> Option<Act
         window.title.clone()
     } else if app.windows.len() > 1 {
         format!(
-            "{label} · {} open windows\nClick to switch between windows",
+            "{label} · {} open windows\nClick to choose a window. Ctrl+click to cycle.",
             app.windows.len()
         )
     } else {
         label.to_owned()
     };
-    if response.on_hover_text(tooltip).clicked() {
-        return app
-            .window_to_activate(data.active)
-            .map(|window| Action::Task(window.id))
-            .or_else(|| app.pin.map(|entry| Action::Launch(entry.clone())));
+    let response = response.on_hover_text(tooltip);
+    if response.clicked() {
+        let cycle = response.clicked_by(egui::PointerButton::Primary)
+            && ui.input(|input| input.modifiers.ctrl);
+        return app.click_action(
+            data.active,
+            rect.intersect(ui.clip_rect()).center().x,
+            cycle,
+        );
     }
     None
 }
@@ -1661,7 +1763,7 @@ fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
     }
     if !data.session {
         let show_label = rect.width() >= 340.0;
-        let width = if show_label { 109.0 } else { 30.0 };
+        let width = if show_label { 153.0 } else { 30.0 };
         let session = at(
             settings.left() - width - 6.0,
             rect.top(),
@@ -1673,7 +1775,7 @@ fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
                 ui,
                 session,
                 "session",
-                "Wiz desktop",
+                "Separate desktop…",
                 Icon::Application,
                 false,
             )
@@ -1695,7 +1797,7 @@ fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
     None
 }
 
-fn empty_results(ui: &mut Ui, searching: bool, query: &str) {
+fn empty_results(ui: &mut Ui, searching: bool, query: &str, scope: Scope) {
     let (message, detail, symbol) = if query.is_empty() {
         (
             "No items to show",
@@ -1704,6 +1806,18 @@ fn empty_results(ui: &mut Ui, searching: bool, query: &str) {
         )
     } else if searching {
         ("Searching indexed files…", "", Icon::Search)
+    } else if scope == Scope::Files && query.chars().count() < 2 {
+        (
+            "Type at least two characters",
+            "Search files and folders by name.",
+            Icon::Search,
+        )
+    } else if scope != Scope::All {
+        (
+            "No matches in this category",
+            "Choose All to search everywhere.",
+            Icon::Search,
+        )
     } else {
         (
             "No matches",
@@ -2094,6 +2208,7 @@ mod tests {
         let files = [entry("App.txt", Kind::File)];
         let tasks = [Task {
             id: 1,
+            pid: 1,
             title: "App panel".to_owned(),
             app: "Toolkit".to_owned(),
             icon: None,
@@ -2119,7 +2234,7 @@ mod tests {
             file_search: true,
             appearance: Appearance::default(),
         };
-        let groups = menu_groups(&data, false, "APP", false);
+        let groups = menu_groups(&data, false, "APP", false, Scope::All);
         let headings: Vec<_> = groups.iter().map(|group| group.label).collect();
         assert_eq!(headings, ["Apps", "Open windows", "Places"]);
         let order: Vec<_> = groups[0]
@@ -2131,12 +2246,26 @@ mod tests {
             })
             .collect();
         assert_eq!(order, ["App", "App Catalog", "Toolkit App"]);
-        let groups = menu_groups(&data, false, "APP", true);
+        let groups = menu_groups(&data, false, "APP", true, Scope::All);
         assert_eq!(
             groups.last().map(|group| group.label),
             Some("Files and folders")
         );
-        assert_eq!(menu_groups(&data, true, "", true)[0].label, "All apps");
+        assert_eq!(
+            menu_groups(&data, true, "", true, Scope::All)[0].label,
+            "All apps"
+        );
+        for (scope, label) in [
+            (Scope::Apps, "Apps"),
+            (Scope::Places, "Places"),
+            (Scope::Windows, "Open windows"),
+            (Scope::Files, "Files and folders"),
+        ] {
+            let groups = menu_groups(&data, false, "APP", true, scope);
+            assert_eq!(groups.len(), 1);
+            assert_eq!(groups[0].label, label);
+        }
+        assert!(menu_groups(&data, false, "APP", false, Scope::Files).is_empty());
     }
 
     #[test]
@@ -2354,6 +2483,7 @@ mod tests {
         let tasks = [
             Task {
                 id: 1,
+                pid: 1,
                 title: "First archive".into(),
                 app: "zipwiz-desktop".into(),
                 icon: None,
@@ -2361,6 +2491,7 @@ mod tests {
             },
             Task {
                 id: 2,
+                pid: 1,
                 title: "Second archive".into(),
                 app: "ZipWiz".into(),
                 icon: None,
@@ -2368,6 +2499,7 @@ mod tests {
             },
             Task {
                 id: 3,
+                pid: 1,
                 title: "FileWiz".into(),
                 app: "FileWiz".into(),
                 icon: None,
@@ -2375,6 +2507,7 @@ mod tests {
             },
             Task {
                 id: 4,
+                pid: 1,
                 title: "Files".into(),
                 app: "Explorer".into(),
                 icon: None,

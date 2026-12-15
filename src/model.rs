@@ -115,6 +115,7 @@ pub enum Action {
     Launch(Entry),
     Pin(Entry),
     MovePin(usize, usize),
+    WindowGroup(String, f32),
     Task(isize),
     MinimizeAll,
     Exit,
@@ -128,6 +129,7 @@ pub enum Action {
 pub enum Panel {
     Notifications,
     Closed,
+    Windows,
     Start,
     Settings,
     Confirm,
@@ -219,13 +221,15 @@ pub struct Model {
     have_prefs: bool,
     persist: bool,
 }
-fn default_pins(apps: &[Entry], places: &[Entry]) -> Vec<Entry> {
+fn default_pins(apps: &[Entry]) -> Vec<Entry> {
     let mut pins = Vec::new();
     for label in [
         "SearchWiz",
         "SpaceWiz",
         "ZipWiz",
         "FileWiz",
+        "KeyWiz",
+        "CopyWiz",
         "File Explorer",
         "Notepad",
         "Calculator",
@@ -246,9 +250,8 @@ fn default_pins(apps: &[Entry], places: &[Entry]) -> Vec<Entry> {
             pins.push(e.clone());
         }
     }
-    for e in places.iter().take(12usize.saturating_sub(pins.len())) {
-        pins.push(e.clone());
-    }
+    // Places already has a permanent row. Keep manually pinned folders, but
+    // don't duplicate it in the default grid for new profiles.
     pins.truncate(12);
     pins
 }
@@ -520,7 +523,7 @@ impl Model {
         }
     }
     pub fn reset_pins(&mut self) {
-        self.pins = default_pins(&self.apps, &self.places);
+        self.pins = default_pins(&self.apps);
         self.save();
     }
     pub fn move_pin(&mut self, from: usize, to: usize) {
@@ -553,7 +556,7 @@ impl Model {
         self.searching = !target.is_empty();
         let _ = self.query_tx.send((self.query_id, target.into()));
     }
-    pub fn poll(&mut self, ctx: &egui::Context) {
+    pub fn poll(&mut self, ctx: &egui::Context, host: isize) {
         if self
             .status
             .as_ref()
@@ -566,7 +569,7 @@ impl Model {
                 Event::Apps(apps, places, available) => {
                     self.file_search = available;
                     if !self.have_prefs {
-                        self.pins = default_pins(&apps, &places)
+                        self.pins = default_pins(&apps)
                     }
                     self.apps = apps;
                     self.places = places;
@@ -585,13 +588,15 @@ impl Model {
                     fresh.sort_by_key(|t| {
                         self.tasks
                             .iter()
-                            .position(|old| old.id == t.id)
+                            .position(|old| old.id == t.id && old.pid == t.pid)
                             .unwrap_or(usize::MAX)
                     });
                     self.icons.retain(|id, _| {
-                        fresh.iter().any(|t| t.id == *id)
-                            && self.tasks.iter().find(|t| t.id == *id).map(|t| &t.app)
-                                == fresh.iter().find(|t| t.id == *id).map(|t| &t.app)
+                        self.tasks.iter().find(|t| t.id == *id).is_some_and(|old| {
+                            fresh
+                                .iter()
+                                .any(|t| t.id == *id && old.pid == t.pid && old.app == t.app)
+                        })
                     });
                     for t in &fresh {
                         if let Some(icon) = &t.icon {
@@ -618,21 +623,26 @@ impl Model {
             }
         }
         let fg = tasks::foreground();
-        if self.tasks.iter().any(|t| t.id == fg) {
-            self.active = fg
-        }
-        if self
-            .tasks
-            .iter()
-            .all(|t| t.id != self.active || t.minimized)
-        {
-            self.active = 0
-        }
+        self.active = active_window(&self.tasks, self.active, fg, host);
         (self.clock, self.date, self.long_date) = crate::native::clock();
         if self.appearance.clock_12h {
             self.clock = twelve_hour(&self.clock);
         }
     }
+}
+
+fn active_window(tasks: &[Task], previous: isize, foreground: isize, host: isize) -> isize {
+    // A taskbar click can activate ShellWiz before the button receives the
+    // release. Only retain the previous highlight through that transition.
+    let candidate = if foreground == host && host != 0 {
+        previous
+    } else {
+        foreground
+    };
+    tasks
+        .iter()
+        .find(|t| t.id == candidate && !t.minimized)
+        .map_or(0, |t| t.id)
 }
 
 fn twelve_hour(time: &str) -> String {
@@ -661,6 +671,24 @@ fn reorder<T>(list: &mut Vec<T>, from: usize, to: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_taskbar_focus_preserves_the_previous_active_window() {
+        let mut tasks = [Task {
+            id: 12,
+            pid: 3,
+            app: "Browser".into(),
+            title: "My page".into(),
+            icon: None,
+            minimized: false,
+        }];
+        assert_eq!(active_window(&tasks, 0, 12, 8), 12);
+        assert_eq!(active_window(&tasks, 12, 8, 8), 12);
+        assert_eq!(active_window(&tasks, 12, 20, 8), 0);
+        assert_eq!(active_window(&tasks, 12, 0, 8), 0);
+        tasks[0].minimized = true;
+        assert_eq!(active_window(&tasks, 12, 8, 8), 0);
+    }
+
     #[test]
     fn settings_persist_across_two_writes_in_a_temporary_profile() {
         let root = std::env::temp_dir().join(format!(
@@ -753,7 +781,7 @@ mod tests {
                 kind: Kind::App,
             })
             .collect();
-        let pins = default_pins(&apps, &[]);
+        let pins = default_pins(&apps);
         assert_eq!(
             pins.iter().map(|e| e.label.as_str()).collect::<Vec<_>>(),
             ["SearchWiz", "SpaceWiz", "ZipWiz", "Notepad"]

@@ -12,6 +12,7 @@ mod model;
 mod native;
 mod package_icon;
 mod session;
+mod show_desktop;
 mod surfaces;
 mod tasks;
 mod tray;
@@ -330,11 +331,13 @@ fn dispatch() -> Result<(), String> {
                 snap: Default::default(),
                 launch_tx,
                 launch_rx,
+                action_serial: 0,
                 host,
                 mode,
                 model,
                 desktop: (!mode.floating()).then(|| desktop::Desktop::new(capture)),
                 ui: Default::default(),
+                window_picker: None,
                 tray: Default::default(),
                 started: Instant::now(),
                 ready: false,
@@ -342,7 +345,7 @@ fn dispatch() -> Result<(), String> {
                 backdrop: 0,
                 opened: Instant::now(),
                 unfocused_start: None,
-                minimized: vec![],
+                show_desktop: Default::default(),
                 verify,
                 capture,
                 check: verify::Probe::new(),
@@ -371,21 +374,23 @@ struct App {
     bindings: Option<bindings::Runtime>,
     current: current::Desktop,
     snap: snap::Snap,
-    launch_tx: std::sync::mpsc::Sender<LaunchResult>,
-    launch_rx: std::sync::mpsc::Receiver<LaunchResult>,
+    launch_tx: std::sync::mpsc::Sender<(u64, LaunchResult)>,
+    launch_rx: std::sync::mpsc::Receiver<(u64, LaunchResult)>,
+    action_serial: u64,
     tray: tray::Tray,
     host: native::Host,
     mode: Mode,
     model: Model,
     desktop: Option<desktop::Desktop>,
     ui: surfaces::Surfaces,
+    window_picker: Option<surfaces::WindowPicker>,
     started: Instant,
     ready: bool,
     backdrop_pid: u32,
     backdrop: isize,
     opened: Instant,
     unfocused_start: Option<isize>,
-    minimized: Vec<(isize, u32)>,
+    show_desktop: show_desktop::ShowDesktop,
     verify: bool,
     capture: bool,
     check: verify::Probe,
@@ -466,7 +471,23 @@ fn open_entry(entry: &catalog::Entry) -> LaunchResult {
     }
 }
 impl App {
+    fn panel_layout(&self, mut bounds: Rect) -> (Rect, Rect) {
+        if self.mode == Mode::Preview {
+            bounds.min.y += wiz_ui::header::HEIGHT;
+        }
+        let (bar, popup) = layout(bounds, self.model.panel, self.model.appearance.left);
+        if self.model.panel == Panel::Windows
+            && let Some(picker) = &self.window_picker
+        {
+            return (bar, picker.rect(bar, bounds, &self.model.view()));
+        }
+        (bar, popup)
+    }
+
     fn panel(&mut self, new: Panel) {
+        if new != Panel::Windows {
+            self.window_picker = None;
+        }
         self.model.panel = new;
         self.ui.reset();
         self.model.query("");
@@ -480,7 +501,7 @@ impl App {
         if activate
             && !native::focus(self.host.handle)
             && self.mode == Mode::Current
-            && new == Panel::Start
+            && matches!(new, Panel::Start | Panel::Windows)
         {
             // Windows can refuse activation while a different application
             // owns the foreground. Leave a clickable menu in that case.
@@ -495,6 +516,7 @@ impl App {
         });
     }
     fn action(&mut self, action: Action, ctx: &egui::Context) {
+        self.action_serial = self.action_serial.wrapping_add(1);
         let menu_was_open = self.model.panel != Panel::Closed;
         match action {
             Action::Notifications if self.mode.shared() => {
@@ -527,6 +549,14 @@ impl App {
             Action::Shortcuts => self.toggle_panel(Panel::Shortcuts),
             Action::Calendar => self.toggle_panel(Panel::Calendar),
             Action::Toggle => self.toggle_panel(Panel::Start),
+            Action::WindowGroup(key, center_x) => {
+                if self.window_picker.as_ref().is_some_and(|p| p.key() == key) {
+                    self.panel(Panel::Closed);
+                } else {
+                    self.window_picker = Some(surfaces::WindowPicker::new(key, center_x));
+                    self.panel(Panel::Windows);
+                }
+            }
             Action::Dismiss => self.panel(Panel::Closed),
             Action::Settings => {
                 if let Mode::Backdrop(parent, _) = self.mode {
@@ -559,11 +589,12 @@ impl App {
                 // COM launch handlers can take an arbitrary amount of time. Keep
                 // the shell responsive and report failures on its own UI thread.
                 let tx = self.launch_tx.clone();
+                let serial = self.action_serial;
                 let wake = ctx.clone();
                 if let Err(e) = std::thread::Builder::new()
                     .name("launch".into())
                     .spawn(move || {
-                        let _ = tx.send(open_entry(&entry));
+                        let _ = tx.send((serial, open_entry(&entry)));
                         wake.request_repaint();
                     })
                 {
@@ -576,11 +607,15 @@ impl App {
             }
             Action::Task(id) => {
                 self.panel(Panel::Closed);
-                let result = if self.model.active == id && !menu_was_open {
-                    tasks::minimize(id)
-                } else {
-                    tasks::activate(id)
-                };
+                let result = self
+                    .model
+                    .tasks
+                    .iter()
+                    .find(|task| task.id == id)
+                    .ok_or_else(|| "The window is no longer available.".to_owned())
+                    .and_then(|task| {
+                        tasks::switch_to(task, self.model.active == id && !menu_was_open)
+                    });
                 if let Err(e) = result {
                     self.model.message(e);
                     self.panel(Panel::Start)
@@ -588,21 +623,11 @@ impl App {
             }
             Action::MinimizeAll => {
                 self.panel(Panel::Closed);
-                if self.minimized.is_empty() {
-                    for t in self.model.tasks.iter().filter(|t| !t.minimized) {
-                        if tasks::minimize(t.id).is_ok() {
-                            self.minimized.push((t.id, native::owner(t.id)))
-                        }
-                    }
-                } else {
-                    for (id, owner) in self.minimized.drain(..) {
-                        if owner != 0
-                            && native::alive(id, owner)
-                            && self.model.tasks.iter().any(|t| t.id == id)
-                        {
-                            let _ = tasks::activate(id);
-                        }
-                    }
+                if let Err(message) = self
+                    .show_desktop
+                    .toggle(&self.model.tasks, self.model.active)
+                {
+                    self.model.message(message);
                 }
             }
         }
@@ -736,7 +761,13 @@ impl eframe::App for App {
         let r = ui.max_rect();
         self.host
             .check(self.mode.floating(), self.mode.background());
-        self.model.poll(&ctx);
+        self.model.poll(&ctx, self.host.handle);
+        if let Err(message) = self.show_desktop.poll() {
+            self.model.message(message);
+        }
+        if self.show_desktop.is_pending() {
+            ctx.request_repaint_after(Duration::from_millis(32));
+        }
         if let Some(bindings) = &mut self.bindings {
             if let Some(e) = bindings.poll() {
                 self.model.message(e);
@@ -757,12 +788,18 @@ impl eframe::App for App {
                 self.shortcut(key, &ctx);
             }
         }
-        while let Ok(result) = self.launch_rx.try_recv() {
+        while let Ok((serial, result)) = self.launch_rx.try_recv() {
             match result {
                 Ok(Some(child)) if self.verify => self.check.launched(child),
                 Err(message) => {
                     self.model.message(message);
-                    if !self.mode.background() && self.model.panel == Panel::Closed {
+                    // A slow launch can fail after the user has switched apps.
+                    // Keep the notice without pulling them back into Start.
+                    if serial == self.action_serial
+                        && !self.mode.background()
+                        && self.model.panel == Panel::Closed
+                        && tasks::foreground() == self.host.handle
+                    {
                         self.panel(Panel::Start);
                     }
                 }
@@ -771,6 +808,22 @@ impl eframe::App for App {
         }
         if self.capture {
             self.model.tasks.clear();
+            if self.model.panel == Panel::Windows {
+                for (i, title) in ["Projects", "Downloads", "Vacation photos"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    self.model.tasks.push(tasks::Task {
+                        id: (i + 1) as isize,
+                        pid: 0,
+                        title: title.into(),
+                        app: "FileWiz".into(),
+                        icon: None,
+                        minimized: i == 1,
+                    });
+                }
+                self.model.active = 1;
+            }
         }
         if self.mode == Mode::Current && native::win_start_requested() {
             self.action(Action::Toggle, &ctx);
@@ -828,10 +881,11 @@ impl eframe::App for App {
                 self.panel(Panel::Settings);
             }
         }
-        let (bar, mut popup) = layout(r, self.model.panel, self.model.appearance.left);
+        let (bar, popup) = self.panel_layout(r);
         let showing = self.model.panel != Panel::Closed;
         if showing && !self.capture && !self.verify {
-            let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+            let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+                && !(self.model.panel == Panel::Start && self.ui.back_from_search());
             let outside = ctx.input(|i| {
                 i.pointer.any_pressed()
                     && i.pointer
@@ -877,12 +931,18 @@ impl eframe::App for App {
         }
         if !self.mode.background() {
             let mut strip = region(ui, bar, "taskbar");
+            self.tray
+                .set_live_volume_wheel(self.mode == Mode::Current && !self.verify && !self.capture);
             action = self
                 .ui
-                .bar(&mut strip, &self.model.view(), &mut self.tray)
+                .bar(
+                    &mut strip,
+                    &self.model.view(),
+                    &mut self.tray,
+                    self.window_picker.as_mut(),
+                )
                 .or(action);
             if self.model.panel != Panel::Closed {
-                popup = layout(r, self.model.panel, self.model.appearance.left).1;
                 if !self.mode.floating() {
                     ui.painter().rect_filled(
                         popup.expand(3.),
@@ -893,7 +953,15 @@ impl eframe::App for App {
                 let mut pane = region(ui, popup, "popup");
                 if self.model.panel == Panel::Start {
                     action = self.ui.menu(&mut pane, &self.model.view()).or(action);
-                    self.model.query(&self.ui.query);
+                    self.model.query(self.ui.file_query());
+                } else if self.model.panel == Panel::Windows {
+                    let selection = self
+                        .window_picker
+                        .as_mut()
+                        .map_or(Some(Action::Dismiss), |picker| {
+                            picker.show(&mut pane, &self.model.view())
+                        });
+                    action = action.or(selection);
                 } else if self.model.panel == Panel::Shortcuts {
                     let mut view = self.model.view();
                     // Render the shared bar's complete shortcuts in the capture harness.

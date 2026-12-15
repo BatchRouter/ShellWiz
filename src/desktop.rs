@@ -285,7 +285,7 @@ impl Desktop {
                 font(ui.ctx(), 13., LABEL),
                 colors().muted,
             );
-        } else if control(ui, button, "Enter Wiz desktop", Icon::Forward, false) {
+        } else if control(ui, button, "Separate desktop…", Icon::Forward, false) {
             action = Some(Action::Session);
         }
         action
@@ -358,7 +358,16 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
         font(ui.ctx(), 16., HEADING),
         colors().text,
     );
-    let footer_top = surface.bottom() - 47.;
+    if data.shared {
+        painter.text(
+            surface.left_top() + vec2(17., 36.),
+            Align2::LEFT_TOP,
+            "Using your Windows desktop",
+            font(ui.ctx(), 12., REGULAR),
+            colors().muted,
+        );
+    }
+    let footer_top = surface.bottom() - 45.;
     painter.hline(
         surface.x_range().shrink(12.),
         footer_top,
@@ -386,10 +395,16 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
             action: catalog_entry("FileWiz"),
         },
         Shortcut {
-            label: manager.0,
-            icon: Icon::Application,
+            label: "Snap layouts",
+            icon: Icon::Map,
             accent: colors().accent,
-            action: manager.1,
+            action: Some(Action::SnapLayouts),
+        },
+        Shortcut {
+            label: "Personalization",
+            icon: Icon::Settings,
+            accent: colors().accent,
+            action: Some(Action::Settings),
         },
         Shortcut {
             label: "KeyWiz",
@@ -398,10 +413,10 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
             action: Some(Action::KeyWiz),
         },
         Shortcut {
-            label: "Snap layouts",
-            icon: Icon::Map,
+            label: manager.0,
+            icon: Icon::Application,
             accent: colors().accent,
-            action: Some(Action::SnapLayouts),
+            action: manager.1,
         },
         Shortcut {
             label: "Windows tray",
@@ -415,12 +430,6 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
             accent: colors().accent,
             action: Some(Action::Multitasking),
         },
-        Shortcut {
-            label: "Personalization",
-            icon: Icon::Settings,
-            accent: colors().accent,
-            action: Some(Action::Settings),
-        },
     ];
     let shortcuts: Vec<_> = shortcuts
         .into_iter()
@@ -433,7 +442,7 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
         })
         .collect();
     let body = Rect::from_min_max(
-        surface.left_top() + vec2(11., 43.),
+        surface.left_top() + vec2(11., if data.shared { 56. } else { 43. }),
         pos2(surface.right() - 11., footer_top - 3.),
     );
     if body.height() > 0. {
@@ -476,10 +485,12 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
         }
     }
 
-    let (label, icon) = if data.session {
-        ("Return to Windows", Icon::Back)
+    let (label, icon, hint) = if data.session {
+        ("Return to Windows", Icon::Back, Some("Ctrl+Alt+F11"))
+    } else if data.shared {
+        ("Exit ShellWiz", Icon::Close, Some("Show Windows taskbar"))
     } else {
-        ("Exit ShellWiz", Icon::Close)
+        ("Exit ShellWiz", Icon::Close, None)
     };
     let exit = Shortcut {
         label,
@@ -491,7 +502,7 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
         pos2(surface.left() + 11., footer_top + 6.),
         vec2(surface.width() - 22., 34.),
     );
-    let hint = (data.session && surface.width() >= 270.).then_some("Ctrl+Alt+F11");
+    let hint = hint.filter(|_| surface.width() >= 270.);
     shortcut_button(ui, row, &exit, hint).then_some(Action::Exit)
 }
 
@@ -623,30 +634,35 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
         p.text(
             pos(0.),
             Align2::LEFT_TOP,
-            "Enter the Wiz desktop",
+            "Open a separate Wiz desktop?",
             font(&ctx, 23., BRAND),
             colors().text,
         );
-        small(48., "ShellWiz opens a separate desktop for this session.");
-        small(70., "Your Windows desktop and its open apps stay in place.");
-        small(109., "Some apps may open back on your Windows desktop.");
+        small(48., "Your Windows desktop and its apps stay open.");
+        small(70., "Some apps may reopen on your Windows desktop.");
         small(
-            131.,
-            "Close your Wiz windows before leaving, or re-enter to find them.",
+            109.,
+            "Close apps on the separate desktop before returning, or reopen it to resume.",
         );
+        if m.shared {
+            small(
+                131.,
+                "Start, FileWiz and KeyWiz are already available here.",
+            );
+        }
         title(176., "Return with Ctrl + Alt + F11");
         small(
             203.,
             "Or click the chevron by the clock and choose Return to Windows.",
         );
-        let yes = Rect::from_min_size(pos(251.), vec2(185., 39.));
-        if control(ui, yes, "Enter desktop", Icon::Forward, true) {
+        let yes = Rect::from_min_size(pos(251.), vec2(207., 39.));
+        if control(ui, yes, "Open separate desktop", Icon::Forward, true) {
             return Some(Action::Session);
         }
         if control(
             ui,
-            Rect::from_min_size(yes.min + vec2(198., 0.), vec2(115., 39.)),
-            "Cancel",
+            Rect::from_min_size(yes.min + vec2(220., 0.), vec2(115., 39.)),
+            if m.shared { "Stay here" } else { "Cancel" },
             Icon::Back,
             false,
         ) {
@@ -753,7 +769,7 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
                 settings_card(
                     ui,
                     "Wallpaper",
-                    Some("Applies to the independent Wiz desktop."),
+                    Some("Changes the wallpaper on the separate Wiz desktop."),
                     |ui| {
                         ui.horizontal_wrapped(|ui| {
                             for (index, label) in art::THEMES.into_iter().enumerate() {
@@ -829,9 +845,9 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
     let (label, icon, leave_action) = if m.session {
         ("Return to Windows", Icon::Back, Action::Exit)
     } else {
-        ("Enter Wiz desktop", Icon::Forward, Action::Session)
+        ("Separate desktop…", Icon::Forward, Action::Session)
     };
-    if control(ui, leave, label, icon, true) {
+    if control(ui, leave, label, icon, m.session) {
         return Some(leave_action);
     }
     action

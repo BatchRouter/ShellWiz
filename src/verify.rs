@@ -226,10 +226,26 @@ impl App {
                 }
             }
             4 if self.model.panel == Panel::Closed && hit(bar.center()) && !hit(popup.center()) => {
+                log("PASS Win tap messages restored the shared bar, opened Start and closed it.");
+                // Operate exclusively on the disposable fixture, even if an
+                // unexpected process opens a window on the test desktop.
+                self.model.tasks.retain(|t| t.pid == pid && t.id == id);
+                if self.model.tasks.len() != 1 || unsafe { IsIconic(id as HWND) } != 0 {
+                    fail("Missing normal FileWiz fixture before Show desktop");
+                }
+                self.action(crate::Action::MinimizeAll, ctx);
+            }
+            5 if unsafe { IsIconic(id as HWND) } != 0 && !self.show_desktop.is_pending() => {
+                self.model.tasks.retain(|t| t.pid == pid && t.id == id);
+                self.action(crate::Action::MinimizeAll, ctx);
+            }
+            6 if unsafe { IsIconic(id as HWND) } == 0 && !self.show_desktop.is_pending() => {
+                log(
+                    "PASS Show desktop minimized and restored the original shared FileWiz fixture.",
+                );
                 log(
                     "PASS shared bar found the pre-existing FileWiz window, opened shortcuts, yielded the tray area and returned to Start.",
                 );
-                log("PASS Win tap messages restored the shared bar, opened Start and closed it.");
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             _ => return,
@@ -291,6 +307,12 @@ impl App {
                     self.model.settings.select("desktop");
                 }
                 10 if self.check.capture(ctx, "desktop-settings") => {
+                    self.action(
+                        crate::Action::WindowGroup("filewiz".into(), bar.center().x),
+                        ctx,
+                    );
+                }
+                11 if self.check.capture(ctx, "window-picker") => {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close)
                 }
                 _ => {}
