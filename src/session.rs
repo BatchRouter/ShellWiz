@@ -171,12 +171,29 @@ pub fn verify_attach() -> Result<(), String> {
     }
     let id = (search.hwnd as isize).to_string();
     let pid = search.pid.to_string();
+    // Two real top-level windows with different PIDs for the same app.
+    // The attach probe is allowed to close only this second fixture.
+    let extra = ShellProcess(start_executable(
+        &path,
+        &wide(&name),
+        &["src", "--attach-fixture"],
+        true,
+    )?);
+    let extra_pid = extra.0.id.to_string();
     let bar = ShellProcess(start_process(
         &wide(&name),
-        &["--attach-probe", &id, &pid, "--session-token", &token],
+        &[
+            "--attach-probe",
+            &id,
+            &pid,
+            &extra_pid,
+            "--session-token",
+            &token,
+        ],
         true,
     )?);
     wait_for_exit(&bar.0, VERIFY_EXIT_TIMEOUT_MS, "Current desktop bar")?;
+    wait_for_exit(&extra.0, 12000, "Second FileWiz fixture")?;
     ensure_running(&fixture.0, "FileWiz")?;
     if !crate::native::alive(search.hwnd as isize, search.pid) {
         return Err("The existing window changed when the bar closed.".into());

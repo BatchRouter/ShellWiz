@@ -4,24 +4,24 @@ Replace the Windows taskbar on your existing desktop, or try ShellWiz as the des
 
 ## Install
 
-**Windows 11 x64 · v0.1.7 preview**
+**Windows 11 x64 · v0.1.8 preview**
 
 If ShellWiz is already running, open its taskbar chevron and choose **Exit ShellWiz** before updating. Run in PowerShell from the folder where you want the preview files.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.7-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
+    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.8-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
     $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
-    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.7/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
-    $expected = '352b79c83b1b39712461414b9b2ff7c92090fa2f3e5a5a73ec8c3a2862c32b27'
+    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.8/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
+    $expected = '0c543dbc45bb5d680722f0c91927998dbaa1d6e24bc8590636948adee21c8e2d'
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
     Expand-Archive -LiteralPath $zip -DestinationPath $folder
     & (Join-Path $folder 'ShellWizSetup.exe')
 }
 ```
 
-Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.7/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.7/SHA256SUMS)
+Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.8/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.8/SHA256SUMS)
 
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
@@ -55,6 +55,14 @@ Right-click Start and choose **Personalization**, or press **Ctrl+,** when Shell
 Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. It leaves sign-in and startup alone. Close running Wiz programs before updating them. Setup refuses to replace files it cannot match to the previous install.
 
 Optional downloads start unchecked. Setup asks GitHub for each selected BatchRouter project's latest stable Windows x64 ZIP. It checks the size and published SHA-256 digest and stages files under `Tools\<product>\<version>`. Existing standalone installations stay in place. The digest checks the download against release metadata. These local builds are unsigned. Restart ShellWiz to discover downloaded desktop apps. Find command-line tools in the install folder. TaskWiz has no verified public package yet. The shortcuts panel uses Windows Task Manager when TaskWiz is unavailable.
+
+### Running apps
+
+- Hover over an app with several windows to see live previews. Move onto a card to keep the panel open. Click a preview to switch to it, click its **×** for a normal close, or right-click it for that window’s menu. Large groups have page controls. Windows that cannot supply a preview still show a title and icon.
+- Right-click a running app for **Switch to**, **Minimize**, **Maximize** or **Restore**, **Close window** and **End task**. For groups, choose a specific window or use **Close all windows** to send each original window a normal close request. New windows opened after the menu appeared are excluded.
+- **End task** asks for confirmation and shows the process ID. It force-stops the selected process and can lose unsaved work in **all windows sharing that process**. It does not kill a process tree or every process with the same name. ShellWiz refuses protected targets, shared Windows hosts, other accounts and elevated apps.
+- **New window**, **Open file location** and **Pin to taskbar** are available when ShellWiz can resolve the app. Some apps reuse their existing window. The taskbar starts with the first six app pins from Start. After your first taskbar pin change, its list is independent and syncs across displays. **Restore pins** returns both lists to their defaults.
+- App-specific Windows Jump Lists, such as a browser’s recently closed tabs, are not available in this preview.
 
 ### Right side of the taskbar
 

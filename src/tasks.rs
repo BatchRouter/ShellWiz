@@ -1,3 +1,4 @@
+pub(crate) mod ops;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsString, c_void};
@@ -500,6 +501,42 @@ unsafe extern "system" fn find_packaged_app(hwnd: HWND, data: LPARAM) -> i32 {
     } else {
         1
     }
+}
+
+/// The executable is a fallback for desktop apps with no Start menu entry.
+/// Never replay command lines or treat a Windows frame host as the app.
+pub(crate) fn relaunch_entry(task: &Task) -> Option<crate::catalog::Entry> {
+    let hwnd = action_window(task.id).ok()?;
+    if task.pid == 0
+        || window_pid(hwnd) != task.pid
+        || window_class(hwnd) == "ApplicationFrameWindow"
+    {
+        return None;
+    }
+    let path = process_executable(task.pid)?;
+    let stem = path.file_stem()?.to_str()?;
+    if window_pid(hwnd) != task.pid
+        || !path.is_absolute()
+        || !has_extension(&path, "exe")
+        || is_shell_process(stem)
+        || matches!(
+            stem.to_ascii_lowercase().as_str(),
+            "applicationframehost"
+                | "runtimebroker"
+                | "dllhost"
+                | "rundll32"
+                | "svchost"
+                | "conhost"
+        )
+        || display_name(stem) != task.app
+    {
+        return None;
+    }
+    Some(crate::catalog::Entry {
+        label: task.app.clone(),
+        path,
+        kind: crate::catalog::Kind::App,
+    })
 }
 
 fn process_executable(pid: u32) -> Option<PathBuf> {

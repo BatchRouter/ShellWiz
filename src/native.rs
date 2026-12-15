@@ -482,6 +482,20 @@ impl Host {
             && window.right == screen.right
             && window.bottom > window.top
     }
+    // Read coordinates without capture even when egui loses track of the
+    // mouse in the narrow gap between the taskbar and its preview.
+    pub fn pointer(&self, scale: f32) -> Option<egui::Pos2> {
+        let mut point = POINT::default();
+        let hwnd = self.handle as HWND;
+        if unsafe {
+            GetCursorPos(&mut point) == 0
+                || WindowFromPoint(point) != hwnd
+                || ScreenToClient(hwnd, &mut point) == 0
+        } {
+            return None;
+        }
+        Some(egui::pos2(point.x as f32 / scale, point.y as f32 / scale))
+    }
     pub fn covering(&self, tray: isize) -> bool {
         // Walk from this monitor's Explorer tray towards the front of the z order.
         let mut cur = tray as HWND;
