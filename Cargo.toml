@@ -17,7 +17,7 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 windows-core = "0.62.2"
 windows = { version = "0.62.2", features = ["Win32_UI_Shell","Win32_System_Com","Win32_Foundation","Win32_Graphics_Gdi","Win32_Media_Audio_Endpoints","Win32_Media_Audio","Win32_System_Com_StructuredStorage","Win32_System_Variant"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "f94ec10e1997fcc1761ece303c0a53abfaa4f96d" }
+wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "f0d560a65992b2117b7525a9a88bfa2523e6e41b" }
 filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "b1b3895e4c57f70480e63875aa1fe5b6ae2b5635" }
 keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "fcec8cff73d4fe8cd7dd43568f480a86f55ed286" }
 raw-window-handle = "0.6"

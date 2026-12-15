@@ -24,9 +24,9 @@ pub mod native {
 
 pub fn configure_ui(context: &eframe::egui::Context, isolated: bool) {
     if isolated {
-        wiz_ui::configure_product_local(context, wiz_ui::Product::CoreWiz);
+        wiz_ui::configure_product_local(context, wiz_ui::Product::ShellWiz);
     } else {
-        wiz_ui::configure_product(context, wiz_ui::Product::CoreWiz);
+        wiz_ui::configure_product(context, wiz_ui::Product::ShellWiz);
     }
 }
 

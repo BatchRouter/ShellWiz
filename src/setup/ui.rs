@@ -8,7 +8,7 @@ use wiz_ui::{CONTROL_HEIGHT, Product, fonts};
 use crate::{catalog, download, local};
 
 fn colors() -> wiz_ui::Palette {
-    wiz_ui::theme::current(Product::CoreWiz)
+    wiz_ui::theme::current(Product::ShellWiz)
 }
 const WARNING: Color32 = Color32::from_rgb(255, 190, 146);
 const PREVIEW: &str = "evidence/setup.png";

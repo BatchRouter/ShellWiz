@@ -17,7 +17,6 @@ mod tasks;
 mod tray;
 mod verify;
 mod win_key;
-use art::logo;
 use eframe::egui::{self, Rect, Ui, UiBuilder, pos2, vec2};
 use model::{Action, Model, Panel, View};
 use std::time::{Duration, Instant};
@@ -236,7 +235,7 @@ fn dispatch() -> Result<(), String> {
             let isolated = verify || capture;
             let mut theme_error = None;
             if !isolated && matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) {
-                theme_error = wiz_ui::theme::initialize(wiz_ui::Product::CoreWiz)
+                theme_error = wiz_ui::theme::initialize(wiz_ui::Product::ShellWiz)
                     .and_then(|_| wiz_ui::theme::read())
                     .err()
                     .map(|error| format!("Couldn’t load colors. {error}"));
@@ -251,7 +250,7 @@ fn dispatch() -> Result<(), String> {
                 } else {
                     Product::CoreWiz
                 };
-                wiz_ui::theme::apply(&cc.egui_ctx, Product::CoreWiz, Some(palette));
+                wiz_ui::theme::apply(&cc.egui_ctx, Product::ShellWiz, Some(palette));
             }
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
             let hwnd = native::hwnd(cc);
@@ -334,7 +333,7 @@ fn dispatch() -> Result<(), String> {
                 host,
                 mode,
                 model,
-                desktop: (!mode.floating()).then(desktop::Desktop::new),
+                desktop: (!mode.floating()).then(|| desktop::Desktop::new(capture)),
                 ui: Default::default(),
                 tray: Default::default(),
                 started: Instant::now(),
@@ -814,6 +813,21 @@ impl eframe::App for App {
         {
             self.panel(Panel::Settings);
         }
+        // Preview is an ordinary window. Shell and taskbar modes keep their native layout.
+        if self.mode == Mode::Preview {
+            let response = wiz_ui::Header::new(wiz_ui::Product::ShellWiz).show_inside(ui, |bar| {
+                bar.leading(|ui| ui.label("Desktop preview"));
+                bar.trailing(|ui| {
+                    ui.add(wiz_ui::Button::icon(
+                        wiz_ui::icons::Icon::Settings,
+                        "Settings (Ctrl+,)",
+                    ))
+                })
+            });
+            if response.clicked() {
+                self.panel(Panel::Settings);
+            }
+        }
         let (bar, mut popup) = layout(r, self.model.panel, self.model.appearance.left);
         let showing = self.model.panel != Panel::Closed;
         if showing && !self.capture && !self.verify {
@@ -854,7 +868,10 @@ impl eframe::App for App {
             let area = if self.mode.background() {
                 r
             } else {
-                Rect::from_min_max(r.min, bar.right_top())
+                Rect::from_min_max(
+                    pos2(r.min.x, r.min.y + wiz_ui::header::HEIGHT),
+                    bar.right_top(),
+                )
             };
             action = self.desktop_area(ui, area);
         }

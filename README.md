@@ -25,7 +25,7 @@ Setup installs for your account. For a portable session, open ShellWiz.exe from 
 
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
-![ShellWiz desktop with the Rose theme and the Themes page open](docs/themes.png)
+![ShellWiz desktop with the Sky theme and the Themes page open](docs/themes.png)
 
 <a id="try-it"></a>
 
