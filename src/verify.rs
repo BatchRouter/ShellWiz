@@ -202,15 +202,34 @@ impl App {
         let hit =
             |p: egui::Pos2| native::hit(self.host.handle, (p.x * px) as i32, (p.y * px) as i32);
         match self.check.step {
-            0 if hit(bar.center()) && !hit(popup.center()) => self.panel(Panel::Shortcuts),
+            0 if hit(bar.center()) && !hit(popup.center()) => {
+                // Exercise setup and shutdown on the disposable desktop only.
+                // SendInput would target the user's real desktop, so check the
+                // panel transitions via the listener's message below instead.
+                crate::session::ensure_probe_desktop().unwrap_or_else(|e| fail(&e));
+                let guard = self.host.install_win_key().unwrap_or_else(|e| fail(&e));
+                drop(guard);
+                log("PASS installed and removed the Win tap listener on the isolated desktop.");
+                self.panel(Panel::Shortcuts)
+            }
             1 if hit(bar.center()) && hit(popup.center()) => {
                 self.action(crate::Action::WindowsTray, ctx)
             }
-            2 if !hit(bar.center()) && !hit(popup.center()) => self.panel(Panel::Start),
-            3 if hit(bar.center()) && hit(popup.center()) => {
+            2 if !hit(bar.center()) && !hit(popup.center()) => {
+                if !crate::win_key::post_start(self.host.handle) {
+                    fail("Failed to post the Win tap to the shared taskbar");
+                }
+            }
+            3 if self.model.panel == Panel::Start && hit(bar.center()) && hit(popup.center()) => {
+                if !crate::win_key::post_start(self.host.handle) {
+                    fail("Failed to post the second Win tap");
+                }
+            }
+            4 if self.model.panel == Panel::Closed && hit(bar.center()) && !hit(popup.center()) => {
                 log(
                     "PASS shared bar found the pre-existing FileWiz window, opened shortcuts, yielded the tray area and returned to Start.",
                 );
+                log("PASS Win tap messages restored the shared bar, opened Start and closed it.");
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             _ => return,
