@@ -86,8 +86,7 @@ try {
         Write-Host "$(Split-Path -Leaf $test[0]) $($test[1]) passed."
     }
 
-    foreach ($mode in @('--verify-keywiz', '--verify-attach', '--verify-desktop', '--verify-session')) {
-        # Both modes resolve their fixture data from src under the project root.
+    foreach ($mode in @('--verify-chrome', '--verify-keywiz', '--verify-attach', '--verify-desktop', '--verify-session')) {
         $process = Start-Process -FilePath $stagedShell -ArgumentList $mode -WorkingDirectory $projectRoot `
             -WindowStyle Hidden -Wait -PassThru
         if ($process.ExitCode -ne 0) {

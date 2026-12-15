@@ -51,6 +51,7 @@ const VERIFY_EXIT_TIMEOUT_MS: u32 = 55_000;
 // Includes navigation and the disposable shell file-operation process.
 const VERIFY_SHELL_TIMEOUT_MS: u32 = 140_000;
 const VERIFY_GUARD_TIMEOUT_MS: u32 = 5_000;
+const CHROME_FIXTURE_ROLE: &str = "chrome-fixture";
 const SHELL_CLOSE_TIMEOUT_MS: u32 = 3_000;
 const TIMED_SESSION_MS: u32 = 9_000;
 const HOTKEY_ID: i32 = 1;
@@ -191,6 +192,44 @@ pub fn verify_attach() -> Result<(), String> {
     );
     Ok(())
 }
+
+pub fn verify_chrome() -> Result<(), String> {
+    ensure_interactive_station()?;
+    let original = input_desktop_name()?;
+    let token = new_token()?;
+    let name = verify_desktop(&token);
+    let desktop = create_desktop(&name)?;
+    let target = wide(&name);
+    let ready = create_event(&token, CHROME_FIXTURE_ROLE)?;
+    let fixture = ShellProcess(start_process(
+        &target,
+        &["--chrome-fixture", "--session-token", &token],
+        true,
+    )?);
+    wait_until_ready(&ready, &fixture.0, "Window frame fixtures")?;
+
+    // Keep both process handles here so a failed probe cannot leave its fixtures behind.
+    let pid = fixture.0.id.to_string();
+    let probe = ShellProcess(start_process(
+        &target,
+        &["--chrome-probe", &pid, "--session-token", &token],
+        true,
+    )?);
+    let result = wait_for_exit(&probe.0, VERIFY_EXIT_TIMEOUT_MS, "Window frame probe");
+    drop(probe);
+    let fixture_running = ensure_running(&fixture.0, "Window frame fixture");
+    close_shell_windows(&desktop, fixture.0.id);
+    let cleanup = wait_for_exit(&fixture.0, SHELL_CLOSE_TIMEOUT_MS, "Window frame fixtures");
+    let unchanged = check_verification_input(&original);
+    result.and(fixture_running).and(cleanup).and(unchanged)?;
+    crate::log("PASS window frame fixtures closed. Original input desktop unchanged.");
+    Ok(())
+}
+
+pub(crate) fn chrome_fixture_ready() -> Result<(), String> {
+    signal_event(&shell_token()?, CHROME_FIXTURE_ROLE)
+}
+
 pub fn companion(binary: &str, flag: &str) -> Result<(), String> {
     ensure_interactive_station()?;
     let original = input_desktop_name()?;

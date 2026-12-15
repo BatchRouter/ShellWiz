@@ -3,6 +3,7 @@
 mod art;
 mod bars;
 mod bindings;
+mod chrome;
 mod current;
 mod displays;
 mod notices;
@@ -101,7 +102,18 @@ fn has(name: &str) -> bool {
 }
 fn dispatch() -> Result<(), String> {
     let arg = env::args().nth(1);
+    let standalone = arg.is_none()
+        && env::current_exe().ok().is_some_and(|path| {
+            path.file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case("ShellWiz-Window-Style.exe"))
+        });
+    if standalone || arg.as_deref() == Some("--window-style") {
+        return chrome::preview();
+    }
     let mode = match arg.as_deref() {
+        Some("--verify-chrome") => return session::verify_chrome(),
+        Some("--chrome-fixture") => return chrome::probe::fixture(),
+        Some("--chrome-probe") => return chrome::probe::run(),
         Some("--snap-guard") => return snap_pref::run_guard(),
         Some("--verify-current") => return current::read_only_check(),
         Some("--verify-attach") => return session::verify_attach(),
@@ -350,6 +362,12 @@ fn dispatch() -> Result<(), String> {
             }
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();
             Ok(Box::new(App {
+                window_style: (mode == Mode::Current && !verify && !capture)
+                    .then(chrome::Runtime::start)
+                    .transpose()?,
+                border: (mode == Mode::Preview && !capture)
+                    .then(|| wiz_ui::WindowBorder::install(cc))
+                    .flatten(),
                 win_key,
                 bars,
                 return_focus: None,
@@ -396,6 +414,8 @@ fn dispatch() -> Result<(), String> {
 type LaunchResult = Result<Option<std::process::Child>, String>;
 
 struct App {
+    window_style: Option<chrome::Runtime>,
+    border: Option<wiz_ui::WindowBorder>,
     win_key: Option<win_key::Listener>,
     bars: Option<bars::Bars>,
     return_focus: Option<(isize, u32)>,
@@ -816,6 +836,9 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if let Some(border) = &mut self.border {
+            border.update(&ctx);
+        }
         let r = ui.max_rect();
         if self.win_key.as_mut().is_some_and(win_key::Listener::exited) {
             self.win_key = None;
@@ -833,6 +856,9 @@ impl eframe::App for App {
         self.host
             .check(self.mode.floating(), self.mode.background());
         self.model.poll(&ctx, self.host.handle);
+        if let Some(style) = &mut self.window_style {
+            style.sync(&self.model.chrome_settings, wiz_ui::palette(&ctx));
+        }
         if let Err(message) = self.show_desktop.poll() {
             self.model.message(message);
         }

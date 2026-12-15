@@ -449,6 +449,7 @@ fn dragging_a_start_pin_to_another_tile_requests_its_new_position() {
 struct Personalization {
     context: Context,
     model: Model,
+    size: egui::Vec2,
 }
 
 impl Personalization {
@@ -458,11 +459,15 @@ impl Personalization {
         model.panel = Panel::Settings;
         model.loaded = true;
         model.file_search = true;
-        Self { context, model }
+        Self {
+            context,
+            model,
+            size: vec2(616.0, 460.0),
+        }
     }
 
     fn frame(&mut self, events: impl IntoIterator<Item = Event>) -> FullOutput {
-        let bounds = Rect::from_min_size(Pos2::ZERO, vec2(616.0, 460.0));
+        let bounds = Rect::from_min_size(Pos2::ZERO, self.size);
         self.context.run_ui(
             RawInput {
                 screen_rect: Some(bounds),
@@ -606,6 +611,36 @@ fn settings_search_reaches_shortcut_controls_and_recovers_from_an_empty_result()
     settings.click("Clear search");
     settings.click("Themes");
     assert!(find_button_bounds(&settings.frame([]), "Sky").is_some());
+}
+
+#[test]
+fn compact_personalization_updates_and_resets_window_styling() {
+    let mut settings = Personalization::new();
+    settings.model.session = false;
+    settings.click("Search settings");
+    let output = settings.frame([Event::Text("window caption".into())]);
+    assert!(find_button_bounds(&output, "Use Wiz title bars").is_some());
+    settings.click("Show Wiz window outlines");
+    assert!(!settings.model.chrome_settings.borders);
+    assert!(settings.model.chrome_settings.captions);
+    settings.click("Use Wiz title bars");
+    assert!(!settings.model.chrome_settings.captions);
+    settings.click("Reset window styling");
+    assert_eq!(settings.model.chrome_settings, Default::default());
+}
+
+#[test]
+fn window_styling_adds_and_removes_an_executable_exclusion() {
+    let mut settings = Personalization::new();
+    settings.model.session = false;
+    settings.size.y = 532.0;
+    settings.click("Windows");
+    settings.click("Executable name");
+    settings.frame([Event::Text("Notepad.EXE".into())]);
+    settings.click("Exclude app");
+    assert!(settings.model.chrome_settings.excluded("notepad.exe"));
+    settings.click("Remove notepad.exe");
+    assert!(!settings.model.chrome_settings.excluded("notepad.exe"));
 }
 
 fn button_center(output: &FullOutput, label: &str) -> Pos2 {

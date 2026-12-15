@@ -2,6 +2,7 @@
 //! never run in the event loop. Only the newest accepted search reaches the view.
 use crate::{
     catalog::{self, Entry, Kind},
+    chrome::settings::{self as chrome_settings, Settings as ChromeSettings},
     tasks::{self, Task},
 };
 use eframe::egui;
@@ -192,25 +193,9 @@ struct Preferences {
 
 impl Preferences {
     fn store(&self, path: &Path) -> io::Result<Vec<u8>> {
-        let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
-        fs::create_dir_all(parent)?;
         let bytes = serde_json::to_vec_pretty(self)?;
-        let (tmp, mut handle) = loop {
-            let id = NEXT_PREFS_TEMP.fetch_add(1, Ordering::Relaxed);
-            let tmp = path.with_extension(format!("{}-{id}.tmp", std::process::id()));
-            match fs::File::create_new(&tmp) {
-                Ok(handle) => break (tmp, handle),
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error),
-            }
-        };
-        let result = handle.write_all(&bytes).and_then(|_| handle.sync_data());
-        drop(handle);
-        let finish = result.and_then(|_| fs::rename(&tmp, path));
-        if finish.is_err() {
-            let _ = fs::remove_file(tmp);
-        }
-        finish.map(|()| bytes)
+        store_profile(path, &bytes)?;
+        Ok(bytes)
     }
 
     fn load(path: &Path) -> io::Result<Option<Vec<u8>>> {
@@ -234,17 +219,7 @@ impl Preferences {
     }
 
     fn update(path: &Path, edits: &PreferenceEdits<'_>) -> io::Result<(Self, Vec<u8>)> {
-        let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
-        fs::create_dir_all(parent)?;
-        // Lock a separate file so replacing desktop.json does not replace the lock.
-        // Dropping the handle releases it, including when a process exits mid-save.
-        let lock = fs::File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(path.with_extension("lock"))?;
-        lock.lock()?;
+        let _lock = lock_profile(path)?;
         let mut latest = Self::load(path)?
             .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok())
             .unwrap_or_else(|| Self {
@@ -261,6 +236,41 @@ impl Preferences {
         let bytes = latest.store(path)?;
         Ok((latest, bytes))
     }
+}
+
+pub(crate) fn lock_profile(path: &Path) -> io::Result<fs::File> {
+    let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
+    fs::create_dir_all(parent)?;
+    // Keep the lock in place when replacing the preference file.
+    let lock = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path.with_extension("lock"))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+pub(crate) fn store_profile(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
+    fs::create_dir_all(parent)?;
+    let (tmp, mut handle) = loop {
+        let id = NEXT_PREFS_TEMP.fetch_add(1, Ordering::Relaxed);
+        let tmp = path.with_extension(format!("{}-{id}.tmp", std::process::id()));
+        match fs::File::create_new(&tmp) {
+            Ok(handle) => break (tmp, handle),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    };
+    let result = handle.write_all(bytes).and_then(|_| handle.sync_data());
+    drop(handle);
+    let finish = result.and_then(|_| fs::rename(&tmp, path));
+    if finish.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    finish
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -363,6 +373,7 @@ enum Event {
 pub struct Model {
     pub settings: wiz_ui::settings::SettingsState,
     pub theme_error: Option<String>,
+    pub(crate) chrome_settings: ChromeSettings,
     pub apps: Vec<Entry>,
     pub places: Vec<Entry>,
     pub pins: Vec<Entry>,
@@ -588,9 +599,15 @@ impl Model {
         let capture = std::env::args().nth(1).as_deref() == Some("--render");
         let (event_rx, query_tx) =
             async_sources(ctx, session, wallpaper, verify, capture, latest.clone());
+        let chrome_settings = if verify || capture || session {
+            ChromeSettings::default()
+        } else {
+            ChromeSettings::load()
+        };
         Self {
             settings: wiz_ui::settings::SettingsState::on_page("themes"),
             theme_error: None,
+            chrome_settings,
             event_rx,
             query_tx,
             query_id: 0,
@@ -666,6 +683,16 @@ impl Model {
         wiz_ui::theme::apply(ctx, wiz_ui::Product::ShellWiz, choice);
     }
 
+    pub(crate) fn window_style_controls(&mut self, ui: &mut egui::Ui) {
+        if self.session {
+            ui.weak("Window styling is available when ShellWiz runs on your Windows desktop.");
+        } else if self.persist {
+            chrome_settings::controls(ui, &mut self.chrome_settings);
+        } else {
+            chrome_settings::local_controls(ui, &mut self.chrome_settings);
+        }
+    }
+
     fn desktop_settings(&self) -> DesktopSettings {
         DesktopSettings {
             indexed: self.indexed,
@@ -694,6 +721,9 @@ impl Model {
         }
         self.next_prefs_refresh = now + PREFS_REFRESH;
         ctx.request_repaint_after(PREFS_REFRESH);
+        if !self.session {
+            self.chrome_settings.reload();
+        }
 
         let Some(bytes) = config_path().and_then(|path| Preferences::load(&path).ok().flatten())
         else {

@@ -98,7 +98,7 @@ unsafe extern "system" fn add_monitor(
     1
 }
 
-fn monitor_dpi(monitor: HMONITOR) -> u32 {
+pub(crate) fn monitor_dpi(monitor: HMONITOR) -> u32 {
     let (mut x, mut y) = (0, 0);
     if unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y) } == S_OK && x != 0 {
         x

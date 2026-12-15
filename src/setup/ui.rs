@@ -35,7 +35,9 @@ pub fn run(source: PathBuf, capture: bool) -> Result<(), String> {
         options,
         Box::new(move |cc| {
             shellwiz::configure_ui(&cc.egui_ctx, capture);
-            Ok(Box::new(Setup::new(&cc.egui_ctx, source, capture_tx)))
+            let mut setup = Setup::new(&cc.egui_ctx, source, capture_tx);
+            setup.border = wiz_ui::WindowBorder::install(cc);
+            Ok(Box::new(setup))
         }),
     )
     .map_err(|error| format!("Opening the setup window: {error}"))?;
@@ -73,6 +75,7 @@ enum Message {
 type Capture = (mpsc::Sender<Result<(), String>>, u8);
 
 struct Setup {
+    border: Option<wiz_ui::WindowBorder>,
     source: PathBuf,
     target: String,
     mark: egui::TextureHandle,
@@ -95,6 +98,7 @@ impl Setup {
             &icon.rgba,
         );
         Self {
+            border: None,
             source,
             target: local::target()
                 .map(|path| path.display().to_string())
@@ -370,6 +374,9 @@ impl Setup {
 
 impl eframe::App for Setup {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if let Some(border) = &mut self.border {
+            border.update(ui.ctx());
+        }
         self.poll();
         let busy = self.worker.is_some();
         if busy && ui.ctx().input(|input| input.viewport().close_requested()) {
