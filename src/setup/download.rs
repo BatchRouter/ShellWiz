@@ -105,7 +105,8 @@ fn stage_release(tool: &Tool, release: &Release, stage: &Stage) -> Result<Staged
     let payload = stage.0.join("payload");
     fs::create_dir(&payload)
         .map_err(|error| format!("Could not create the extraction directory ({error})."))?;
-    let launch_path = extract(archive, &payload, tool.launch_exe)?;
+    let executables = shellwiz::catalog::desktop_executables(tool.id, &release.tag);
+    let launch_path = extract(archive, &payload, executables)?;
     Ok(Staged {
         payload,
         launch_path,
@@ -162,7 +163,7 @@ fn verify_digest(mut reader: impl Read, expected: &str) -> Result<(), String> {
 fn extract(
     input: impl Read + Seek,
     root: &Path,
-    launch_exe: Option<&str>,
+    executables: &[&str],
 ) -> Result<Option<PathBuf>, String> {
     let mut archive =
         ZipArchive::new(input).map_err(|error| format!("Invalid ZIP archive ({error})."))?;
@@ -174,7 +175,7 @@ fn extract(
     }
     let mut seen = HashSet::new();
     let mut total = 0u64;
-    let mut launch_path = None;
+    let mut launch_paths = vec![None; executables.len()];
     for index in 0..archive.len() {
         let entry = archive
             .by_index(index)
@@ -216,18 +217,17 @@ fn extract(
         if copied != size {
             return Err("A ZIP entry did not match its declared size.".into());
         }
-        if launch_exe.is_some_and(|name| {
+        if let Some(position) = executables.iter().position(|name| {
             relative
                 .file_name()
                 .is_some_and(|file| file.eq_ignore_ascii_case(name))
-        }) {
-            if launch_path.is_some() {
-                return Err("The ZIP contains more than one matching desktop executable.".into());
-            }
-            launch_path = Some(relative);
+        }) && launch_paths[position].replace(relative).is_some()
+        {
+            return Err("The ZIP contains more than one matching desktop executable.".into());
         }
     }
-    if launch_exe.is_some() && launch_path.is_none() {
+    let launch_path = launch_paths.into_iter().flatten().next();
+    if !executables.is_empty() && launch_path.is_none() {
         return Err("The verified ZIP does not contain its expected desktop executable.".into());
     }
     Ok(launch_path)
@@ -441,7 +441,7 @@ mod tests {
     fn extracts_the_expected_relative_desktop_path_into_scoped_staging() {
         let stage = Stage::create(&std::env::temp_dir()).unwrap();
         let input = test_zip(&["package/app.exe", "package/README.txt"]);
-        let entry = extract(input, &stage.0, Some("app.exe")).unwrap();
+        let entry = extract(input, &stage.0, &["app.exe"]).unwrap();
         assert_eq!(entry, Some(PathBuf::from(r"package\app.exe")));
         assert_eq!(
             fs::read(stage.0.join(entry.unwrap())).unwrap().as_slice(),
@@ -450,9 +450,33 @@ mod tests {
     }
 
     #[test]
+    fn prefers_the_short_desktop_name_and_still_extracts_the_legacy_name() {
+        let stage = Stage::create(&std::env::temp_dir()).unwrap();
+        let input = test_zip(&["package/apiwiz.exe", "package/awz.exe"]);
+        let candidates = shellwiz::catalog::desktop_executables("apiwiz", "v0.2.0");
+        let entry = extract(input, &stage.0, candidates).unwrap();
+        assert_eq!(entry, Some(PathBuf::from(r"package\awz.exe")));
+        assert!(stage.0.join("package/apiwiz.exe").is_file());
+
+        let stage = Stage::create(&std::env::temp_dir()).unwrap();
+        let input = test_zip(&["package/apiwiz.exe"]);
+        let entry = extract(input, &stage.0, candidates).unwrap();
+        assert_eq!(entry, Some(PathBuf::from(r"package\apiwiz.exe")));
+    }
+
+    #[test]
+    fn installs_an_older_terminal_package_without_a_desktop_entry() {
+        let stage = Stage::create(&std::env::temp_dir()).unwrap();
+        let input = test_zip(&["grepwiz.exe"]);
+        let candidates = shellwiz::catalog::desktop_executables("grepwiz", "v0.1.4");
+        assert_eq!(extract(input, &stage.0, candidates).unwrap(), None);
+        assert!(stage.0.join("grepwiz.exe").is_file());
+    }
+
+    #[test]
     fn refuses_case_aliases_in_a_zip() {
         let stage = Stage::create(&std::env::temp_dir()).unwrap();
         let input = test_zip(&["APP.exe", "app.exe"]);
-        assert!(extract(input, &stage.0, Some("app.exe")).is_err());
+        assert!(extract(input, &stage.0, &["app.exe"]).is_err());
     }
 }

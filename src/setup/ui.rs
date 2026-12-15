@@ -477,7 +477,9 @@ fn tool_card(ui: &mut egui::Ui, choice: &mut Choice, busy: bool) {
                         {
                             show_launch_error(
                                 ui,
-                                Command::new(path).current_dir(&installed.directory).spawn(),
+                                shellwiz::catalog::desktop_command(path)
+                                    .current_dir(&installed.directory)
+                                    .spawn(),
                             );
                         }
                         let label = format!("Installed {tag}");
