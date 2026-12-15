@@ -1,0 +1,200 @@
+//! The settings window is a native top-level viewport. Its lifetime and focus are
+//! independent of the clipped, transient taskbar panels.
+use crate::{
+    Action, App, Mode, Model, Panel, art, desktop, mixer::Mixer, native, network::Network,
+    system_controls::SystemControls,
+};
+use eframe::egui::{self, Align2, Context, Rect, Ui, ViewportCommand, ViewportId, pos2, vec2};
+use wiz_ui::{Icon, Product, fonts, icons};
+
+pub const TITLE: &str = "Settings · ShellWiz";
+
+#[derive(Default)]
+pub struct Center {
+    pub open: bool,
+    focus: bool,
+    viewport: Option<egui::ViewportBuilder>,
+    views: Views,
+    flyout: Views,
+}
+
+#[derive(Default)]
+pub struct Views {
+    mixer: Option<Mixer>,
+    network: Option<Network>,
+    pub system: SystemControls,
+    pub machine: crate::machine::Machine,
+}
+
+impl Views {
+    pub fn retain(&mut self, page: &str) {
+        if page != "network" {
+            self.network = None;
+        }
+        if page != "sound" {
+            self.mixer = None;
+        }
+    }
+    pub fn show(&mut self, ui: &mut Ui, page: &str) {
+        self.retain(page);
+        if page == "network" {
+            self.network.get_or_insert_default().show(ui);
+        } else {
+            self.mixer.get_or_insert_default().show(ui);
+        }
+    }
+}
+
+impl App {
+    pub(crate) fn open_settings(&mut self, ctx: &Context, page: Option<&'static str>) {
+        if self.capture {
+            self.panel(Panel::Settings);
+            return;
+        }
+        let code = match page {
+            Some("network") => 9,
+            Some("sound") => 10,
+            _ => 2,
+        };
+        if let Mode::Backdrop(parent, _) = self.mode {
+            native::notify(parent, code);
+            return;
+        }
+        self.panel(Panel::Closed);
+        if self.bars.as_ref().is_some_and(|bars| bars.forward(code)) {
+            return;
+        }
+        if let Some(page) = page {
+            self.model.settings = wiz_ui::settings::SettingsState::on_page(page);
+        } else if !self.settings.open {
+            self.model.settings = wiz_ui::settings::SettingsState::on_page("home");
+        }
+        self.settings.focus = self.settings.open;
+        self.settings.open = true;
+        ctx.request_repaint();
+    }
+}
+
+impl Center {
+    pub fn dismiss_flyout(&mut self) {
+        self.flyout.retain("");
+    }
+
+    pub fn window(&mut self, ctx: &Context, model: &mut Model) -> Option<Action> {
+        let id = ViewportId::from_hash_of("shellwiz-settings");
+        if std::mem::take(&mut self.focus) {
+            ctx.send_viewport_cmd_to(id, ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd_to(id, ViewportCommand::Focus);
+        }
+        let builder = self
+            .viewport
+            .get_or_insert_with(|| {
+                let work = native::work();
+                let scale = ctx.pixels_per_point();
+                let area = vec2(
+                    (work.right - work.left) as f32,
+                    (work.bottom - work.top) as f32,
+                ) / scale;
+                let size = vec2(
+                    (area.x - 64.).clamp(660., 1000.),
+                    (area.y - 96.).clamp(450., 724.),
+                );
+                let offset = (area - size) * 0.5;
+                egui::ViewportBuilder::default()
+                    .with_title(TITLE)
+                    .with_decorations(true)
+                    .with_taskbar(true)
+                    .with_resizable(true)
+                    .with_min_inner_size([632., 438.])
+                    .with_inner_size(size)
+                    .with_position(pos2(
+                        work.left as f32 / scale + offset.x,
+                        work.top as f32 / scale + offset.y - 12.,
+                    ))
+                    .with_icon(art::icon())
+                    .with_active(true)
+            })
+            .clone();
+        let mut closed = false;
+        let outcome = ctx.show_viewport_immediate(id, builder, |ui, _| {
+            closed = ui.input(|i| i.viewport().close_requested());
+            if closed {
+                return None;
+            }
+            let bounds = ui.max_rect();
+            let mut page = crate::region(ui, bounds, "settings_window");
+            desktop::settings(&mut page, model, &mut self.views)
+        });
+        if closed
+            || matches!(
+                outcome,
+                Some(Action::Dismiss | Action::Session | Action::Exit)
+            )
+        {
+            self.open = false;
+            self.viewport = None;
+            model.signin = None;
+            self.views = Views::default();
+            ctx.request_repaint();
+        }
+        outcome.filter(|action| !matches!(action, Action::Dismiss))
+    }
+
+    pub fn flyout(&mut self, ui: &mut Ui, panel: Panel, capture: bool) -> Option<Action> {
+        let (page, title, glyph, link) = match panel {
+            Panel::Network => ("network", "Network", Icon::Network, "Network settings"),
+            _ => ("sound", "Audio mixer", Icon::Audio, "Sound settings"),
+        };
+        let r = ui.max_rect();
+        let c = wiz_ui::theme::current(Product::ShellWiz);
+        let footer = r.bottom() - 54.;
+        crate::tray::draw_surface(ui.painter(), r, footer);
+        let center = pos2(r.left() + 28., r.top() + 29.);
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(center, vec2(21., 21.)),
+            glyph,
+            c.accent,
+            c.accent,
+        );
+        ui.painter().text(
+            center + vec2(21., 0.),
+            Align2::LEFT_CENTER,
+            title,
+            fonts::font(ui.ctx(), 18., fonts::HEADING),
+            c.text,
+        );
+        let close = Rect::from_center_size(pos2(r.right() - 30., center.y), vec2(32., 32.));
+        let x = crate::tray::button(ui, close, "close_controls", "Close");
+        icons::paint(
+            ui.painter(),
+            close.shrink(8.),
+            Icon::Close,
+            c.muted,
+            c.muted,
+        );
+        if x.clicked() {
+            return Some(Action::Dismiss);
+        }
+        let body = Rect::from_min_max(r.min + vec2(15., 56.), pos2(r.right() - 15., footer - 10.));
+        let mut content = crate::region(ui, body, page);
+        if capture {
+            if panel == Panel::Network {
+                crate::network::sample(&mut content);
+            } else {
+                crate::mixer::sample(&mut content);
+            }
+        } else {
+            self.flyout.show(&mut content, page);
+        }
+        let left = Rect::from_min_size(pos2(r.left() + 14., footer + 10.), vec2(142., 34.));
+        let right = Rect::from_min_size(pos2(r.right() - 185., footer + 10.), vec2(171., 34.));
+        if desktop::control(ui, left, "Quick settings", Icon::Back, false) {
+            return Some(Action::Quick);
+        }
+        if desktop::control(ui, right, link, Icon::Settings, false) {
+            return Some(Action::SettingsPage(page));
+        }
+        None
+    }
+}

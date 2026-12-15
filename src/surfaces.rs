@@ -205,31 +205,53 @@ impl Surfaces {
             action = Some(Action::Shortcuts);
         }
 
-        let quick = control(ui, right.status, "quick_settings", "Quick settings");
-        let quick_open = data.panel == Panel::Quick;
-        let quick_fill = if quick_open || quick.is_pointer_button_down_on() {
-            colors().active
-        } else if quick.hovered() {
-            colors().hover
-        } else {
-            colors().surface
-        };
-        panel(
-            painter,
-            right.status,
-            9.0,
-            quick_fill,
-            if quick_open {
-                colors().accent
-            } else {
-                colors().line
-            },
-        );
-        focus_ring(painter, right.status, &quick);
-        let status_tip = indicators(ui, right.status);
-        if quick.on_hover_text(status_tip).clicked() {
-            action = Some(Action::Quick);
+        let count = if indicator_width > 70.0 { 3 } else { 2 };
+        let width = right.status.width() / count as f32;
+        panel(painter, right.status, 9.0, colors().surface, colors().line);
+        for (i, (name, selected, command)) in [
+            ("Network", Panel::Network, Action::Network),
+            ("Audio mixer", Panel::Mixer, Action::Mixer),
+            ("Quick settings", Panel::Quick, Action::Quick),
+        ]
+        .into_iter()
+        .take(count)
+        .enumerate()
+        {
+            let rect = at(
+                right.status.left() + width * i as f32,
+                right.status.top(),
+                width,
+                right.status.height(),
+            );
+            let response = control(ui, rect, ("status", i), name);
+            if selected == data.panel || response.hovered() || response.has_focus() {
+                let active = selected == data.panel || response.is_pointer_button_down_on();
+                panel(
+                    painter,
+                    rect.shrink(1.0),
+                    8.0,
+                    if active {
+                        colors().active
+                    } else {
+                        colors().hover
+                    },
+                    if active {
+                        colors().accent
+                    } else {
+                        colors().line
+                    },
+                );
+            }
+            focus_ring(painter, rect, &response);
+            if response.secondary_clicked() {
+                action = Some(Action::Quick);
+            } else if response.clicked() {
+                action = Some(command);
+            }
         }
+        let status_tip = indicators(ui, right.status);
+        ui.interact(right.status, ui.id().with("status_hint"), Sense::hover())
+            .on_hover_text(format!("{status_tip}\nRight-click for quick settings"));
 
         let clock = right.clock;
         let calendar = control(ui, clock, "calendar", "Calendar");

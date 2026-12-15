@@ -146,7 +146,7 @@ pub fn scan() -> Vec<Task> {
     for hwnd in windows {
         let pid = window_pid(hwnd);
         if pid == 0
-            || pid == own_pid
+            || (pid == own_pid && window_title(hwnd) != crate::settings::TITLE)
             || hwnd == desktop
             || hwnd == shell
             || unsafe { IsWindowVisible(hwnd) } == 0
@@ -384,7 +384,9 @@ pub fn minimize(id: isize) -> Result<(), String> {
 fn action_window(id: isize) -> Result<HWND, String> {
     let hwnd = id as HWND;
     let pid = window_pid(hwnd);
-    if pid != 0 && pid != unsafe { GetCurrentProcessId() } && unsafe { IsWindowVisible(hwnd) } != 0
+    if pid != 0
+        && (pid != unsafe { GetCurrentProcessId() } || window_title(hwnd) == crate::settings::TITLE)
+        && unsafe { IsWindowVisible(hwnd) } != 0
     {
         Ok(hwnd)
     } else {
@@ -473,7 +475,9 @@ fn task_app(executable: Option<&str>, title: &str) -> Option<String> {
     let Some(executable) = executable else {
         return Some("Application".to_owned());
     };
-    if executable.eq_ignore_ascii_case("shellwiz") && title.starts_with("FileWiz") {
+    if executable.eq_ignore_ascii_case("shellwiz") && title == crate::settings::TITLE {
+        Some("ShellWiz Settings".to_owned())
+    } else if executable.eq_ignore_ascii_case("shellwiz") && title.starts_with("FileWiz") {
         Some("FileWiz".to_owned())
     } else if is_shell_process(executable) {
         None
@@ -1231,6 +1235,10 @@ mod tests {
 
     #[test]
     fn shellwiz_files_window_is_a_task() {
+        assert_eq!(
+            task_app(Some("shellwiz"), crate::settings::TITLE).as_deref(),
+            Some("ShellWiz Settings")
+        );
         assert_eq!(
             task_app(Some("shellwiz"), "FileWiz").as_deref(),
             Some("FileWiz")

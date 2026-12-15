@@ -206,7 +206,13 @@ impl AppMenu {
         let executable = entry_task.and_then(|task| {
             self.executable
                 .entry(window_id(task))
-                .or_insert_with(|| relaunch_entry(task))
+                .or_insert_with(|| {
+                    if task.title == crate::settings::TITLE && task.app == "ShellWiz Settings" {
+                        None
+                    } else {
+                        relaunch_entry(task)
+                    }
+                })
                 .clone()
         });
         let location = selected.and(executable.as_ref()).and_then(file_location);

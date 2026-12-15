@@ -6,11 +6,17 @@ mod bindings;
 mod current;
 mod displays;
 mod hover;
+mod machine;
+mod mixer;
+mod network;
 mod notices;
+mod settings;
 mod snap;
 mod snap_pref;
+mod system_controls;
 use shellwiz::{catalog, files, log};
 mod desktop;
+mod display_controls;
 mod model;
 mod native;
 mod package_icon;
@@ -391,6 +397,7 @@ fn dispatch() -> Result<(), String> {
                 app_menu: None,
                 hover: Default::default(),
                 tray: Default::default(),
+                settings: Default::default(),
                 started: Instant::now(),
                 ready: false,
                 backdrop_pid,
@@ -432,6 +439,7 @@ struct App {
     launch_rx: std::sync::mpsc::Receiver<(u64, LaunchResult)>,
     action_serial: u64,
     tray: tray::Tray,
+    settings: settings::Center,
     host: native::Host,
     mode: Mode,
     model: Model,
@@ -470,6 +478,7 @@ fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
     );
     let (width, height) = match panel {
         Panel::Quick => (355f32, 260f32),
+        Panel::Mixer | Panel::Network => (412., 576.),
         Panel::Shortcuts => (356., 252.),
         Panel::Notifications => (366., 400.),
         Panel::Calendar => (355., 394.),
@@ -483,7 +492,12 @@ fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
     );
     let x = if matches!(
         panel,
-        Panel::Calendar | Panel::Quick | Panel::Shortcuts | Panel::Notifications
+        Panel::Calendar
+            | Panel::Quick
+            | Panel::Shortcuts
+            | Panel::Notifications
+            | Panel::Mixer
+            | Panel::Network
     ) {
         r.right() - size.x - 12.
     } else if left {
@@ -552,8 +566,11 @@ impl App {
     }
 
     fn panel(&mut self, new: Panel) {
-        if new != Panel::Settings {
+        if new != Panel::Settings && !self.settings.open {
             self.model.signin = None;
+        }
+        if self.model.panel != new {
+            self.settings.dismiss_flyout();
         }
         let interactive = self.mode.overlay() || self.mode == Mode::Shell;
         if interactive && !self.verify && !self.capture {
@@ -694,6 +711,8 @@ impl App {
             }
             Action::SnapLayouts => self.snap_window(snap::Command::Picker),
             Action::Quick => self.toggle_panel(Panel::Quick),
+            Action::Network => self.toggle_panel(Panel::Network),
+            Action::Mixer => self.toggle_panel(Panel::Mixer),
             Action::Shortcuts => self.toggle_panel(Panel::Shortcuts),
             Action::Calendar => self.toggle_panel(Panel::Calendar),
             Action::Toggle => self.toggle_panel(Panel::Start),
@@ -732,13 +751,8 @@ impl App {
                 }
             }
             Action::Dismiss => self.panel(Panel::Closed),
-            Action::Settings => {
-                if let Mode::Backdrop(parent, _) = self.mode {
-                    native::notify(parent, 2)
-                } else {
-                    self.panel(Panel::Settings)
-                }
-            }
+            Action::Settings => self.open_settings(ctx, None),
+            Action::SettingsPage(id) => self.open_settings(ctx, Some(id)),
             Action::Exit => {
                 if !self
                     .bars
@@ -1078,14 +1092,16 @@ impl eframe::App for App {
             35 if self.mode == Mode::Shell => self.snap_window(snap::Command::Maximize),
             36 if self.mode == Mode::Shell => self.snap_window(snap::Command::Restore),
             1 => self.action(Action::Toggle, &ctx),
-            2 => self.panel(Panel::Settings),
+            2 => self.open_settings(&ctx, None),
+            9 => self.open_settings(&ctx, Some("network")),
+            10 => self.open_settings(&ctx, Some("sound")),
             3 if self.mode == Mode::Shell => {
                 if let Some(home) = self.model.places.first().cloned() {
                     self.action(Action::Launch(home), &ctx)
                 }
             }
             4 if self.mode == Mode::Shell => self.action(Action::MinimizeAll, &ctx),
-            6 if self.mode == Mode::Shell => self.panel(Panel::Settings),
+            6 if self.mode == Mode::Shell => self.open_settings(&ctx, None),
             t @ 0x100..=0x13f if self.mode.background() => {
                 self.model.theme = self.model.appearance.apply_wallpaper_message(t as usize);
             }
@@ -1108,7 +1124,7 @@ impl eframe::App for App {
             && self.model.panel != Panel::Confirm
             && ctx.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma))
         {
-            self.panel(Panel::Settings);
+            self.open_settings(&ctx, None);
         }
         // Preview is an ordinary window. Shell and taskbar modes keep their native layout.
         if self.mode == Mode::Preview {
@@ -1122,7 +1138,7 @@ impl eframe::App for App {
                 })
             });
             if response.clicked() {
-                self.panel(Panel::Settings);
+                self.open_settings(&ctx, None);
             }
         }
         let (bar, popup) = self.panel_layout(r);
@@ -1235,6 +1251,11 @@ impl eframe::App for App {
                     self.model.notifications.show(&mut pane);
                 } else if self.model.panel == Panel::Quick {
                     action = self.tray.quick(&mut pane).or(action)
+                } else if matches!(self.model.panel, Panel::Network | Panel::Mixer) {
+                    action = self
+                        .settings
+                        .flyout(&mut pane, self.model.panel, self.capture)
+                        .or(action)
                 } else if self.model.panel == Panel::Calendar {
                     self.tray.calendar(&mut pane)
                 } else {
@@ -1260,6 +1281,11 @@ impl eframe::App for App {
             self.action(a, &ctx)
         } else if self.mode.floating() || self.mode == Mode::Preview {
             self.preview_hover(&ctx, bar, popup);
+        }
+        if self.settings.open
+            && let Some(a) = self.settings.window(&ctx, &mut self.model)
+        {
+            self.action(a, &ctx);
         }
         if self.mode.session() {
             self.handle_background(&ctx)
@@ -1313,6 +1339,8 @@ mod tests {
                 Panel::Settings,
                 Panel::Confirm,
                 Panel::Quick,
+                Panel::Network,
+                Panel::Mixer,
                 Panel::Calendar,
                 Panel::Shortcuts,
                 Panel::Notifications,

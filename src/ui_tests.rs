@@ -202,6 +202,75 @@ fn right_click_over_an_app_beats_the_bar_background_and_hover_only_targets_group
 }
 
 #[test]
+fn desktop_tray_splits_network_and_mixer_and_retains_quick_settings() {
+    let mut launcher = Launcher::new();
+    let mut frame = |events: Vec<Event>| {
+        launcher.frame_at(
+            vec2(1080., crate::BAR_H),
+            Panel::Closed,
+            Modifiers::NONE,
+            events,
+            |surfaces, ui, view| {
+                surfaces
+                    .bar_with_indicators(ui, view, 64., None, |_, _| "Network and sound".to_owned())
+            },
+        )
+    };
+    for (name, expected) in [("Network", Action::Network), ("Audio mixer", Action::Mixer)] {
+        let (_, output) = frame(vec![]);
+        let pos = button_center(&output, name);
+        for button in [PointerButton::Primary, PointerButton::Secondary] {
+            frame(vec![Event::PointerMoved(pos)]);
+            let click = |pressed| Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            assert!(frame(vec![click(true)]).0.is_none());
+            let got = frame(vec![click(false)]).0.expect("Missing status action");
+            let wanted = if button == PointerButton::Primary {
+                &expected
+            } else {
+                &Action::Quick
+            };
+            assert_eq!(discriminant(&got), discriminant(wanted));
+        }
+    }
+}
+
+#[test]
+fn flyout_links_go_to_the_matching_settings_page() {
+    for (panel, name, id) in [
+        (Panel::Mixer, "Sound settings", "sound"),
+        (Panel::Network, "Network settings", "network"),
+    ] {
+        let ctx = test_context();
+        let mut center = crate::settings::Center::default();
+        let mut frame = |events: Vec<Event>| {
+            let mut action = None;
+            let output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(412., 576.))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    action = center.flyout(ui, panel, true);
+                },
+            );
+            (action, output)
+        };
+        let pos = button_center(&frame(vec![]).1, name);
+        frame(vec![Event::PointerMoved(pos)]);
+        frame(vec![pointer_button(pos, true)]);
+        assert!(
+            matches!(frame(vec![pointer_button(pos,false)]).0,Some(Action::SettingsPage(page)) if page==id)
+        );
+    }
+}
+
+#[test]
 fn compact_taskbar_controls_dispatch_their_own_pointer_actions() {
     let mut launcher = Launcher::new();
     launcher.pinned = true;
@@ -213,6 +282,8 @@ fn compact_taskbar_controls_dispatch_their_own_pointer_actions() {
         for (label, expected) in [
             ("Start", Action::Toggle),
             ("Desktop shortcuts", Action::Shortcuts),
+            ("Network", Action::Network),
+            ("Audio mixer", Action::Mixer),
             ("Quick settings", Action::Quick),
             ("Calendar", Action::Calendar),
             ("Notifications", Action::Notifications),
@@ -294,7 +365,7 @@ fn desktop_shortcuts_resolve_apps_and_expose_native_tools_only_when_shared() {
             (manager, None),
             ("KeyWiz", Some(Action::KeyWiz)),
             ("Snap layouts", Some(Action::SnapLayouts)),
-            ("Personalization", Some(Action::Settings)),
+            ("Settings", Some(Action::Settings)),
             (exit, Some(Action::Exit)),
         ];
         let (_, output) = frame(vec![]);
@@ -610,7 +681,8 @@ fn compact_personalization_updates_taskbar_and_desktop_toggles() {
     assert!(!settings.model.appearance.desktop_shortcuts);
     settings.click("Storage widget");
     assert!(!settings.model.appearance.storage);
-    settings.click("More settings");
+    settings.click("Search settings");
+    settings.frame([Event::Text("hotkey".into())]);
     settings.click("SearchWiz file results");
     assert!(!settings.model.indexed);
     settings.click("SearchWiz file results");
@@ -635,7 +707,8 @@ fn compact_personalization_resets_appearance_and_pins_separately() {
     settings.click("Show date");
     settings.click("Desktop");
     settings.click("Clock widget");
-    settings.click("More settings");
+    settings.click("Search settings");
+    settings.frame([Event::Text("shortcuts keywiz".into())]);
     settings.click("SearchWiz file results");
 
     settings.click("Restore pins");
@@ -682,6 +755,18 @@ fn settings_search_reaches_shortcut_controls_and_recovers_from_an_empty_result()
     settings.click("Clear search");
     settings.click("Themes");
     assert!(find_button_bounds(&settings.frame([]), "Sky").is_some());
+}
+
+#[test]
+fn settings_home_routes_to_taskbar_and_filters_system_pages() {
+    let mut settings = Personalization::new();
+    settings.click("Home");
+    settings.click("Open Taskbar");
+    assert!(find_button_bounds(&settings.frame([]), "Show pinned apps").is_some());
+    settings.click("Search settings");
+    let filtered = settings.frame([Event::Text("visual effects".into())]);
+    assert!(find_button_bounds(&filtered, "Accessibility").is_some());
+    assert!(find_button_bounds(&filtered, "Show pinned apps").is_none());
 }
 
 fn button_center(output: &FullOutput, label: &str) -> Pos2 {

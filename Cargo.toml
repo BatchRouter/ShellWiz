@@ -1,6 +1,6 @@
 [package]
 name = "shellwiz"
-version = "0.1.8"
+version = "0.1.9"
 edition = "2024"
 description = "An experimental Wiz desktop for Windows"
 license = "Apache-2.0"
@@ -33,7 +33,8 @@ windows-sys = { version = "0.61.2", features = [
  "Win32_System_ProcessStatus", "Win32_System_Com", "Win32_System_LibraryLoader",
  "Win32_System_Diagnostics_Debug", "Win32_System_SystemInformation", "Win32_System_Time",
  "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell",
- "Win32_UI_Shell_Common","Win32_NetworkManagement_IpHelper","Win32_Networking_WinSock", "Win32_UI_HiDpi", "Win32_Storage_FileSystem","Win32_Storage_Packaging_Appx" ] }
+ "Win32_UI_Shell_Common","Win32_NetworkManagement_IpHelper","Win32_NetworkManagement_WiFi",
+ "Win32_NetworkManagement_Ndis","Win32_Networking_WinSock", "Win32_UI_HiDpi", "Win32_Storage_FileSystem","Win32_Storage_Packaging_Appx" ] }
 
 [build-dependencies]
 winresource = "0.1.34"
