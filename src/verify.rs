@@ -310,12 +310,26 @@ impl App {
                     self.model.settings.select("icons");
                 }
                 11 if self.check.capture(ctx, "icon-settings") => {
+                    // Render the live taskbar controls with a portable fixture.
+                    // Never query or capture the machine's applied policy or paths.
+                    self.model.shared = true;
+                    self.model.shell_mode = crate::replacement::Status::Active;
+                    self.model.signin = Some(shellwiz::signin::SignInStatus {
+                        install: Err("Install with ShellWiz Setup to configure sign-in.".into()),
+                        policy: Ok(shellwiz::signin::PolicyState::Unset),
+                    });
+                    self.model.settings.select("shell");
+                }
+                12 if self.check.capture(ctx, "shell-settings") => {
+                    self.model.shared = false;
+                    self.model.shell_mode = crate::replacement::Status::Preview;
+                    self.model.signin = None;
                     self.action(
                         crate::Action::WindowGroup("filewiz".into(), bar.center().x),
                         ctx,
                     );
                 }
-                12 if self.check.capture(ctx, "window-picker") => {
+                13 if self.check.capture(ctx, "window-picker") => {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close)
                 }
                 _ => {}
@@ -573,6 +587,15 @@ impl App {
                 );
                 self.check.next();
                 if crate::has("--standalone") {
+                    let secondary_count = self
+                        .bars
+                        .as_mut()
+                        .unwrap_or_else(|| fail("Missing standalone taskbar controller"))
+                        .verify_secondaries()
+                        .unwrap_or_else(|e| fail(&e));
+                    log(&format!(
+                        "PASS standalone shell has {secondary_count} verified secondary taskbars on the non-input desktop."
+                    ));
                     crate::session::verify_recovery().unwrap_or_else(|e| fail(&e));
                 } else {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close)

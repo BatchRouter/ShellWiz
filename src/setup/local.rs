@@ -30,6 +30,8 @@ const REPARSE_POINT: u32 = 0x400;
 #[derive(Deserialize, Serialize)]
 struct Manifest {
     format: u32,
+    #[serde(default)]
+    signin: bool,
     files: BTreeMap<String, String>,
     shortcuts: String,
 }
@@ -81,14 +83,18 @@ fn move_new(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 pub fn target() -> Result<PathBuf, String> {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .ok_or("Windows did not provide a valid local app data path.")?;
-    Ok(base.join("Programs").join(PRODUCT))
+    shellwiz::signin::installation_root()
+}
+
+fn check_signin_policy() -> Result<(), String> {
+    if shellwiz::signin::current_policy()? == shellwiz::signin::PolicyState::ShellWiz {
+        return Err("ShellWiz is your sign-in shell. Set Custom User Interface to Not Configured for your account and refresh policy before updating. Keep your current installation until then.".into());
+    }
+    Ok(())
 }
 
 pub fn install(source: &Path) -> Result<PathBuf, String> {
+    check_signin_policy()?;
     let root = target()?;
     let app_data = root
         .ancestors()
@@ -447,6 +453,9 @@ fn install_to(source: &Path, root: &Path, programs: &Path) -> Result<(), String>
         fs::create_dir(dir).map_err(|error| describe(dir, error))?;
     }
     let files = stage_package(source, &stage)?;
+    if target().as_deref() == Ok(root) {
+        check_signin_policy()?;
+    }
     let mut transaction = Publish::default();
     let result = (|| {
         for (name, occupied) in slots().zip(old_files) {
@@ -467,6 +476,7 @@ fn install_to(source: &Path, root: &Path, programs: &Path) -> Result<(), String>
 
         let manifest = Manifest {
             format: 1,
+            signin: true,
             files,
             shortcuts,
         };
@@ -522,6 +532,9 @@ pub fn verify() -> Result<(), String> {
         fs::create_dir(&tools).map_err(|error| describe(&tools, error))?;
         write(&tools.join("keep.txt"), b"existing tool")?;
         install_to(&source, &root, &programs)?;
+        if shellwiz::signin::verify_installation(&root)? != root.join("ShellWiz.exe") {
+            return Err("The Setup fixture could not verify the sign-in target.".into());
+        }
         write(&source.join(README), b"fixture two")?;
         install_to(&source, &root, &programs)?;
         let read = |path: &Path| fs::read(path).map_err(|error| describe(path, error));
@@ -535,6 +548,12 @@ pub fn verify() -> Result<(), String> {
         }
 
         let pkg_exe = source.join("FileWiz.exe");
+        let target = root.join("ShellWiz.exe");
+        write(&target, b"tampered shell")?;
+        if shellwiz::signin::verify_installation(&root).is_ok() {
+            return Err("The Setup fixture accepted a changed sign-in target.".into());
+        }
+        write(&target, &exe)?;
         write(&pkg_exe, b"invalid package")?;
         if install_to(&source, &root, &programs).is_ok() || read(&root.join("FileWiz.exe"))? != exe
         {
