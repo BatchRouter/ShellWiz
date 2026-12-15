@@ -16,6 +16,7 @@ mod surfaces;
 mod tasks;
 mod tray;
 mod verify;
+mod win_key;
 use art::logo;
 use eframe::egui::{self, Rect, Ui, UiBuilder, pos2, vec2};
 use model::{Action, Model, Panel, View};
@@ -47,6 +48,9 @@ impl Mode {
     fn session(self) -> bool {
         self == Self::Shell || self.background()
     }
+    fn handles_win(self, verify: bool, capture: bool, native_start: bool) -> bool {
+        self == Self::Current && !verify && !capture && !native_start
+    }
 }
 fn report(err: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -73,6 +77,7 @@ fn main() {
                     | "--bar"
                     | "--current"
                     | "--keep-snap-assist"
+                    | "--native-start"
                     | "--preview"
                     | "--desktop"
             )
@@ -98,7 +103,7 @@ fn dispatch() -> Result<(), String> {
         Some("--verify-keywiz") => return session::companion("KeyWiz.exe", "--verify-ui"),
         Some("--capture-setup") => return session::companion("ShellWizSetup.exe", "--capture"),
         Some("--keys") => Mode::Keys,
-        Some("--current" | "--keep-snap-assist") => Mode::Current,
+        Some("--current" | "--keep-snap-assist" | "--native-start") => Mode::Current,
         Some("--preflight") => {
             session::check_watchdog_job()?;
             log("Current job allows a session watchdog.");
@@ -283,6 +288,18 @@ fn dispatch() -> Result<(), String> {
             model.hotkey = host.hotkey.into();
             let bindings =
                 (mode.floating() && !verify).then(|| bindings::Runtime::new(hwnd, mode.shared()));
+            let win_key = if mode.handles_win(verify, capture, has("--native-start")) {
+                match host.install_win_key() {
+                    Ok(guard) => Some(guard),
+                    Err(error) => {
+                        log(&format!("Windows key unavailable: {error}"));
+                        model.message("Windows is handling Start. Use the Wiz Start shortcut.");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
             if mode == Mode::Current
                 && !verify
                 && !has("--keep-snap-assist")
@@ -308,6 +325,7 @@ fn dispatch() -> Result<(), String> {
             }
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();
             Ok(Box::new(App {
+                _win_key: win_key,
                 bindings,
                 current: Default::default(),
                 snap: Default::default(),
@@ -324,6 +342,7 @@ fn dispatch() -> Result<(), String> {
                 backdrop_pid,
                 backdrop: 0,
                 opened: Instant::now(),
+                unfocused_start: None,
                 minimized: vec![],
                 verify,
                 capture,
@@ -348,6 +367,8 @@ fn dispatch() -> Result<(), String> {
 type LaunchResult = Result<Option<std::process::Child>, String>;
 
 struct App {
+    // Drop the tap listener before destroying the window's message route.
+    _win_key: Option<win_key::WinKey>,
     bindings: Option<bindings::Runtime>,
     current: current::Desktop,
     snap: snap::Snap,
@@ -364,6 +385,7 @@ struct App {
     backdrop_pid: u32,
     backdrop: isize,
     opened: Instant,
+    unfocused_start: Option<isize>,
     minimized: Vec<(isize, u32)>,
     verify: bool,
     capture: bool,
@@ -450,8 +472,20 @@ impl App {
         self.ui.reset();
         self.model.query("");
         self.opened = Instant::now();
-        if new != Panel::Closed && !self.verify && !self.capture {
-            native::focus(self.host.handle);
+        self.unfocused_start = None;
+        if self.mode == Mode::Current && new != Panel::Closed {
+            self.host.conceal(false);
+            self.host.raise_without_focus();
+        }
+        let activate = new != Panel::Closed && !self.verify && !self.capture;
+        if activate
+            && !native::focus(self.host.handle)
+            && self.mode == Mode::Current
+            && new == Panel::Start
+        {
+            // Windows can refuse activation while a different application
+            // owns the foreground. Leave a clickable menu in that case.
+            self.unfocused_start = Some(tasks::foreground());
         }
     }
     fn toggle_panel(&mut self, panel: Panel) {
@@ -739,6 +773,9 @@ impl eframe::App for App {
         if self.capture {
             self.model.tasks.clear();
         }
+        if self.mode == Mode::Current && native::win_start_requested() {
+            self.action(Action::Toggle, &ctx);
+        }
         match native::toggle_requested() {
             31 if self.mode == Mode::Shell => self.action(Action::Notifications, &ctx),
             32 if self.mode == Mode::Shell => self.action(Action::SnapLayouts, &ctx),
@@ -787,8 +824,15 @@ impl eframe::App for App {
                         .interact_pos()
                         .is_some_and(|p| !popup.contains(p) && !bar.contains(p))
             });
-            let lost =
-                self.opened.elapsed() > Duration::from_millis(320) && !ctx.input(|i| i.focused);
+            let focused = ctx.input(|i| i.focused);
+            if focused {
+                self.unfocused_start = None;
+            }
+            let lost = !focused
+                && self.opened.elapsed() > Duration::from_millis(320)
+                && self.unfocused_start.is_none_or(|origin| {
+                    tasks::foreground() != origin || self.opened.elapsed() > Duration::from_secs(8)
+                });
             if escape || outside || lost {
                 self.panel(Panel::Closed)
             }
@@ -888,6 +932,22 @@ impl eframe::App for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_live_shared_taskbar_owns_the_windows_key() {
+        assert!(Mode::Current.handles_win(false, false, false));
+        assert!(!Mode::Current.handles_win(true, false, false));
+        assert!(!Mode::Current.handles_win(false, true, false));
+        assert!(!Mode::Current.handles_win(false, false, true));
+        for mode in [
+            Mode::Keys,
+            Mode::Preview,
+            Mode::Shell,
+            Mode::Bar,
+            Mode::Backdrop(1, 2),
+        ] {
+            assert!(!mode.handles_win(false, false, false));
+        }
+    }
     #[test]
     fn panels_fit_above_bar() {
         for (w, h) in [(640., 510.), (820., 615.), (2560., 1440.), (3840., 2160.)] {
