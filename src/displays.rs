@@ -37,7 +37,7 @@ struct Tray {
 }
 
 /// Collect the displays that should have a bar. Call after process DPI initialization.
-pub fn snapshot() -> Result<Vec<Display>, String> {
+pub fn snapshot(standalone: bool) -> Result<Vec<Display>, String> {
     let mut monitors = Vec::new();
     if unsafe {
         EnumDisplayMonitors(
@@ -55,13 +55,13 @@ pub fn snapshot() -> Result<Vec<Display>, String> {
     }
 
     let mut trays = Vec::new();
-    if unsafe { EnumWindows(Some(add_tray), &raw mut trays as LPARAM) } == 0 {
+    if !standalone && unsafe { EnumWindows(Some(add_tray), &raw mut trays as LPARAM) } == 0 {
         return Err(format!(
             "Enumerating taskbars: {}",
             io::Error::last_os_error()
         ));
     }
-    taskbar_displays(monitors, &trays, multi_monitor_preference())
+    taskbar_displays(monitors, &trays, multi_monitor_preference(), standalone)
 }
 
 unsafe extern "system" fn add_monitor(
@@ -152,7 +152,9 @@ fn taskbar_displays(
     monitors: Vec<Monitor>,
     trays: &[Tray],
     multi_monitor: Option<bool>,
+    standalone: bool,
 ) -> Result<Vec<Display>, String> {
+    let trays = if standalone { &[] } else { trays };
     let mut displays: Vec<_> = monitors
         .into_iter()
         .filter_map(
@@ -161,8 +163,8 @@ fn taskbar_displays(
                  mut display,
              }| {
                 let matching = || trays.iter().filter(|tray| tray.monitor == handle);
-                let enabled =
-                    multi_monitor.unwrap_or_else(|| matching().any(|tray| tray.secondary));
+                let enabled = multi_monitor
+                    .unwrap_or_else(|| standalone || matching().any(|tray| tray.secondary));
                 if display.primary || enabled {
                     display.tray = matching()
                         .min_by_key(|tray| tray.secondary)
@@ -225,7 +227,8 @@ mod tests {
 
     #[test]
     fn enabled_setting_includes_displays_without_explorer_trays() {
-        let displays = taskbar_displays(monitors(), &[tray(2, 102, true)], Some(true)).unwrap();
+        let displays =
+            taskbar_displays(monitors(), &[tray(2, 102, true)], Some(true), false).unwrap();
         assert_eq!(displays.len(), 3);
         assert!(displays[0].primary);
         assert_eq!(displays[0].tray, 0);
@@ -241,7 +244,7 @@ mod tests {
     #[test]
     fn disabled_setting_takes_precedence_over_a_secondary_tray() {
         let trays = [tray(1, 101, false), tray(2, 102, true)];
-        let displays = taskbar_displays(monitors(), &trays, Some(false)).unwrap();
+        let displays = taskbar_displays(monitors(), &trays, Some(false), false).unwrap();
         assert_eq!(displays.len(), 1);
         assert!(displays[0].primary);
         assert_eq!(displays[0].tray, 101);
@@ -250,7 +253,7 @@ mod tests {
     #[test]
     fn missing_setting_uses_secondary_tray_placement() {
         let trays = [tray(3, 103, true), tray(1, 109, true), tray(1, 101, false)];
-        let displays = taskbar_displays(monitors(), &trays, None).unwrap();
+        let displays = taskbar_displays(monitors(), &trays, None, false).unwrap();
         assert_eq!(displays.len(), 2);
         assert_eq!(displays[0].tray, 101);
         assert_eq!(displays[1].device, r"\\.\DISPLAY3");
@@ -258,8 +261,31 @@ mod tests {
     }
 
     #[test]
-    fn desktop_without_explorer_still_has_the_primary_display() {
-        let displays = taskbar_displays(monitors(), &[], None).unwrap();
+    fn shared_mode_without_trays_still_has_the_primary_display() {
+        let displays = taskbar_displays(monitors(), &[], None, false).unwrap();
+        assert_eq!(displays.len(), 1);
+        assert!(displays[0].primary);
+        assert_eq!(displays[0].tray, 0);
+    }
+
+    #[test]
+    fn standalone_includes_each_display_without_trays() {
+        for preference in [None, Some(true)] {
+            let displays = taskbar_displays(monitors(), &[], preference, true).unwrap();
+            assert_eq!(displays.len(), 3);
+            assert!(displays[0].primary);
+            assert!(displays.iter().all(|display| display.tray == 0));
+            assert_eq!(displays[1].device, r"\\.\DISPLAY2");
+            assert_eq!(displays[1].bounds.left, -1920);
+            assert_eq!(displays[1].bounds.top, -1080);
+            assert_eq!(displays[1].dpi, 144);
+        }
+    }
+
+    #[test]
+    fn standalone_honors_disabled_secondaries_and_never_uses_tray_handles() {
+        let trays = [tray(1, 101, false), tray(2, 102, true)];
+        let displays = taskbar_displays(monitors(), &trays, Some(false), true).unwrap();
         assert_eq!(displays.len(), 1);
         assert!(displays[0].primary);
         assert_eq!(displays[0].tray, 0);

@@ -1,27 +1,27 @@
 <h1><img src=".github/wiz-mark.svg" width="42" height="42" alt=""> ShellWiz</h1>
 
-Make the Windows taskbar yours with app search, pinned shortcuts, and a shared Wiz theme.
+Replace the Windows taskbar on your existing desktop, or try ShellWiz as the desktop shell in a test account.
 
 ## Install
 
-**Windows 11 x64 · v0.1.6 preview**
+**Windows 11 x64 · v0.1.7 preview**
 
 If ShellWiz is already running, open its taskbar chevron and choose **Exit ShellWiz** before updating. Run in PowerShell from the folder where you want the preview files.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.6-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
+    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.7-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
     $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
-    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.6/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
-    $expected = '77ff2d230618c74dde964510137112b733eff31013e01c079c61e5325286ed4d'
+    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.7/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
+    $expected = '352b79c83b1b39712461414b9b2ff7c92090fa2f3e5a5a73ec8c3a2862c32b27'
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
     Expand-Archive -LiteralPath $zip -DestinationPath $folder
     & (Join-Path $folder 'ShellWizSetup.exe')
 }
 ```
 
-Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.6/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.6/SHA256SUMS)
+Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.7/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.7/SHA256SUMS)
 
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
@@ -31,11 +31,11 @@ Setup installs for your account. For a portable session, open ShellWiz.exe from 
 
 ## Quick start
 
-1. Launch **ShellWiz** with Explorer running. The Wiz taskbar follows **Settings → Personalization → Taskbar → Taskbar behaviors → Show my taskbar on all displays**. Your open apps, Alt+Tab, notifications and native snap layouts stay available.
+1. Launch **ShellWiz** with Explorer running. ShellWiz hides each Windows taskbar after its replacement is ready. The Wiz taskbar follows **Settings → Personalization → Taskbar → Taskbar behaviors → Show my taskbar on all displays**. Your open apps, Alt+Tab, notifications and native snap layouts stay available.
 2. Tap either **Windows key** to open Wiz Start and type to search. Tap again to close it. Clicking Start or pressing **Ctrl+Alt+Space** also works. Press Enter to open a result or Ctrl+Enter to pin it. Drag pins into the order you want.
 3. Type to filter Start. Click **Apps**, **Windows**, **Places** or **Files**, or use Ctrl+Tab and Ctrl+Shift+Tab to change categories. Files appears when indexed search is available and enabled. Escape clears a search, backs out of All apps and then closes Start.
 4. Right-click Start or empty space for **Personalization**. Choose Tiles, Spark or Wiz, and left or center alignment. The wallpaper and desktop widget settings apply to the optional separate desktop.
-5. Open the chevron on any bar and choose **Exit ShellWiz** to reveal the regular taskbars. Apps stay open.
+5. Choose **Exit ShellWiz** from Personalization or the chevron on any bar to restore the regular taskbars. Apps stay open. The optional **Preview separate desktop** action lives under **Windows shell**.
 
 Click Start on any display to search there. The Windows key and KeyWiz shortcuts open panels on the primary display. Each bar lists all open apps. Pins and personalization follow you across displays. Connecting a display or changing the Windows taskbar setting updates the bars automatically. One ShellWiz process draws each additional bar.
 
@@ -45,6 +45,7 @@ Right-click Start and choose **Personalization**, or press **Ctrl+,** when Shell
 
 - **Themes** offers Sky, Teal, Mint, Moss, Gold, Amber, Coral and Rose. The first regular launch chooses Sky if this account has no saved preference. Selecting a palette immediately updates ShellWiz. Compatible Wiz apps check for changes about once a second. Choose **Use each app’s original colors** to return to product colors across launches.
 - **Taskbar** controls the Start icon, alignment, search box and pinned apps. **Clock** controls date visibility and time format. **Desktop** controls the independent desktop wallpaper and widgets. **More settings** opens KeyWiz and provides SearchWiz and snap options where available.
+- **Windows shell** shows who owns this taskbar and which sign-in policy Windows has applied. Turn off **Replace Windows taskbar** for compatibility with tools that expect the original bar to stay visible. This choice follows you across displays. Resetting appearance leaves it alone.
 - **Icons** switches between Wiz Sunset and Windows defaults. [Wiz Sunset](https://batchrouter.github.io/DesignWiz/#wiz-sunset) uses multicolor vector artwork for recognized apps, files and folders in Start, taskbar groups, search and Wiz desktop shortcuts. It is on by default. Wiz products retain their own marks. Unrecognized apps keep native icons where available.
 - ShellWiz requests larger icons from Windows and scales them to the screen's pixel density. An app that only provides small artwork can still look soft. These settings leave Windows resources, other launchers and file associations unchanged. [Download the SVG and Windows ICO pack](https://github.com/BatchRouter/DesignWiz/releases/download/v0.4.0/Wiz-Sunset-0.4.0.zip) to customize shortcuts separately.
 - The preference lives in `%LOCALAPPDATA%\ShellWiz\theme.txt`. This feature uses the shared [CoreWiz](https://github.com/BatchRouter/CoreWiz) 0.2 theme API. Older apps need an update to follow ShellWiz. Logos and status warnings keep their identifying colors. Windows and third-party applications keep their own colors.
@@ -119,7 +120,8 @@ File operations affect real files. Try a scratch folder first. Native Windows ha
 
 | Launch mode | Behavior |
 | --- | --- |
-| ShellWiz.exe with Explorer running, or `--current` | Runs the shared taskbar with your current apps. |
+| ShellWiz.exe with Explorer running, or `--current` | Replaces the Windows taskbar on each enabled display and keeps your apps open. |
+| `--overlay` | Keeps the Windows bars visible beneath ShellWiz for this run. |
 | `--session` | Starts a separate Win32 desktop. Use Ctrl+Alt+F11 or Return to Windows to come back. Save work and close Wiz windows before leaving. Run `--session` again to reach applications left there. Some apps reuse their original Windows instance. |
 | ShellWiz.exe on an empty default desktop, or `--desktop` | Starts the standalone controller if the default desktop has no shell. The controller owns Ctrl+Alt+F11 and the process handles for the taskbar and wallpaper. It attempts to restore Explorer on exit unless Windows is shutting down. |
 | `--preview` | Opens the design in one ordinary application window. |
@@ -127,7 +129,21 @@ File operations affect real files. Try a scratch folder first. Native Windows ha
 
 In the independent modes the desktop is a background window, registered with Windows as the desktop shell window. The taskbar is an independent native window with a hit region shaped around its visible controls. FileWiz and launched applications have their own windows. Windows still handles drawing, focus, window positioning, input and process isolation. The standalone host checks that the registered window belongs to its own wallpaper process.
 
-**Sign-in is unchanged.** Setup does not change Winlogon, inject into Explorer or end it. Microsoft documents [Custom User Interface](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-winlogon#customshell) as a way to select another sign-in shell. The intended command for a future disposable test account is the quoted absolute path to ShellWiz.exe followed by `--desktop`. This prototype has not been tested as a sign-in shell. Keep normal Explorer as your everyday shell. For recovery in a test account, Ctrl+Shift+Esc opens Task Manager where **Run new task** can start `explorer.exe` after ShellWiz exits. A sign-in policy would also need to be reverted separately.
+### Which parts of Windows are replaced?
+
+On the current desktop, Explorer remains the shell. Its taskbar windows are hidden, including secondary ones. ShellWiz owns the visible taskbar and handles a tap of the Windows key. Explorer continues to provide the desktop, native notifications, system tray and work area. Each bar has a separate guard that checks the Windows shell process, taskbar class and display before it hides a visible bar. If ShellWiz exits, crashes or stops sending updates, the guard restores that bar. It leaves unrelated windows and already hidden bars alone. If both ShellWiz and its guard are forcibly ended together, save your work and sign out and back in to recover.
+
+### Try ShellWiz in place of Explorer at sign-in
+
+This is experimental. The standalone controller is tested on a disposable Windows desktop. A real account sign-in remains untested. Keep a second working administrator account. Use a separate local test account on a supported Windows edition such as Windows 11 Pro. Setup never changes sign-in or startup.
+
+1. In the **test account**, install with ShellWizSetup.exe. Open ShellWiz, then **Personalization → Windows shell**. Choose **Copy installed path**. The app checks the Setup record and installed executable first. Keep the quoted path intact. Do not use a portable folder or a path belonging to another account.
+2. As an administrator open `mmc.exe`. Choose **File → Add/Remove Snap-in → Group Policy Object Editor → Add → Browse → Users**. Select **only the test account** and finish. Avoid the computer-wide policy. If another custom interface is managed, leave it in place.
+3. Under **User Configuration → Administrative Templates → System**, open [Custom User Interface](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-winlogon#customshell). Choose **Enabled** and paste the copied executable path. The default launch starts the standalone shell when the desktop has no shell. Wait for user policy to apply and **Refresh status** in the test account before signing out and in.
+4. **Return to Windows** or **Ctrl+Alt+F11** exits the standalone shell and attempts to start Explorer for this session. On a blank desktop press **Ctrl+Alt+Del → Task Manager → Run new task** and run `explorer.exe`.
+5. To restore normal sign-in, set the same account’s **Custom User Interface** to **Not Configured**. Wait for the policy to clear and verify a normal sign-in before updating, moving or removing ShellWiz. Setup blocks updates while it detects that its executable is the applied shell.
+
+Standalone mode uses the Windows multi-display preference and defaults to all displays when that preference is absent. With no Explorer work area, the bars yield to applications covering their lower edges and reappear at each monitor’s bottom edge. This avoids changing the work area on other desktops.
 
 The registration path uses the undocumented User32 export `SetShellWindow` and checks [GetShellWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getshellwindow). Windows updates may change availability. The launcher declines to take over an occupied desktop.
 

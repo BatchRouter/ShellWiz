@@ -230,7 +230,7 @@ impl Setup {
             ui.separator();
             ui.add_space(8.0);
             ui.label(
-                RichText::new("Installed for your account with Start menu shortcuts.")
+                RichText::new("Installs for your account. Windows sign-in stays unchanged.")
                     .color(colors().text),
             );
             ui.add_space(4.0);

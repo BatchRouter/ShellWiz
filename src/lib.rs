@@ -1,5 +1,6 @@
 //! Shared services for ShellWiz and its installer.
 pub mod catalog;
+pub mod signin;
 pub use filewiz::{files, ops_probe};
 pub use keywiz;
 mod logo_pixels;

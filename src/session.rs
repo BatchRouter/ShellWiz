@@ -743,7 +743,7 @@ pub fn signal_ready() -> Result<(), String> {
     signal_event(&token, "shell")
 }
 
-fn shell_token() -> Result<String, String> {
+pub(crate) fn shell_token() -> Result<String, String> {
     env::args()
         .skip_while(|arg| arg != "--session-token")
         .nth(1)

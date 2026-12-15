@@ -696,6 +696,11 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
         use wiz_ui::settings::settings_card;
         match id {
             "themes" => themes(ui, m),
+            "shell" => {
+                if crate::replacement::settings(ui, m) {
+                    action = Some(Action::Session);
+                }
+            }
             "taskbar" => {
                 settings_card(ui, "Start button", None, |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -865,7 +870,10 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
         vec2(button_width, 36.),
     );
     if control(ui, reset_rect, "Reset appearance", Icon::Refresh, false) {
-        m.appearance = Default::default();
+        m.appearance = crate::model::Appearance {
+            replace_taskbar: m.appearance.replace_taskbar,
+            ..Default::default()
+        };
         m.theme = 0;
         m.choose_colors(&ctx, Some(Product::CoreWiz));
         if m.theme_error.is_none() {
@@ -881,6 +889,8 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
     }
     let (label, icon, leave_action) = if m.session {
         ("Return to Windows", Icon::Back, Action::Exit)
+    } else if m.shared {
+        ("Exit ShellWiz", Icon::Close, Action::Exit)
     } else {
         ("Separate desktop…", Icon::Forward, Action::Session)
     };
@@ -927,6 +937,13 @@ const PAGES: &[SettingsPage<'static>] = &[
         ],
     },
     SettingsPage {
+        id: "shell",
+        title: "Windows shell",
+        keywords: &[
+            "replacement explorer overlay taskbar startup sign-in login policy recovery restore",
+        ],
+    },
+    SettingsPage {
         id: "shortcuts",
         title: "More settings",
         keywords: &[
@@ -946,7 +963,7 @@ const THEMES: [(Product, &str); 8] = [
     (Product::WatchWiz, "Rose"),
 ];
 
-fn switch_row(ui: &mut Ui, label: &str, value: &mut bool) {
+pub(crate) fn switch_row(ui: &mut Ui, label: &str, value: &mut bool) {
     let (rect, _) = ui.allocate_exact_size(
         vec2(ui.available_width(), wiz_ui::CONTROL_HEIGHT),
         Sense::hover(),
