@@ -4,24 +4,24 @@ Make the Windows taskbar yours with app search, pinned shortcuts, and a shared W
 
 ## Install
 
-**Windows 11 x64 · v0.1.3 preview**
+**Windows 11 x64 · v0.1.4 preview**
 
 If ShellWiz is already running, open its taskbar chevron and choose **Exit ShellWiz** before updating. Run in PowerShell from the folder where you want the preview files.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.3-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
+    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.4-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
     $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
-    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.3/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
-    $expected = '10e2a90b10ac66774c28f210a8adde8fb2e11ecf66ddcc0feebaebae9a357f48'
+    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.4/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
+    $expected = '71014aae9f12b68613ff2503896a8f637e271fef8bc3d0586dd4ed0f4d9bcc05'
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
     Expand-Archive -LiteralPath $zip -DestinationPath $folder
     & (Join-Path $folder 'ShellWizSetup.exe')
 }
 ```
 
-Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.3/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.3/SHA256SUMS)
+Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.4/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.4/SHA256SUMS)
 
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
