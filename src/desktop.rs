@@ -295,7 +295,7 @@ impl Desktop {
         action
     }
 }
-fn control(ui: &Ui, rect: Rect, label: &str, icon: Icon, primary: bool) -> bool {
+pub(crate) fn control(ui: &Ui, rect: Rect, label: &str, icon: Icon, primary: bool) -> bool {
     let res = ui.interact(rect, ui.id().with(label), Sense::click());
     res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     let p = ui.painter();
@@ -405,7 +405,7 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
             action: Some(Action::SnapLayouts),
         },
         Shortcut {
-            label: "Personalization",
+            label: "Settings",
             icon: Icon::Settings,
             accent: colors().accent,
             action: Some(Action::Settings),
@@ -584,6 +584,10 @@ fn shortcut_button(ui: &Ui, rect: Rect, item: &Shortcut, hint: Option<&str>) -> 
 }
 
 pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
+    // The screenshot harness renders just the client area on its private desktop.
+    if m.panel == Panel::Settings {
+        return settings(ui, m, &mut Default::default());
+    }
     let rect = ui.max_rect();
     let p = ui.painter().clone();
     let ctx = ui.ctx().clone();
@@ -674,15 +678,48 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
         }
         return None;
     }
+    None
+}
+
+pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) -> Option<Action> {
+    let ctx = ui.ctx().clone();
+    let rect = ui.max_rect();
+    let p = ui.painter().clone();
+    p.rect_filled(rect, 0, colors().panel);
+    let x = rect.left() + 20.;
+    let right = rect.right() - 20.;
+    let top = rect.top() + 19.;
+    let pos = |n: f32| pos2(x, top + n);
     let mark = Rect::from_min_size(pos(-4.), Vec2::splat(32.));
     wiz_ui::mark::paint(&p, mark, Product::ShellWiz);
     p.text(
         pos2(mark.right() + 8.0, top),
         Align2::LEFT_TOP,
-        "Personalization",
+        "ShellWiz Settings",
         font(&ctx, 23., BRAND),
         colors().text,
     );
+    if let Some((message, _)) = &m.status {
+        let label = p.with_clip_rect(Rect::from_min_max(
+            pos2(x + 268., top),
+            pos2(right, top + 36.),
+        ));
+        label.text(
+            pos2(x + 268., top + 12.),
+            Align2::LEFT_CENTER,
+            message,
+            font(&ctx, 12., REGULAR),
+            colors().muted,
+        );
+    } else {
+        p.text(
+            pos2(right, top + 12.),
+            Align2::RIGHT_CENTER,
+            "Ctrl+F   Search settings",
+            font(&ctx, 12., REGULAR),
+            colors().muted,
+        );
+    }
     let before = m.appearance;
     let old_wallpaper = m.theme;
     let old_indexed = m.indexed;
@@ -690,11 +727,33 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
     let footer = Rect::from_min_size(pos2(x, row_y), vec2(right - x, 36.));
     let body = Rect::from_min_max(pos(45.), pos2(right, row_y - 16.));
     let mut page = crate::region(ui, body, "settings-pages");
+    if body.height() < 400. {
+        page.spacing_mut().item_spacing.y = 3.0;
+    }
     let mut state = std::mem::take(&mut m.settings);
     let mut action = None;
+    let mut go = None;
+    let mut active = "";
+    let height = body.height();
     wiz_ui::settings::settings_view(&mut page, &mut state, PAGES, |ui, id| {
+        use crate::system_controls::Section;
         use wiz_ui::settings::settings_card;
+        active = PAGES.iter().find(|p| p.id == id).map_or("", |p| p.id);
         match id {
+            "home" => go = crate::machine::home(ui),
+            "sound" | "network" => {
+                let area = Rect::from_min_size(
+                    ui.next_widget_position(),
+                    vec2(ui.available_width(), (height - 44.).max(200.)),
+                );
+                views.show(&mut crate::region(ui, area, id), id);
+                ui.advance_cursor_after_rect(area);
+            }
+            "mouse" => views.system.show(ui, Section::Mouse),
+            "keyboard" => views.system.show(ui, Section::Keyboard),
+            "access" => views.system.show(ui, Section::Accessibility),
+            "power" => views.system.show(ui, Section::Power),
+            "display" | "storage" | "about" | "windows" => views.machine.show(ui, id),
             "themes" => themes(ui, m),
             "shell" => {
                 if crate::replacement::settings(ui, m) {
@@ -861,7 +920,12 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
             _ => {}
         }
     });
-    m.settings = state;
+    views.retain(active);
+    m.settings = if let Some(id) = go {
+        wiz_ui::settings::SettingsState::on_page(id)
+    } else {
+        state
+    };
     let button_width = ((footer.width() - 16.) / 3.).min(184.);
     let reset_rect = Rect::from_min_size(footer.min, vec2(button_width, 36.));
     let reset_pins = reset_rect.translate(vec2(button_width + 8., 0.));
@@ -904,6 +968,11 @@ use wiz_ui::settings::SettingsPage;
 
 const PAGES: &[SettingsPage<'static>] = &[
     SettingsPage {
+        id: "home",
+        title: "Home",
+        keywords: &["overview general"],
+    },
+    SettingsPage {
         id: "themes",
         title: "Themes",
         keywords: &[
@@ -945,9 +1014,65 @@ const PAGES: &[SettingsPage<'static>] = &[
     },
     SettingsPage {
         id: "shortcuts",
-        title: "More settings",
+        title: "Shortcuts",
         keywords: &[
             "keyboard hotkey shortcut keywiz searchwiz file results index window snap layout suggestions",
+        ],
+    },
+    SettingsPage {
+        id: "sound",
+        title: "Audio mixer",
+        keywords: &["sound volume applications devices speakers output headphones mute"],
+    },
+    SettingsPage {
+        id: "network",
+        title: "Network",
+        keywords: &[
+            "wifi wi-fi wireless ethernet internet connection ip address adapter signal lan connect",
+        ],
+    },
+    SettingsPage {
+        id: "display",
+        title: "Display",
+        keywords: &["screen monitors resolution refresh scaling layout"],
+    },
+    SettingsPage {
+        id: "mouse",
+        title: "Mouse",
+        keywords: &["pointer speed cursor wheel scroll buttons primary left right"],
+    },
+    SettingsPage {
+        id: "keyboard",
+        title: "Keyboard",
+        keywords: &["typing key repeat delay speed caret cursor blink"],
+    },
+    SettingsPage {
+        id: "access",
+        title: "Accessibility",
+        keywords: &[
+            "visual effects vision animation font smoothing text cursor motion notification duration caret",
+        ],
+    },
+    SettingsPage {
+        id: "power",
+        title: "Power & sleep",
+        keywords: &["screen off battery timeout energy idle plugged in monitor plan"],
+    },
+    SettingsPage {
+        id: "storage",
+        title: "Storage",
+        keywords: &["disk space drives filesystem free capacity files"],
+    },
+    SettingsPage {
+        id: "about",
+        title: "About this PC",
+        keywords: &["system processor cpu memory ram version build hardware specifications"],
+    },
+    SettingsPage {
+        id: "windows",
+        title: "Windows settings",
+        keywords: &[
+            "advanced bluetooth devices printers audio microphone sound input apps default startup notifications privacy security update account time language region vpn proxy wifi hotspot backup",
         ],
     },
 ];

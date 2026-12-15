@@ -298,6 +298,58 @@ impl App {
                 log(
                     "PASS shared bar found the pre-existing FileWiz window, opened shortcuts, yielded the tray area and returned to Start.",
                 );
+                self.action(crate::Action::Settings, ctx);
+            }
+            10 if self.model.panel == Panel::Closed
+                && hit(bar.center())
+                && !hit(popup.center()) =>
+            {
+                let Some(settings) = self.model.tasks.iter().find(|t| {
+                    t.pid == std::process::id()
+                        && t.title == crate::settings::TITLE
+                        && t.id != self.host.handle
+                        && native::alive(t.id, t.pid)
+                }) else {
+                    return;
+                };
+                let hwnd = settings.id as HWND;
+                let required = WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+                let style = unsafe { GetWindowLongW(hwnd, GWL_STYLE) } as u32;
+                let ex = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32;
+                if style & required != required || ex & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST) != 0 {
+                    fail("Settings is not a resizable, ordinary desktop window.");
+                }
+                if tasks::ops::prepare_end(settings).is_ok() {
+                    fail("Settings must never offer to kill the shell.");
+                }
+                self.check.task_id = settings.id;
+                tasks::minimize(settings.id).unwrap_or_else(|e| fail(&e));
+            }
+            11 if unsafe { IsIconic(self.check.task_id as HWND) } != 0 => {
+                self.action(crate::Action::SettingsPage("mouse"), ctx);
+            }
+            12 if unsafe { IsIconic(self.check.task_id as HWND) } == 0 && self.settings.open => {
+                if !native::alive(self.check.task_id, std::process::id()) {
+                    fail("Lost the original Settings window.");
+                }
+                self.panel(Panel::Quick);
+            }
+            13 if self.model.panel == Panel::Quick && hit(popup.center()) => {
+                if !native::alive(self.check.task_id, std::process::id()) || !self.settings.open {
+                    fail("Opening a taskbar panel closed the settings window.");
+                }
+                unsafe {
+                    PostMessageW(self.check.task_id as HWND, WM_CLOSE, 0, 0);
+                }
+                self.panel(Panel::Closed);
+            }
+            14 if !native::alive(self.check.task_id, std::process::id())
+                && !self.settings.open
+                && hit(bar.center()) =>
+            {
+                log(
+                    "PASS Settings used a separate resizable window, minimized and restored the same HWND, remained open alongside Quick settings, and closed without exiting the bar.",
+                );
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             _ => return,
@@ -391,6 +443,16 @@ impl App {
                     );
                 }
                 15 if self.check.capture(ctx, "task-menu") => {
+                    self.panel(Panel::Mixer);
+                }
+                16 if self.check.capture(ctx, "audio-mixer") => {
+                    self.panel(Panel::Network);
+                }
+                17 if self.check.capture(ctx, "network") => {
+                    self.model.settings.select("home");
+                    self.panel(Panel::Settings);
+                }
+                18 if self.check.capture(ctx, "settings-home") => {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close)
                 }
                 _ => {}

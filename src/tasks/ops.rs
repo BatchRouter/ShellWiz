@@ -103,7 +103,8 @@ impl Window {
             || thread == 0
             || pid != expected_pid
             || unsafe {
-                pid == GetCurrentProcessId()
+                (pid == GetCurrentProcessId()
+                    && super::window_title(hwnd) != crate::settings::TITLE)
                     || hwnd == GetShellWindow()
                     || hwnd == GetDesktopWindow()
                     || GetAncestor(hwnd, GA_ROOT) != hwnd
@@ -162,6 +163,14 @@ pub struct PendingEnd {
 
 pub fn prepare_end(task: &Task) -> Result<PendingEnd, String> {
     let window = Window::from_task(task)?;
+    if window.pid == std::process::id()
+        || (task.app == "ShellWiz Settings" && task.title == crate::settings::TITLE)
+    {
+        return Err(target_error(
+            window.pid,
+            "Use Close window for ShellWiz Settings. Ending it would stop the taskbar.",
+        ));
+    }
     if window.class.eq_ignore_ascii_case("ApplicationFrameWindow") || task.package.is_some() {
         return Err(target_error(
             window.pid,
