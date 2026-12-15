@@ -1,16 +1,40 @@
-# ShellWiz
+<h1><img src=".github/wiz-mark.svg" width="42" height="42" alt=""> ShellWiz</h1>
 
-A Rust desktop shell and taskbar for Windows 11 x64 from [BatchRouter](https://batchrouter.com). [Download the Windows preview](https://github.com/BatchRouter/ShellWiz/releases) or build it from source. Start ShellWiz on your current desktop to keep Chrome, open documents, games and Windows services in the same session.
+Make the Windows taskbar yours with app search, pinned shortcuts, and a shared Wiz theme.
 
-The Windows ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). Each project owns its source and releases. ShellWiz Setup bundles a tested pair so the suite works offline.
+## Install
 
-## Try it
+**Windows 11 x64 · v0.1.0 preview**
 
-1. Extract the whole ZIP. Run **ShellWiz.exe** directly, or open **ShellWizSetup.exe** to install it for your account.
-2. Launch **ShellWiz** with Explorer running. The Wiz taskbar occupies the primary taskbar area. Explorer stays behind it and keeps Windows services, Alt+Tab, the Windows key and native layouts available. Existing windows keep their handles.
-3. Click the blue and mint tiles or use **Ctrl+Alt+Space** to search. Press Enter to open a result or Ctrl+Enter to pin it. Drag pins into the order you want.
-4. Right-click Start or empty space for **Personalization**. Choose Tiles, Spark or Wiz, and left or center alignment. The wallpaper and desktop widget settings apply to the independent Wiz desktop.
-5. Open the chevron and choose **Exit ShellWiz** to reveal the regular taskbar. Apps stay open.
+Run in PowerShell from the folder where you want the preview files.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.0-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
+    $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
+    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.0/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
+    $expected = '48118e4a57570eb943cc6da572b4e8c3caa1d186d348d231cb12c8079da8c4ed'
+    if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
+    Expand-Archive -LiteralPath $zip -DestinationPath $folder
+    & (Join-Path $folder 'ShellWizSetup.exe')
+}
+```
+
+Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.0/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.0/SHA256SUMS)
+
+[Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
+
+![ShellWiz desktop with the Rose theme and the Themes page open](docs/themes.png)
+
+<a id="try-it"></a>
+
+## Quick start
+
+1. Launch **ShellWiz** with Explorer running. The Wiz taskbar occupies the primary taskbar area. Explorer stays behind it and keeps Windows services, Alt+Tab, the Windows key and native layouts available. Existing windows keep their handles.
+2. Click the blue and mint tiles or use **Ctrl+Alt+Space** to search. Press Enter to open a result or Ctrl+Enter to pin it. Drag pins into the order you want.
+3. Right-click Start or empty space for **Personalization**. Choose Tiles, Spark or Wiz, and left or center alignment. The wallpaper and desktop widget settings apply to the independent Wiz desktop.
+4. Open the chevron and choose **Exit ShellWiz** to reveal the regular taskbar. Apps stay open.
 
 ## Themes and settings
 
@@ -112,7 +136,6 @@ Use stable Rust on native x64 Windows with a Windows resource compiler. The supp
 From a source checkout, run `cargo build --release --locked --bins` for ShellWiz and its installer. To build the portable bundle including both companions, run `.\scripts\package.ps1` from PowerShell 7. It verifies formatting, Clippy, tests, release builds, x64 packaging, setup staging, KeyWiz, a pre-existing window and both independent desktop paths. It writes the ZIP with a SHA-256 checksum. The native probes use disposable non-input desktops, exercise FileWiz with temporary fixtures and leave the clipboard alone. They expect a source checkout and an interactive Windows session.
 
 For screenshots run `.\dist\ShellWiz.exe --capture`, with optional `--compact` or `--left`. The compact capture showcases Mint. The left layout showcases Rose, Spark and a 12-hour clock. Captures include the taskbar, Start, Personalization, calendar, Quick settings, notifications and Desktop shortcuts. They use the app renderer and exclude personal window titles and indexed file results. These commands do not change the active desktop. Screenshots are saved locally in the ignored `evidence` folder.
-
 
 ## Contributing
 

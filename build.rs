@@ -8,6 +8,7 @@ fn main() {
     );
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/logo_pixels.rs");
+    println!("cargo:rerun-if-changed=assets/shellwiz.rgba");
     resource(
         "shellwiz",
         "ShellWiz",
