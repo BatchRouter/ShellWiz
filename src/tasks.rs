@@ -1,20 +1,22 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsString, c_void};
+use std::io::Read;
 use std::mem::size_of;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::{Duration, Instant};
 
 use eframe::egui::ColorImage;
-use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+use windows_sys::Win32::Foundation::{CloseHandle, FreeLibrary, HMODULE, HRSRC, HWND, LPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
-    DeleteDC, DeleteObject, GdiFlush, SelectObject,
+    BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection,
+    DIB_RGB_COLORS, DeleteDC, DeleteObject, GdiFlush, GetObjectW, SelectObject,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_REPARSE_POINT, GetDriveTypeW, WIN32_FIND_DATAW,
@@ -24,9 +26,14 @@ use windows_sys::Win32::System::Com::{
     CoInitializeEx, CoUninitialize, STGM_READ,
 };
 use windows_sys::Win32::System::Environment::ExpandEnvironmentStringsW;
+use windows_sys::Win32::System::LibraryLoader::{
+    EnumResourceNamesW, FindResourceW, LOAD_LIBRARY_AS_DATAFILE, LOAD_LIBRARY_AS_IMAGE_RESOURCE,
+    LoadLibraryExW, LoadResource, LockResource, SizeofResource,
+};
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows_sys::Win32::UI::Shell::{SHDefExtractIconW, SLGP_RAWPATH, ShellLink};
 #[cfg(target_pointer_width = "64")]
@@ -34,18 +41,23 @@ use windows_sys::Win32::UI::WindowsAndMessaging::GetClassLongPtrW;
 #[cfg(target_pointer_width = "32")]
 use windows_sys::Win32::UI::WindowsAndMessaging::GetClassLongW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DI_NORMAL, DestroyIcon, DrawIconEx, EnumChildWindows, EnumWindows, GCLP_HICON, GCLP_HICONSM,
-    GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetDesktopWindow, GetForegroundWindow,
-    GetLastActivePopup, GetShellWindow, GetWindow, GetWindowLongW, GetWindowTextW,
-    GetWindowThreadProcessId, HICON, ICON_BIG, ICON_SMALL, IsIconic, IsWindowVisible,
-    SMTO_ABORTIFHUNG, SMTO_BLOCK, SMTO_ERRORONEXIT, SW_MINIMIZE, SW_RESTORE, SendMessageTimeoutW,
-    SetForegroundWindow, ShowWindowAsync, WM_GETICON, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    CopyIcon, CreateIconFromResourceEx, DI_NORMAL, DestroyIcon, DrawIconEx, EnumChildWindows,
+    EnumWindows, GCLP_HICON, GCLP_HICONSM, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetDesktopWindow,
+    GetForegroundWindow, GetIconInfo, GetLastActivePopup, GetShellWindow, GetWindow,
+    GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId, HICON, ICON_BIG, ICON_SMALL,
+    ICONINFO, IsIconic, IsWindowVisible, RT_GROUP_ICON, RT_ICON, SMTO_ABORTIFHUNG, SMTO_BLOCK,
+    SMTO_ERRORONEXIT, SW_MINIMIZE, SW_RESTORE, SendMessageTimeoutW, SetForegroundWindow,
+    ShowWindowAsync, WM_GETICON, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows_sys::core::{GUID, HRESULT, PCWSTR, PWSTR};
 
-const ICON_SIZE: usize = 32;
-const ICON_BYTES: usize = ICON_SIZE * ICON_SIZE * 4;
+// The taskbar uses up to 26 logical pixels. Keep artwork suitable for 250% DPI.
+const PREFERRED_ICON_EDGE: usize = 64;
+const RETAINED_ICON_EDGE: usize = 80;
+const MAX_ICON_EDGE: usize = 256;
+const MAX_ICON_RESOURCE_BYTES: usize = 1024 * 1024;
+const MAX_ICO_FILE_BYTES: usize = 8 * MAX_ICON_RESOURCE_BYTES;
+const MAX_ICON_FRAMES: usize = 256;
 const ICON_CACHE_CAPACITY: usize = 256;
 const ICON_SCAN_BUDGET: Duration = Duration::from_millis(100);
 const ICON_MESSAGE_TIMEOUT_MS: u32 = 35;
@@ -57,6 +69,7 @@ pub struct Task {
     pub pid: u32,
     pub title: String,
     pub app: String,
+    pub package: Option<PathBuf>,
     pub icon: Option<Arc<ColorImage>>,
     pub minimized: bool,
 }
@@ -67,8 +80,51 @@ struct IconEntry {
     misses: u8,
 }
 
+type IconResult = (PathBuf, Option<Arc<ColorImage>>);
+
+struct FileIcons {
+    jobs: SyncSender<PathBuf>,
+    results: Receiver<IconResult>,
+    // A missing image also records an in-flight lookup or a file without artwork.
+    images: HashMap<PathBuf, Option<Arc<ColorImage>>>,
+}
+
+impl FileIcons {
+    fn start() -> Option<Self> {
+        let (jobs, queued) = mpsc::sync_channel::<PathBuf>(8);
+        let (finished, results) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("shellwiz-executable-icons".into())
+            .spawn(move || {
+                for path in queued {
+                    let image = app_icon(&path).map(Arc::new);
+                    if finished.send((path, image)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .ok()?;
+        Some(Self {
+            jobs,
+            results,
+            images: HashMap::new(),
+        })
+    }
+
+    fn get(&mut self, path: &Path) -> Option<Arc<ColorImage>> {
+        if let Some(image) = self.images.get(path) {
+            return image.clone();
+        }
+        if self.images.len() < ICON_CACHE_CAPACITY && self.jobs.try_send(path.to_owned()).is_ok() {
+            self.images.insert(path.to_owned(), None);
+        }
+        None
+    }
+}
+
 thread_local! {
     static ICONS: RefCell<HashMap<(isize, u32), IconEntry>> = RefCell::default();
+    static FILE_ICONS: RefCell<Option<FileIcons>> = const { RefCell::new(None) };
 }
 
 pub fn scan() -> Vec<Task> {
@@ -117,8 +173,16 @@ pub fn scan() -> Vec<Task> {
         let executable = executables
             .entry(app_pid)
             .or_insert_with(|| process_executable(app_pid));
-        let Some(app) = task_app(executable.as_deref(), &title) else {
+        let name = executable.as_ref().map(|path| path.to_string_lossy());
+        let Some(app) = task_app(name.as_deref().and_then(executable_stem), &title) else {
             continue;
+        };
+        let package = if class == "ApplicationFrameWindow"
+            || app.eq_ignore_ascii_case("ApplicationFrameHost")
+        {
+            crate::package_icon::frame_path(hwnd)
+        } else {
+            None
         };
         pending.push((
             Task {
@@ -126,23 +190,25 @@ pub fn scan() -> Vec<Task> {
                 pid,
                 title,
                 app,
+                package,
                 icon: None,
                 minimized: unsafe { IsIconic(hwnd) } != 0,
             },
-            pid,
             app_window,
+            // The frame host executable is shared by unrelated packaged apps.
+            (class != "ApplicationFrameWindow" || app_window.is_some()).then_some(app_pid),
         ));
     }
 
     ICONS.with_borrow_mut(|icons| {
         let active: HashSet<_> = pending
             .iter()
-            .map(|(task, pid, _)| (task.id, *pid))
+            .map(|(task, _, _)| (task.id, task.pid))
             .collect();
         icons.retain(|key, _| active.contains(key));
         let deadline = Instant::now() + ICON_SCAN_BUDGET;
-        for (task, pid, app_window) in &mut pending {
-            let key = (task.id, *pid);
+        for (task, app_window, _) in &mut pending {
+            let key = (task.id, task.pid);
             let entry = icons.get(&key);
             task.icon = entry.and_then(|entry| entry.image.clone());
             if entry.is_some_and(|entry| Instant::now() < entry.refresh_after)
@@ -153,8 +219,10 @@ pub fn scan() -> Vec<Task> {
             }
 
             let hwnd = task.id as HWND;
-            let image = window_icon(hwnd, deadline)
-                .or_else(|| app_window.and_then(|hwnd| window_icon(hwnd, deadline)));
+            let mut image = app_window.and_then(|hwnd| window_icon(hwnd, deadline));
+            if icon_edge(image.as_ref()) < PREFERRED_ICON_EDGE {
+                prefer_larger(&mut image, window_icon(hwnd, deadline));
+            }
             if let Some(image) = image {
                 task.icon = Some(Arc::new(image));
             }
@@ -178,6 +246,42 @@ pub fn scan() -> Vec<Task> {
                     misses,
                 },
             );
+        }
+    });
+
+    FILE_ICONS.with_borrow_mut(|file_icons| {
+        let path_for = |pid: Option<u32>| executables.get(&pid?).and_then(Option::as_deref);
+        if file_icons.is_none()
+            && pending.iter().any(|(task, _, pid)| {
+                icon_edge(task.icon.as_deref()) < PREFERRED_ICON_EDGE && path_for(*pid).is_some()
+            })
+        {
+            *file_icons = FileIcons::start();
+        }
+        let Some(file_icons) = file_icons else {
+            return;
+        };
+        let active_paths: HashSet<_> = pending
+            .iter()
+            .filter_map(|(_, _, pid)| path_for(*pid))
+            .collect();
+        file_icons
+            .images
+            .retain(|path, _| active_paths.contains(path.as_path()));
+        for (path, image) in file_icons.results.try_iter() {
+            if let Some(entry) = file_icons.images.get_mut(&path) {
+                *entry = image;
+            }
+        }
+        for (task, _, pid) in &mut pending {
+            let edge = icon_edge(task.icon.as_deref());
+            if edge < PREFERRED_ICON_EDGE
+                && let Some(path) = path_for(*pid)
+                && let Some(image) = file_icons.get(path)
+                && icon_edge(Some(&image)) > edge
+            {
+                task.icon = Some(image);
+            }
         }
     });
 
@@ -398,7 +502,7 @@ unsafe extern "system" fn find_packaged_app(hwnd: HWND, data: LPARAM) -> i32 {
     }
 }
 
-fn process_executable(pid: u32) -> Option<String> {
+fn process_executable(pid: u32) -> Option<PathBuf> {
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if process.is_null() {
         return None;
@@ -410,7 +514,7 @@ fn process_executable(pid: u32) -> Option<String> {
     if result == 0 {
         return None;
     }
-    executable_stem(&String::from_utf16_lossy(&path[..length as usize])).map(str::to_owned)
+    Some(PathBuf::from(OsString::from_wide(&path[..length as usize])))
 }
 
 fn executable_stem(path: &str) -> Option<&str> {
@@ -510,23 +614,174 @@ fn extract_icon_resource(path: &Path, index: i32) -> Option<ColorImage> {
     {
         return None;
     }
-    let path = local_icon_file(path)?;
-    let mut icon = null_mut();
-    let status = unsafe {
-        SHDefExtractIconW(
-            path.as_ptr(),
-            index,
-            0,
-            &mut icon,
-            null_mut(),
-            ICON_SIZE as u32,
-        )
+    let local_path = local_icon_file(path)?;
+    let native = if has_extension(path, "ico") && index == 0 {
+        ico_file_icon(&local_path)
+    } else {
+        IconModule::open(&local_path).and_then(|module| module.image(index))
     };
-    let image = if status == 0 { draw_icon(icon) } else { None };
-    if !icon.is_null() {
-        unsafe { DestroyIcon(icon) };
+    if native.is_some() {
+        return native;
     }
-    image
+
+    // Keep the Shell's traditional extraction for formats such as legacy icon libraries.
+    let mut icon = null_mut();
+    let status =
+        unsafe { SHDefExtractIconW(local_path.as_ptr(), index, 0, &mut icon, null_mut(), 32) };
+    let icon = OwnedIcon(icon);
+    if status == 0 { icon.image(0) } else { None }
+}
+
+fn best_icon_frame(bytes: &[u8], entry_size: usize) -> Option<&[u8]> {
+    // ICO files and PE icon groups share this header and the first 12 bytes of each entry.
+    if bytes.get(..4)? != [0, 0, 1, 0] {
+        return None;
+    }
+    let count = u16::from_le_bytes([*bytes.get(4)?, *bytes.get(5)?]) as usize;
+    if count > MAX_ICON_FRAMES {
+        return None;
+    }
+    bytes
+        .get(6..6 + count * entry_size)?
+        .chunks_exact(entry_size)
+        .min_by_key(|frame| {
+            let dimension = |value: u8| {
+                if value == 0 {
+                    MAX_ICON_EDGE
+                } else {
+                    usize::from(value)
+                }
+            };
+            let edge = dimension(frame[0]).min(dimension(frame[1]));
+            let depth = u16::from_le_bytes([frame[6], frame[7]]);
+            (
+                edge < PREFERRED_ICON_EDGE,
+                edge.abs_diff(PREFERRED_ICON_EDGE),
+                std::cmp::Reverse(if depth == 0 { 32 } else { depth }),
+            )
+        })
+}
+
+fn ico_file_icon(path: &[u16]) -> Option<ColorImage> {
+    let path = OsString::from_wide(&path[..path.len() - 1]);
+    let file = std::fs::File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.take((MAX_ICO_FILE_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() > MAX_ICO_FILE_BYTES {
+        return None;
+    }
+    let frame = best_icon_frame(&bytes, 16)?;
+    let length = u32::from_le_bytes(frame[8..12].try_into().ok()?) as usize;
+    let offset = u32::from_le_bytes(frame[12..16].try_into().ok()?) as usize;
+    resource_icon(bytes.get(offset..offset.checked_add(length)?)?)
+}
+
+struct IconModule(HMODULE);
+
+impl IconModule {
+    fn open(path: &[u16]) -> Option<Self> {
+        // Map resources without executing code or loading the module's dependencies.
+        let module = unsafe {
+            LoadLibraryExW(
+                path.as_ptr(),
+                null_mut(),
+                LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE,
+            )
+        };
+        (!module.is_null()).then_some(Self(module))
+    }
+
+    fn image(&self, index: i32) -> Option<ColorImage> {
+        let group = if index < 0 {
+            let id = u16::try_from(index.unsigned_abs()).ok()?;
+            unsafe { FindResourceW(self.0, usize::from(id) as PCWSTR, RT_GROUP_ICON) }
+        } else {
+            let mut selected = (index, null_mut::<c_void>());
+            // The enumeration is synchronous. Keep the resource handle, since a
+            // named resource's string belongs to the enumeration callback.
+            unsafe {
+                EnumResourceNamesW(
+                    self.0,
+                    RT_GROUP_ICON,
+                    Some(select_icon_group),
+                    (&mut selected as *mut (i32, HRSRC)) as isize,
+                )
+            };
+            selected.1
+        };
+        let frame = best_icon_frame(self.bytes(group)?, 14)?;
+        let id = u16::from_le_bytes([frame[12], frame[13]]);
+        let resource = unsafe { FindResourceW(self.0, usize::from(id) as PCWSTR, RT_ICON) };
+        resource_icon(self.bytes(resource)?)
+    }
+
+    fn bytes(&self, resource: HRSRC) -> Option<&[u8]> {
+        if resource.is_null() {
+            return None;
+        }
+        let length = unsafe { SizeofResource(self.0, resource) } as usize;
+        if !(1..=MAX_ICON_RESOURCE_BYTES).contains(&length) {
+            return None;
+        }
+        let handle = unsafe { LoadResource(self.0, resource) };
+        if handle.is_null() {
+            return None;
+        }
+        let data = unsafe { LockResource(handle) }.cast::<u8>();
+        if data.is_null() {
+            return None;
+        }
+        // Resource data is valid until the module mapping is released.
+        Some(unsafe { std::slice::from_raw_parts(data, length) })
+    }
+}
+
+impl Drop for IconModule {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { FreeLibrary(self.0) };
+        }
+    }
+}
+
+unsafe extern "system" fn select_icon_group(
+    module: HMODULE,
+    kind: PCWSTR,
+    name: PCWSTR,
+    data: isize,
+) -> i32 {
+    let (remaining, resource) = unsafe { &mut *(data as *mut (i32, HRSRC)) };
+    if *remaining == 0 {
+        *resource = unsafe { FindResourceW(module, name, kind) };
+        return 0;
+    }
+    *remaining -= 1;
+    1
+}
+
+fn resource_icon(bytes: &[u8]) -> Option<ColorImage> {
+    if !(1..=MAX_ICON_RESOURCE_BYTES).contains(&bytes.len()) {
+        return None;
+    }
+    // CreateIconFromResourceEx requires DWORD alignment. ICO offsets need not be aligned.
+    let mut aligned = Vec::new();
+    let data = if bytes.as_ptr().align_offset(4) == 0 {
+        bytes.as_ptr()
+    } else {
+        aligned.resize(bytes.len().div_ceil(4), 0u32);
+        let destination = aligned.as_mut_ptr().cast::<u8>();
+        unsafe {
+            bytes
+                .as_ptr()
+                .copy_to_nonoverlapping(destination, bytes.len())
+        };
+        destination
+    };
+    // Zero requested dimensions with default flags preserve the selected frame.
+    let icon = unsafe { CreateIconFromResourceEx(data, bytes.len() as u32, 1, 0x30000, 0, 0, 0) };
+    OwnedIcon(icon).image(0)
 }
 
 const IID_SHELL_LINK_W: GUID = GUID::from_u128(0x000214f9_0000_0000_c000_000000000046);
@@ -673,47 +928,131 @@ fn expand_icon_path(value: &[u16]) -> Option<PathBuf> {
 }
 
 fn window_icon(hwnd: HWND, deadline: Instant) -> Option<ColorImage> {
-    for kind in [ICON_SMALL, ICON_BIG] {
-        let timeout = deadline
-            .saturating_duration_since(Instant::now())
-            .as_millis()
-            .min(u128::from(ICON_MESSAGE_TIMEOUT_MS)) as u32;
-        if timeout == 0 {
+    let dpi = unsafe { GetDpiForWindow(hwnd) } as LPARAM;
+    let mut image = None;
+    let mut query_window = true;
+    for (kind, class_index) in [(ICON_BIG, GCLP_HICON), (ICON_SMALL, GCLP_HICONSM)] {
+        if query_window {
+            let timeout = deadline
+                .saturating_duration_since(Instant::now())
+                .as_millis()
+                .min(u128::from(ICON_MESSAGE_TIMEOUT_MS)) as u32;
+            if timeout != 0 {
+                let mut result = 0;
+                let delivered = unsafe {
+                    SendMessageTimeoutW(
+                        hwnd,
+                        WM_GETICON,
+                        kind as usize,
+                        dpi,
+                        SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
+                        timeout,
+                        &mut result,
+                    )
+                };
+                query_window = delivered != 0;
+                if query_window {
+                    let candidate = draw_icon(result as HICON, icon_edge(image.as_ref()));
+                    prefer_larger(&mut image, candidate);
+                }
+            }
+        }
+        if icon_edge(image.as_ref()) >= PREFERRED_ICON_EDGE {
             break;
         }
-        let mut result = 0;
-        let delivered = unsafe {
-            SendMessageTimeoutW(
-                hwnd,
-                WM_GETICON,
-                kind as usize,
-                0,
-                SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
-                timeout,
-                &mut result,
-            )
-        };
-        if delivered == 0 {
+        #[cfg(target_pointer_width = "64")]
+        let icon = unsafe { GetClassLongPtrW(hwnd, class_index) } as HICON;
+        #[cfg(target_pointer_width = "32")]
+        let icon = unsafe { GetClassLongW(hwnd, class_index) } as HICON;
+        let candidate = draw_icon(icon, icon_edge(image.as_ref()));
+        prefer_larger(&mut image, candidate);
+        if icon_edge(image.as_ref()) >= PREFERRED_ICON_EDGE {
             break;
-        }
-        if let Some(image) = draw_icon(result as HICON) {
-            return Some(image);
         }
     }
-    [GCLP_HICONSM, GCLP_HICON].into_iter().find_map(|index| {
-        #[cfg(target_pointer_width = "64")]
-        let icon = unsafe { GetClassLongPtrW(hwnd, index) } as HICON;
-        #[cfg(target_pointer_width = "32")]
-        let icon = unsafe { GetClassLongW(hwnd, index) } as HICON;
-        draw_icon(icon)
-    })
+    image
 }
 
-fn draw_icon(icon: HICON) -> Option<ColorImage> {
+fn icon_edge(image: Option<&ColorImage>) -> usize {
+    image.map_or(0, |image| image.size[0].min(image.size[1]))
+}
+
+fn prefer_larger(image: &mut Option<ColorImage>, candidate: Option<ColorImage>) {
+    if icon_edge(candidate.as_ref()) > icon_edge(image.as_ref()) {
+        *image = candidate;
+    }
+}
+
+struct OwnedIcon(HICON);
+
+impl Drop for OwnedIcon {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { DestroyIcon(self.0) };
+        }
+    }
+}
+
+impl OwnedIcon {
+    fn image(&self, minimum_edge: usize) -> Option<ColorImage> {
+        if self.0.is_null() {
+            return None;
+        }
+        let [width, height] = self.dimensions()?;
+        if width.min(height) <= minimum_edge {
+            return None;
+        }
+        render_icon(self.0, [width, height])
+    }
+
+    fn dimensions(&self) -> Option<[usize; 2]> {
+        let mut info = ICONINFO::default();
+        if unsafe { GetIconInfo(self.0, &mut info) } == 0 {
+            return None;
+        }
+        let monochrome = info.hbmColor.is_null();
+        let bitmap = if monochrome {
+            info.hbmMask
+        } else {
+            info.hbmColor
+        };
+        let mut details = BITMAP::default();
+        let read = unsafe {
+            GetObjectW(
+                bitmap,
+                size_of::<BITMAP>() as i32,
+                (&mut details as *mut BITMAP).cast(),
+            )
+        };
+        // GetIconInfo creates independent bitmaps for the caller.
+        for bitmap in [info.hbmColor, info.hbmMask] {
+            if !bitmap.is_null() {
+                unsafe { DeleteObject(bitmap) };
+            }
+        }
+        if read != size_of::<BITMAP>() as i32 {
+            return None;
+        }
+        let width = usize::try_from(details.bmWidth).ok()?;
+        // Monochrome icons use one bitmap with stacked AND and XOR masks.
+        let height = details.bmHeight.unsigned_abs() as usize / if monochrome { 2 } else { 1 };
+        ([width, height]
+            .iter()
+            .all(|edge| (1..=MAX_ICON_EDGE).contains(edge)))
+        .then_some([width, height])
+    }
+}
+
+fn draw_icon(icon: HICON, minimum_edge: usize) -> Option<ColorImage> {
     if icon.is_null() {
         return None;
     }
-    // Both the window and class HICONs are borrowed. Own only the drawing surface.
+    // WM_GETICON and class handles belong to the window. Work on an owned copy.
+    OwnedIcon(unsafe { CopyIcon(icon) }).image(minimum_edge)
+}
+
+fn render_icon(icon: HICON, [width, height]: [usize; 2]) -> Option<ColorImage> {
+    let byte_count = width * height * 4;
     unsafe {
         let dc = CreateCompatibleDC(null_mut());
         if dc.is_null() {
@@ -722,8 +1061,8 @@ fn draw_icon(icon: HICON) -> Option<ColorImage> {
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: ICON_SIZE as i32,
-                biHeight: -(ICON_SIZE as i32),
+                biWidth: width as i32,
+                biHeight: -(height as i32),
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB,
@@ -744,8 +1083,8 @@ fn draw_icon(icon: HICON) -> Option<ColorImage> {
                         0,
                         0,
                         icon,
-                        ICON_SIZE as i32,
-                        ICON_SIZE as i32,
+                        width as i32,
+                        height as i32,
                         0,
                         null_mut(),
                         DI_NORMAL,
@@ -754,18 +1093,14 @@ fn draw_icon(icon: HICON) -> Option<ColorImage> {
                     drawn != 0
                 };
                 // Rendering on two backgrounds recovers opacity for alpha and mask icons.
-                bits.write_bytes(0, ICON_BYTES);
+                bits.write_bytes(0, byte_count);
                 if draw() {
-                    let mut black = [0u8; ICON_BYTES];
-                    bits.copy_to_nonoverlapping(black.as_mut_ptr(), ICON_BYTES);
-                    bits.write_bytes(255, ICON_BYTES);
+                    let black = std::slice::from_raw_parts(bits, byte_count).to_vec();
+                    bits.write_bytes(255, byte_count);
                     if draw() {
-                        let white = std::slice::from_raw_parts(bits, ICON_BYTES);
+                        let white = std::slice::from_raw_parts(bits, byte_count);
                         let rgba = recover_rgba(&black, white);
-                        image = Some(ColorImage::from_rgba_premultiplied(
-                            [ICON_SIZE, ICON_SIZE],
-                            &rgba,
-                        ));
+                        image = icon_texture(rgba, [width, height]);
                     }
                 }
                 SelectObject(dc, previous);
@@ -777,6 +1112,26 @@ fn draw_icon(icon: HICON) -> Option<ColorImage> {
         }
         image
     }
+}
+
+pub(crate) fn icon_texture(rgba: Vec<u8>, [width, height]: [usize; 2]) -> Option<ColorImage> {
+    if rgba.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
+        return None;
+    }
+    let max_edge = width.max(height);
+    if max_edge <= RETAINED_ICON_EDGE {
+        return Some(ColorImage::from_rgba_premultiplied([width, height], &rgba));
+    }
+    // Downsample in premultiplied RGBA so transparent edges stay clean.
+    let image = image::RgbaImage::from_raw(width as u32, height as u32, rgba)?;
+    let scaled = [width, height].map(|edge| (edge * RETAINED_ICON_EDGE / max_edge).max(1));
+    let image = image::imageops::resize(
+        &image,
+        scaled[0] as u32,
+        scaled[1] as u32,
+        image::imageops::FilterType::Triangle,
+    );
+    Some(ColorImage::from_rgba_premultiplied(scaled, image.as_raw()))
 }
 
 fn recover_rgba(black: &[u8], white: &[u8]) -> Vec<u8> {
@@ -804,7 +1159,7 @@ fn recover_rgba(black: &[u8], white: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{IDI_APPLICATION, LoadIconW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::CreateIcon;
 
     #[test]
     fn task_styles_include_plain_and_explicit_app_windows() {
@@ -873,11 +1228,155 @@ mod tests {
     }
 
     #[test]
-    fn stock_windows_icon_renders_into_a_texture() {
-        let icon = unsafe { LoadIconW(null_mut(), IDI_APPLICATION) };
-        let image = draw_icon(icon).expect("render the shared Windows application icon");
-        assert_eq!(image.size, [ICON_SIZE, ICON_SIZE]);
+    fn a_small_window_icon_keeps_its_natural_dimensions() {
+        let and_mask = [0; 2 * 24];
+        let xor_mask = [255; 2 * 24];
+        let icon = OwnedIcon(unsafe {
+            CreateIcon(
+                null_mut(),
+                16,
+                24,
+                1,
+                1,
+                and_mask.as_ptr(),
+                xor_mask.as_ptr(),
+            )
+        });
+        let image = draw_icon(icon.0, 0).expect("render a borrowed 16 by 24 Windows icon");
+        assert_eq!(image.size, [16, 24]);
         assert!(image.pixels.iter().any(|pixel| pixel.a() != 0));
+        assert!(draw_icon(icon.0, 16).is_none());
+    }
+
+    #[test]
+    fn icon_frame_selection_uses_native_sizes_and_color_depth() {
+        let mut group = vec![0, 0, 1, 0, 3, 0];
+        for (edge, depth) in [(16, 32), (48, 32), (0, 32)] {
+            let mut frame = [0; 14];
+            frame[0] = edge;
+            frame[1] = edge;
+            frame[6] = depth;
+            group.extend_from_slice(&frame);
+        }
+        assert_eq!(best_icon_frame(&group, 14).unwrap()[0], 0);
+        group[4] = 2;
+        group.truncate(6 + 2 * 14);
+        assert_eq!(best_icon_frame(&group, 14).unwrap()[0], 48);
+
+        group[6] = 64;
+        group[7] = 64;
+        group[12] = 8;
+        group[20] = 64;
+        group[21] = 64;
+        assert_eq!(best_icon_frame(&group, 14).unwrap()[6], 32);
+        assert!(best_icon_frame(&group[..group.len() - 1], 14).is_none());
+    }
+
+    #[test]
+    fn ico_art_is_decoded_at_its_resource_size() {
+        let ico = include_bytes!(concat!(env!("OUT_DIR"), "/ShellWiz.ico"));
+        let frame = best_icon_frame(ico, 16).unwrap();
+        let length = u32::from_le_bytes(frame[8..12].try_into().unwrap()) as usize;
+        let offset = u32::from_le_bytes(frame[12..16].try_into().unwrap()) as usize;
+        let image = resource_icon(&ico[offset..offset + length]).unwrap();
+        assert_eq!(image.size, [64, 64]);
+        assert!(
+            image
+                .pixels
+                .iter()
+                .any(|pixel| (1..255).contains(&pixel.a()))
+        );
+    }
+
+    #[test]
+    fn executable_icon_group_loads_its_native_frame() {
+        let exe = std::env::current_exe().unwrap();
+        let path: Vec<_> = exe.as_os_str().encode_wide().chain([0]).collect();
+        let module = IconModule::open(&path).unwrap();
+        let image = module
+            .image(0)
+            .expect("load the test executable's bundled icon");
+        assert_eq!(image.size, [64, 64]);
+        assert_eq!(module.image(-1).unwrap().pixels, image.pixels);
+    }
+
+    #[test]
+    fn shortcut_uses_its_explicit_native_icon() {
+        use windows::Win32::System::Com::{CoCreateInstance, IPersistFile};
+        use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+        use windows::core::{Interface, PCWSTR};
+
+        struct Fixture(PathBuf);
+        impl Drop for Fixture {
+            fn drop(&mut self) {
+                for name in ["app.lnk", "custom.ico", "target.txt"] {
+                    let _ = std::fs::remove_file(self.0.join(name));
+                }
+                let _ = std::fs::remove_dir(&self.0);
+            }
+        }
+
+        let timestamp = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("shellwiz-icon-{timestamp}"));
+        std::fs::create_dir(&root).unwrap();
+        let fixture = Fixture(root);
+        let target = fixture.0.join("target.txt");
+        let icon = fixture.0.join("custom.ico");
+        let shortcut = fixture.0.join("app.lnk");
+        std::fs::write(&target, b"shellwiz icon test").unwrap();
+        std::fs::write(
+            &icon,
+            include_bytes!(concat!(env!("OUT_DIR"), "/ShellWiz.ico")),
+        )
+        .unwrap();
+        let wide = |path: &Path| {
+            path.as_os_str()
+                .encode_wide()
+                .chain([0])
+                .collect::<Vec<_>>()
+        };
+        assert!(unsafe { CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) } >= 0);
+        let _apartment = ComApartment;
+        unsafe {
+            let link: IShellLinkW = CoCreateInstance(
+                &ShellLink,
+                None,
+                windows::Win32::System::Com::CLSCTX_INPROC_SERVER,
+            )
+            .unwrap();
+            link.SetPath(PCWSTR(wide(&target).as_ptr())).unwrap();
+            link.SetIconLocation(PCWSTR(wide(&icon).as_ptr()), 0)
+                .unwrap();
+            let persistence: IPersistFile = link.cast().unwrap();
+            persistence
+                .Save(PCWSTR(wide(&shortcut).as_ptr()), true)
+                .unwrap();
+        }
+        let image = app_icon(&shortcut).expect("extract the stored ICO through a shell link");
+        assert_eq!(image.size, [64, 64]);
+        assert_eq!(image.pixels, app_icon(&icon).unwrap().pixels);
+    }
+
+    #[test]
+    fn resource_icon_supports_large_png_artwork() {
+        use image::ImageEncoder as _;
+
+        let mut png = Vec::new();
+        let rgba = [255, 0, 0, 128].repeat(256 * 256);
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&rgba, 256, 256, image::ExtendedColorType::Rgba8)
+            .unwrap();
+        let image = resource_icon(&png).expect("decode a PNG-compressed Windows icon");
+        assert_eq!(image.size, [80, 80]);
+        assert_eq!(image.pixels[0].to_array(), [128, 0, 0, 128]);
+    }
+
+    #[test]
+    fn large_icons_downsample_in_premultiplied_color() {
+        let stripes = [128, 0, 0, 128, 0, 0, 0, 0].repeat(80 * 80);
+        let image = icon_texture(stripes, [160, 80]).unwrap();
+        assert_eq!(image.size, [80, 40]);
+        assert_eq!(image.pixels[10].to_array(), [64, 0, 0, 64]);
     }
 
     #[test]

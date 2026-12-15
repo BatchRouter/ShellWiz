@@ -1,5 +1,7 @@
 ShellWiz
 Copyright 2026 BatchRouter contributors
 
-ShellWiz uses the CoreWiz UI library, FileWiz and KeyWiz.
+ShellWiz uses the CoreWiz UI library, FileWiz, KeyWiz and the Wiz Sunset
+artwork and identity catalog from DesignWiz.
+https://github.com/BatchRouter/DesignWiz
 Dependency notices and font licenses accompany the distribution in notices/.
