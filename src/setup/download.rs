@@ -465,6 +465,23 @@ mod tests {
     }
 
     #[test]
+    fn taskwiz_archive_prefers_twz_and_accepts_the_long_alias() {
+        let candidates = shellwiz::catalog::desktop_executables("taskwiz", "v0.1.0");
+        for (contents, expected) in [
+            (&["taskwiz.exe", "twz.exe", "README.md"][..], "twz.exe"),
+            (&["taskwiz.exe"][..], "taskwiz.exe"),
+        ] {
+            let stage = Stage::create(&std::env::temp_dir()).unwrap();
+            assert_eq!(
+                extract(test_zip(contents), &stage.0, candidates).unwrap(),
+                Some(PathBuf::from(expected))
+            );
+        }
+        let stage = Stage::create(&std::env::temp_dir()).unwrap();
+        assert!(extract(test_zip(&["README.md"]), &stage.0, candidates).is_err());
+    }
+
+    #[test]
     fn installs_an_older_terminal_package_without_a_desktop_entry() {
         let stage = Stage::create(&std::env::temp_dir()).unwrap();
         let input = test_zip(&["grepwiz.exe"]);

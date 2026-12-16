@@ -457,6 +457,7 @@ mod tests {
             title: format!("Editor document {id}"),
             app: "Editor".into(),
             package: None,
+            sunset_id: None,
             icon: None,
             minimized: false,
         }
@@ -474,6 +475,7 @@ mod tests {
             active: 0,
             icons: &HashMap::new(),
             app_icons: &HashMap::new(),
+            shortcut_ids: &HashMap::new(),
             hotkey: "",
             clock: "",
             date: "",

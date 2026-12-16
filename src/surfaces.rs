@@ -1693,7 +1693,7 @@ fn bar_app(
     if let Some(entry) = app.pin.filter(|entry| {
         filewiz_named(&entry.label)
             || product_named(&entry.label).is_some()
-            || (data.appearance.sunset_icons && crate::sunset::entry_id(entry).is_some())
+            || (data.appearance.sunset_icons && entry_id(entry, data).is_some())
             || data.app_icons.get(&entry.path).is_some_and(|pin| {
                 let task = window.and_then(|task| data.icons.get(&task.id));
                 pin.prefer_pin(task)
@@ -1937,6 +1937,15 @@ fn row_background(painter: &Painter, rect: Rect, response: &Response, selected: 
     }
 }
 
+fn entry_id(entry: &Entry, data: &View<'_>) -> Option<&'static str> {
+    if entry.kind == Kind::App
+        && let Some(id) = data.shortcut_ids.get(&entry.path)
+    {
+        return Some(id);
+    }
+    crate::sunset::entry_id(entry)
+}
+
 fn entry_icon(painter: &Painter, center: Pos2, size: f32, entry: &Entry, data: &View<'_>) {
     let rect = square(center, size);
     if entry.kind == Kind::App && filewiz_named(&entry.label) {
@@ -1949,7 +1958,8 @@ fn entry_icon(painter: &Painter, center: Pos2, size: f32, entry: &Entry, data: &
         painter,
         rect,
         data.appearance.sunset_icons,
-        || crate::sunset::entry_id(entry),
+        entry.kind,
+        || entry_id(entry, data),
         data.app_icons.get(&entry.path),
     ) {
         let (symbol, tint) = match entry.kind {
@@ -1972,7 +1982,8 @@ fn task_icon(painter: &Painter, center: Pos2, size: f32, task: &Task, data: &Vie
         painter,
         rect,
         data.appearance.sunset_icons,
-        || crate::sunset::window_id(&task.app, task.package.as_deref()),
+        Kind::App,
+        || task.sunset_id,
         task.package
             .as_ref()
             .and_then(|path| data.app_icons.get(path))
@@ -2263,6 +2274,7 @@ mod tests {
             title: "App panel".to_owned(),
             app: "Toolkit".to_owned(),
             package: None,
+            sunset_id: None,
             icon: None,
             minimized: false,
         }];
@@ -2276,6 +2288,7 @@ mod tests {
             active: 0,
             icons: &std::collections::HashMap::new(),
             app_icons: &std::collections::HashMap::new(),
+            shortcut_ids: &std::collections::HashMap::new(),
             hotkey: "",
             clock: "",
             date: "",
@@ -2540,6 +2553,7 @@ mod tests {
                 title: "First archive".into(),
                 app: "zipwiz-desktop".into(),
                 package: None,
+                sunset_id: None,
                 icon: None,
                 minimized: false,
             },
@@ -2549,6 +2563,7 @@ mod tests {
                 title: "Second archive".into(),
                 app: "ZipWiz".into(),
                 package: None,
+                sunset_id: None,
                 icon: None,
                 minimized: true,
             },
@@ -2558,6 +2573,7 @@ mod tests {
                 title: "FileWiz".into(),
                 app: "FileWiz".into(),
                 package: None,
+                sunset_id: None,
                 icon: None,
                 minimized: false,
             },
@@ -2567,6 +2583,7 @@ mod tests {
                 title: "Files".into(),
                 app: "Explorer".into(),
                 package: None,
+                sunset_id: None,
                 icon: None,
                 minimized: false,
             },
@@ -2581,6 +2598,7 @@ mod tests {
             active: 0,
             icons: &std::collections::HashMap::new(),
             app_icons: &std::collections::HashMap::new(),
+            shortcut_ids: &std::collections::HashMap::new(),
             hotkey: "",
             clock: "",
             date: "",
