@@ -24,8 +24,6 @@ const MAX_BITMAP_SIZE: i32 = 256;
 /// HICON. Read the identity from the frame, never from a document title.
 pub fn frame_path(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<PathBuf> {
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
-    use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToString};
     use windows::Win32::UI::Shell::PropertiesSystem::{
         IPropertyStore, SHGetPropertyStoreForWindow,
     };
@@ -35,6 +33,15 @@ pub fn frame_path(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<PathBuf>
         .ok()?;
     let _apartment = Apartment;
     let store: IPropertyStore = unsafe { SHGetPropertyStoreForWindow(HWND(hwnd)) }.ok()?;
+    path_from_id(&app_user_model_id(&store)?)
+}
+
+pub fn app_user_model_id(
+    store: &windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore,
+) -> Option<String> {
+    use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+    use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToString};
+
     let mut value = unsafe { store.GetValue(&PKEY_AppUserModel_ID) }.ok()?;
     let mut text = [0u16; 257];
     let converted = unsafe { PropVariantToString(&value, &mut text) };
@@ -42,6 +49,10 @@ pub fn frame_path(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<PathBuf>
     converted.ok()?;
     let end = text.iter().position(|&x| x == 0)?;
     let id = String::from_utf16(&text[..end]).ok()?;
+    (!id.is_empty()).then_some(id)
+}
+
+pub fn path_from_id(id: &str) -> Option<PathBuf> {
     let path = PathBuf::from(format!("{PREFIX}{id}"));
     packaged_address(&path)?;
     Some(path)

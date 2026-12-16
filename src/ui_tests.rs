@@ -109,6 +109,7 @@ impl Launcher {
             active: 0,
             icons: &self.task_icons,
             app_icons: &self.app_icons,
+            shortcut_ids: &HashMap::new(),
             hotkey: "Ctrl+Alt+Space",
             clock: "13:45",
             date: "Mon, 14 Dec",
@@ -174,6 +175,7 @@ fn right_click_over_an_app_beats_the_bar_background_and_hover_only_targets_group
                 title: format!("Document {id}"),
                 app: "Editor".into(),
                 package: None,
+                sunset_id: None,
                 icon: None,
                 minimized: false,
             })
@@ -260,7 +262,7 @@ fn arrow_flyout_switches_views_and_preserves_shortcuts_and_native_tray() {
                     ..Default::default()
                 },
                 |ui| {
-                    action = flyout.show(ui, true, true);
+                    action = flyout.show(ui, true, true, true);
                 },
             );
             (action, output)

@@ -338,8 +338,8 @@ pub(crate) fn control(ui: &Ui, rect: Rect, label: &str, icon: Icon, primary: boo
     );
     res.clicked()
 }
-struct Shortcut {
-    label: &'static str,
+struct Shortcut<'a> {
+    label: &'a str,
     icon: Icon,
     accent: C,
     action: Option<Action>,
@@ -385,12 +385,7 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
             .cloned()
             .map(Action::Launch)
     };
-    let task_wiz = catalog_entry("TaskWiz");
-    let manager = if task_wiz.is_some() {
-        ("TaskWiz", task_wiz)
-    } else {
-        ("Task Manager", catalog_entry("Task Manager"))
-    };
+    let manager = shellwiz::catalog::task_manager(data.apps);
     let shortcuts = [
         Shortcut {
             label: "FileWiz",
@@ -417,10 +412,10 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
             action: Some(Action::KeyWiz),
         },
         Shortcut {
-            label: manager.0,
+            label: manager.map_or("Task Manager", |entry| &entry.label),
             icon: Icon::Application,
             accent: colors().accent,
-            action: manager.1,
+            action: manager.cloned().map(Action::Launch),
         },
         Shortcut {
             label: "Windows tray",
@@ -510,7 +505,7 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
     shortcut_button(ui, row, &exit, hint).then_some(Action::Exit)
 }
 
-fn shortcut_button(ui: &Ui, rect: Rect, item: &Shortcut, hint: Option<&str>) -> bool {
+fn shortcut_button(ui: &Ui, rect: Rect, item: &Shortcut<'_>, hint: Option<&str>) -> bool {
     let available = item.action.is_some();
     let response = ui.interact(
         rect,
@@ -823,7 +818,7 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                 settings_card(
                     ui,
                     "Icon style",
-                    Some("Applies to the taskbar, Start, search and Wiz desktop."),
+                    Some("Applies to the taskbar, Start, search, tray apps and Wiz desktop."),
                     |ui| {
                         wiz_ui::radio_value(ui, &mut m.appearance.sunset_icons, true, "Wiz Sunset");
                         ui.horizontal_wrapped(|ui| {
@@ -850,7 +845,7 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                         );
                     },
                 );
-                ui.label("Wiz apps and unmatched apps keep their own icons.");
+                ui.label("Wiz Sunset keeps the original artwork for other apps and adds a tinted background.");
             }
             "clock" => {
                 settings_card(

@@ -890,15 +890,14 @@ impl App {
         match key {
             Key::Start => self.action(Action::Toggle, ctx),
             Key::FileWiz | Key::TaskManager => {
-                let names = if key == Key::TaskManager {
-                    ["TaskWiz", "Task Manager"]
+                let item = if key == Key::TaskManager {
+                    catalog::task_manager(&self.model.apps)
                 } else {
                     ["FileWiz", "File Explorer"]
-                };
-                let item = names
-                    .iter()
-                    .find_map(|name| self.model.apps.iter().find(|e| e.label == *name))
-                    .cloned();
+                        .iter()
+                        .find_map(|name| self.model.apps.iter().find(|e| e.label == *name))
+                }
+                .cloned();
                 if let Some(item) = item {
                     self.action(Action::Launch(item), ctx)
                 } else {
@@ -1078,6 +1077,7 @@ impl eframe::App for App {
                         title: title.into(),
                         app: "FileWiz".into(),
                         package: None,
+                        sunset_id: None,
                         icon: None,
                         minimized: i == 1,
                     });
@@ -1257,7 +1257,12 @@ impl eframe::App for App {
                 } else if self.model.panel == Panel::TrayApps {
                     action = self
                         .tray_apps
-                        .show(&mut pane, self.model.shared, self.capture)
+                        .show(
+                            &mut pane,
+                            self.model.shared,
+                            self.capture,
+                            self.model.appearance.sunset_icons,
+                        )
                         .or(action);
                 } else if self.model.panel == Panel::Shortcuts {
                     let mut view = self.model.view();

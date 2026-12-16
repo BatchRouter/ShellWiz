@@ -19,8 +19,14 @@ const MAX_SNAPSHOT_BYTES: usize = 256 * 1024;
 const MAX_IMAGE_EDGE: u32 = 256;
 const STATUS_SEPARATORS: [&str; 6] = [" - ", " – ", " — ", ": ", " (", " ["];
 
-pub(super) fn icons(names: &[String]) -> Vec<Option<ColorImage>> {
-    let mut icons = vec![None; names.len()];
+#[derive(Clone, Default)]
+pub(super) struct Artwork {
+    pub image: Option<ColorImage>,
+    pub sunset_id: Option<&'static str>,
+}
+
+pub(super) fn icons(names: &[String]) -> Vec<Artwork> {
+    let mut icons = vec![Artwork::default(); names.len()];
     if names.is_empty() || names.len() > MAX_LIVE_ITEMS {
         return icons;
     }
@@ -36,10 +42,13 @@ pub(super) fn icons(names: &[String]) -> Vec<Option<ColorImage>> {
     };
 
     let mut bytes = vec![0; MAX_SNAPSHOT_BYTES];
-    for (icon, matched) in icons.iter_mut().zip(matches(names, &entries)) {
+    let native = matches(names, &entries, Strength::Executable);
+    let known = matches(names, &entries, Strength::TooltipExact);
+    for ((icon, matched), exact) in icons.iter_mut().zip(native).zip(known) {
+        icon.sunset_id = exact.and_then(|index| entries[index].sunset_id);
         if let Some(index) = matched {
             let key = entries[index].key.as_ptr();
-            *icon = cache
+            icon.image = cache
                 .read_value(key, w!("IconSnapshot"), RRF_RT_REG_BINARY, &mut bytes)
                 .and_then(decode_snapshot);
         }
@@ -112,6 +121,7 @@ struct CacheEntry {
     key: Vec<u16>,
     tooltip: Option<Name>,
     executable: Option<String>,
+    sunset_id: Option<&'static str>,
 }
 
 fn cache_entries(cache: &RegistryKey) -> Option<Vec<CacheEntry>> {
@@ -143,14 +153,24 @@ fn cache_entries(cache: &RegistryKey) -> Option<Vec<CacheEntry>> {
             let tooltip = key
                 .text(w!("InitialTooltip"))
                 .and_then(|text| Name::new(&text));
-            let executable = key
-                .text(w!("ExecutablePath"))
-                .and_then(|text| executable_stem(&text));
+            let target = key.text(w!("ExecutablePath"));
+            let executable = target.as_deref().and_then(executable_stem);
+            let sunset_id = key
+                .text(w!("AppUserModelId"))
+                .as_deref()
+                .and_then(wiz_icons::identity::app)
+                .or_else(|| {
+                    target
+                        .as_deref()
+                        .filter(|_| executable.is_some())
+                        .and_then(wiz_icons::identity::app)
+                });
             if tooltip.is_some() || executable.is_some() {
                 entries.push(CacheEntry {
                     key: name[..=len as usize].to_vec(),
                     tooltip,
                     executable,
+                    sunset_id,
                 });
             }
         }
@@ -271,7 +291,7 @@ fn record_match(best: &mut Option<BestMatch>, strength: Strength, index: usize) 
     }
 }
 
-fn matches(names: &[String], entries: &[CacheEntry]) -> Vec<Option<usize>> {
+fn matches(names: &[String], entries: &[CacheEntry], minimum: Strength) -> Vec<Option<usize>> {
     let mut claims = vec![None; entries.len()];
     let mut selected = Vec::with_capacity(names.len());
     for (row, name) in names.iter().enumerate() {
@@ -279,7 +299,9 @@ fn matches(names: &[String], entries: &[CacheEntry]) -> Vec<Option<usize>> {
         if let Some(name) = Name::new(name) {
             let alias = name.executable_alias();
             for (index, entry) in entries.iter().enumerate() {
-                if let Some(strength) = entry.strength(&name, alias.as_deref()) {
+                if let Some(strength) = entry.strength(&name, alias.as_deref())
+                    && strength >= minimum
+                {
                     record_match(&mut best, strength, index);
                 }
             }
@@ -330,11 +352,33 @@ mod tests {
             key: Vec::new(),
             tooltip: Name::new(tooltip),
             executable: executable_stem(executable),
+            sunset_id: wiz_icons::identity::app(executable),
         }
     }
 
     fn names<const N: usize>(names: [&str; N]) -> [String; N] {
         names.map(String::from)
+    }
+
+    fn native_matches(names: &[String], entries: &[CacheEntry]) -> Vec<Option<usize>> {
+        matches(names, entries, Strength::Executable)
+    }
+
+    #[test]
+    fn themed_identity_requires_a_unique_exact_tooltip_and_known_target() {
+        let entries = [
+            entry("Editor", "notepad.exe"),
+            entry("Notepad", "unrelated.exe"),
+        ];
+        let selected = matches(
+            &names(["Editor", "Editor - Status", "Notepad"]),
+            &entries,
+            Strength::TooltipExact,
+        );
+        let ids = selected
+            .into_iter()
+            .map(|index| index.and_then(|i| entries[i].sunset_id));
+        assert!(ids.eq([Some("notepad"), None, None]));
     }
 
     #[test]
@@ -347,7 +391,7 @@ mod tests {
             entry("Notebook", ""),
         ];
         assert_eq!(
-            matches(
+            native_matches(
                 &names([
                     " chat desk (signed in) ",
                     "Backup - Up to date",
@@ -369,13 +413,16 @@ mod tests {
             entry("Drive (Ready)", ""),
             entry("", "drive.exe"),
         ];
-        assert_eq!(matches(&names(["Drive (Ready)"]), &entries), [Some(1)]);
         assert_eq!(
-            matches(&names(["Drive", "Drive - Busy"]), &entries),
+            native_matches(&names(["Drive (Ready)"]), &entries),
+            [Some(1)]
+        );
+        assert_eq!(
+            native_matches(&names(["Drive", "Drive - Busy"]), &entries),
             [Some(0), None]
         );
         assert_eq!(
-            matches(&names(["DriveManager", "Drive Manager"]), &entries),
+            native_matches(&names(["DriveManager", "Drive Manager"]), &entries),
             [None, None]
         );
     }
@@ -383,12 +430,12 @@ mod tests {
     #[test]
     fn ambiguous_entries_and_live_claims_fall_back() {
         let entries = [entry("Cloud", "first.exe"), entry(" cloud ", "second.exe")];
-        assert_eq!(matches(&names(["Cloud"]), &entries), [None]);
+        assert_eq!(native_matches(&names(["Cloud"]), &entries), [None]);
         assert_eq!(
-            matches(&names(["Cloud - Syncing", "Cloud - Ready"]), &entries[..1]),
+            native_matches(&names(["Cloud - Syncing", "Cloud - Ready"]), &entries[..1]),
             [None, None]
         );
-        assert_eq!(matches(&names(["Cloud (ready)"]), &entries), [None]);
+        assert_eq!(native_matches(&names(["Cloud (ready)"]), &entries), [None]);
     }
 
     fn snapshot(width: u32, pixel: [u8; 4]) -> Vec<u8> {

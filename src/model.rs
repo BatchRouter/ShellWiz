@@ -105,6 +105,7 @@ pub struct View<'a> {
     pub active: isize,
     pub icons: &'a HashMap<isize, NativeIcon>,
     pub app_icons: &'a HashMap<PathBuf, NativeIcon>,
+    pub shortcut_ids: &'a HashMap<PathBuf, &'static str>,
     pub hotkey: &'a str,
     pub clock: &'a str,
     pub date: &'a str,
@@ -409,7 +410,7 @@ impl PinEdit {
 enum Event {
     Apps(Vec<Entry>, Vec<Entry>, bool),
     Tasks(Vec<Task>),
-    Icon(PathBuf, egui::ColorImage),
+    AppArtwork(PathBuf, Option<&'static str>, Option<egui::ColorImage>),
     IconsLoaded,
     Results(u64, Result<Vec<Entry>, String>),
 }
@@ -443,6 +444,7 @@ pub struct Model {
     pub hotkey: String,
     pub notifications: crate::notices::History,
     pub app_icons: HashMap<PathBuf, NativeIcon>,
+    shortcut_ids: HashMap<PathBuf, &'static str>,
     event_rx: Receiver<Event>,
     query_tx: Sender<(u64, String)>,
     query_id: u64,
@@ -574,13 +576,13 @@ fn async_sources(
             ctx.request_repaint();
             if !wallpaper {
                 for (i, path) in paths.into_iter().enumerate() {
-                    let icon = if path.is_absolute() {
-                        tasks::app_icon(&path)
+                    let (shortcut_id, icon) = if path.is_absolute() {
+                        tasks::app_artwork(&path)
                     } else {
-                        crate::package_icon::load(&path)
+                        (None, crate::package_icon::load(&path))
                     };
-                    if let Some(icon) = icon
-                        && tx.send(Event::Icon(path, icon)).is_err()
+                    if (shortcut_id.is_some() || icon.is_some())
+                        && tx.send(Event::AppArtwork(path, shortcut_id, icon)).is_err()
                     {
                         break;
                     }
@@ -692,6 +694,7 @@ impl Model {
             hotkey: String::new(),
             notifications: Default::default(),
             app_icons: HashMap::new(),
+            shortcut_ids: HashMap::new(),
             persist: !verify,
         }
     }
@@ -708,6 +711,7 @@ impl Model {
             icons: &self.icons,
             hotkey: &self.hotkey,
             app_icons: &self.app_icons,
+            shortcut_ids: &self.shortcut_ids,
             clock: &self.clock,
             date: &self.date,
             panel: self.panel,
@@ -914,9 +918,14 @@ impl Model {
                     }
                 }
                 Event::IconsLoaded => self.icons_loaded = true,
-                Event::Icon(path, image) => {
-                    self.app_icons
-                        .insert(path, NativeIcon::new(Arc::new(image)));
+                Event::AppArtwork(path, shortcut_id, image) => {
+                    if let Some(id) = shortcut_id {
+                        self.shortcut_ids.insert(path.clone(), id);
+                    }
+                    if let Some(image) = image {
+                        self.app_icons
+                            .insert(path, NativeIcon::new(Arc::new(image)));
+                    }
                 }
                 Event::Tasks(mut fresh) => {
                     for task in &mut fresh {
@@ -1056,6 +1065,7 @@ mod tests {
             app: "Browser".into(),
             title: "My page".into(),
             package: None,
+            sunset_id: None,
             icon: None,
             minimized: false,
         }];

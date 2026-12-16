@@ -2,34 +2,64 @@
 //! Each cached image is rendered at its destination's physical size.
 use crate::catalog::{Entry, Kind};
 use eframe::egui::{
-    Color32, ColorImage, Context, Id, Painter, Pos2, Rect, TextureHandle, TextureOptions, Vec2,
-    pos2,
+    Color32, ColorImage, Context, Id, Painter, Pos2, Rect, Stroke, StrokeKind, TextureHandle,
+    TextureOptions, Vec2, pos2,
 };
-use std::{cell::RefCell, sync::Arc};
+use std::{
+    cell::{OnceCell, RefCell},
+    sync::Arc,
+};
 use wiz_icons::identity;
 
-pub fn window_id(app: &str, package: Option<&std::path::Path>) -> Option<&'static str> {
-    match package {
-        Some(path) => identity::app(path.to_str()?),
-        None => identity::app(app),
+pub fn window_id(
+    executable: Option<&std::path::Path>,
+    package: Option<&std::path::Path>,
+) -> Option<&'static str> {
+    package
+        .and_then(|path| identity::app(path.to_str()?))
+        .or_else(|| identity::app(executable?.to_str()?))
+}
+
+pub fn shortcut_id(
+    target: Option<&std::path::Path>,
+    app_id: Option<&str>,
+    arguments: &str,
+) -> Option<&'static str> {
+    if let Some(app_id) = app_id {
+        return identity::app(app_id);
     }
+    let id = window_id(target, None)?;
+    for arg in arguments
+        .split_whitespace()
+        .map(|arg| arg.trim_matches('"'))
+    {
+        let arg = arg.to_ascii_lowercase();
+        if id == "explorer" && arg.starts_with(r"shell:appsfolder") {
+            return identity::app(&arg);
+        }
+        let (switch, _) = arg.split_once('=').unwrap_or((&arg, ""));
+        if matches!(switch, "--app" | "--app-id") || (id == "steam" && arg.starts_with("steam://"))
+        {
+            return None;
+        }
+    }
+    Some(id)
 }
 
 pub fn entry_id(entry: &Entry) -> Option<&'static str> {
     let path = entry.path.to_string_lossy();
     match entry.kind {
-        Kind::App => identity::app(&path).or_else(|| {
-            // A packaged app has an unambiguous identity. Its localized title
-            // can coincide with an entirely different Windows utility.
-            if path
-                .get(..6)
-                .is_some_and(|p| p.eq_ignore_ascii_case("shell:"))
+        Kind::App => {
+            if entry
+                .path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
             {
-                None
-            } else {
-                identity::app(&entry.label)
+                // App shortcuts are identified by their stored target on the artwork worker.
+                return None;
             }
-        }),
+            identity::app(&path)
+        }
         Kind::File => Some(identity::file(&path)),
         Kind::Folder => {
             let named = identity::folder(&entry.label);
@@ -89,20 +119,42 @@ pub fn paint_item(
     painter: &Painter,
     rect: Rect,
     enabled: bool,
+    kind: Kind,
     identify: impl FnOnce() -> Option<&'static str>,
     native: Option<&NativeIcon>,
 ) -> bool {
-    if enabled
-        && let Some(id) = identify()
-        && paint(painter, rect, id)
-    {
-        return true;
+    if enabled {
+        let id = identify();
+        let painted = if kind == Kind::App {
+            paint_sunset_app(painter, rect, id, native)
+        } else {
+            id.is_some_and(|id| paint(painter, rect, id))
+        };
+        if painted {
+            return true;
+        }
     }
     if let Some(texture) = native {
         texture.paint(painter, rect);
         return true;
     }
     enabled && paint(painter, rect, "app")
+}
+
+pub fn paint_sunset_app(
+    painter: &Painter,
+    rect: Rect,
+    id: Option<&'static str>,
+    native: Option<&NativeIcon>,
+) -> bool {
+    if id.is_some_and(|id| paint(painter, rect, id)) {
+        return true;
+    }
+    if let Some(icon) = native {
+        icon.paint_tile(painter, rect);
+        return true;
+    }
+    false
 }
 
 pub fn paint(painter: &Painter, rect: Rect, id: &'static str) -> bool {
@@ -135,6 +187,7 @@ pub fn paint(painter: &Painter, rect: Rect, id: &'static str) -> bool {
 pub struct NativeIcon {
     source: Arc<ColorImage>,
     sizes: RefCell<Sizes>,
+    light_tile: OnceCell<bool>,
 }
 
 impl NativeIcon {
@@ -142,6 +195,7 @@ impl NativeIcon {
         Self {
             source,
             sizes: RefCell::default(),
+            light_tile: OnceCell::new(),
         }
     }
     pub fn refresh(&mut self, image: &Arc<ColorImage>) {
@@ -164,12 +218,68 @@ impl NativeIcon {
         self.sizes.borrow_mut().insert(edge, texture.clone());
         texture
     }
+    // Retain the tray's native snapshot dimensions when Windows defaults are selected.
+    pub fn paint_tray_snapshot(&self, painter: &Painter, rect: Rect) {
+        let edge = self.source.width().max(self.source.height());
+        let texture = self.texture(painter.ctx(), edge);
+        painter.image(
+            texture.id(),
+            rect,
+            Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    }
+
+    fn paint_tile(&self, painter: &Painter, rect: Rect) {
+        if !painter.is_visible() || !painter.clip_rect().intersects(rect) {
+            return;
+        }
+        let scale = painter.pixels_per_point();
+        let edge = pixels(rect, scale);
+        let padding = scale.round() as usize;
+        let glyph_edge = edge.saturating_sub(2 * padding.max(1)).max(1);
+        let tile = pixel_rect(rect.center(), [edge, edge], scale);
+        let radius = (tile.width() * 0.22).round();
+        let light = *self.light_tile.get_or_init(|| dark_art(&self.source));
+        let (fill, edge_light) = if light {
+            (
+                Color32::from_rgba_unmultiplied(188, 176, 214, 188),
+                Color32::from_rgba_unmultiplied(255, 229, 218, 112),
+            )
+        } else {
+            (
+                Color32::from_rgba_unmultiplied(53, 47, 72, 218),
+                Color32::from_rgba_unmultiplied(231, 173, 163, 90),
+            )
+        };
+        painter.rect_filled(tile, radius, fill);
+        painter.rect_stroke(
+            tile,
+            radius,
+            Stroke::new(1.0 / scale, edge_light),
+            StrokeKind::Inside,
+        );
+        let texture = self.texture(painter.ctx(), glyph_edge);
+        draw(painter, rect.center(), &texture);
+    }
+
     fn paint(&self, painter: &Painter, rect: Rect) {
         if painter.clip_rect().intersects(rect) {
             let texture = self.texture(painter.ctx(), pixels(rect, painter.pixels_per_point()));
             draw(painter, rect.center(), &texture);
         }
     }
+}
+
+fn dark_art(source: &ColorImage) -> bool {
+    let (mut luma, mut coverage) = (0_u64, 0_u64);
+    for pixel in &source.pixels {
+        // ColorImage RGB is premultiplied. Transparent pixels carry no weight.
+        let [r, g, b, a] = pixel.to_array().map(u64::from);
+        luma += 54 * r + 183 * g + 19 * b;
+        coverage += a;
+    }
+    luma * 255 < 90 * 256 * coverage
 }
 
 fn resized(source: Arc<ColorImage>, edge: usize) -> Arc<ColorImage> {
@@ -243,6 +353,7 @@ mod tests {
                 painter,
                 rect,
                 true,
+                Kind::App,
                 || Some("notepad"),
                 Some(&native)
             ));
@@ -251,14 +362,91 @@ mod tests {
                 painter,
                 rect,
                 false,
+                Kind::App,
                 || panic!("native mode ran lookup"),
                 Some(&native)
             ));
             assert!(native.sizes.borrow().at(26).is_some());
-            assert!(paint_item(painter, rect, true, || None, Some(&native)));
-            assert!(!paint_item(painter, rect, false, || None, None));
+            assert!(paint_item(
+                painter,
+                rect,
+                true,
+                Kind::App,
+                || None,
+                Some(&native)
+            ));
+            assert!(native.sizes.borrow().at(24).is_some());
+            assert!(!paint_item(painter, rect, false, Kind::App, || None, None));
         });
     }
+    #[test]
+    fn native_tile_adds_contrast_without_recoloring_the_glyph() {
+        let ctx = Context::default();
+        let color = Color32::from_rgb(12, 72, 35);
+        let native = NativeIcon::new(Arc::new(ColorImage::filled([48, 24], color)));
+        let area = Rect::from_min_size(pos2(32., 32.), Vec2::splat(26.));
+        for (enabled, kind, id, tile) in [
+            (false, Kind::App, None, false),
+            (true, Kind::Folder, None, false),
+            (true, Kind::File, None, false),
+            (true, Kind::App, Some("notepad"), false),
+            (true, Kind::App, None, true),
+        ] {
+            let frame = ctx.run_ui(Default::default(), |ui| {
+                assert!(paint_item(
+                    ui.painter(),
+                    area,
+                    enabled,
+                    kind,
+                    || id,
+                    Some(&native)
+                ));
+            });
+            let has_tile = frame.shapes.iter().any(|shape| {
+                matches!(&shape.shape, eframe::egui::Shape::Rect(rect) if rect.rect == area)
+            });
+            assert_eq!(has_tile, tile);
+        }
+
+        let texture = native.sizes.borrow().at(24).unwrap();
+        assert_eq!(texture.size(), [24, 12]);
+        assert_eq!(native.light_tile.get(), Some(&true));
+        assert!(
+            resized(native.source.clone(), 24)
+                .pixels
+                .iter()
+                .all(|&pixel| pixel == color)
+        );
+    }
+
+    #[test]
+    fn shortcut_app_sources_take_priority_over_host_executables() {
+        use std::path::Path;
+        let edge = Some(Path::new("msedge.exe"));
+        let steam = Some(Path::new("steam.exe"));
+        let explorer = Some(Path::new("explorer.exe"));
+        assert_eq!(shortcut_id(edge, None, ""), Some("edge"));
+        assert_eq!(shortcut_id(edge, None, "--app-id=123"), None);
+        assert_eq!(shortcut_id(edge, Some("Contoso.WebApp"), ""), None);
+        assert_eq!(shortcut_id(steam, None, "-silent"), Some("steam"));
+        assert_eq!(
+            shortcut_id(steam, None, r#""steam://rungameid/1234""#),
+            None
+        );
+        assert_eq!(
+            shortcut_id(
+                explorer,
+                None,
+                r"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"
+            ),
+            Some("chatgpt")
+        );
+        assert_eq!(
+            shortcut_id(edge, Some("OpenAI.Codex_2p2nqsd0c76g0!App"), ""),
+            Some("chatgpt")
+        );
+    }
+
     #[test]
     fn exact_physical_size_at_fractional_zoom() {
         let area = Rect::from_center_size(pos2(30.3, 25.7), Vec2::splat(26.0));
@@ -311,10 +499,38 @@ mod tests {
     }
 
     #[test]
+    fn chatgpt_and_steam_resolve_from_app_sources_without_window_titles() {
+        use std::path::Path;
+        let chatgpt = Path::new(r"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App");
+        let steam = Path::new(r"C:\Program Files (x86)\Steam\steam.exe");
+        assert_eq!(window_id(None, Some(chatgpt)), Some("chatgpt"));
+        assert_eq!(window_id(Some(steam), None), Some("steam"));
+        assert_eq!(
+            window_id(Some(Path::new("SteamWebHelper.exe")), None),
+            Some("steam")
+        );
+        let entry = |label: &str, path: &Path| Entry {
+            label: label.into(),
+            path: path.into(),
+            kind: Kind::App,
+        };
+        assert_eq!(entry_id(&entry("AI client", chatgpt)), Some("chatgpt"));
+        assert_eq!(entry_id(&entry("Game client", steam)), Some("steam"));
+        assert_eq!(
+            entry_id(&entry("ChatGPT", Path::new("unrelated.exe"))),
+            None
+        );
+        assert_eq!(
+            entry_id(&entry("Steam", Path::new("steam://rungameid/1234"))),
+            None
+        );
+    }
+
+    #[test]
     fn known_entries_and_unrelated_brands() {
         assert_eq!(
             window_id(
-                "ApplicationFrameHost",
+                Some(std::path::Path::new("ApplicationFrameHost.exe")),
                 Some(std::path::Path::new(
                     r"shell:AppsFolder\Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI"
                 ))
@@ -323,12 +539,15 @@ mod tests {
         );
         assert_eq!(
             window_id(
-                "Photos",
+                Some(std::path::Path::new("ApplicationFrameHost.exe")),
                 Some(std::path::Path::new(r"shell:AppsFolder\ThirdParty_123!App"))
             ),
             None
         );
-        assert_eq!(window_id("Notepad", None), Some("notepad"));
+        assert_eq!(
+            window_id(Some(std::path::Path::new("notepad.exe")), None),
+            Some("notepad")
+        );
         let check = |label: &str, path: &str, kind| {
             entry_id(&Entry {
                 label: label.into(),
@@ -350,7 +569,11 @@ mod tests {
         );
         assert_eq!(check("Report", "Report.PDF", Kind::File), Some("file-pdf"));
         assert_eq!(check("Notepad++", "Notepad++.lnk", Kind::App), None);
-        assert_eq!(check("Google Chrome", "chrome.exe", Kind::App), None);
+        assert_eq!(
+            check("Google Chrome", "chrome.exe", Kind::App),
+            Some("chrome")
+        );
+        assert_eq!(check("New Browser", "my-chrome.exe", Kind::App), None);
         assert_eq!(
             check("Photos", r"shell:AppsFolder\ThirdParty_123!App", Kind::App),
             None

@@ -38,7 +38,7 @@ struct DesktopTool {
     name: &'static str,
     executables: &'static [&'static str],
     desktop_since: [u64; 3],
-    desktop_subcommand: bool,
+    desktop_subcommands: &'static [&'static str],
 }
 
 impl DesktopTool {
@@ -53,29 +53,36 @@ impl DesktopTool {
             name,
             executables,
             desktop_since,
-            desktop_subcommand: false,
+            desktop_subcommands: &[],
         }
     }
 
-    const fn with_desktop_subcommand(mut self) -> Self {
-        self.desktop_subcommand = true;
+    const fn with_desktop_subcommands(mut self, names: &'static [&'static str]) -> Self {
+        self.desktop_subcommands = names;
         self
     }
 }
 
 const DESKTOP_TOOLS: &[DesktopTool] = &[
     DesktopTool::new("apiwiz", "ApiWiz", &["awz.exe", "apiwiz.exe"], [0, 0, 0])
-        .with_desktop_subcommand(),
-    DesktopTool::new("benchwiz", "BenchWiz", &["bwiz.exe"], [0, 2, 0]).with_desktop_subcommand(),
+        .with_desktop_subcommands(&["awz.exe"]),
+    DesktopTool::new("benchwiz", "BenchWiz", &["bwiz.exe"], [0, 2, 0])
+        .with_desktop_subcommands(&["bwiz.exe"]),
     DesktopTool::new("copywiz", "CopyWiz", &["copywiz-desktop.exe"], [0, 5, 0]),
     DesktopTool::new("diskwiz", "DiskWiz", &["dwz.exe", "diskwiz.exe"], [0, 0, 0])
-        .with_desktop_subcommand(),
-    DesktopTool::new("grepwiz", "GrepWiz", &["gwz.exe"], [0, 2, 0]).with_desktop_subcommand(),
-    DesktopTool::new("hashwiz", "HashWiz", &["hwz.exe"], [0, 2, 0]).with_desktop_subcommand(),
-    DesktopTool::new("mcpwiz", "McpWiz", &["mwz.exe"], [0, 3, 0]).with_desktop_subcommand(),
+        .with_desktop_subcommands(&["dwz.exe"]),
+    DesktopTool::new("grepwiz", "GrepWiz", &["gwz.exe"], [0, 2, 0])
+        .with_desktop_subcommands(&["gwz.exe"]),
+    DesktopTool::new("hashwiz", "HashWiz", &["hwz.exe"], [0, 2, 0])
+        .with_desktop_subcommands(&["hwz.exe"]),
+    DesktopTool::new("mcpwiz", "McpWiz", &["mwz.exe"], [0, 3, 0])
+        .with_desktop_subcommands(&["mwz.exe"]),
     DesktopTool::new(SEARCHWIZ_TOOL, "SearchWiz", &[SEARCHWIZ_EXE], [0, 0, 0]),
     DesktopTool::new("spacewiz", "SpaceWiz", &["spacewiz.exe"], [0, 0, 0]),
-    DesktopTool::new("watchwiz", "WatchWiz", &["wwz.exe"], [0, 2, 0]).with_desktop_subcommand(),
+    DesktopTool::new("taskwiz", "TaskWiz", &["twz.exe", "taskwiz.exe"], [0, 1, 0])
+        .with_desktop_subcommands(&["twz.exe", "taskwiz.exe"]),
+    DesktopTool::new("watchwiz", "WatchWiz", &["wwz.exe"], [0, 2, 0])
+        .with_desktop_subcommands(&["wwz.exe"]),
     DesktopTool::new("zipwiz", "ZipWiz", &["zipwiz-desktop.exe"], [0, 0, 0]),
 ];
 
@@ -94,7 +101,8 @@ fn desktop_arguments(path: &Path) -> &'static [&'static str] {
     if path.file_name().is_some_and(|name| {
         DESKTOP_TOOLS
             .iter()
-            .any(|tool| tool.desktop_subcommand && name.eq_ignore_ascii_case(tool.executables[0]))
+            .flat_map(|tool| tool.desktop_subcommands)
+            .any(|executable| name.eq_ignore_ascii_case(executable))
     }) {
         &["desktop"]
     } else {
@@ -147,7 +155,6 @@ pub fn apps() -> Vec<Entry> {
         for (label, binary) in [
             ("FindWiz", "FindWiz/findwiz.exe"),
             ("FindWiz", "SearchWiz/findwiz.exe"),
-            ("TaskWiz", "TaskWiz/taskwiz.exe"),
         ] {
             add_executable(&mut entries, label, programs.join(binary));
         }
@@ -170,7 +177,9 @@ pub fn apps() -> Vec<Entry> {
     }
     if let Some(system) = known_folder(&FOLDERID_System) {
         add_executable(&mut entries, "Notepad", system.join("notepad.exe"));
-        add_executable(&mut entries, "Task Manager", system.join("Taskmgr.exe"));
+    }
+    if let Some(manager) = native_task_manager() {
+        add_app(&mut entries, manager.label, manager.path);
     }
 
     for folder in [&FOLDERID_Programs, &FOLDERID_CommonPrograms] {
@@ -196,6 +205,22 @@ pub fn apps() -> Vec<Entry> {
     entries.into_values().collect()
 }
 
+pub fn task_manager(apps: &[Entry]) -> Option<&Entry> {
+    ["TaskWiz", "Task Manager"].into_iter().find_map(|name| {
+        apps.iter()
+            .find(|entry| entry.kind == Kind::App && entry.label.eq_ignore_ascii_case(name))
+    })
+}
+
+fn native_task_manager() -> Option<Entry> {
+    let path = known_folder(&FOLDERID_System)?.join("Taskmgr.exe");
+    path.is_file().then(|| Entry {
+        label: "Task Manager".into(),
+        path,
+        kind: Kind::App,
+    })
+}
+
 pub fn places() -> Vec<Entry> {
     [
         ("Home", &FOLDERID_Profile),
@@ -219,6 +244,18 @@ pub fn places() -> Vec<Entry> {
 }
 
 pub fn launch(entry: &Entry) -> Result<(), String> {
+    launch_entry(entry).or_else(|error| {
+        if entry.kind == Kind::App
+            && entry.label.eq_ignore_ascii_case("TaskWiz")
+            && let Some(manager) = native_task_manager()
+        {
+            return launch_entry(&manager);
+        }
+        Err(error)
+    })
+}
+
+fn launch_entry(entry: &Entry) -> Result<(), String> {
     let mut path: Vec<u16> = entry.path.as_os_str().encode_wide().collect();
     if !valid_path(entry) || path.contains(&0) {
         return Err("The selected item has an invalid path.".into());
@@ -816,6 +853,7 @@ mod tests {
             ("grepwiz", "v0.2.0", "gwz.exe"),
             ("hashwiz", "v0.2.0", "hwz.exe"),
             ("mcpwiz", "v0.3.0", "mwz.exe"),
+            ("taskwiz", "v0.1.0", "twz.exe"),
             ("watchwiz", "v0.2.0", "wwz.exe"),
         ] {
             assert_eq!(desktop_executables(id, tag).first(), Some(&executable));
@@ -828,6 +866,16 @@ mod tests {
         );
         assert!(desktop_executables("copywiz", "v0.4.1").is_empty());
         assert!(desktop_executables("mcpwiz", "v0.2.1").is_empty());
+        assert_eq!(
+            desktop_executables("taskwiz", "v0.1.0"),
+            &["twz.exe", "taskwiz.exe"]
+        );
+        assert!(desktop_executables("taskwiz", "v0.0.9").is_empty());
+        assert!(
+            desktop_command(Path::new("TaskWiz.EXE"))
+                .get_args()
+                .eq(["desktop"])
+        );
         for executable in [
             "apiwiz.exe",
             "diskwiz.exe",
@@ -837,6 +885,34 @@ mod tests {
         ] {
             assert_eq!(desktop_command(Path::new(executable)).get_args().len(), 0);
         }
+    }
+
+    #[test]
+    fn managed_taskwiz_is_preferred_and_missing_install_falls_back() {
+        let fixture = ManagedFixture::new();
+        let directory = fixture.write("taskwiz", "v0.1.0", "twz.exe", &"c".repeat(64));
+        let executable = directory.join("twz.exe");
+        fs::write(&executable, b"fixture").unwrap();
+        let root = managed_tools_root(&fixture.0).unwrap();
+        let native = Entry {
+            label: "Task Manager".into(),
+            path: r"C:\Windows\System32\Taskmgr.exe".into(),
+            kind: Kind::App,
+        };
+        let choose_manager = || {
+            let mut apps = vec![native.clone()];
+            if let Some(tool) = latest_managed_app(&root, "taskwiz") {
+                apps.push(Entry {
+                    label: "TaskWiz".into(),
+                    path: tool.launch_path,
+                    kind: Kind::App,
+                });
+            }
+            task_manager(&apps).unwrap().path.clone()
+        };
+        assert_eq!(choose_manager(), executable);
+        fs::remove_file(executable).unwrap();
+        assert_eq!(choose_manager(), native.path);
     }
 
     #[test]

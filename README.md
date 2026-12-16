@@ -12,24 +12,24 @@ Open the file with [ExeWiz](https://github.com/BatchRouter/ExeWiz). StartWiz ope
 
 ---
 
-**Windows 11 x64 · v0.1.12 preview**
+**Windows 11 x64 · v0.1.13 preview**
 
 If ShellWiz is already running, open its taskbar chevron and choose **Exit ShellWiz** before updating. Run in PowerShell from the folder where you want the preview files.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.12-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
+    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.13-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
     $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
-    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.12/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
-    $expected = 'cf41f02b936a7aa676571e582cc0133d736ea8ab9d3ac4d1b429c4d88f38993d'
+    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.13/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
+    $expected = '32e09659d58ab6c26c946ca087d754f5deb45f74075b6e190a6e6227250fd3f7'
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
     Expand-Archive -LiteralPath $zip -DestinationPath $folder
     & (Join-Path $folder 'ShellWizSetup.exe')
 }
 ```
 
-Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.12/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.12/SHA256SUMS)
+Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.13/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.13/SHA256SUMS)
 
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
@@ -64,15 +64,15 @@ Right-click Start or press **Ctrl+Alt+I** with the default KeyWiz shortcuts. She
 - **Themes** offers Sky, Teal, Mint, Moss, Gold, Amber, Coral and Rose. The first regular launch chooses Sky if this account has no saved preference. Selecting a palette immediately updates ShellWiz. Compatible Wiz apps check for changes about once a second. Choose **Use each app’s original colors** to return to product colors across launches.
 - **Taskbar** controls the Start icon, alignment, search box and pinned apps. **Clock** controls date visibility and time format. **Desktop** controls the independent desktop wallpaper and widgets. **Shortcuts** opens KeyWiz and provides SearchWiz and snap options where available.
 - **Windows shell** shows who owns this taskbar and which sign-in policy Windows has applied. Turn off **Replace Windows taskbar** for compatibility with tools that expect the original bar to stay visible. This choice follows you across displays. Resetting appearance leaves it alone.
-- **Icons** switches between Wiz Sunset and Windows defaults. [Wiz Sunset](https://batchrouter.github.io/DesignWiz/#wiz-sunset) uses multicolor vector artwork for recognized apps, files and folders in Start, taskbar groups, search and Wiz desktop shortcuts. It is on by default. Wiz products retain their own marks. Unrecognized apps keep native icons where available.
-- Wiz apps use multicolor Sunset product icons at the current display scale. ShellWiz requests larger icons from Windows and scales them to the screen's pixel density. An app that only provides small artwork can still look soft. These settings leave Windows resources, other launchers and file associations unchanged. [Download the SVG and Windows ICO pack](https://github.com/BatchRouter/DesignWiz/releases/download/v0.5.0/Wiz-Sunset-0.5.0.zip) to customize shortcuts separately.
+- **Icons** switches between Wiz Sunset and Windows defaults. [Wiz Sunset](https://batchrouter.github.io/DesignWiz/#wiz-sunset) uses multicolor vector artwork for recognized apps, files and folders in Start, taskbar groups, search and Wiz desktop shortcuts. It is on by default. Wiz products retain their own marks. ChatGPT, Steam, Discord, Slack, Chrome and other recognized apps have dedicated artwork. Unrecognized apps keep their native artwork on a rounded tile in Sunset mode. Choose Windows defaults to keep the original rendering.
+- Wiz apps use multicolor Sunset product icons at the current display scale. ShellWiz requests larger icons from Windows and scales them to the screen's pixel density. An app that only provides small artwork can still look soft. These settings leave Windows resources, other launchers and file associations unchanged. [Download the SVG and Windows ICO pack](https://github.com/BatchRouter/DesignWiz/releases/download/v0.6.0/Wiz-Sunset-0.6.0.zip) to customize shortcuts separately.
 - The preference lives in `%LOCALAPPDATA%\ShellWiz\theme.txt`. This feature uses the shared [CoreWiz](https://github.com/BatchRouter/CoreWiz) 0.2 theme API. Older apps need an update to follow ShellWiz. Logos and status warnings keep their identifying colors. Windows and third-party applications keep their own colors.
 
 ## Setup
 
 Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. It leaves sign-in and startup alone. Close running Wiz programs before updating them. Setup refuses to replace files it cannot match to the previous install.
 
-Optional downloads start unchecked. Setup asks GitHub for each selected BatchRouter project's latest stable Windows x64 ZIP. It checks the size and published SHA-256 digest and stages files under `Tools\<product>\<version>`. Existing standalone installations stay in place. The digest checks the download against release metadata. These local builds are unsigned. Restart ShellWiz to discover downloaded desktop apps. Find command-line tools in the install folder. TaskWiz has no verified public package yet. The shortcuts panel uses Windows Task Manager when TaskWiz is unavailable.
+Optional downloads start unchecked. Setup asks GitHub for each selected BatchRouter project's latest stable Windows x64 ZIP. It checks the size and published SHA-256 digest and stages files under `Tools\<product>\<version>`. Existing standalone installations stay in place. The digest checks the download against release metadata. These local builds are unsigned. Restart ShellWiz to discover downloaded desktop apps. Find command-line tools in the install folder. Select [TaskWiz](https://github.com/BatchRouter/TaskWiz) in Setup to add the desktop task manager. Its terminal command is `twz`. The shortcuts panel falls back to Windows Task Manager when TaskWiz is unavailable.
 
 Setup can open the desktop in the installed versions of ApiWiz, BenchWiz, CopyWiz, DiskWiz, GrepWiz, HashWiz, McpWiz, SearchWiz, SpaceWiz, WatchWiz and ZipWiz. Earlier terminal-only releases can still be installed and accessed from their install folders.
 
@@ -181,6 +181,8 @@ Standalone mode uses the Windows multi-display preference and defaults to all di
 The registration path uses the undocumented User32 export `SetShellWindow` and checks [GetShellWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getshellwindow). Windows updates may change availability. The launcher declines to take over an occupied desktop.
 
 ### Prototype boundaries
+
+See the [Explorer replacement checklist](docs/explorer-readiness.md) for the sign-in, recovery and compatibility checks still needed.
 
 - The shared taskbar can appear on multiple displays. Fullscreen apps hide the bar on the display they cover. Move to that display’s bottom edge to reveal it. The separate experimental desktop still has one primary taskbar and a background covering the virtual display area.
 - The shared taskbar relies on Explorer for Windows notifications, tray apps and standard shortcuts. Jump lists, a standalone tray host, native task view, shell extensions and full Explorer compatibility are unfinished. Some Windows shortcuts, startup integrations and brokered apps can behave differently without Explorer.
