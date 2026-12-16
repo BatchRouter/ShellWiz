@@ -13,7 +13,9 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::{Duration, Instant};
 
 use eframe::egui::ColorImage;
-use windows_sys::Win32::Foundation::{CloseHandle, FreeLibrary, HMODULE, HRSRC, HWND, LPARAM};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_SUCCESS, FreeLibrary, HMODULE, HRSRC, HWND, LPARAM,
+};
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection,
@@ -22,6 +24,7 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_REPARSE_POINT, GetDriveTypeW, WIN32_FIND_DATAW,
 };
+use windows_sys::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
 use windows_sys::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
     CoInitializeEx, CoUninitialize, STGM_READ,
@@ -71,6 +74,7 @@ pub struct Task {
     pub title: String,
     pub app: String,
     pub package: Option<PathBuf>,
+    pub sunset_id: Option<&'static str>,
     pub icon: Option<Arc<ColorImage>>,
     pub minimized: bool,
 }
@@ -171,9 +175,9 @@ pub fn scan() -> Vec<Task> {
             None
         };
         let app_pid = app_window.map_or(pid, window_pid);
-        let executable = executables
+        let (executable, process_package) = executables
             .entry(app_pid)
-            .or_insert_with(|| process_executable(app_pid));
+            .or_insert_with(|| process_paths(app_pid));
         let name = executable.as_ref().map(|path| path.to_string_lossy());
         let Some(app) = task_app(name.as_deref().and_then(executable_stem), &title) else {
             continue;
@@ -184,7 +188,9 @@ pub fn scan() -> Vec<Task> {
             crate::package_icon::frame_path(hwnd)
         } else {
             None
-        };
+        }
+        .or_else(|| process_package.clone());
+        let sunset_id = crate::sunset::window_id(executable.as_deref(), package.as_deref());
         pending.push((
             Task {
                 id: hwnd as isize,
@@ -192,6 +198,7 @@ pub fn scan() -> Vec<Task> {
                 title,
                 app,
                 package,
+                sunset_id,
                 icon: None,
                 minimized: unsafe { IsIconic(hwnd) } != 0,
             },
@@ -251,7 +258,7 @@ pub fn scan() -> Vec<Task> {
     });
 
     FILE_ICONS.with_borrow_mut(|file_icons| {
-        let path_for = |pid: Option<u32>| executables.get(&pid?).and_then(Option::as_deref);
+        let path_for = |pid: Option<u32>| executables.get(&pid?)?.0.as_deref();
         if file_icons.is_none()
             && pending.iter().any(|(task, _, pid)| {
                 icon_edge(task.icon.as_deref()) < PREFERRED_ICON_EDGE && path_for(*pid).is_some()
@@ -517,7 +524,8 @@ pub(crate) fn relaunch_entry(task: &Task) -> Option<crate::catalog::Entry> {
     {
         return None;
     }
-    let path = process_executable(task.pid)?;
+    let (path, _) = process_paths(task.pid);
+    let path = path?;
     let stem = path.file_stem()?.to_str()?;
     if window_pid(hwnd) != task.pid
         || !path.is_absolute()
@@ -543,19 +551,29 @@ pub(crate) fn relaunch_entry(task: &Task) -> Option<crate::catalog::Entry> {
     })
 }
 
-fn process_executable(pid: u32) -> Option<PathBuf> {
+fn process_paths(pid: u32) -> (Option<PathBuf>, Option<PathBuf>) {
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if process.is_null() {
-        return None;
+        return (None, None);
     }
     let mut path = [0u16; 2048];
     let mut length = path.len() as u32;
     let result = unsafe { QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut length) };
+    let executable =
+        (result != 0).then(|| PathBuf::from(OsString::from_wide(&path[..length as usize])));
+    let mut id = [0u16; 257];
+    let mut length = id.len() as u32;
+    let status = unsafe { GetApplicationUserModelId(process, &mut length, id.as_mut_ptr()) };
     unsafe { CloseHandle(process) };
-    if result == 0 {
-        return None;
-    }
-    Some(PathBuf::from(OsString::from_wide(&path[..length as usize])))
+    let package = if status == ERROR_SUCCESS {
+        id.iter()
+            .position(|&unit| unit == 0)
+            .and_then(|end| String::from_utf16(&id[..end]).ok())
+            .and_then(|id| crate::package_icon::path_from_id(&id))
+    } else {
+        None
+    };
+    (executable, package)
 }
 
 fn executable_stem(path: &str) -> Option<&str> {
@@ -576,6 +594,7 @@ fn display_name(executable: &str) -> String {
         "firefox" => "Firefox",
         "msedge" => "Microsoft Edge",
         "windowsterminal" => "Windows Terminal",
+        "twz" | "taskwiz" => "TaskWiz",
         _ => executable,
     }
     .to_owned()
@@ -584,12 +603,17 @@ fn display_name(executable: &str) -> String {
 /// Extracts an icon from a local installed app or its Start menu shortcut.
 /// Call this on a background worker. Shortcut lookup initializes COM as an STA
 /// for the call and supports workers already initialized as an STA.
-pub fn app_icon(path: &Path) -> Option<ColorImage> {
+fn app_icon(path: &Path) -> Option<ColorImage> {
+    app_artwork(path).1
+}
+
+pub fn app_artwork(path: &Path) -> (Option<&'static str>, Option<ColorImage>) {
     if has_extension(path, "lnk") {
-        let link_path = local_icon_file(path)?;
-        return shortcut_icon(&link_path);
+        return local_icon_file(path)
+            .and_then(|path| shortcut_artwork(&path))
+            .unwrap_or_default();
     }
-    extract_icon_resource(path, 0)
+    (None, extract_icon_resource(path, 0))
 }
 
 fn has_extension(path: &Path, extension: &str) -> bool {
@@ -883,7 +907,10 @@ impl Drop for ComApartment {
     }
 }
 
-fn shortcut_icon(path: &[u16]) -> Option<ColorImage> {
+fn shortcut_artwork(path: &[u16]) -> Option<(Option<&'static str>, Option<ColorImage>)> {
+    use windows::Win32::UI::Shell::{IShellLinkW, PropertiesSystem::IPropertyStore};
+    use windows::core::Interface;
+
     let mode = (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32;
     if unsafe { CoInitializeEx(null(), mode) } < 0 {
         return None;
@@ -916,25 +943,15 @@ fn shortcut_icon(path: &[u16]) -> Option<ColorImage> {
         return None;
     }
 
-    let mut value = vec![0u16; 32768];
-    let mut index = 0;
-    let status = unsafe {
-        (vtable.get_icon_location)(
-            link.raw(),
-            value.as_mut_ptr(),
-            value.len() as i32,
-            &mut index,
-        )
-    };
-    if status == 0
-        && let Some(image) =
-            expand_icon_path(&value).and_then(|path| extract_icon_resource(&path, index))
-    {
-        return Some(image);
-    }
+    let raw = link.raw();
+    let shell_link = unsafe { IShellLinkW::from_raw_borrowed(&raw) }?;
+    let package_id = shell_link
+        .cast::<IPropertyStore>()
+        .ok()
+        .and_then(|store| crate::package_icon::app_user_model_id(&store));
 
-    // Use the stored path and do not resolve the link or request target file data.
-    value.fill(0);
+    // Use the stored path without resolving the link or requesting target file data.
+    let mut value = vec![0u16; 32768];
     let status = unsafe {
         (vtable.get_path)(
             link.raw(),
@@ -944,10 +961,35 @@ fn shortcut_icon(path: &[u16]) -> Option<ColorImage> {
             SLGP_RAWPATH as u32,
         )
     };
-    if status != 0 {
-        return None;
-    }
-    expand_icon_path(&value).and_then(|path| extract_icon_resource(&path, 0))
+    let target = (status == 0).then(|| expand_icon_path(&value)).flatten();
+    value.fill(0);
+    let arguments = if package_id.is_none()
+        && target.is_some()
+        && unsafe { shell_link.GetArguments(&mut value) }.is_ok()
+        && let Some(end) = value.iter().position(|&unit| unit == 0)
+    {
+        String::from_utf16_lossy(&value[..end])
+    } else {
+        String::new()
+    };
+    let identity = crate::sunset::shortcut_id(target.as_deref(), package_id.as_deref(), &arguments);
+
+    value.fill(0);
+    let mut index = 0;
+    let status = unsafe {
+        (vtable.get_icon_location)(
+            link.raw(),
+            value.as_mut_ptr(),
+            value.len() as i32,
+            &mut index,
+        )
+    };
+    let image = (status == 0)
+        .then(|| expand_icon_path(&value))
+        .flatten()
+        .and_then(|path| extract_icon_resource(&path, index))
+        .or_else(|| target.and_then(|path| extract_icon_resource(&path, 0)));
+    Some((identity, image))
 }
 
 fn expand_icon_path(value: &[u16]) -> Option<PathBuf> {
@@ -1361,7 +1403,7 @@ mod tests {
     }
 
     #[test]
-    fn shortcut_uses_its_explicit_native_icon() {
+    fn shortcut_uses_the_stored_executable_for_sunset_and_icon_location_for_native() {
         use windows::Win32::System::Com::{CoCreateInstance, IPersistFile};
         use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
         use windows::core::{Interface, PCWSTR};
@@ -1369,7 +1411,7 @@ mod tests {
         struct Fixture(PathBuf);
         impl Drop for Fixture {
             fn drop(&mut self) {
-                for name in ["app.lnk", "custom.ico", "target.txt"] {
+                for name in ["Steam.lnk", "custom.ico", "notepad.exe"] {
                     let _ = std::fs::remove_file(self.0.join(name));
                 }
                 let _ = std::fs::remove_dir(&self.0);
@@ -1380,9 +1422,9 @@ mod tests {
         let root = std::env::temp_dir().join(format!("shellwiz-icon-{timestamp}"));
         std::fs::create_dir(&root).unwrap();
         let fixture = Fixture(root);
-        let target = fixture.0.join("target.txt");
+        let target = fixture.0.join("notepad.exe");
         let icon = fixture.0.join("custom.ico");
-        let shortcut = fixture.0.join("app.lnk");
+        let shortcut = fixture.0.join("Steam.lnk");
         std::fs::write(&target, b"shellwiz icon test").unwrap();
         std::fs::write(&icon, include_bytes!("../assets/shellwiz.ico")).unwrap();
         let wide = |path: &Path| {
@@ -1408,7 +1450,9 @@ mod tests {
                 .Save(PCWSTR(wide(&shortcut).as_ptr()), true)
                 .unwrap();
         }
-        let image = app_icon(&shortcut).expect("extract the stored ICO through a shell link");
+        let (id, image) = app_artwork(&shortcut);
+        assert_eq!(id, Some("notepad"));
+        let image = image.expect("extract the stored ICO through a shell link");
         assert_eq!(image.size, [64, 64]);
         assert_eq!(image.pixels, app_icon(&icon).unwrap().pixels);
     }

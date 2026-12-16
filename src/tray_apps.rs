@@ -3,28 +3,34 @@
 mod art;
 mod uia;
 
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::{
+    Arc,
+    mpsc::{self, Receiver, TryRecvError},
+};
 use std::time::{Duration, Instant};
 
-use eframe::egui::{
-    self, Align2, Color32, ColorImage, Pos2, Rect, Sense, TextureHandle, Ui, WidgetInfo,
-    WidgetType, pos2, vec2,
-};
+use eframe::egui::{self, Align2, Color32, Rect, Sense, Ui, WidgetInfo, WidgetType, pos2, vec2};
 use wiz_ui::{Icon, fonts, icons};
 
-use crate::{Action, desktop, services::Services, tray};
+use crate::{
+    Action, desktop,
+    services::Services,
+    sunset::{self, NativeIcon},
+    tray,
+};
 
 const REFRESH: Duration = Duration::from_secs(5);
 
 struct Tile {
     target: Option<uia::Key>,
     name: String,
-    image: Option<TextureHandle>,
+    image: Option<NativeIcon>,
+    sunset_id: Option<&'static str>,
     enabled: bool,
 }
 
 enum Reply {
-    Icons(Result<Vec<(uia::Item, Option<ColorImage>)>, String>),
+    Icons(Result<Vec<(uia::Item, art::Artwork)>, String>),
     Activated(Result<(), String>),
 }
 
@@ -78,7 +84,7 @@ fn receive(slot: &mut Option<Receiver<Reply>>) -> Option<Reply> {
 }
 
 impl Flyout {
-    fn poll(&mut self, ui: &Ui) -> Option<Action> {
+    fn poll(&mut self) -> Option<Action> {
         for reply in [receive(&mut self.scan), receive(&mut self.activation)]
             .into_iter()
             .flatten()
@@ -91,13 +97,8 @@ impl Flyout {
                         .map(|(item, icon)| Tile {
                             target: Some(item.key),
                             name: item.name,
-                            image: icon.map(|image| {
-                                ui.ctx().load_texture(
-                                    "tray-app",
-                                    image,
-                                    egui::TextureOptions::LINEAR,
-                                )
-                            }),
+                            sunset_id: icon.sunset_id,
+                            image: icon.image.map(|image| NativeIcon::new(Arc::new(image))),
                             enabled: item.enabled,
                         })
                         .collect();
@@ -114,9 +115,15 @@ impl Flyout {
         None
     }
 
-    pub fn show(&mut self, ui: &mut Ui, shared: bool, capture: bool) -> Option<Action> {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        shared: bool,
+        capture: bool,
+        sunset: bool,
+    ) -> Option<Action> {
         let shared = shared || capture;
-        if let Some(action) = self.poll(ui) {
+        if let Some(action) = self.poll() {
             return Some(action);
         }
         let bounds = ui.max_rect();
@@ -150,7 +157,7 @@ impl Flyout {
                 self.services.show(&mut content);
             }
         } else {
-            self.apps(&mut content, shared, capture);
+            self.apps(&mut content, shared, capture, sunset);
         }
         let left = Rect::from_min_size(pos2(x, footer + 10.), vec2(166., 34.));
         if desktop::control(ui, left, "Desktop shortcuts", Icon::Application, false) {
@@ -163,7 +170,7 @@ impl Flyout {
         None
     }
 
-    fn apps(&mut self, ui: &mut Ui, shared: bool, capture: bool) {
+    fn apps(&mut self, ui: &mut Ui, shared: bool, capture: bool, sunset: bool) {
         if capture && self.items.is_empty() {
             self.items = sample_icons();
         }
@@ -244,7 +251,7 @@ impl Flyout {
                             strip.min + vec2(i as f32 * (w + gap), 0.),
                             vec2(w, strip.height()),
                         );
-                        if let Some(context) = tile.show(ui, rect, interactive)
+                        if let Some(context) = tile.show(ui, rect, interactive, sunset)
                             && let Some(target) = tile.target.clone()
                         {
                             requested = Some((target, context));
@@ -266,7 +273,7 @@ impl Flyout {
 }
 
 impl Tile {
-    fn show(&self, ui: &Ui, rect: Rect, interactive: bool) -> Option<bool> {
+    fn show(&self, ui: &Ui, rect: Rect, interactive: bool, sunset: bool) -> Option<bool> {
         let p = wiz_ui::palette(ui.ctx());
         let enabled = self.enabled && interactive;
         let id = ui.make_persistent_id(("tray-icon", &self.target, &self.name));
@@ -302,16 +309,11 @@ impl Tile {
 
         let name = self.name.trim().lines().next().unwrap_or_default();
         let icon = Rect::from_center_size(rect.left_center() + vec2(20., 0.), vec2(23., 23.));
-        if let Some(texture) = &self.image {
-            painter.image(
-                texture.id(),
-                icon,
-                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                Color32::WHITE,
-            );
-        } else if !crate::sunset::window_id(name, None)
-            .is_some_and(|id| crate::sunset::paint(painter, icon, id))
-        {
+        let painted =
+            sunset && sunset::paint_sunset_app(painter, icon, self.sunset_id, self.image.as_ref());
+        if !painted && let Some(image) = &self.image {
+            image.paint_tray_snapshot(painter, icon);
+        } else if !painted {
             let letter = name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?');
             let colors = [
                 Color32::from_rgb(93, 200, 224),
@@ -376,6 +378,7 @@ fn sample_icons() -> Vec<Tile> {
     .map(|name| Tile {
         name: name.into(),
         image: None,
+        sunset_id: wiz_icons::identity::app(name),
         target: None,
         enabled: true,
     })
@@ -394,7 +397,7 @@ mod tests {
         };
         let artwork = entries
             .iter()
-            .filter(|(_, picture)| picture.is_some())
+            .filter(|(_, picture)| picture.image.is_some())
             .count();
         println!(
             "{} live tray items, {artwork} matching cached images",
@@ -423,11 +426,11 @@ mod tests {
                 ..Default::default()
             };
             let _ = ctx.run_ui(Default::default(), |ui| {
-                assert!(view.show(ui, false, false).is_none());
+                assert!(view.show(ui, false, false, true).is_none());
                 assert!(view.items.is_empty());
                 assert!(view.last_scan.is_some() && view.scan.is_none());
                 view.services_tab = true;
-                assert!(view.show(ui, false, true).is_none());
+                assert!(view.show(ui, false, true, true).is_none());
             });
         }
     }

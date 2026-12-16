@@ -12,35 +12,22 @@ mod ui;
 use std::env;
 
 fn verify_downloads() -> Result<(), String> {
-    let disk = catalog::TOOLS
-        .iter()
-        .find(|tool| tool.id == "diskwiz")
-        .ok_or("DiskWiz is missing from Setup's catalog.")?;
-    let task = catalog::TOOLS
-        .iter()
-        .find(|tool| tool.id == "taskwiz")
-        .ok_or("TaskWiz is missing from Setup's catalog.")?;
-    if task.repo.is_none() && catalog::discover(task).is_ok() {
-        return Err("The unavailable TaskWiz entry unexpectedly resolved to a download.".into());
-    }
-    let release = catalog::discover(disk)?;
-    for tool in catalog::TOOLS
-        .iter()
-        .filter(|t| t.repo.is_some() && t.id != disk.id)
-    {
-        let candidate = catalog::discover(tool)?;
+    for tool in catalog::TOOLS.iter().filter(|tool| tool.repo.is_some()) {
+        let release = catalog::discover(tool)?;
         shellwiz::log(&format!(
             "Setup verified release metadata for {} {} ({}).",
-            tool.name, candidate.tag, candidate.asset_name
+            tool.name, release.tag, release.asset_name
         ));
+        if matches!(tool.id, "diskwiz" | "taskwiz") {
+            local::with_fixture("download-check", |scratch| {
+                download::verify_download(tool, &release, scratch)
+            })?;
+            shellwiz::log(&format!(
+                "Setup download verification passed for {} {} ({}).",
+                tool.name, release.tag, release.asset_name
+            ));
+        }
     }
-    local::with_fixture("download-check", |scratch| {
-        download::verify_download(disk, &release, scratch)
-    })?;
-    shellwiz::log(&format!(
-        "Setup download verification passed for {} {} ({}).",
-        disk.name, release.tag, release.asset_name
-    ));
     Ok(())
 }
 

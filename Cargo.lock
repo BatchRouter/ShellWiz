@@ -2546,7 +2546,7 @@ dependencies = [
 
 [[package]]
 name = "shellwiz"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "eframe",
  "filewiz",
@@ -3643,8 +3643,8 @@ dependencies = [
 
 [[package]]
 name = "wiz-icons"
-version = "0.5.0"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=2ef664bf8052b7279faba382a8d8b068fabb01e4#2ef664bf8052b7279faba382a8d8b068fabb01e4"
+version = "0.6.0"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=012f27d4b07d74f66b9180c3fa627867ffd4e2fe#012f27d4b07d74f66b9180c3fa627867ffd4e2fe"
 dependencies = [
  "resvg",
 ]

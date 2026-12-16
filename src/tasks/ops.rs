@@ -461,6 +461,7 @@ mod tests {
             title: "Task actions fixture".into(),
             app: "Task actions fixture".into(),
             package: None,
+            sunset_id: None,
             icon: None,
             minimized: false,
         }

@@ -102,9 +102,9 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         id: "taskwiz",
         name: "TaskWiz",
-        summary: "No public BatchRouter release is available.",
-        repo: None,
-        asset_pattern: "",
+        summary: "Monitor running processes and system resource usage.",
+        repo: Some("TaskWiz"),
+        asset_pattern: "taskwiz-{version}-x86_64-pc-windows-msvc.zip",
     },
 ];
 
@@ -303,6 +303,20 @@ mod tests {
         let mut release = disk_release();
         release.assets.remove(0);
         assert!(select(&TOOLS[0], release).is_err());
+    }
+
+    #[test]
+    fn taskwiz_resolves_its_stable_windows_archive() {
+        let tool = TOOLS.iter().find(|tool| tool.id == "taskwiz").unwrap();
+        let mut metadata = disk_release();
+        metadata.assets[0].name = "taskwiz-0.1.0-x86_64-pc-windows-msvc.zip".into();
+        metadata.assets[0].browser_download_url = format!(
+            "https://github.com/BatchRouter/TaskWiz/releases/download/v0.1.0/{}",
+            metadata.assets[0].name
+        );
+        let release = select(tool, metadata).unwrap();
+        assert_eq!(release.tag, "v0.1.0");
+        assert_eq!(release.sha256, "a".repeat(64));
     }
 
     #[test]
