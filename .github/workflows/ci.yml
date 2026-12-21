@@ -30,6 +30,17 @@ jobs:
         uses: BatchRouter/CoreWiz/scripts/ewz/windows@a448c64d7d42634fdb28d1f91319d2f159a6df36
         with:
           product: ShellWiz
+      - name: Show isolated probe failures
+        if: failure()
+        shell: pwsh
+        run: |
+          $log = Join-Path ([System.IO.Path]::GetTempPath()) 'ShellWiz-prototype.log'
+          if (Test-Path -LiteralPath $log) {
+            Get-Content -LiteralPath $log -Tail 30 | ForEach-Object {
+              $message = $_ -replace '(?i)[a-z]:\\.*', '[path]' -replace '[a-fA-F0-9]{24,}', '[id]'
+              Write-Host "Probe | $message"
+            }
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: checked-portable
@@ -59,6 +70,17 @@ jobs:
       - name: Record the final checksum list
         id: manifest
         run: echo "digest=$(sha256sum dist/SHA256SUMS | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Show isolated probe failures
+        if: failure()
+        shell: pwsh
+        run: |
+          $log = Join-Path ([System.IO.Path]::GetTempPath()) 'ShellWiz-prototype.log'
+          if (Test-Path -LiteralPath $log) {
+            Get-Content -LiteralPath $log -Tail 30 | ForEach-Object {
+              $message = $_ -replace '(?i)[a-z]:\\.*', '[path]' -replace '[a-fA-F0-9]{24,}', '[id]'
+              Write-Host "Probe | $message"
+            }
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         with:
