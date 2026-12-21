@@ -1033,6 +1033,26 @@ fn original_desktop() -> Result<(Desktop, Vec<u16>), String> {
     Ok((original, name))
 }
 
+/// Child threads normally inherit the desktop selected at process startup.
+/// A UI library can already own windows on the worker by the time it starts.
+pub(crate) fn join_taskbar_desktop(thread_id: u32) -> Result<(), String> {
+    let target = unsafe { GetThreadDesktop(thread_id) };
+    if target.is_null() {
+        return Err(win_error("Getting the ShellWiz taskbar desktop"));
+    }
+    let expected = object_name(target)?;
+    if thread_desktop_name()? == expected {
+        return Ok(());
+    }
+    if unsafe { SetThreadDesktop(target) } == 0 {
+        return Err(win_error("Joining the ShellWiz taskbar desktop"));
+    }
+    if thread_desktop_name()? != expected {
+        return Err("The worker and taskbar desktops differ.".into());
+    }
+    Ok(())
+}
+
 fn thread_desktop_name() -> Result<Vec<u16>, String> {
     let desktop = unsafe { GetThreadDesktop(GetCurrentThreadId()) };
     if desktop.is_null() {

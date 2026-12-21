@@ -12,7 +12,6 @@ use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::StationsAndDesktops::{GetThreadDesktop, SetThreadDesktop};
 use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
@@ -145,22 +144,14 @@ impl WinKey {
 
     fn install_for(hwnd: isize, pid: u32) -> Result<Self, String> {
         let owner = WindowOwner::capture(hwnd, pid)?;
-        let desktop = unsafe { GetThreadDesktop(owner.thread_id) };
-        if desktop.is_null() {
-            return Err(last_error("Getting the ShellWiz taskbar desktop"));
-        }
-
-        let desktop = desktop as usize;
         let (ready, result) = mpsc::sync_channel(1);
         let stopping = Arc::new(AtomicBool::new(false));
         let worker_stopping = Arc::clone(&stopping);
         let worker = thread::Builder::new()
             .name("ShellWiz Windows key".into())
             .spawn(move || {
-                if unsafe { SetThreadDesktop(desktop as _) } == 0 {
-                    let _ = ready.send(Err(last_error(
-                        "Attaching the Windows key hook to the taskbar desktop",
-                    )));
+                if let Err(error) = crate::session::join_taskbar_desktop(owner.thread_id) {
+                    let _ = ready.send(Err(error));
                     return;
                 }
                 hook_thread(owner, worker_stopping, ready);
