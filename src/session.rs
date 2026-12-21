@@ -271,23 +271,28 @@ fn run_standalone_verification(token: &str) -> Result<(), String> {
     let original_name = input_desktop_name()?;
     let name = verify_desktop(token);
     let _desktop = create_desktop(&name)?;
-    let token = token.to_owned();
-    thread::spawn(move || {
-        let name = wide(&name);
-        let desktop = open_desktop(&name)?;
-        let previous = unsafe { GetThreadDesktop(GetCurrentThreadId()) };
-        if previous.is_null() || unsafe { SetThreadDesktop(desktop.0) } == 0 {
-            return Err(win_error(
-                "Attaching the standalone verification controller",
-            ));
-        }
-        let result = run_standalone_children(&desktop, &name, &token, true);
-        unsafe { SetThreadDesktop(previous) };
-        result
-    })
-    .join()
-    .map_err(|_| "The standalone verification controller panicked.".to_owned())??;
+    // Start on the disposable desktop. A worker thread can already own
+    // windows by the time SetThreadDesktop runs, which makes the move fail.
+    let controller = ShellProcess(start_process(
+        &wide(&name),
+        &["--standalone-probe", "--session-token", token],
+        true,
+    )?);
+    wait_for_exit(
+        &controller.0,
+        VERIFY_EXIT_TIMEOUT_MS,
+        "Standalone verification controller",
+    )?;
     check_verification_input(&original_name)
+}
+
+pub fn standalone_probe() -> Result<(), String> {
+    ensure_interactive_station()?;
+    ensure_probe_desktop()?;
+    let token = shell_token()?;
+    let name = wide(&verify_desktop(&token));
+    let desktop = open_desktop(&name)?;
+    run_standalone_children(&desktop, &name, &token, true)
 }
 
 fn run_standalone_children(
@@ -653,7 +658,12 @@ fn run_verification(token: &str) -> Result<(), String> {
 fn verify_watchdog(token: &str, shell_id: u32, original_name: &[u16]) -> Result<(), String> {
     let wake = create_event(token, "guard-test-wake")?;
     let guard_ready = create_event(token, "guard")?;
-    let guard = start_guard(original_name, token, shell_id, "--verify-guard")?;
+    let guard = start_guard(
+        &wide(&verify_desktop(token)),
+        token,
+        shell_id,
+        "--verify-guard",
+    )?;
     wait_until_ready(&guard_ready, &guard, "Verification watchdog")?;
     check_verification_input(original_name)?;
     if unsafe { SetEvent(wake.0) } == 0 {
@@ -732,7 +742,7 @@ fn run_interactive(token: &str, timed: bool) -> Result<(), String> {
 }
 
 fn start_guard(
-    original: &[u16],
+    startup_desktop: &[u16],
     token: &str,
     shell_id: u32,
     mode: &str,
@@ -740,7 +750,7 @@ fn start_guard(
     let host_id = std::process::id().to_string();
     let shell_id = shell_id.to_string();
     start_process(
-        original,
+        startup_desktop,
         &["--session-guard", token, &host_id, &shell_id, mode],
         true,
     )
@@ -816,7 +826,11 @@ pub fn run_guard() -> Result<(), String> {
         return Err(win_error("Opening the ShellWiz desktop for its watchdog"));
     }
     let desktop = Desktop(raw);
-    if unsafe { SetThreadDesktop(desktop.0) } == 0 {
+    if verify {
+        if thread_desktop_name()? != name || input_desktop_name()? == name {
+            return Err("The verification watchdog requires its isolated desktop.".into());
+        }
+    } else if unsafe { SetThreadDesktop(desktop.0) } == 0 {
         return Err(win_error("Attaching the watchdog to the ShellWiz desktop"));
     }
 
@@ -857,7 +871,9 @@ pub fn run_guard() -> Result<(), String> {
         }
         Ok(())
     })();
-    unsafe { SetThreadDesktop(initial_thread_desktop) };
+    if !verify {
+        unsafe { SetThreadDesktop(initial_thread_desktop) };
+    }
     result
 }
 

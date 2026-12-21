@@ -165,6 +165,7 @@ fn dispatch() -> Result<(), String> {
             session::ensure_probe_desktop()?;
             Mode::Preview
         }
+        Some("--standalone-probe") => return session::standalone_probe(),
         Some("--verify-desktop") => return session::run_as_shell(true),
         Some("--desktop") => return session::run_as_shell(false),
         Some("--verify-session") => return session::run(true),
