@@ -201,3 +201,23 @@ fn touch_devices_are_told_apart() {
     assert!(!any_device(stick, is_pad));
     assert!(!any_device(screen, is_pad));
 }
+
+#[test]
+fn a_list_keeps_names_that_others_added() {
+    let names = &["a", "b"];
+    let row = Row {
+        title: "A",
+        detail: "",
+        schema: "timer",
+        key: "list",
+        kind: Kind::Members(names),
+        needs: None,
+    };
+    let mut page = page(&[("timer list", "['other', 'b']")]);
+    assert!(!page.has_all(&row, names));
+    let on = page.set_members(&row, names, true).unwrap();
+    assert_eq!(on.value, "['other', 'a', 'b']");
+    assert!(page.has_all(&row, names));
+    let off = page.set_members(&row, names, false).unwrap();
+    assert_eq!(off.value, "['other']");
+}

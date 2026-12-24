@@ -1,5 +1,5 @@
 //! Waits until the open windows change, so the taskbar follows at once.
-use crate::wm::x11::Server;
+use crate::wm::x11::{Server, forget_icon};
 use std::{
     collections::HashSet,
     os::fd::AsRawFd,
@@ -86,6 +86,9 @@ impl Changes {
             let Event::PropertyNotify(change) = event else {
                 continue;
             };
+            if change.atom == server.atoms._NET_WM_ICON {
+                forget_icon(change.window as isize);
+            }
             let kind = server.kind(change.window == server.root, change.atom);
             if kind == Kind::Now || found == Kind::Nothing {
                 found = kind;

@@ -87,11 +87,26 @@ fn gsettings(arguments: &[&str]) -> Result<String, String> {
 pub fn has_key(schema: &'static str, key: &str) -> bool {
     static KEYS: OnceLock<Mutex<HashMap<&'static str, String>>> = OnceLock::new();
     let mut known = KEYS.get_or_init(Mutex::default).lock().unwrap();
+    listed(&mut known, schema, key, || {
+        gsettings(&["list-keys", schema])
+    })
+}
+
+/// A failed call is not kept, so a slow start does not hide settings for good.
+fn listed(
+    known: &mut HashMap<&'static str, String>,
+    schema: &'static str,
+    key: &str,
+    list: impl FnOnce() -> Result<String, String>,
+) -> bool {
+    if !known.contains_key(schema)
+        && let Ok(keys) = list()
+    {
+        known.insert(schema, keys);
+    }
     known
-        .entry(schema)
-        .or_insert_with(|| gsettings(&["list-keys", schema]).unwrap_or_default())
-        .lines()
-        .any(|line| line == key)
+        .get(schema)
+        .is_some_and(|keys| keys.lines().any(|line| line == key))
 }
 
 /// The value without the type and quotes that `gsettings get` prints around it.
@@ -570,6 +585,15 @@ mod tests {
         assert_eq!(desktop_from("KDE"), Desktop::Kde);
         assert_eq!(desktop_from("XFCE"), Desktop::Other);
         assert_eq!(desktop_from(""), Desktop::Other);
+    }
+
+    #[test]
+    fn a_failed_lookup_is_tried_again() {
+        let mut known = HashMap::new();
+        let late = || Err("no answer".to_owned());
+        assert!(!listed(&mut known, "a", "b", late));
+        assert!(listed(&mut known, "a", "b", || Ok("b".into())));
+        assert!(listed(&mut known, "a", "b", late));
     }
 
     #[test]

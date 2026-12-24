@@ -6,7 +6,10 @@ use eframe::egui::{
 use image::{DynamicImage, Rgb, RgbImage, imageops};
 use std::{
     path::PathBuf,
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        Mutex, Once,
+        mpsc::{self, Receiver, Sender},
+    },
     time::{Duration, Instant},
 };
 
@@ -71,6 +74,46 @@ struct Look {
     shading: String,
 }
 
+/// One `gsettings monitor` for as long as ShellWiz runs, whichever picture
+/// follows it.
+static WATCH: Watch = Watch::new();
+
+struct Watch {
+    started: Once,
+    follower: Mutex<Option<Sender<()>>>,
+}
+
+impl Watch {
+    const fn new() -> Self {
+        Self {
+            started: Once::new(),
+            follower: Mutex::new(None),
+        }
+    }
+
+    fn follow(&self, follower: Sender<()>, start: impl FnOnce()) {
+        *self.follower.lock().unwrap() = Some(follower);
+        self.started.call_once(start);
+    }
+
+    fn changed(&self) {
+        if let Some(follower) = &*self.follower.lock().unwrap() {
+            let _ = follower.send(());
+        }
+    }
+
+    /// Lets the thread that draws for the follower end.
+    fn leave(&self) {
+        self.follower.lock().unwrap().take();
+    }
+}
+
+impl Drop for Picture {
+    fn drop(&mut self) {
+        WATCH.leave();
+    }
+}
+
 pub struct Picture {
     look_again: Sender<()>,
     ready: Receiver<Screens<ColorImage>>,
@@ -87,10 +130,8 @@ impl Picture {
         let (look_again, asked) = mpsc::channel();
         let (sender, ready) = mpsc::channel();
         let changed = look_again.clone();
-        std::thread::spawn(move || {
-            control::watch(schema, None, |_| {
-                let _ = changed.send(());
-            });
+        WATCH.follow(changed, move || {
+            std::thread::spawn(move || control::watch(schema, None, |_| WATCH.changed()));
         });
         let ctx = ctx.clone();
         std::thread::spawn(move || {
@@ -335,6 +376,21 @@ fn backdrop(look: &Look, width: u32, height: u32) -> RgbImage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_picture_reuses_the_monitor() {
+        let watch = Watch::new();
+        let mut started = 0;
+        for _ in 0..2 {
+            let (follower, asked) = mpsc::channel();
+            watch.follow(follower, || started += 1);
+            watch.changed();
+            assert_eq!(asked.try_recv(), Ok(()));
+            watch.leave();
+            assert_eq!(asked.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+        }
+        assert_eq!(started, 1);
+    }
 
     #[test]
     fn addresses_and_colors_are_read() {

@@ -7,7 +7,7 @@
 use std::{
     io::Read,
     process::{Child, Command, Stdio},
-    sync::mpsc::{self, RecvTimeoutError},
+    sync::mpsc::{self, Receiver, RecvTimeoutError},
     time::Duration,
 };
 use zbus::blocking::{Connection, Proxy};
@@ -75,13 +75,53 @@ pub fn run() -> Result<(), String> {
         let _ = std::io::stdin().read_to_end(&mut Vec::new());
         drop(sender);
     });
-    let result = loop {
-        if let Err(error) = evaluate(HOLD) {
-            break Err(error);
-        }
-        if ended.recv_timeout(REPEAT) != Err(RecvTimeoutError::Timeout) {
-            break Ok(());
-        }
-    };
+    let result = hold(evaluate, &ended, REPEAT);
     evaluate(RELEASE).and(result)
+}
+
+/// Keeps the panels hidden until `ended` closes. Fails only when the first try
+/// does, because then there is no Cinnamon to borrow from.
+fn hold(
+    evaluate: impl Fn(&str) -> Result<(), String>,
+    ended: &Receiver<()>,
+    every: Duration,
+) -> Result<(), String> {
+    evaluate(HOLD)?;
+    while ended.recv_timeout(every) == Err(RecvTimeoutError::Timeout) {
+        // A restarting Cinnamon is away for a moment and then shows its panels.
+        let _ = evaluate(HOLD);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    #[test]
+    fn a_restarting_cinnamon_is_waited_for() {
+        let (sender, ended) = mpsc::channel::<()>();
+        let sender = RefCell::new(Some(sender));
+        let calls = Cell::new(0);
+        let evaluate = |_: &str| {
+            calls.set(calls.get() + 1);
+            if calls.get() == 4 {
+                sender.take();
+            }
+            match calls.get() {
+                2 | 3 => Err("Cinnamon is gone".to_owned()),
+                _ => Ok(()),
+            }
+        };
+        assert_eq!(hold(evaluate, &ended, Duration::from_millis(1)), Ok(()));
+        assert_eq!(calls.get(), 4);
+    }
+
+    #[test]
+    fn a_desktop_without_cinnamon_ends_the_guard() {
+        let (_sender, ended) = mpsc::channel::<()>();
+        let none = |_: &str| Err("no Cinnamon".to_owned());
+        assert!(hold(none, &ended, Duration::from_millis(1)).is_err());
+    }
 }

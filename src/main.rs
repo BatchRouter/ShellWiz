@@ -309,6 +309,13 @@ fn dispatch() -> Result<(), String> {
         Some(panel_guard::OPTION) => return panel_guard::run(),
         Some("--display-bar") => Mode::Secondary,
         Some("--backdrop") => Mode::Backdrop(0, 0),
+        // KeyWiz asks for this when shortcuts should stay after ShellWiz closes.
+        Some("--keys") => {
+            return Err(
+                "Shortcuts work while ShellWiz is running. Keeping them after it is closed is not available on this system."
+                    .into(),
+            );
+        }
         Some("--preview" | "--compact" | "--render") => Mode::Preview,
         Some(_) => return current::remote(&arguments),
     };
@@ -496,12 +503,15 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 None
             };
             #[cfg(windows)]
-            if mode == Mode::Current
-                && !verify
-                && !has("--keep-snap-assist")
-                && let Err(e) = snap_pref::start_guard()
-            {
-                model.message(e);
+            if mode == Mode::Current && !verify {
+                let guarded = if has("--keep-snap-assist") {
+                    snap_pref::restore_saved()
+                } else {
+                    snap_pref::start_guard()
+                };
+                if let Err(e) = guarded {
+                    model.message(e);
+                }
             }
             if capture && has("--left") {
                 model.appearance.left = true;
@@ -567,7 +577,9 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
     )
     .map_err(|e| format!("Could not start the renderer. {e}"))?;
     drop(instance);
-    if mode == Mode::Current
+    // Only Windows has a process for the shortcuts alone.
+    if cfg!(windows)
+        && mode == Mode::Current
         && !verify
         && shellwiz::keywiz::Settings::read().is_ok_and(|s| s.apply_when_closed)
     {

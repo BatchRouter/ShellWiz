@@ -151,18 +151,27 @@ pub fn power(choice: Power) -> Result<(), String> {
     };
     let (result, failed): (zbus::Result<()>, _) = match choice {
         Power::Lock => (lock(), "Couldn’t lock the screen"),
-        Power::Sleep => {
-            // A computer that wakes up should ask for the password.
-            if let Err(error) = lock() {
-                crate::log(&format!("Locking before sleep: {error}"));
-            }
-            (suspend(), "Couldn’t go to sleep")
-        }
+        Power::Sleep => sleep(lock, suspend),
         Power::SignOut => (manage("Logout"), "Couldn’t sign out"),
         Power::Restart => (manage("Reboot"), "Couldn’t restart"),
         Power::ShutDown => (manage("Shutdown"), "Couldn’t shut down"),
     };
     result.map_err(|error| format!("{failed}: {error}"))
+}
+
+/// A computer that wakes up should ask for the password, so it stays awake when
+/// the screen cannot be locked. The text says which step failed.
+fn sleep(
+    lock: impl FnOnce() -> zbus::Result<()>,
+    suspend: impl FnOnce() -> zbus::Result<()>,
+) -> (zbus::Result<()>, &'static str) {
+    match lock() {
+        Ok(()) => (suspend(), "Couldn’t go to sleep"),
+        error => (
+            error,
+            "Couldn’t lock the screen, so the computer stays awake",
+        ),
+    }
 }
 
 /// Asks the desktop's own lock screen, which D-Bus starts when needed.
@@ -192,4 +201,23 @@ fn suspend() -> zbus::Result<()> {
         "org.freedesktop.login1.Manager",
     )?
     .call("Suspend", &true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unlocked_computer_is_not_put_to_sleep() {
+        let mut slept = false;
+        let (result, _) = sleep(
+            || Err(zbus::Error::Failure("no lock screen".into())),
+            || {
+                slept = true;
+                Ok(())
+            },
+        );
+        assert!(result.is_err() && !slept);
+        assert!(sleep(|| Ok(()), || Ok(())).0.is_ok());
+    }
 }

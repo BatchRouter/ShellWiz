@@ -21,7 +21,7 @@ pub struct DateTime {
     error: Option<String>,
     zones: Vec<String>,
     search: String,
-    /// The time being typed.
+    /// The time being typed. `None` until a field is changed.
     manual: Option<LocalTime>,
 }
 
@@ -100,32 +100,8 @@ impl DateTime {
                 );
                 return;
             }
-            let time = self.manual.get_or_insert_with(shellwiz::native::local_time);
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Date");
-                ui.add(DragValue::new(&mut time.year).range(2000..=2100))
-                    .on_hover_text("Year");
-                ui.add(DragValue::new(&mut time.month).range(1..=12))
-                    .on_hover_text("Month");
-                let days = month_days(time.year, time.month);
-                time.day = time.day.min(days);
-                ui.add(DragValue::new(&mut time.day).range(1..=days))
-                    .on_hover_text("Day");
-                ui.add_space(10.);
-                ui.label("Time");
-                for (value, last, name) in [
-                    (&mut time.hour, 23, "Hour"),
-                    (&mut time.minute, 59, "Minute"),
-                ] {
-                    ui.add(
-                        DragValue::new(value)
-                            .range(0..=last)
-                            .custom_formatter(|n, _| format!("{n:02}")),
-                    )
-                    .on_hover_text(name);
-                }
-            });
-            let mut time = *time;
+            let now = shellwiz::native::local_time();
+            let mut time = draft(&mut self.manual, now, |time| fields(ui, time));
             ui.horizontal(|ui| {
                 if ui
                     .add(Button::primary(Icon::Check, "Set the clock"))
@@ -182,10 +158,54 @@ impl DateTime {
             }
             if let Some(zone) = chosen {
                 self.search.clear();
+                // A time typed in the old zone would set the clock wrong.
+                self.manual = None;
                 self.change.start(ui, move || native::set_zone(&zone));
             }
         });
     }
+}
+
+/// The fields show the clock until someone changes one of them.
+fn draft(
+    manual: &mut Option<LocalTime>,
+    now: LocalTime,
+    edit: impl FnOnce(&mut LocalTime),
+) -> LocalTime {
+    let shown = manual.unwrap_or(now);
+    let mut time = shown;
+    edit(&mut time);
+    if time != shown {
+        *manual = Some(time);
+    }
+    time
+}
+
+fn fields(ui: &mut Ui, time: &mut LocalTime) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Date");
+        ui.add(DragValue::new(&mut time.year).range(2000..=2100))
+            .on_hover_text("Year");
+        ui.add(DragValue::new(&mut time.month).range(1..=12))
+            .on_hover_text("Month");
+        let days = month_days(time.year, time.month);
+        time.day = time.day.min(days);
+        ui.add(DragValue::new(&mut time.day).range(1..=days))
+            .on_hover_text("Day");
+        ui.add_space(10.);
+        ui.label("Time");
+        for (value, last, name) in [
+            (&mut time.hour, 23, "Hour"),
+            (&mut time.minute, 59, "Minute"),
+        ] {
+            ui.add(
+                DragValue::new(value)
+                    .range(0..=last)
+                    .custom_formatter(|n, _| format!("{n:02}")),
+            )
+            .on_hover_text(name);
+        }
+    });
 }
 
 fn month_days(year: i32, month: u16) -> u16 {
@@ -244,6 +264,20 @@ mod tests {
             ("New Salem".into(), "America, North Dakota".into())
         );
         assert_eq!(place("UTC"), ("UTC".into(), String::new()));
+    }
+
+    #[test]
+    fn only_a_changed_time_stops_following_the_clock() {
+        let at = |minute| LocalTime {
+            minute,
+            ..Default::default()
+        };
+        let mut manual = None;
+        assert_eq!(draft(&mut manual, at(1), |_| {}), at(1));
+        assert_eq!(draft(&mut manual, at(2), |_| {}), at(2));
+        assert_eq!(manual, None);
+        draft(&mut manual, at(3), |time| time.day = 9);
+        assert_eq!(draft(&mut manual, at(4), |_| {}).minute, 3);
     }
 
     #[test]

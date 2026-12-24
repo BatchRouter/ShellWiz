@@ -166,13 +166,8 @@ pub fn parse(text: &str, id: &str, path: &Path, env: &Environment) -> Option<Des
         ..Default::default()
     };
     let arguments = command_line(&entry).ok()?;
-    let mut rest = arguments.iter().peekable();
-    let mut program = rest.next()?.as_str();
-    if file_name(program) == "env" {
-        program = rest
-            .find(|a| !a.contains('=') && !a.starts_with('-'))
-            .map_or(program, String::as_str);
-    }
+    let mut rest = arguments.iter();
+    let program = started(&mut rest)?;
     let flatpak = value("X-Flatpak");
     if file_name(program) == "flatpak" && !flatpak.is_empty() {
         entry.program = flatpak;
@@ -183,6 +178,17 @@ pub fn parse(text: &str, id: &str, path: &Path, env: &Environment) -> Option<Des
         entry.has_arguments = rest.any(|a| !a.starts_with("@@"));
     }
     Some(entry)
+}
+
+/// The program a command line starts, past `env` and its settings. `rest` is
+/// left with the program's own arguments.
+pub fn started<'a>(rest: &mut std::slice::Iter<'a, String>) -> Option<&'a str> {
+    let program = rest.next()?.as_str();
+    if file_name(program) != "env" {
+        return Some(program);
+    }
+    let real = rest.find(|a| !a.contains('=') && !a.starts_with('-'));
+    Some(real.map_or(program, String::as_str))
 }
 
 fn file_name(program: &str) -> &str {

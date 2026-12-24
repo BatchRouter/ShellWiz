@@ -191,9 +191,7 @@ impl Icons {
         if name.is_empty() || rename.path.file_name() == Some(name.as_ref()) {
             return;
         }
-        // It keeps its place under the new name.
-        if let Some(&cell) = self.cells.get(&rename.key) {
-            self.cells.insert(name.clone(), cell);
+        if keep_place(&mut self.cells, &rename.key, &rename.path, &name) {
             self.save();
         }
         let path = rename.path;
@@ -229,6 +227,20 @@ impl Icons {
     }
 }
 
+/// Gives the new name the place of the old one. Not when the name is taken: the
+/// rename is refused then, and the other file keeps its own place. Returns
+/// whether anything changed.
+fn keep_place(cells: &mut HashMap<String, Cell>, key: &str, path: &Path, name: &str) -> bool {
+    let cell = cells.get(key).copied();
+    match cell.filter(|_| path.with_file_name(name).symlink_metadata().is_err()) {
+        Some(cell) => {
+            cells.insert(name.to_owned(), cell);
+            true
+        }
+        None => false,
+    }
+}
+
 /// Text that stays readable on any picture. Returns whether two lines were not
 /// enough.
 fn text(painter: &Painter, top: Pos2, text: &str, width: f32, font: FontId) -> bool {
@@ -244,4 +256,22 @@ fn text(painter: &Painter, top: Pos2, text: &str, width: f32, font: FontId) -> b
     let cut = galley.elided;
     painter.galley_with_override_text_color(top, galley, Color32::WHITE);
     cut
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_taken_name_keeps_its_place() {
+        let folder = std::env::temp_dir().join(format!("shellwiz-rename-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("b"), "b").unwrap();
+        let mut cells = HashMap::from([("a".to_owned(), (0, 0)), ("b".to_owned(), (1, 1))]);
+        assert!(!keep_place(&mut cells, "a", &folder.join("a"), "b"));
+        assert_eq!(cells["b"], (1, 1));
+        assert!(keep_place(&mut cells, "a", &folder.join("a"), "c"));
+        assert_eq!(cells["c"], (0, 0));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

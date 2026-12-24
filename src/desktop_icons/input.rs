@@ -1,6 +1,10 @@
 //! The pointer, the keys and files dragged in.
 
 use super::*;
+use std::{
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
 
 impl Icons {
     /// The empty part of the desktop.
@@ -111,10 +115,11 @@ impl Icons {
                     paths: self.chosen(),
                 }
             } else {
+                let paths = self.chosen();
                 Operation::Transfer {
-                    paths: self.chosen(),
+                    cut: same_drive(&paths, &target.entry.path),
+                    paths,
                     destination: target.entry.path.clone(),
-                    cut: true,
                 }
             };
             if !self.chosen().is_empty() {
@@ -228,7 +233,36 @@ impl Icons {
     }
 }
 
+/// A drop moves within one drive and copies to another, as file managers do,
+/// so nothing leaves the computer with a stick by surprise.
+fn same_drive(paths: &[PathBuf], destination: &Path) -> bool {
+    let Ok(destination) = std::fs::metadata(destination) else {
+        return false;
+    };
+    paths.iter().all(|path| {
+        std::fs::symlink_metadata(path).is_ok_and(|source| source.dev() == destination.dev())
+    })
+}
+
 /// Whether files can be put into this item.
 pub(super) fn accepts(item: &Item) -> bool {
     item.entry.kind == Kind::Folder
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_drop_on_another_drive_copies() {
+        let folder = std::env::temp_dir().join(format!("shellwiz-drop-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("a");
+        std::fs::write(&file, "a").unwrap();
+        let files = [file];
+        assert!(same_drive(&files, &folder));
+        // Always a file system of its own.
+        assert!(!same_drive(&files, Path::new("/proc")));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

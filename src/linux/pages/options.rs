@@ -43,6 +43,8 @@ pub enum Kind {
     Number(Number),
     /// Values as they are stored, and what to call them.
     Choice(&'static [(&'static str, &'static str)]),
+    /// Yes or no for names in a list that others may add to as well.
+    Members(&'static [&'static str]),
     /// One choice that is kept in several keys of the same schema.
     Together(&'static [(&'static str, &'static [(&'static str, &'static str)])]),
     /// Hours since midnight.
@@ -210,7 +212,17 @@ impl Page {
         row.needs.is_none_or(|need| {
             here(need.schema, control::desktop())
                 .and_then(|schema| self.values.get(&name(&schema, need.key)))
-                .is_some_and(|printed| need.values.contains(&plain(printed).as_str()))
+                .is_some_and(|printed| {
+                    // A list must hold all the names, whatever else it holds.
+                    if printed.starts_with('[') {
+                        let list = control::strings(printed);
+                        need.values
+                            .iter()
+                            .all(|name| list.iter().any(|n| n == name))
+                    } else {
+                        need.values.contains(&plain(printed).as_str())
+                    }
+                })
         })
     }
 
@@ -240,6 +252,21 @@ impl Page {
     pub fn corner(&self, row: &Row, index: usize) -> Corner {
         let list = control::strings(self.printed(row, row.key).unwrap_or_default());
         Corner::parse(list.get(index).map_or("", String::as_str))
+    }
+
+    pub fn has_all(&self, row: &Row, names: &[&str]) -> bool {
+        let list = control::strings(self.printed(row, row.key).unwrap_or_default());
+        names.iter().all(|name| list.iter().any(|n| n == name))
+    }
+
+    /// Adds or removes these names and leaves the rest of the list.
+    pub fn set_members(&mut self, row: &Row, names: &[&str], on: bool) -> Option<Change> {
+        let mut list = control::strings(self.printed(row, row.key)?);
+        list.retain(|n| !names.contains(&n.as_str()));
+        if on {
+            list.extend(names.iter().map(|name| (*name).to_owned()));
+        }
+        self.change(row, row.key, &control::list(&list))
     }
 
     /// Notes the new value here and returns what has to be stored.

@@ -47,6 +47,9 @@ impl Desktop {
         if !self.capture && self.refreshed.elapsed().as_secs() > 30 {
             self.disks = native::disks();
             self.refreshed = std::time::Instant::now();
+            // The desktop's settings may not have answered the first time.
+            #[cfg(target_os = "linux")]
+            self.picture.take_if(|picture| picture.is_none());
         }
         #[cfg(target_os = "linux")]
         if !own_picture {

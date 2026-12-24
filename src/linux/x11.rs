@@ -3,7 +3,7 @@ use super::{Bounds, Window, WindowManager};
 use crate::{displays::Display, layouts, native::RECT, snap, window::Op};
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, LazyLock, Mutex, OnceLock},
 };
 use x11rb::{
     connection::Connection,
@@ -52,11 +52,29 @@ const FROM_PAGER: u32 = 2;
 const ICONIC: u32 = 3;
 const MAX_ICON_UNITS: u32 = 4 * 1024 * 1024;
 
+type Icon = Option<Arc<eframe::egui::ColorImage>>;
+/// Decoded window icons. Shared, because the connection that hears about a new
+/// icon is not the one that reads it.
+static ICONS: LazyLock<Mutex<HashMap<isize, Icon>>> = LazyLock::new(Mutex::default);
+
+fn cached_icon(window: isize, read: impl FnOnce() -> Icon) -> Icon {
+    if let Some(icon) = ICONS.lock().unwrap().get(&window) {
+        return icon.clone();
+    }
+    let icon = read();
+    ICONS.lock().unwrap().insert(window, icon.clone());
+    icon
+}
+
+/// The next scan reads this window's icon again.
+pub fn forget_icon(window: isize) {
+    ICONS.lock().unwrap().remove(&window);
+}
+
 pub struct Server {
     pub connection: RustConnection,
     pub root: XWindow,
     pub atoms: Atoms,
-    icons: Mutex<HashMap<isize, Option<Arc<eframe::egui::ColorImage>>>>,
     /// Where snapped windows were before.
     snapped: Mutex<HashMap<isize, Bounds>>,
 }
@@ -83,7 +101,6 @@ impl Server {
             connection,
             root,
             atoms,
-            icons: Mutex::default(),
             snapped: Mutex::default(),
         })
     }
@@ -199,15 +216,11 @@ impl Server {
             .map_err(text)
     }
 
-    fn icon(&self, window: isize) -> Option<Arc<eframe::egui::ColorImage>> {
-        if let Some(icon) = self.icons.lock().unwrap().get(&window) {
-            return icon.clone();
-        }
-        let icon =
-            decode_icon(&self.numbers(window as XWindow, self.atoms._NET_WM_ICON, MAX_ICON_UNITS))
-                .map(Arc::new);
-        self.icons.lock().unwrap().insert(window, icon.clone());
-        icon
+    fn icon(&self, window: isize) -> Icon {
+        cached_icon(window, || {
+            let data = self.numbers(window as XWindow, self.atoms._NET_WM_ICON, MAX_ICON_UNITS);
+            decode_icon(&data).map(Arc::new)
+        })
     }
 
     fn window(&self, id: isize) -> Option<Window> {
@@ -334,7 +347,7 @@ impl WindowManager for Server {
             .into_iter()
             .map(|window| window as isize)
             .collect();
-        self.icons.lock().unwrap().retain(|id, _| ids.contains(id));
+        ICONS.lock().unwrap().retain(|id, _| ids.contains(id));
         self.snapped
             .lock()
             .unwrap()
@@ -562,6 +575,17 @@ mod tests {
         assert_eq!(without_struts(right, desktop, &[top]), right);
         assert_eq!(nearest(&[left, right], [2000, 100, 2400, 300]), Some(right));
         assert_eq!(nearest(&[left, right], [-900, 0, -500, 90]), Some(left));
+    }
+
+    #[test]
+    fn a_changed_icon_is_read_again() {
+        let window = -1;
+        let icon = || Some(Arc::new(eframe::egui::ColorImage::default()));
+        assert!(cached_icon(window, || None).is_none());
+        assert!(cached_icon(window, icon).is_none());
+        forget_icon(window);
+        assert!(cached_icon(window, icon).is_some());
+        forget_icon(window);
     }
 
     #[test]

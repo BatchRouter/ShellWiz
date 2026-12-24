@@ -275,6 +275,16 @@ impl Edit {
                 let chosen = pick(ui, page, row, &current, choices);
                 one(chosen.map(|value| page.change(row, row.key, value)))
             }
+            Kind::Members(names) => {
+                let current = if page.has_all(row, names) {
+                    "true"
+                } else {
+                    "false"
+                };
+                let choices = &[("false", "No"), ("true", "Yes")];
+                let chosen = pick(ui, page, row, current, choices);
+                one(chosen.map(|on| page.set_members(row, names, on == "true")))
+            }
             Kind::Together(choices) => {
                 let current = choices.iter().find(|(_, keys)| page.holds(row, keys));
                 let chosen = center::row(ui, row.title, row.detail, |ui| {
@@ -454,22 +464,25 @@ impl Edit {
     /// How long the pointer has to stay in the corner.
     fn wait(&mut self, ui: &mut Ui, corner: &mut Corner) {
         let id = ui.id().with("wait");
-        let mut delay = match self.number {
-            Some((moving, value)) if moving == id => value,
-            _ => f64::from(corner.delay),
-        };
+        let held = self.number.filter(|(moving, _)| *moving == id);
+        let mut delay = held.map_or(f64::from(corner.delay), |(_, value)| value);
         let wait = ui.add(
             DragValue::new(&mut delay)
                 .range(0. ..=1000.)
+                // A longer delay set elsewhere stays until someone changes it.
+                .clamp_existing_to_range(false)
                 .speed(10.)
                 .max_decimals(0)
                 .suffix(" ms"),
         );
+        let changed = held.is_some() || wait.changed();
         if wait.dragged() {
-            self.number = Some((id, delay));
+            if changed {
+                self.number = Some((id, delay));
+            }
         } else {
             self.number = self.number.filter(|(moving, _)| *moving != id);
-            if !wait.has_focus() {
+            if changed && !wait.has_focus() {
                 corner.delay = (delay / 10.).round() as u32 * 10;
             }
         }
@@ -649,6 +662,8 @@ fn font(ui: &mut Ui, row: &Row, stored: &str, fonts: &mut Fonts) -> Option<Strin
         ui.add(
             DragValue::new(&mut new.size)
                 .range(6. ..=48.)
+                // Another size set elsewhere stays until someone changes it.
+                .clamp_existing_to_range(false)
                 .speed(0.1)
                 .max_decimals(1),
         )
@@ -678,6 +693,21 @@ fn font(ui: &mut Ui, row: &Row, stored: &str, fonts: &mut Fonts) -> Option<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn showing_a_corner_leaves_its_delay_alone() {
+        let context = eframe::egui::Context::default();
+        for stored in [5, 1505] {
+            let mut corner = Corner {
+                delay: stored,
+                ..Default::default()
+            };
+            let _ = context.run_ui(Default::default(), |ui| {
+                Edit::default().wait(ui, &mut corner);
+            });
+            assert_eq!(corner.delay, stored);
+        }
+    }
 
     #[test]
     fn numbers_are_written_short() {

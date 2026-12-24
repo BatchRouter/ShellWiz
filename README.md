@@ -73,7 +73,7 @@ Right-click Start or press **Ctrl+Alt+I** with the default KeyWiz shortcuts. Set
 
 ### Setup
 
-Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. It leaves sign-in and startup alone. Close running Wiz programs before updating them. Setup refuses to replace files it cannot match to the previous install.
+Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. It leaves sign-in and startup alone. Close running Wiz programs before updating them. Setup asks you to close one that is still running. Setup refuses to replace files it cannot match to the previous install.
 
 Optional downloads start unchecked. Setup asks GitHub for each selected BatchRouter project's latest stable Windows x64 ZIP. It checks the size and published SHA-256 digest and stages files under `Tools\<product>\<version>`. Existing standalone installations stay in place. The digest checks the download against release metadata. These local builds are unsigned. Restart ShellWiz to discover downloaded desktop apps. Find command-line tools in the install folder. Select [TaskWiz](https://github.com/BatchRouter/TaskWiz) in Setup to add the desktop task manager. Its terminal command is `twz`. The shortcuts panel falls back to Windows Task Manager when TaskWiz is unavailable.
 
@@ -102,7 +102,7 @@ Setup can open the desktop in the installed versions of ApiWiz, BenchWiz, CopyWi
 
 #### Snap and switch
 
-On the current desktop, use [Windows Snap](https://support.microsoft.com/en-us/windows/experience/snap-your-windows) by dragging to the top or edges, hovering over Maximize, pressing Win+Z or using Win+Arrow. Alt+Tab remains under Windows control. The shared launch starts a small guard to request that Windows skip the follow-up offer to fill the rest of the layout. It changes only the current user's `Explorer\Advanced\SnapAssist` value to zero and broadcasts a settings update. It restores the prior value or absence on process exit if the temporary value is still present. It leaves detected user changes alone. The Windows build may cache that preference. **Snap settings** opens Multitasking where the suggestion checkbox can be checked directly. Run `ShellWiz.exe --keep-snap-assist` to skip this change. If both processes are killed, review the checkbox in Multitasking.
+On the current desktop, use [Windows Snap](https://support.microsoft.com/en-us/windows/experience/snap-your-windows) by dragging to the top or edges, hovering over Maximize, pressing Win+Z or using Win+Arrow. Alt+Tab remains under Windows control. The shared launch starts a small guard to request that Windows skip the follow-up offer to fill the rest of the layout. It changes only the current user's `Explorer\Advanced\SnapAssist` value to zero and broadcasts a settings update. It restores the prior value or absence on exit, sign-out and shutdown if the temporary value is still present. It leaves detected user changes alone. The Windows build may cache that preference. **Snap settings** opens Multitasking where the suggestion checkbox can be checked directly. Run `ShellWiz.exe --keep-snap-assist` to skip this change. If both processes are killed, ShellWiz puts the value back the next time it starts.
 
 Use **Desktop shortcuts → Snap layouts** or **Ctrl+Alt+Z** for the Wiz picker. Select a region with the mouse or arrows and Enter. Escape dismisses it. ShellWiz uses the active eligible application and remembers the recent app while you use the taskbar. The independent desktop adds a top-edge picker while dragging a resizable window. The Wiz picker places one window at a time and never offers another app.
 
@@ -210,7 +210,7 @@ For screenshots run `.\dist\ShellWiz.exe --capture`, with optional `--compact` o
 
 ## The Wiz family
 
-[Explore the other Wiz tools](https://batchrouter.github.io/) or [read the guides](https://batchrouter.github.io/DocWiz/).
+ShellWiz is the taskbar, Start menu, desktop and settings. It opens folders with [FileWiz](https://github.com/BatchRouter/FileWiz), copies with [CopyWiz](https://github.com/BatchRouter/CopyWiz) and gets its shortcuts from [KeyWiz](https://github.com/BatchRouter/KeyWiz). Explore the suite on [StartWiz](https://batchrouter.github.io/StartWiz/), read its [DocWiz documentation](https://batchrouter.github.io/DocWiz/), or set up a development workspace with [CoreWiz](https://github.com/BatchRouter/CoreWiz).
 
 ## License
 

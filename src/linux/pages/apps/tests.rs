@@ -126,3 +126,42 @@ fn a_removal_is_planned_on_this_computer() {
     let file = std::env::var("APP_FILE").unwrap();
     println!("{:#?}", plan(Path::new(&file)));
 }
+
+#[test]
+fn a_default_program_is_stored_so_that_it_is_found() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = std::env::temp_dir().join(format!("shellwiz-exec-{}", std::process::id()));
+    let (bin, apart, flatpaks) = (root.join("bin"), root.join("opt"), root.join("exports"));
+    for file in [
+        bin.join("calc"),
+        apart.join("term"),
+        flatpaks.join("org.a.Term"),
+    ] {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let entry = |exec: String, program: &str| DesktopEntry {
+        exec,
+        program: program.into(),
+        ..Default::default()
+    };
+    let stored = |entry: &DesktopEntry| {
+        command_in(
+            entry,
+            std::slice::from_ref(&bin),
+            std::slice::from_ref(&flatpaks),
+        )
+    };
+    let full = |file: PathBuf| file.to_str().map(str::to_owned);
+    assert_eq!(
+        stored(&entry("calc %F".into(), "calc")).as_deref(),
+        Some("calc")
+    );
+    let term = apart.join("term");
+    let outside = entry(format!("env A=1 {}", term.display()), "term");
+    assert_eq!(stored(&outside), full(term));
+    let flatpak = entry("/usr/bin/flatpak run org.a.Term".into(), "org.a.Term");
+    assert_eq!(stored(&flatpak), full(flatpaks.join("org.a.Term")));
+    std::fs::remove_dir_all(root).unwrap();
+}

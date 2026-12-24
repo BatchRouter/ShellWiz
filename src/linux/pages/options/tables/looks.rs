@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// The experimental features behind sizes between 100 % and 200 %.
+const FRACTIONAL: &[&str] = &["scale-monitor-framebuffer", "x11-randr-fractional-scaling"];
+
 pub(super) const CLOCK: &[Card] = &[card(
     "Calendar",
     &[row(
@@ -73,13 +76,7 @@ pub(super) const DISPLAY: &[Card] = &[
                 "Allow sizes between 100 % and 200 %",
                 MUFFIN,
                 "experimental-features",
-                Choice(&[
-                    ("@as []", "No"),
-                    (
-                        "['scale-monitor-framebuffer', 'x11-randr-fractional-scaling']",
-                        "Yes",
-                    ),
-                ]),
+                Members(FRACTIONAL),
             )
             .detail("Experimental. It can cost some speed."),
             row(
@@ -91,11 +88,7 @@ pub(super) const DISPLAY: &[Card] = &[
                     ("scale-up", "Faster, a little softer"),
                 ]),
             )
-            .needs(
-                MUFFIN,
-                "experimental-features",
-                &["['scale-monitor-framebuffer', 'x11-randr-fractional-scaling']"],
-            ),
+            .needs(MUFFIN, "experimental-features", FRACTIONAL),
         ],
     ),
     card(

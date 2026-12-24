@@ -232,11 +232,19 @@ fn add(path: &Path) -> Result<(), String> {
     if kind == "wireguard"
         && let Some(uuid) = added_uuid(&printed)
     {
-        set_automatic(uuid, false)?;
-        // It is not an error when it had not connected yet.
-        let _ = disconnect(uuid);
+        keep_off(set_automatic(uuid, false), || disconnect(uuid))?;
     }
     Ok(())
+}
+
+/// Disconnects also when the connection could not be kept from starting itself.
+fn keep_off(
+    automatic: Result<(), String>,
+    disconnect: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    // It is not an error when it had not connected yet.
+    let _ = disconnect();
+    automatic
 }
 
 const PROXY: &str = "org.gnome.system.proxy";
@@ -410,6 +418,16 @@ mod tests {
     use super::*;
 
     const ID: &str = "12345678-1234-1234-1234-123456789abc";
+
+    #[test]
+    fn a_new_tunnel_is_closed_even_when_it_stays_automatic() {
+        let mut closed = false;
+        let result = keep_off(Err("cancelled".into()), || {
+            closed = true;
+            Ok(())
+        });
+        assert!(closed && result.is_err());
+    }
 
     #[test]
     fn terse_lines_keep_colons_and_backslashes_in_names() {

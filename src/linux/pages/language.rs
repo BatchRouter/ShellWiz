@@ -207,6 +207,30 @@ fn variables(choice: &Choice) -> Vec<(&'static str, String)> {
     variables
 }
 
+/// The variables to write for `new`, when `files` are what a sign-in reads.
+/// Only what was chosen anew is written, so separately chosen formats stay.
+fn changes(files: &[&str], new: &Choice) -> Vec<(&'static str, String)> {
+    let old = choice(files);
+    variables(new)
+        .into_iter()
+        .filter_map(|(key, value)| {
+            let (before, after) = match key {
+                "LANG" | "LANGUAGE" => (&old.language, &new.language),
+                "LC_TIME" => (&old.times, &new.times),
+                _ => (&old.formats, &new.formats),
+            };
+            if before != after {
+                return Some((key, value));
+            }
+            // A format without a line of its own would follow the language.
+            let follows = key.starts_with("LC_")
+                && old.language != new.language
+                && !files.iter().any(|text| self::value(text, key).is_some());
+            follows.then(|| (key, old.language.clone()))
+        })
+        .collect()
+}
+
 /// Changes the lines that set these variables and leaves every other line.
 fn with_variables(text: &str, wanted: &[(&str, String)]) -> String {
     let mut written = Vec::new();
@@ -274,10 +298,13 @@ fn text(path: &Path) -> Result<String, String> {
     }
 }
 
+fn system_file() -> String {
+    std::fs::read_to_string(SYSTEM_FILE).unwrap_or_default()
+}
+
 fn mine() -> Result<Choice, String> {
-    let system = std::fs::read_to_string(SYSTEM_FILE).unwrap_or_default();
     Ok(choice(&[
-        &system,
+        &system_file(),
         &text(&home(".pam_environment")?)?,
         &text(&home(".xsessionrc")?)?,
     ]))
@@ -426,7 +453,7 @@ pub fn set_mine(choice: &Choice) -> Result<(), String> {
     {
         return Err(control::refused(&error));
     }
-    let wanted = variables(&choice);
+    let wanted = changes(&[&system_file(), &old_pam, &old_rc], &choice);
     for (path, new) in [
         (pam, with_variables(&old_pam, &wanted)),
         (xsessionrc, with_variables(&old_rc, &wanted)),
@@ -440,7 +467,8 @@ pub fn set_mine(choice: &Choice) -> Result<(), String> {
 
 /// The new list for the system service, which drops what it is not given.
 fn system_list(old: &[String], choice: &Choice) -> Vec<String> {
-    let new = with_variables(&old.join("\n"), &variables(choice));
+    let old = old.join("\n");
+    let new = with_variables(&old, &changes(&[&old], choice));
     new.lines().map(str::to_owned).collect()
 }
 
@@ -540,6 +568,25 @@ mod tests {
         let all = variables(&pair("pt_BR.UTF-8", "sv_SE.UTF-8"));
         assert_eq!(all[1], ("LANGUAGE", "pt_BR:pt".to_owned()));
         assert_eq!(all.len(), 11);
+    }
+
+    #[test]
+    fn a_new_language_keeps_the_other_formats() {
+        let file = "LANG=en_US.UTF-8\nLC_NUMERIC=en_US.UTF-8\nLC_PAPER=sv_SE.UTF-8\n";
+        let mut chosen = choice(&[file]);
+        chosen.language = "de_DE.UTF-8".into();
+        let new = with_variables(file, &changes(&[file], &chosen));
+        assert_eq!(value(&new, "LANG"), Some("de_DE.UTF-8"));
+        assert_eq!(value(&new, "LC_PAPER"), Some("sv_SE.UTF-8"));
+        assert_eq!(value(&new, "LC_NUMERIC"), Some("en_US.UTF-8"));
+        // It had no line, so it followed the language and now gets one.
+        assert_eq!(value(&new, "LC_MONETARY"), Some("en_US.UTF-8"));
+
+        chosen = choice(&[file]);
+        chosen.set_formats("de_DE.UTF-8".into());
+        let new = with_variables(file, &changes(&[file], &chosen));
+        assert_eq!(value(&new, "LC_PAPER"), Some("de_DE.UTF-8"));
+        assert_eq!(value(&new, "LANG"), Some("en_US.UTF-8"));
     }
 
     #[test]

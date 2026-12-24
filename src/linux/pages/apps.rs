@@ -224,10 +224,10 @@ pub fn choose(job: Job, id: &str) -> Result<(), String> {
     let at = match job {
         Job::Files(at) => at,
         Job::Terminal => {
-            control::set(catalog::TERMINAL, "exec", &entry.program)?;
+            control::set(catalog::TERMINAL, "exec", &command(entry)?)?;
             return control::set(catalog::TERMINAL, "exec-arg", run_option(&entry.program));
         }
-        Job::Calculator => return control::set(CALCULATOR, "exec", &entry.program),
+        Job::Calculator => return control::set(CALCULATOR, "exec", &command(entry)?),
     };
     let text = read_text(&entry.path).unwrap_or_default();
     let declared = keys(&text).get("MimeType").copied().unwrap_or_default();
@@ -248,6 +248,39 @@ fn set_type(kind: &str, id: &str) -> Result<(), String> {
     control::run("gio", &["mime", kind, id], QUICK)
         .map(drop)
         .map_err(|_| "The app could not be made the usual one.".into())
+}
+
+/// What to store so that the desktop finds the program again.
+fn command(entry: &DesktopEntry) -> Result<String, String> {
+    let flatpaks: Vec<_> = catalog::data_dirs()
+        .into_iter()
+        .filter(|folder| folder.ends_with("flatpak/exports/share"))
+        .filter_map(|folder| Some(folder.parent()?.join("bin")))
+        .collect();
+    command_in(entry, &Environment::current().path, &flatpaks)
+        .ok_or_else(|| format!("{} cannot be started from here.", entry.name))
+}
+
+/// The program's name when `path` leads to it, and otherwise where it is.
+fn command_in(entry: &DesktopEntry, path: &[PathBuf], flatpaks: &[PathBuf]) -> Option<String> {
+    let line = desktop_entry::command_line(entry).ok()?;
+    let started = desktop_entry::started(&mut line.iter())?;
+    let named = find_program(&entry.program, path);
+    let wanted = if started.rsplit('/').next() == Some("flatpak") && entry.program != "flatpak" {
+        // Flatpak exports a starter with the app's ID as its name.
+        match named {
+            Some(_) => return Some(entry.program.clone()),
+            None => find_program(&entry.program, flatpaks)?,
+        }
+    } else {
+        let wanted = find_program(started, path)?;
+        let real = |file: &Path| std::fs::canonicalize(file).ok();
+        if named.is_some_and(|named| real(&named) == real(&wanted)) {
+            return Some(entry.program.clone());
+        }
+        wanted
+    };
+    wanted.to_str().map(str::to_owned)
 }
 
 /// What a terminal wants before a command it should run.

@@ -5,7 +5,7 @@ use super::{
     has_battery, has_lid, no_battery, preview_night_light, saves_sleep, touch, touchpad,
     touchscreen,
 };
-use Kind::{Choice, Corner, Font, Gesture, Sound, Switch, Time, Together};
+use Kind::{Choice, Corner, Font, Gesture, Members, Sound, Switch, Time, Together};
 
 #[path = "tables/access.rs"]
 mod access;
