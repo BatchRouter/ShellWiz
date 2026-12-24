@@ -38,6 +38,9 @@ pub fn configure_ui(context: &eframe::egui::Context, isolated: bool) {
     }
 }
 
+/// The operating system's name in shared text.
+pub const OS: &str = if cfg!(windows) { "Windows" } else { "Linux" };
+
 pub fn log(message: &str) {
     use std::io::Write;
     let path = std::env::temp_dir().join("ShellWiz-prototype.log");
