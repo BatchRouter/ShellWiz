@@ -84,7 +84,7 @@ impl Page {
 
     fn show(&mut self, ui: &mut Ui, section: Section) {
         if self.cards.is_empty() {
-            let text = "ShellWiz cannot change these settings on this desktop yet.";
+            let text = "These settings cannot be changed on this desktop yet.";
             ui.label(RichText::new(text).color(palette(ui.ctx()).muted));
             return;
         }

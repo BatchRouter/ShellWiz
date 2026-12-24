@@ -14,6 +14,8 @@ mod art;
 #[cfg_attr(target_os = "linux", path = "linux/bars.rs")]
 mod bars;
 mod bindings;
+#[cfg(target_os = "linux")]
+mod center;
 mod clock;
 #[cfg(target_os = "linux")]
 #[path = "linux/control.rs"]
@@ -26,6 +28,7 @@ mod hover;
 mod layouts;
 mod machine;
 mod mixer;
+mod motion;
 mod network;
 mod notices;
 mod settings;
@@ -39,6 +42,11 @@ mod sound;
 mod system_controls;
 use shellwiz::{catalog, files, log};
 mod desktop;
+#[cfg(target_os = "linux")]
+mod desktop_icons;
+#[cfg(target_os = "linux")]
+#[path = "linux/desktop_picture.rs"]
+mod desktop_picture;
 mod display_controls;
 mod model;
 #[cfg_attr(target_os = "linux", path = "linux/native.rs")]
@@ -46,10 +54,13 @@ mod native;
 #[cfg(windows)]
 mod package_icon;
 #[cfg(target_os = "linux")]
+mod pages;
+#[cfg(target_os = "linux")]
 #[path = "linux/panel_guard.rs"]
 mod panel_guard;
 #[cfg(not(windows))]
 mod power_menu;
+mod rainbow;
 #[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
 mod replacement;
 mod services;
@@ -72,6 +83,8 @@ mod tray_apps;
 mod tray_guard;
 #[cfg_attr(target_os = "linux", path = "linux/verify.rs")]
 mod verify;
+#[cfg(target_os = "linux")]
+mod widgets;
 #[cfg_attr(target_os = "linux", path = "linux/win_key.rs")]
 mod win_key;
 mod window;
@@ -364,7 +377,9 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             .with_active(false);
         #[cfg(target_os = "linux")]
         {
-            viewport = viewport.with_window_type(egui::X11WindowType::Desktop);
+            viewport = viewport
+                .with_transparent(true)
+                .with_window_type(egui::X11WindowType::Desktop);
         }
         "ShellWiz Desktop"
     } else {
@@ -989,8 +1004,20 @@ impl App {
         ctx.request_repaint();
     }
     fn desktop_area(&mut self, ui: &mut Ui, area: Rect) -> Option<Action> {
+        #[cfg(target_os = "linux")]
+        if self.mode.background() {
+            native::follow_desktop_look(ui.ctx());
+        }
         let d = self.desktop.as_mut()?;
-        d.prepare(ui.ctx(), self.model.theme);
+        d.prepare(
+            ui.ctx(),
+            self.model.theme,
+            self.mode.background() && self.model.appearance.own_picture,
+        );
+        #[cfg(target_os = "linux")]
+        if self.mode.background() && !d.ready() {
+            return None;
+        }
         let mut surface = area;
         if self.mode.background() {
             let v = native::virtual_screen();
@@ -998,8 +1025,10 @@ impl App {
             let px = ui.ctx().pixels_per_point();
             let origin = area.min + vec2(-v.left as f32, -v.top as f32) / px;
             surface = Rect::from_min_size(origin, vec2(pri.right as f32, pri.bottom as f32) / px);
-            d.paint(ui, area);
-            d.paint(ui, surface);
+            if !d.paint_picture(ui, area, (v.left, v.top)) {
+                d.paint(ui, area);
+                d.paint(ui, surface);
+            }
             surface.max.y -= BAR_H * native::dpi() / px;
         } else {
             d.paint(ui, area)
@@ -1008,6 +1037,14 @@ impl App {
         let showing = self.model.panel != Panel::Closed;
         if showing {
             layer.disable()
+        }
+        #[cfg(target_os = "linux")]
+        if self.mode.background() {
+            // Widgets are on top of the empty part, which takes clicks as well.
+            let icons = d
+                .icons
+                .show(&mut layer, surface, &self.model, self.host.handle);
+            return d.widgets(&mut layer, surface, &self.model).or(icons);
         }
         let result = d.ui(&mut layer, surface, &self.model, self.mode.background());
         if !showing { result } else { None }
@@ -1074,15 +1111,20 @@ impl App {
     }
     /// Keeps the taskbar's settings and the wallpaper process in step.
     #[cfg(target_os = "linux")]
-    fn handle_background(&mut self, _ctx: &egui::Context) {
+    fn handle_background(&mut self, ctx: &egui::Context) {
         if self.mode.background() {
             self.host.cover_desktop();
+            if self.desktop.as_ref().is_some_and(|desktop| desktop.ready()) {
+                self.host.cover_other_desktops();
+            }
             if let Some(look) = native::desktop_look() {
                 self.model.theme = self.model.appearance.apply_wallpaper_message(look);
             }
-        } else if session::own() && self.mode == Mode::Current {
+        } else if self.mode == Mode::Current && !self.verify && !self.capture {
             native::set_desktop_look(self.model.appearance.wallpaper_message(self.model.theme));
-            if self.host.placed() {
+            if !session::own() {
+                app_theme::follow(wiz_ui::theme::selected(ctx));
+            } else if self.host.placed() {
                 session::ready();
             }
         }
@@ -1151,7 +1193,7 @@ impl eframe::App for App {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         // The taskbar window is taller than the bar. Windows clips it to a
         // region and other systems blend the empty part with the desktop.
-        if cfg!(not(windows)) && self.mode.floating() {
+        if cfg!(not(windows)) && (self.mode.floating() || self.mode.background()) {
             [0.; 4]
         } else {
             egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
@@ -1162,6 +1204,65 @@ impl eframe::App for App {
     }
 }
 impl App {
+    /// Draws the open panel.
+    fn pane(&mut self, pane: &mut Ui) -> Option<Action> {
+        match self.model.panel {
+            Panel::Closed => None,
+            Panel::Start => {
+                let action = self.ui.menu(pane, &self.model.view());
+                self.model.query(self.ui.file_query());
+                action
+            }
+            Panel::Previews => {
+                let destination = if self.capture { 0 } else { self.host.handle };
+                self.previews
+                    .as_mut()
+                    .map_or(Some(Action::Dismiss), |gallery| {
+                        gallery.show(pane, &self.model.view(), destination)
+                    })
+            }
+            Panel::TaskMenu => self
+                .app_menu
+                .as_mut()
+                .map_or(Some(Action::Dismiss), |menu| {
+                    menu.show(pane, &self.model.view())
+                }),
+            Panel::Windows => self
+                .window_picker
+                .as_mut()
+                .map_or(Some(Action::Dismiss), |picker| {
+                    picker.show(pane, &self.model.view())
+                }),
+            Panel::TrayApps => self.tray_apps.show(
+                pane,
+                self.model.shared,
+                self.capture,
+                self.model.appearance.sunset_icons,
+            ),
+            Panel::Shortcuts => {
+                let mut view = self.model.view();
+                // Render the shared bar's complete shortcuts in the capture harness.
+                if self.capture {
+                    view.shared = true;
+                }
+                desktop::shortcuts(pane, &view)
+            }
+            Panel::Notifications => {
+                self.model.notifications.show(pane);
+                None
+            }
+            Panel::Quick => self.tray.quick(pane),
+            Panel::Network | Panel::Mixer => {
+                self.settings.flyout(pane, self.model.panel, self.capture)
+            }
+            Panel::Calendar => {
+                self.tray.calendar(pane);
+                None
+            }
+            _ => desktop::options(pane, &mut self.model),
+        }
+    }
+
     fn draw(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let r = ui.max_rect();
@@ -1169,6 +1270,13 @@ impl App {
             self.win_key = None;
             self.model
                 .message("Windows is handling Start. Use the Wiz Start shortcut.");
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(bars) = &mut self.bars {
+            bars.desktop = self.model.appearance.own_desktop
+                && self.mode == Mode::Current
+                && !self.verify
+                && desktop::can_replace();
         }
         if self
             .bars
@@ -1180,6 +1288,7 @@ impl App {
         }
         self.host
             .check(self.mode.floating(), self.mode.background());
+        motion::follow(&ctx, self.verify || self.capture);
         let prepare_sample = self.capture && !self.model.loaded;
         self.model.poll(&ctx, self.host.handle);
         if prepare_sample && self.model.loaded {
@@ -1302,6 +1411,10 @@ impl App {
             }
             4 if self.mode == Mode::Shell => self.action(Action::MinimizeAll, &ctx),
             6 if self.mode == Mode::Shell => self.open_settings(&ctx, None),
+            #[cfg(target_os = "linux")]
+            code if desktop::page_of_code(code as usize).is_some() => {
+                self.open_settings(&ctx, desktop::page_of_code(code as usize));
+            }
             t @ 0x100..=0x17f if self.mode.background() => {
                 self.model.theme = self.model.appearance.apply_wallpaper_message(t as usize);
             }
@@ -1403,6 +1516,7 @@ impl App {
                     self.window_picker.as_mut(),
                 )
                 .or(action);
+            let entered = wiz_ui::motion::enter(&ctx, "panel", self.model.panel as u8);
             if self.model.panel != Panel::Closed {
                 if !self.mode.floating() {
                     ui.painter().rect_filled(
@@ -1412,65 +1526,8 @@ impl App {
                     );
                 }
                 let mut pane = region(ui, popup, "popup");
-                if self.model.panel == Panel::Start {
-                    action = self.ui.menu(&mut pane, &self.model.view()).or(action);
-                    self.model.query(self.ui.file_query());
-                } else if self.model.panel == Panel::Previews {
-                    let destination = if self.capture { 0 } else { self.host.handle };
-                    action = self
-                        .previews
-                        .as_mut()
-                        .map_or(Some(Action::Dismiss), |gallery| {
-                            gallery.show(&mut pane, &self.model.view(), destination)
-                        })
-                        .or(action);
-                } else if self.model.panel == Panel::TaskMenu {
-                    action = self
-                        .app_menu
-                        .as_mut()
-                        .map_or(Some(Action::Dismiss), |menu| {
-                            menu.show(&mut pane, &self.model.view())
-                        })
-                        .or(action);
-                } else if self.model.panel == Panel::Windows {
-                    let selection = self
-                        .window_picker
-                        .as_mut()
-                        .map_or(Some(Action::Dismiss), |picker| {
-                            picker.show(&mut pane, &self.model.view())
-                        });
-                    action = action.or(selection);
-                } else if self.model.panel == Panel::TrayApps {
-                    action = self
-                        .tray_apps
-                        .show(
-                            &mut pane,
-                            self.model.shared,
-                            self.capture,
-                            self.model.appearance.sunset_icons,
-                        )
-                        .or(action);
-                } else if self.model.panel == Panel::Shortcuts {
-                    let mut view = self.model.view();
-                    // Render the shared bar's complete shortcuts in the capture harness.
-                    if self.capture {
-                        view.shared = true;
-                    }
-                    action = desktop::shortcuts(&mut pane, &view).or(action)
-                } else if self.model.panel == Panel::Notifications {
-                    self.model.notifications.show(&mut pane);
-                } else if self.model.panel == Panel::Quick {
-                    action = self.tray.quick(&mut pane).or(action)
-                } else if matches!(self.model.panel, Panel::Network | Panel::Mixer) {
-                    action = self
-                        .settings
-                        .flyout(&mut pane, self.model.panel, self.capture)
-                        .or(action)
-                } else if self.model.panel == Panel::Calendar {
-                    self.tray.calendar(&mut pane)
-                } else {
-                    action = desktop::options(&mut pane, &mut self.model).or(action)
-                }
+                let chosen = motion::panel(&mut pane, popup, entered, |pane| self.pane(pane));
+                action = chosen.or(action);
             }
         }
         #[cfg(target_os = "linux")]
@@ -1515,7 +1572,12 @@ impl App {
             self.demo(&ctx)
         }
         ctx.request_repaint_after(Duration::from_millis(if self.mode.background() {
-            700
+            // Widgets are slow, and changes in the settings wake the desktop.
+            if cfg!(target_os = "linux") && self.started.elapsed().as_secs() > 15 {
+                2000
+            } else {
+                700
+            }
         } else if self.capture || self.verify {
             70
         } else if self.model.panel != Panel::Closed {

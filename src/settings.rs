@@ -7,7 +7,9 @@ use crate::{
 use eframe::egui::{self, Align2, Context, Rect, Ui, ViewportCommand, ViewportId, pos2, vec2};
 use wiz_ui::{Icon, Product, fonts, icons};
 
-pub const TITLE: &str = "Settings · ShellWiz";
+pub const TITLE: &str = "Settings";
+/// The name of the settings window among the running apps.
+pub const APP: &str = "Settings";
 
 #[derive(Default)]
 pub struct Center {
@@ -24,6 +26,8 @@ pub struct Views {
     network: Option<Network>,
     pub system: SystemControls,
     pub machine: crate::machine::Machine,
+    #[cfg(target_os = "linux")]
+    pub pages: crate::pages::Pages,
 }
 
 impl Views {
@@ -51,6 +55,9 @@ impl App {
             self.panel(Panel::Settings);
             return;
         }
+        #[cfg(target_os = "linux")]
+        let code = page.map_or(Some(2), crate::desktop::page_code).unwrap_or(2);
+        #[cfg(not(target_os = "linux"))]
         let code = match page {
             Some("network") => 9,
             Some("sound") => 10,

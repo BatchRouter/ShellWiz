@@ -42,7 +42,7 @@ pub fn scan() -> Vec<Task> {
 
 fn task(index: &Arc<Index>, window: wm::Window) -> Task {
     // Our settings window must not be taken for another copy of ShellWiz.
-    let entry = if window.title == crate::settings::TITLE && window.pid == std::process::id() {
+    let entry = if ours(&window) {
         None
     } else {
         let executable = (window.pid != 0)
@@ -106,9 +106,14 @@ fn identity(entry: &DesktopEntry) -> Option<&'static str> {
     wiz_icons::identity::app(id).or_else(|| wiz_icons::identity::app(&entry.program))
 }
 
+/// Other apps can have a window called Settings as well.
+fn ours(window: &wm::Window) -> bool {
+    window.pid == std::process::id() && window.title == crate::settings::TITLE
+}
+
 fn app_name(window: &wm::Window) -> String {
-    if window.title == crate::settings::TITLE {
-        "ShellWiz Settings".into()
+    if ours(window) {
+        crate::settings::APP.into()
     } else if window.app_id.is_empty() {
         window.title.clone()
     } else {

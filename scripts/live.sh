@@ -3,7 +3,7 @@
 #
 # Each change builds in the background. The running version stays until the new
 # one is ready, and comes back if the new one crashes. Open apps are separate
-# programs, so they are not affected. "Exit ShellWiz" or Ctrl+C ends it.
+# programs, so they are not affected. "Exit taskbar" or Ctrl+C ends it.
 set -u
 cd "$(dirname "$0")/.." || exit
 command -v cargo >/dev/null || PATH="$HOME/.cargo/bin:$PATH"
@@ -55,7 +55,7 @@ stop() {
 }
 update() {
     local settings=
-    xwininfo -root -tree 2>/dev/null | grep -q '"Settings [^"]* ShellWiz"' && settings=1
+    xwininfo -root -tree 2>/dev/null | grep -Eq '"Settings": \("(next|current)"' && settings=1
     stop
     if start next; then
         mv "$run/next" "$run/current"

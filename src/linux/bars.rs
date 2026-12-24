@@ -17,6 +17,7 @@ pub const EXIT: usize = 7;
 pub const SHOW_DESKTOP: usize = 8;
 pub const STANDALONE_FLAG: &str = "--standalone-bar";
 pub const OVERLAY_FLAG: &str = "--overlay";
+const BACKDROP: &str = "--backdrop";
 
 /// A taskbar on another screen, or the wallpaper.
 struct Helper {
@@ -30,6 +31,8 @@ pub struct Bars {
     children: Vec<Helper>,
     retry: Vec<(Vec<String>, Instant)>,
     next: Instant,
+    /// Draw the desktop as well, on systems that have one of their own.
+    pub desktop: bool,
 }
 
 impl Bars {
@@ -46,6 +49,7 @@ impl Bars {
             children: Vec::new(),
             retry: Vec::new(),
             next: Instant::now(),
+            desktop: false,
         };
         let display = displays::all()
             .ok()
@@ -105,7 +109,17 @@ impl Bars {
             }
             false
         });
-        for arguments in helpers(&displays, session::own()) {
+        let wanted = helpers(&displays, session::own() || self.desktop);
+        // The desktop can be turned off in the settings.
+        self.children.retain_mut(|helper| {
+            let keep = helper.arguments != [BACKDROP] || wanted.contains(&helper.arguments);
+            if !keep {
+                let _ = helper.process.kill();
+                let _ = helper.process.wait();
+            }
+            keep
+        });
+        for arguments in wanted {
             if self
                 .children
                 .iter()
@@ -127,12 +141,12 @@ impl Bars {
 }
 
 /// What the primary taskbar has to keep running.
-fn helpers(displays: &[Display], own_session: bool) -> Vec<Vec<String>> {
+fn helpers(displays: &[Display], desktop: bool) -> Vec<Vec<String>> {
     displays
         .iter()
         .filter(|display| !display.primary)
         .map(|display| vec!["--display-bar".into(), display.device.clone()])
-        .chain(own_session.then(|| vec!["--backdrop".into()]))
+        .chain(desktop.then(|| vec![BACKDROP.into()]))
         .collect()
 }
 
@@ -183,6 +197,7 @@ mod tests {
             children: Vec::new(),
             retry: Vec::new(),
             next: Instant::now(),
+            desktop: false,
         };
         let screens = [display("HDMI-1", false), display("eDP-1", true)];
         assert_eq!(bars(None).own(&screens).unwrap().device, "eDP-1");

@@ -1,7 +1,7 @@
 use std::{borrow::Cow, hash::Hash};
 
 use eframe::egui::{
-    self, Align, Align2, Color32, Key, Modifiers, Painter, Pos2, Rect, Response, Sense, Stroke,
+    self, Align, Align2, Color32, Id, Key, Modifiers, Painter, Pos2, Rect, Response, Sense, Stroke,
     StrokeKind, Ui, Vec2, pos2, vec2,
 };
 use wiz_ui::{
@@ -120,6 +120,7 @@ impl Surfaces {
         );
         let painter = ui.painter();
         painter.rect_filled(surface, 0.0, colors().bg);
+        crate::rainbow::paint(ui, surface);
         painter.hline(
             surface.x_range(),
             surface.top() + 0.5,
@@ -300,7 +301,7 @@ impl Surfaces {
                 "Open notifications"
             }
         } else {
-            "Open Wiz notifications"
+            "Open notifications"
         };
         if notices.on_hover_text(notice_title).clicked() {
             action = Some(Action::Notifications);
@@ -615,6 +616,7 @@ impl Surfaces {
         }
         keys.changed = response.changed() || cleared;
         if keys.changed {
+            crate::rainbow::hear(ui.ctx(), &self.query);
             self.selected = None;
             self.reset_scroll = true;
         }
@@ -1679,17 +1681,19 @@ fn bar_app(
     }
     let painter = ui.painter();
     let active = window.is_some_and(|window| window.id == data.active && !window.minimized);
-    if active || response.hovered() {
+    let shown = if active { 1.0 } else { hover(&response) };
+    if shown > 0.0 {
+        let fill = if active {
+            colors().surface
+        } else {
+            colors().panel
+        };
         panel(
             painter,
             rect,
             8.0,
-            if active {
-                colors().surface
-            } else {
-                colors().panel
-            },
-            colors().line,
+            fill.gamma_multiply(shown),
+            colors().line.gamma_multiply(shown),
         );
     }
     focus_ring(painter, rect, &response);
@@ -1710,7 +1714,8 @@ fn bar_app(
         entry_icon(painter, center, 26.0, entry, data);
     }
     if !app.windows.is_empty() {
-        running_indicator(painter, rect, active, app.windows.len() > 1);
+        let multiple = app.windows.len() > 1;
+        running_indicator(painter, rect, response.id, active, multiple);
     }
     let anchor = rect.intersect(ui.clip_rect()).center().x;
     if response.secondary_clicked() {
@@ -1736,7 +1741,7 @@ fn bar_app(
     None
 }
 
-fn running_indicator(painter: &Painter, rect: Rect, active: bool, multiple: bool) {
+fn running_indicator(painter: &Painter, rect: Rect, id: Id, active: bool, multiple: bool) {
     let width = if active {
         17.0
     } else if multiple {
@@ -1744,6 +1749,9 @@ fn running_indicator(painter: &Painter, rect: Rect, active: bool, multiple: bool
     } else {
         6.0
     };
+    let ctx = painter.ctx();
+    let time = ctx.global_style().animation_time;
+    let width = ctx.animate_value_with_time(id.with("running"), width, 1.5 * time);
     let color = if active {
         colors().accent
     } else {
@@ -1778,15 +1786,15 @@ fn shortcut_label(label: &str, hotkey: &str) -> String {
 
 fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
     let painter = ui.painter();
-    mark::paint(
+    crate::sunset::paint(
         painter,
         square(rect.left_center() + vec2(13.0, 0.0), 25.0),
-        Product::ShellWiz,
+        "user-accounts",
     );
     let name = if data.session {
-        "Wiz desktop"
+        "Separate desktop"
     } else {
-        "ShellWiz"
+        shellwiz::person()
     };
     text(
         painter,
@@ -1806,9 +1814,9 @@ fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
         exit
     };
     let label = if data.session {
-        "Leave Wiz desktop"
+        "Leave separate desktop"
     } else {
-        "Exit ShellWiz"
+        "Exit taskbar"
     };
     if closable && icon_control(ui, exit, "menu_exit", label, Icon::Close, colors().muted).clicked()
     {
@@ -1851,13 +1859,13 @@ fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
                 Icon::Application,
                 false,
             )
-            .on_hover_text("Open a separate Wiz desktop")
+            .on_hover_text("Open a separate desktop")
         } else {
             icon_control(
                 ui,
                 session,
                 "session",
-                "Open a separate Wiz desktop",
+                "Open a separate desktop",
                 Icon::Application,
                 colors().muted,
             )
@@ -2160,10 +2168,18 @@ fn control_with_sense(ui: &Ui, rect: Rect, id: impl Hash, label: &str, sense: Se
 }
 
 fn quiet_background(painter: &Painter, rect: Rect, response: &Response) {
-    if response.hovered() {
-        painter.rect_filled(rect, 6.0, colors().panel);
+    let shown = hover(response);
+    if shown > 0.0 {
+        painter.rect_filled(rect, 6.0, colors().panel.gamma_multiply(shown));
     }
     focus_ring(painter, rect, response);
+}
+
+/// How far the highlight under the pointer has come in, from 0 to 1.
+fn hover(response: &Response) -> f32 {
+    response
+        .ctx
+        .animate_bool(response.id.with("hover"), response.hovered())
 }
 
 fn focus_ring(painter: &Painter, rect: Rect, response: &Response) {

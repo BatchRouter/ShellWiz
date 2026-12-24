@@ -29,6 +29,12 @@ pub fn settings_dir() -> Option<std::path::PathBuf> {
     native::settings_base().map(|base| base.join("ShellWiz"))
 }
 
+/// The name of the person who is signed in.
+pub fn person() -> &'static str {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NAME.get_or_init(native::person)
+}
+
 pub fn configure_ui(context: &eframe::egui::Context, isolated: bool) {
     if isolated {
         wiz_ui::configure_product_local(context, wiz_ui::Product::ShellWiz);

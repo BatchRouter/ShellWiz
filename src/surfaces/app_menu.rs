@@ -207,7 +207,7 @@ impl AppMenu {
             self.executable
                 .entry(window_id(task))
                 .or_insert_with(|| {
-                    if task.title == crate::settings::TITLE && task.app == "ShellWiz Settings" {
+                    if task.title == crate::settings::TITLE && task.pid == std::process::id() {
                         None
                     } else {
                         relaunch_entry(task)

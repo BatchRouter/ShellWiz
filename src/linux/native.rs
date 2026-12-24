@@ -198,6 +198,25 @@ pub fn desktop_look() -> Option<usize> {
         .filter(|look| look & 0x100 != 0)
 }
 
+/// Draws the desktop again as soon as its settings change.
+pub fn follow_desktop_look(ctx: &eframe::egui::Context) {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let mut last = desktop_look();
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                let look = desktop_look();
+                if look != last {
+                    last = look;
+                    ctx.request_repaint();
+                }
+            }
+        });
+    });
+}
+
 pub fn focus(window: isize) -> bool {
     let Some(server) = x11::server() else {
         return false;
@@ -246,6 +265,7 @@ pub struct Host {
     floating: bool,
     scale: f32,
     last_shape: Option<Vec<[i32; 4]>>,
+    opaque: [u32; 4],
 }
 
 impl Host {
@@ -270,6 +290,7 @@ impl Host {
             session,
             floating,
             last_shape: None,
+            opaque: [0; 4],
         };
         host.reposition();
         host
@@ -347,6 +368,42 @@ impl Host {
             let _ = server
                 .connection
                 .configure_window(self.handle as XWindow, &raise);
+            let _ = server.connection.flush();
+        }
+    }
+
+    /// The desktop's own icons are in a window like this one. It has to stay
+    /// below, also when it is made again for a new display.
+    pub fn cover_other_desktops(&mut self) {
+        let Some(server) = x11::server() else { return };
+        let top = server
+            .numbers(server.root, server.atoms._NET_CLIENT_LIST_STACKING, 4096)
+            .into_iter()
+            .rfind(|&window| {
+                server
+                    .numbers(window, server.atoms._NET_WM_WINDOW_TYPE, 16)
+                    .contains(&server.atoms._NET_WM_WINDOW_TYPE_DESKTOP)
+            });
+        if top.is_some_and(|top| top as isize != self.handle) {
+            self.raise_without_focus();
+        }
+        // Nothing shows through now, so the window manager can skip the rest.
+        let size = virtual_screen();
+        let opaque = [
+            0,
+            0,
+            (size.right - size.left) as u32,
+            (size.bottom - size.top) as u32,
+        ];
+        if self.opaque != opaque {
+            self.opaque = opaque;
+            let _ = server.connection.change_property32(
+                PropMode::REPLACE,
+                self.handle as XWindow,
+                server.atoms._NET_WM_OPAQUE_REGION,
+                AtomEnum::CARDINAL,
+                &opaque,
+            );
             let _ = server.connection.flush();
         }
     }

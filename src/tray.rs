@@ -36,7 +36,7 @@ const MONTHS: [&str; 12] = [
     "November",
     "December",
 ];
-const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+pub const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const VOLUME_FEEDBACK_SECONDS: f64 = 1.0;
 const VOLUME_WHEEL_STEP: i32 = 2;
 
@@ -807,9 +807,9 @@ fn battery_icon(painter: &Painter, center: Pos2, size: f32, battery: Battery) {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Month {
-    year: i32,
-    month: u16,
+pub struct Month {
+    pub year: i32,
+    pub month: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -874,7 +874,7 @@ impl Date {
 }
 
 impl Month {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         MONTHS[usize::from(self.month - 1)]
     }
 
@@ -887,7 +887,7 @@ impl Month {
         }
     }
 
-    fn days(self) -> u16 {
+    pub fn days(self) -> u16 {
         match self.month {
             4 | 6 | 9 | 11 => 30,
             2 if self.year % 4 == 0 && (self.year % 100 != 0 || self.year % 400 == 0) => 29,
@@ -896,7 +896,7 @@ impl Month {
         }
     }
 
-    fn first_weekday(self) -> usize {
+    pub fn first_weekday(self) -> usize {
         let years = self.year - 1;
         let before_year = 365 * years + years / 4 - years / 100 + years / 400;
         let before_month: i32 = (1..self.month)

@@ -33,3 +33,8 @@ pub fn local_time() -> crate::LocalTime {
 pub fn settings_base() -> Option<std::path::PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
 }
+
+/// The name of the signed-in account.
+pub fn person() -> String {
+    std::env::var("USERNAME").unwrap_or_default()
+}

@@ -1,0 +1,196 @@
+//! Snapshots of the system.
+#[path = "../linux/pages/backup.rs"]
+mod native;
+
+use crate::center::{self, Job};
+use eframe::egui::Ui;
+use native::{Program, Setup, State};
+use std::time::{Duration, Instant};
+use wiz_ui::{Button, Icon, settings::settings_card};
+
+const READ_INTERVAL: Duration = Duration::from_secs(5);
+const TICK: Duration = Duration::from_millis(500);
+
+#[derive(Default)]
+pub struct Backup {
+    setup: Option<Setup>,
+    read: Job<Setup>,
+    last_read: Option<Instant>,
+    comment: String,
+    deleting: Option<String>,
+    error: Option<String>,
+}
+
+impl Backup {
+    pub fn show(&mut self, ui: &mut Ui) {
+        if let Some(setup) = self.read.finished() {
+            self.setup = Some(setup);
+        }
+        if !self.read.busy()
+            && self
+                .last_read
+                .is_none_or(|last| last.elapsed() >= READ_INTERVAL)
+        {
+            self.last_read = Some(Instant::now());
+            self.read.start(ui, native::setup);
+        }
+        let state = native::state();
+        ui.ctx().request_repaint_after(if state.doing.is_some() {
+            TICK
+        } else {
+            READ_INTERVAL
+        });
+
+        if let Some(error) = &self.error {
+            center::warning(ui, error);
+        }
+        match self.setup.clone() {
+            None => center::waiting(ui, "Reading the backup settings"),
+            Some(Setup::Missing) => center::muted(
+                ui,
+                "Install Timeshift to save snapshots of the system and go back to them.",
+            ),
+            Some(Setup::NotSetUp) => {
+                settings_card(ui, "System snapshots", None, |ui| {
+                    center::muted(
+                        ui,
+                        "Open Timeshift once to choose where snapshots are saved.",
+                    );
+                    self.open(ui, Program::Snapshots, "Open Timeshift");
+                });
+            }
+            Some(setup) => {
+                self.snapshots_card(ui, &state);
+                self.schedule_card(ui, &setup);
+                self.restore_card(ui);
+            }
+        }
+        if Program::Files.installed() {
+            settings_card(ui, "Personal files", None, |ui| {
+                center::muted(ui, "Snapshots keep the system, not your own files.");
+                self.open(ui, Program::Files, "Back up your files");
+            });
+        }
+    }
+
+    fn open(&mut self, ui: &mut Ui, program: Program, label: &str) {
+        if program.installed() && ui.add(Button::secondary(Icon::Open, label)).clicked() {
+            self.error = program.open().err();
+        }
+    }
+
+    fn snapshots_card(&mut self, ui: &mut Ui, state: &State) {
+        settings_card(ui, "System snapshots", None, |ui| {
+            if let Some(doing) = state.doing {
+                center::waiting(ui, doing);
+            } else if let Some(error) = &state.error {
+                center::warning(ui, error);
+            }
+            ui.add_enabled_ui(state.doing.is_none(), |ui| {
+                ui.horizontal(|ui| {
+                    wiz_ui::text_edit(ui, &mut self.comment)
+                        .hint_text("Note, such as before a big change")
+                        .desired_width(300_f32.min(ui.available_width()))
+                        .show(ui);
+                    if ui
+                        .add(Button::primary(Icon::Create, "Save a snapshot"))
+                        .clicked()
+                    {
+                        native::create(&self.comment);
+                        self.comment.clear();
+                    }
+                });
+                let Some(snapshots) = &state.snapshots else {
+                    if ui
+                        .add(Button::secondary(Icon::View, "Show the snapshots"))
+                        .clicked()
+                    {
+                        native::list();
+                    }
+                    center::muted(ui, "This needs your password.");
+                    return;
+                };
+                if snapshots.is_empty() {
+                    center::muted(ui, "There are no snapshots yet.");
+                }
+                for snapshot in snapshots {
+                    let when = when(&snapshot.name);
+                    if center::row(ui, &when, &snapshot.comment, |ui| {
+                        ui.add(Button::secondary(Icon::Trash, "Delete")).clicked()
+                    }) {
+                        self.deleting = Some(snapshot.name.clone());
+                    }
+                    if self.deleting.as_ref() != Some(&snapshot.name) {
+                        continue;
+                    }
+                    center::warning(
+                        ui,
+                        &format!("Delete the snapshot from {when}? You can no longer go back to how the system was then."),
+                    );
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add(Button::primary(Icon::Trash, "Delete it"))
+                            .clicked()
+                        {
+                            self.deleting = None;
+                            native::delete(&snapshot.name);
+                        }
+                        if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
+                            self.deleting = None;
+                        }
+                    });
+                }
+            });
+        });
+    }
+
+    fn schedule_card(&mut self, ui: &mut Ui, setup: &Setup) {
+        let Setup::Ready { place, schedule } = setup else {
+            return;
+        };
+        settings_card(ui, "Automatic snapshots", None, |ui| {
+            if schedule.is_empty() {
+                center::muted(ui, "None are saved automatically.");
+            }
+            for (often, keep) in schedule {
+                center::row(ui, often, &format!("Keeps the newest {keep}"), |_| {});
+            }
+            match place {
+                Some(disk) => center::muted(ui, &format!("Saved on {disk}.")),
+                None => center::warning(ui, "The disk for snapshots is not connected."),
+            }
+            self.open(ui, Program::Snapshots, "Change in Timeshift");
+        });
+    }
+
+    fn restore_card(&mut self, ui: &mut Ui) {
+        settings_card(ui, "Go back to a snapshot", None, |ui| {
+            center::muted(
+                ui,
+                "Restoring replaces the running system and restarts the computer. Timeshift guides you through it.",
+            );
+            self.open(ui, Program::Snapshots, "Restore with Timeshift");
+        });
+    }
+}
+
+/// `2026-01-08_12-00-00` as `2026-01-08 at 12:00`.
+fn when(name: &str) -> String {
+    match name.split_once('_') {
+        Some((date, time)) if time.len() >= 5 => {
+            format!("{date} at {}", time[..5].replace('-', ":"))
+        }
+        _ => name.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_snapshot_name_reads_as_a_date_and_time() {
+        assert_eq!(when("2026-01-08_12-30-59"), "2026-01-08 at 12:30");
+        assert_eq!(when("odd"), "odd");
+    }
+}

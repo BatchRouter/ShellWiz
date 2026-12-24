@@ -156,11 +156,14 @@ pub struct PendingEnd {
 pub fn prepare_end(task: &Task) -> Result<PendingEnd, String> {
     let window = Window::from_task(task)?;
     if window.pid == std::process::id()
-        || (task.app == "ShellWiz Settings" && task.title == crate::settings::TITLE)
+        || (task.app == crate::settings::APP
+            && task.title == crate::settings::TITLE
+            // Windows has a Settings app too, and that one is packaged.
+            && task.package.is_none())
     {
         return Err(target_error(
             window.pid,
-            "Use Close window for ShellWiz Settings. Ending it would stop the taskbar.",
+            "Use Close window for Settings. Ending it would stop the taskbar.",
         ));
     }
     if window.class.eq_ignore_ascii_case("ApplicationFrameWindow") || task.package.is_some() {

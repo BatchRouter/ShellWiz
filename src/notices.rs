@@ -10,7 +10,7 @@ mod server;
 #[cfg(target_os = "linux")]
 pub use {
     cards::banners,
-    server::{plain, start},
+    server::{do_not_disturb, plain, serving, set_do_not_disturb, start},
 };
 
 #[cfg(windows)]
@@ -73,11 +73,7 @@ impl History {
                 });
             });
             ui.add_space(6.);
-            ui.label(
-                RichText::new("ShellWiz  ·  This session")
-                    .color(p.accent)
-                    .size(12.),
-            );
+            ui.label(RichText::new("This session").color(p.accent).size(12.));
             ui.add_space(11.);
             if self.0.is_empty() {
                 ui.add_space(88.);
@@ -89,7 +85,7 @@ impl History {
                             .color(p.text),
                     );
                     ui.add_space(6.);
-                    ui.label("ShellWiz updates will appear here.");
+                    ui.label("New messages will appear here.");
                 });
             }
             egui::ScrollArea::vertical()
@@ -105,9 +101,7 @@ impl History {
                                 ui.set_width((bounds.width() - 34.).max(40.));
                                 ui.horizontal(|ui| {
                                     ui.label(
-                                        RichText::new(format!("ShellWiz   {time}"))
-                                            .size(12.)
-                                            .color(p.accent),
+                                        RichText::new(time.as_str()).size(12.).color(p.accent),
                                     );
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),

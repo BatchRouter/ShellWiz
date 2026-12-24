@@ -471,7 +471,7 @@ fn task_app(executable: Option<&str>, title: &str) -> Option<String> {
         return Some("Application".to_owned());
     };
     if executable.eq_ignore_ascii_case("shellwiz") && title == crate::settings::TITLE {
-        Some("ShellWiz Settings".to_owned())
+        Some(crate::settings::APP.to_owned())
     } else if executable.eq_ignore_ascii_case("shellwiz") && title.starts_with("FileWiz") {
         Some("FileWiz".to_owned())
     } else if is_shell_process(executable) {
@@ -1256,7 +1256,7 @@ mod tests {
     fn shellwiz_files_window_is_a_task() {
         assert_eq!(
             task_app(Some("shellwiz"), crate::settings::TITLE).as_deref(),
-            Some("ShellWiz Settings")
+            Some(crate::settings::APP)
         );
         assert_eq!(
             task_app(Some("shellwiz"), "FileWiz").as_deref(),

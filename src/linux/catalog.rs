@@ -32,7 +32,7 @@ fn home() -> Option<PathBuf> {
 
 /// The XDG data folders, most important first. Flatpak and Snap export folders
 /// are added for sessions that do not list them.
-fn data_dirs() -> Vec<PathBuf> {
+pub fn data_dirs() -> Vec<PathBuf> {
     let user = crate::native::absolute("XDG_DATA_HOME")
         .or_else(|| home().map(|home| home.join(".local/share")));
     let system = std::env::var_os("XDG_DATA_DIRS")

@@ -23,6 +23,13 @@ pub struct Desktop {
     disks: Vec<native::Disk>,
     refreshed: std::time::Instant,
     capture: bool,
+    #[cfg(target_os = "linux")]
+    pub icons: crate::desktop_icons::Icons,
+    /// `Some(None)` when this desktop has no picture of its own.
+    #[cfg(target_os = "linux")]
+    picture: Option<Option<crate::desktop_picture::Picture>>,
+    #[cfg(target_os = "linux")]
+    system: crate::widgets::System,
 }
 impl Desktop {
     pub fn new(capture: bool) -> Self {
@@ -41,12 +48,36 @@ impl Desktop {
             },
             refreshed: std::time::Instant::now(),
             capture,
+            #[cfg(target_os = "linux")]
+            icons: Default::default(),
+            #[cfg(target_os = "linux")]
+            picture: None,
+            #[cfg(target_os = "linux")]
+            system: Default::default(),
         }
     }
     pub fn loaded(&self) -> bool {
         self.wallpaper.is_some()
     }
-    pub fn prepare(&mut self, ctx: &egui::Context, theme: usize) {
+    pub fn prepare(&mut self, ctx: &egui::Context, theme: usize, own_picture: bool) {
+        if !self.capture && self.refreshed.elapsed().as_secs() > 30 {
+            self.disks = native::disks();
+            self.refreshed = std::time::Instant::now();
+        }
+        #[cfg(target_os = "linux")]
+        if !own_picture {
+            self.picture = None;
+        } else if let Some(picture) = self
+            .picture
+            .get_or_insert_with(|| crate::desktop_picture::Picture::follow(ctx))
+        {
+            picture.prepare(ctx);
+            // The large Wiz wallpaper is not needed now.
+            self.wallpaper = None;
+            return;
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = own_picture;
         if let Some(rx) = &self.pending
             && let Ok((id, image)) = rx.try_recv()
         {
@@ -65,10 +96,26 @@ impl Desktop {
                 ctx.request_repaint();
             });
         }
-        if !self.capture && self.refreshed.elapsed().as_secs() > 30 {
-            self.disks = native::disks();
-            self.refreshed = std::time::Instant::now();
+    }
+    #[cfg(target_os = "linux")]
+    fn waiting(&self) -> bool {
+        matches!(&self.picture, Some(Some(picture)) if picture.waiting())
+    }
+    /// Whether everything is ready to cover the desktop below.
+    #[cfg(target_os = "linux")]
+    pub fn ready(&self) -> bool {
+        self.picture.is_some() && !self.waiting() || self.wallpaper.is_some()
+    }
+    /// Draws the person's own picture on every display. False when there is none.
+    pub fn paint_picture(&mut self, ui: &Ui, area: Rect, origin: (i32, i32)) -> bool {
+        #[cfg(target_os = "linux")]
+        if let Some(Some(picture)) = &mut self.picture {
+            picture.paint(ui.painter(), area, origin);
+            return true;
         }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (ui, area, origin);
+        false
     }
     pub fn paint(&self, ui: &mut Ui, area: Rect) {
         if let Some((_, image)) = &self.wallpaper {
@@ -113,15 +160,15 @@ impl Desktop {
         if resp.hovered() {
             p.rect_filled(badge.expand(6.), 9, C::from_white_alpha(14));
         }
-        wiz_ui::mark::paint(
+        crate::sunset::paint(
             p,
             Rect::from_min_size(badge.min, Vec2::splat(40.)),
-            Product::ShellWiz,
+            "settings",
         );
         p.text(
             pos2(left + 50., badge.center().y - 1.),
             Align2::LEFT_CENTER,
-            "ShellWiz",
+            "Settings",
             font(ui.ctx(), 21., BRAND),
             colors().text,
         );
@@ -189,94 +236,12 @@ impl Desktop {
             && bounds.height() > 460.
             && !self.disks.is_empty()
         {
-            let count = self.disks.len().min(2);
+            let height = self.storage_height();
             let card = Rect::from_min_size(
-                pos2(
-                    right - 244.,
-                    bounds.bottom() - inset - 45. - count as f32 * 46.,
-                ),
-                vec2(244., 45. + count as f32 * 46.),
+                pos2(right - 244., bounds.bottom() - inset - height),
+                vec2(244., height),
             );
-            let hit = ui
-                .interact(card, ui.id().with("storage"), Sense::click())
-                .on_hover_text("Open SpaceWiz");
-            p.rect(
-                card,
-                16,
-                colors().bg.gamma_multiply(0.9),
-                Stroke::new(
-                    1.0_f32,
-                    C::from_white_alpha(if hit.hovered() { 80 } else { 29 }),
-                ),
-                StrokeKind::Inside,
-            );
-            let ink = colors().accent;
-            let mark = Rect::from_min_size(card.min + vec2(15., 10.), Vec2::splat(23.));
-            wiz_ui::mark::paint(p, mark, Product::SpaceWiz);
-            p.text(
-                pos2(mark.right() + 8., mark.center().y),
-                Align2::LEFT_CENTER,
-                "Storage",
-                font(ui.ctx(), 14., HEADING),
-                colors().text,
-            );
-            icons::paint(
-                p,
-                Rect::from_center_size(pos2(card.right() - 23., mark.center().y), Vec2::splat(16.)),
-                Icon::ChevronRight,
-                colors().muted,
-                ink,
-            );
-            for (i, d) in self.disks.iter().take(2).enumerate() {
-                let y = card.top() + 53. + i as f32 * 46.;
-                let left = card.left() + 17.;
-                let right = card.right() - 17.;
-                p.text(
-                    pos2(left, y),
-                    Align2::LEFT_CENTER,
-                    d.name.clone(),
-                    font(ui.ctx(), 13., HEADING),
-                    colors().text,
-                );
-                p.text(
-                    pos2(right, y),
-                    Align2::RIGHT_CENTER,
-                    format!("{:.1} GB free", d.free as f64 / 1e9),
-                    font(ui.ctx(), 12., REGULAR),
-                    colors().muted,
-                );
-                let track = Rect::from_min_max(pos2(left, y + 13.), pos2(right, y + 17.));
-                p.rect_filled(track, 2, colors().surface);
-                let used = (1. - d.free as f64 / d.total as f64).clamp(0., 1.) as f32;
-                let mut fill = track;
-                fill.max.x = left + used * track.width();
-                p.rect_filled(
-                    fill,
-                    2,
-                    if used > 0.95 {
-                        C::from_rgb(255, 169, 116)
-                    } else {
-                        ink
-                    },
-                );
-            }
-            if hit.clicked() {
-                action = Some(
-                    model
-                        .apps
-                        .iter()
-                        .find(|e| e.label == "SpaceWiz")
-                        .cloned()
-                        .map(Action::Launch)
-                        .unwrap_or_else(|| {
-                            Action::Launch(Entry {
-                                label: "System drive".into(),
-                                path: self.disks[0].path.clone(),
-                                kind: Kind::Folder,
-                            })
-                        }),
-                );
-            }
+            action = self.storage(ui, card, model).or(action);
         }
         let button = Rect::from_min_size(
             pos2(left, bounds.bottom() - inset - 37.),
@@ -296,6 +261,167 @@ impl Desktop {
         {
             action = Some(Action::Session);
         }
+        action
+    }
+
+    fn storage_height(&self) -> f32 {
+        45. + self.disks.len().min(2) as f32 * 46.
+    }
+
+    fn storage(&self, ui: &Ui, card: Rect, model: &Model) -> Option<Action> {
+        let p = ui.painter();
+        let mut action = None;
+        let hit = ui
+            .interact(card, ui.id().with("storage"), Sense::click())
+            .on_hover_text("Open SpaceWiz");
+        p.rect(
+            card,
+            16,
+            colors().bg.gamma_multiply(0.9),
+            Stroke::new(
+                1.0_f32,
+                C::from_white_alpha(if hit.hovered() { 80 } else { 29 }),
+            ),
+            StrokeKind::Inside,
+        );
+        let ink = colors().accent;
+        let mark = Rect::from_min_size(card.min + vec2(15., 10.), Vec2::splat(23.));
+        wiz_ui::mark::paint(p, mark, Product::SpaceWiz);
+        p.text(
+            pos2(mark.right() + 8., mark.center().y),
+            Align2::LEFT_CENTER,
+            "Storage",
+            font(ui.ctx(), 14., HEADING),
+            colors().text,
+        );
+        icons::paint(
+            p,
+            Rect::from_center_size(pos2(card.right() - 23., mark.center().y), Vec2::splat(16.)),
+            Icon::ChevronRight,
+            colors().muted,
+            ink,
+        );
+        for (i, d) in self.disks.iter().take(2).enumerate() {
+            let y = card.top() + 53. + i as f32 * 46.;
+            let left = card.left() + 17.;
+            let right = card.right() - 17.;
+            p.text(
+                pos2(left, y),
+                Align2::LEFT_CENTER,
+                d.name.clone(),
+                font(ui.ctx(), 13., HEADING),
+                colors().text,
+            );
+            p.text(
+                pos2(right, y),
+                Align2::RIGHT_CENTER,
+                format!("{:.1} GB free", d.free as f64 / 1e9),
+                font(ui.ctx(), 12., REGULAR),
+                colors().muted,
+            );
+            let track = Rect::from_min_max(pos2(left, y + 13.), pos2(right, y + 17.));
+            p.rect_filled(track, 2, colors().surface);
+            let used = (1. - d.free as f64 / d.total as f64).clamp(0., 1.) as f32;
+            let mut fill = track;
+            fill.max.x = left + used * track.width();
+            p.rect_filled(
+                fill,
+                2,
+                if used > 0.95 {
+                    C::from_rgb(255, 169, 116)
+                } else {
+                    ink
+                },
+            );
+        }
+        if hit.clicked() {
+            action = Some(
+                model
+                    .apps
+                    .iter()
+                    .find(|e| e.label == "SpaceWiz")
+                    .cloned()
+                    .map(Action::Launch)
+                    .unwrap_or_else(|| {
+                        Action::Launch(Entry {
+                            label: "System drive".into(),
+                            path: self.disks[0].path.clone(),
+                            kind: Kind::Folder,
+                        })
+                    }),
+            );
+        }
+        action
+    }
+
+    /// The clock in the top right corner and cards below it.
+    #[cfg(target_os = "linux")]
+    pub fn widgets(&mut self, ui: &mut Ui, bounds: Rect, model: &Model) -> Option<Action> {
+        use crate::widgets;
+        let mut action = None;
+        let mut taken = Vec::new();
+        let look = model.appearance;
+        let p = ui.painter().clone();
+        let inset = (bounds.width() * 0.03).clamp(23., 54.);
+        let right = bounds.right() - inset;
+        let mut top = bounds.top() + inset;
+        if look.desktop_clock {
+            let factor = (bounds.width() / 1410.).clamp(0.82, 1.35);
+            let time = widgets::on_picture(
+                &p,
+                pos2(right, top - 5.),
+                Align2::RIGHT_TOP,
+                &model.clock,
+                font(ui.ctx(), 64. * factor, LABEL),
+            );
+            let date = widgets::on_picture(
+                &p,
+                pos2(right, top + 71. * factor),
+                Align2::RIGHT_TOP,
+                &model.long_date,
+                font(ui.ctx(), 18. * factor, LABEL),
+            );
+            let clock = time.union(date);
+            top = clock.bottom() + 20.;
+            taken.push(clock);
+        }
+        let mut bottom = bounds.bottom() - inset;
+        // From the bottom up, as long as there is room.
+        let mut place = |height: f32| {
+            let card = Rect::from_min_max(
+                pos2(right - widgets::WIDTH, bottom - height),
+                pos2(right, bottom),
+            );
+            let fits = card.top() >= top && bounds.width() > 700.;
+            if fits {
+                bottom = card.top() - 14.;
+                taken.push(card);
+            }
+            fits.then_some(card)
+        };
+        if look.storage
+            && !self.disks.is_empty()
+            && let Some(card) = place(self.storage_height())
+        {
+            action = self.storage(ui, card, model);
+        }
+        if look.desktop_system
+            && let Some(card) = place(widgets::SYSTEM_HEIGHT)
+        {
+            let manager = shellwiz::catalog::task_manager(&model.apps);
+            let hit = ui.interact(card, ui.id().with("system"), Sense::click());
+            self.system
+                .show(&p, card, hit.hovered() && manager.is_some());
+            if hit.clicked() {
+                action = manager.cloned().map(Action::Launch).or(action);
+            }
+        }
+        if look.desktop_calendar
+            && let Some(card) = place(widgets::CALENDAR_HEIGHT)
+        {
+            widgets::calendar(&p, card);
+        }
+        self.icons.taken = taken;
         action
     }
 }
@@ -494,12 +620,12 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
         ("Return to Windows", Icon::Back, Some("Ctrl+Alt+F11"))
     } else if data.shared {
         (
-            "Exit ShellWiz",
+            "Exit taskbar",
             Icon::Close,
             cfg!(windows).then_some("Show Windows taskbar"),
         )
     } else {
-        ("Exit ShellWiz", Icon::Close, None)
+        ("Exit taskbar", Icon::Close, None)
     };
     let exit = Shortcut {
         label,
@@ -651,7 +777,7 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
         p.text(
             pos(0.),
             Align2::LEFT_TOP,
-            "Open a separate Wiz desktop?",
+            "Open a separate desktop?",
             font(&ctx, 23., BRAND),
             colors().text,
         );
@@ -690,6 +816,57 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
     None
 }
 
+/// Whether the desktop here can be covered by ours.
+#[cfg(target_os = "linux")]
+pub fn can_replace() -> bool {
+    use crate::control;
+    static CAN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    cfg!(test)
+        || *CAN
+            .get_or_init(|| control::desktop() == control::Desktop::Cinnamon && !control::wayland())
+}
+
+#[cfg(target_os = "linux")]
+fn desktop_choices(ui: &mut Ui, m: &mut Model) {
+    use wiz_ui::settings::settings_card;
+    let look = &mut m.appearance;
+    if !own_session() && can_replace() {
+        settings_card(ui, "Icons and widgets", None, |ui| {
+            switch_row(ui, "Show them on the desktop", &mut look.own_desktop);
+            if !look.own_desktop {
+                ui.weak("The desktop that came with this system is in use.");
+            }
+        });
+        if !look.own_desktop {
+            return;
+        }
+    } else if !own_session() {
+        return;
+    }
+    settings_card(ui, "Behind the icons", None, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            wiz_ui::radio_value(ui, &mut look.own_picture, true, "Your picture");
+            for (index, label) in art::THEMES.into_iter().enumerate() {
+                let mut chosen = (!look.own_picture).then_some(m.theme);
+                if wiz_ui::radio_value(ui, &mut chosen, Some(index), label).changed() {
+                    look.own_picture = false;
+                    m.theme = index;
+                }
+            }
+        });
+    });
+    settings_card(ui, "Icons", None, |ui| {
+        switch_row(ui, "Files, drives and Trash", &mut look.desktop_files);
+        switch_row(ui, "Folder shortcuts", &mut look.desktop_shortcuts);
+    });
+    settings_card(ui, "Widgets", None, |ui| {
+        switch_row(ui, "Clock", &mut look.desktop_clock);
+        switch_row(ui, "System load", &mut look.desktop_system);
+        switch_row(ui, "Storage space", &mut look.storage);
+        switch_row(ui, "Calendar", &mut look.desktop_calendar);
+    });
+}
+
 pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) -> Option<Action> {
     let ctx = ui.ctx().clone();
     let rect = ui.max_rect();
@@ -705,14 +882,8 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
         .map_or("Ctrl+F   Search settings", |(message, _)| message);
     wiz_ui::Header::new(Product::ShellWiz)
         .window()
+        .title(crate::settings::TITLE)
         .show_inside(ui, |bar| {
-            bar.leading(|ui| {
-                ui.label(
-                    egui::RichText::new("Settings")
-                        .font(font(&ctx, 14., LABEL))
-                        .color(colors().text),
-                )
-            });
             bar.trailing(|ui| {
                 ui.add(
                     egui::Label::new(
@@ -739,13 +910,25 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
     let mut go = None;
     let mut active = "";
     let height = body.height();
-    wiz_ui::settings::settings_view(&mut page, &mut state, PAGES, |ui, id| {
+    wiz_ui::settings::grouped_settings_view(&mut page, &mut state, GROUPS, |ui, id| {
         use crate::system_controls::Section;
         use wiz_ui::settings::settings_card;
-        active = PAGES.iter().find(|p| p.id == id).map_or("", |p| p.id);
+        active = GROUPS
+            .iter()
+            .flat_map(|(_, pages)| *pages)
+            .find(|page| page.id == id)
+            .map_or("", |page| page.id);
         match id {
             "home" => go = crate::machine::home(ui),
             "sound" | "network" => {
+                #[cfg(target_os = "linux")]
+                let height = {
+                    let top = ui.next_widget_position().y;
+                    if id == "sound" {
+                        views.pages.sound_devices.show(ui);
+                    }
+                    height - (ui.next_widget_position().y - top)
+                };
                 let area = Rect::from_min_size(
                     ui.next_widget_position(),
                     vec2(ui.available_width(), (height - 44.).max(200.)),
@@ -754,11 +937,19 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                 ui.advance_cursor_after_rect(area);
             }
             "mouse" => views.system.show(ui, Section::Mouse),
-            "keyboard" => views.system.show(ui, Section::Keyboard),
+            "keyboard" => {
+                #[cfg(target_os = "linux")]
+                views.pages.layouts.show(ui);
+                views.system.show(ui, Section::Keyboard);
+            }
             "access" => views.system.show(ui, Section::Accessibility),
             "power" => views.system.show(ui, Section::Power),
             "display" | "storage" | "about" | "windows" => views.machine.show(ui, id),
-            "themes" => themes(ui, m),
+            "themes" => {
+                themes(ui, m);
+                #[cfg(target_os = "linux")]
+                views.pages.look.show(ui);
+            }
             "shell" => {
                 if crate::replacement::settings(ui, m) {
                     action = Some(Action::Session);
@@ -827,7 +1018,7 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                 settings_card(
                     ui,
                     "Icon style",
-                    Some("Applies to the taskbar, Start, search, tray apps and Wiz desktop."),
+                    Some("Applies to the taskbar, Start, search, tray apps and separate desktop."),
                     |ui| {
                         wiz_ui::radio_value(ui, &mut m.appearance.sunset_icons, true, "Wiz Sunset");
                         ui.horizontal_wrapped(|ui| {
@@ -873,31 +1064,40 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                         });
                     },
                 );
+                #[cfg(target_os = "linux")]
+                views.pages.date_time.show(ui);
             }
             "desktop" => {
-                settings_card(
-                    ui,
-                    "Wallpaper",
-                    Some("Changes the wallpaper on the separate Wiz desktop."),
-                    |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            for (index, label) in art::THEMES.into_iter().enumerate() {
-                                wiz_ui::radio_value(ui, &mut m.theme, index, label);
-                            }
-                        });
-                    },
-                );
-                settings_card(ui, "Desktop widgets", None, |ui| {
-                    switch_row(ui, "Clock widget", &mut m.appearance.desktop_clock);
-                    switch_row(ui, "Folder shortcuts", &mut m.appearance.desktop_shortcuts);
-                    switch_row(ui, "Storage widget", &mut m.appearance.storage);
-                });
+                #[cfg(target_os = "linux")]
+                views.pages.background.show(ui);
+                #[cfg(target_os = "linux")]
+                desktop_choices(ui, m);
+                #[cfg(not(target_os = "linux"))]
+                {
+                    settings_card(
+                        ui,
+                        "Wallpaper",
+                        Some("Changes the wallpaper on the separate desktop."),
+                        |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                for (index, label) in art::THEMES.into_iter().enumerate() {
+                                    wiz_ui::radio_value(ui, &mut m.theme, index, label);
+                                }
+                            });
+                        },
+                    );
+                    settings_card(ui, "Desktop widgets", None, |ui| {
+                        switch_row(ui, "Clock", &mut m.appearance.desktop_clock);
+                        switch_row(ui, "Folder shortcuts", &mut m.appearance.desktop_shortcuts);
+                        switch_row(ui, "Storage space", &mut m.appearance.storage);
+                    });
+                }
             }
             "shortcuts" => {
                 settings_card(
                     ui,
                     "Keyboard shortcuts",
-                    Some("Change Wiz shortcuts and check for conflicts in KeyWiz."),
+                    Some("Change shortcuts and check for conflicts in KeyWiz."),
                     |ui| {
                         if ui.button("Open KeyWiz").clicked() {
                             action = Some(Action::KeyWiz);
@@ -916,7 +1116,7 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                     settings_card(
                         ui,
                         "Window snapping",
-                        Some("ShellWiz requests layouts without suggestions for the next window."),
+                        Some("Asks for layouts without suggestions for the next window."),
                         |ui| {
                             if ui.button("Windows snap settings").clicked() {
                                 action = Some(Action::Multitasking);
@@ -925,6 +1125,9 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                     );
                 }
             }
+            #[cfg(target_os = "linux")]
+            _ => views.pages.show(ui, id),
+            #[cfg(not(target_os = "linux"))]
             _ => {}
         }
     });
@@ -964,7 +1167,7 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
     } else if m.session {
         ("Return to Windows", Icon::Back, Action::Exit)
     } else if m.shared || cfg!(not(windows)) {
-        ("Exit ShellWiz", Icon::Close, Action::Exit)
+        ("Exit taskbar", Icon::Close, Action::Exit)
     } else {
         ("Separate desktop…", Icon::Forward, Action::Session)
     };
@@ -976,123 +1179,259 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
 
 use wiz_ui::settings::SettingsPage;
 
-const PAGES: &[SettingsPage<'static>] = &[
-    SettingsPage {
-        id: "home",
-        title: "Home",
-        keywords: &["overview general"],
-    },
-    SettingsPage {
-        id: "themes",
-        title: "Themes",
-        keywords: &[
-            "colors colours palette appearance accent apps default blue sky mint teal moss amber coral rose gold",
+/// Messages between our processes that open a settings page.
+#[cfg(target_os = "linux")]
+const PAGE_CODES: usize = 1000;
+
+#[cfg(target_os = "linux")]
+fn page_ids() -> impl Iterator<Item = &'static str> {
+    GROUPS
+        .iter()
+        .flat_map(|(_, pages)| *pages)
+        .map(|page| page.id)
+}
+
+#[cfg(target_os = "linux")]
+pub fn page_code(id: &str) -> Option<usize> {
+    let index = page_ids().position(|page| page == id)?;
+    Some(PAGE_CODES + index)
+}
+
+#[cfg(target_os = "linux")]
+pub fn page_of_code(code: usize) -> Option<&'static str> {
+    page_ids().nth(code.checked_sub(PAGE_CODES)?)
+}
+
+const GROUPS: &[(&str, &[SettingsPage<'static>])] = &[
+    (
+        "",
+        &[SettingsPage {
+            id: "home",
+            title: "Home",
+            keywords: &["overview general"],
+        }],
+    ),
+    (
+        "Connections",
+        &[
+            SettingsPage {
+                id: "network",
+                title: "Network",
+                keywords: &[
+                    "wifi wi-fi wireless ethernet internet connection ip address adapter signal lan connect",
+                ],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "bluetooth",
+                title: "Bluetooth",
+                keywords: &[
+                    "wireless headphones headset mouse keyboard phone pair connect device battery",
+                ],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "vpn",
+                title: "VPN & proxy",
+                keywords: &[
+                    "virtual private network wireguard openvpn tunnel proxy server privacy",
+                ],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "firewall",
+                title: "Firewall",
+                keywords: &["security protection incoming ports rules allow block"],
+            },
         ],
-    },
-    SettingsPage {
-        id: "taskbar",
-        title: "Taskbar",
-        keywords: &[
-            "start alignment left center tiles spark icon wiz pinned apps search box hidden",
+    ),
+    (
+        "Devices",
+        &[
+            SettingsPage {
+                id: "display",
+                title: "Display",
+                keywords: &["screen monitors resolution refresh scaling layout"],
+            },
+            SettingsPage {
+                id: "sound",
+                title: "Sound",
+                keywords: &[
+                    "audio mixer volume microphone input applications devices speakers output headphones mute",
+                ],
+            },
+            SettingsPage {
+                id: "mouse",
+                title: "Mouse",
+                keywords: &["pointer speed cursor wheel scroll buttons primary left right"],
+            },
+            SettingsPage {
+                id: "keyboard",
+                title: "Keyboard",
+                keywords: &[
+                    "typing layout language input key repeat delay speed caret cursor blink",
+                ],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "printers",
+                title: "Printers",
+                keywords: &["print scanner queue paper default"],
+            },
         ],
-    },
-    SettingsPage {
-        id: "icons",
-        title: "Icons",
-        keywords: &[
-            "taskbar appearance sunset native defaults files folders start applications icons",
+    ),
+    (
+        "Appearance",
+        &[
+            SettingsPage {
+                id: "themes",
+                title: "Themes",
+                keywords: &[
+                    "colors colours palette appearance accent animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold",
+                ],
+            },
+            SettingsPage {
+                id: "desktop",
+                title: "Desktop",
+                keywords: &[
+                    "wallpaper background picture photo tide dusk glacier clock widget storage folders shortcuts",
+                ],
+            },
+            SettingsPage {
+                id: "taskbar",
+                title: "Taskbar",
+                keywords: &[
+                    "start alignment left center tiles spark icon wiz pinned apps search box hidden",
+                ],
+            },
+            SettingsPage {
+                id: "icons",
+                title: "Icons",
+                keywords: &[
+                    "taskbar appearance sunset native defaults files folders start applications icons",
+                ],
+            },
         ],
-    },
-    SettingsPage {
-        id: "clock",
-        title: "Clock",
-        keywords: &["taskbar time format 12 24 hours date"],
-    },
-    SettingsPage {
-        id: "desktop",
-        title: "Desktop",
-        keywords: &[
-            "wallpaper background tide dusk glacier clock widget storage folders shortcuts",
+    ),
+    (
+        "Apps",
+        &[
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "apps",
+                title: "Apps",
+                keywords: &[
+                    "default browser mail video music photos startup autostart sign-in installed programs uninstall remove",
+                ],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "notifications",
+                title: "Notifications",
+                keywords: &["do not disturb pop-ups banners alerts messages sounds"],
+            },
+            SettingsPage {
+                id: "shortcuts",
+                title: "Shortcuts",
+                keywords: &[
+                    "keyboard hotkey shortcut keywiz searchwiz file results index window snap layout suggestions",
+                ],
+            },
         ],
-    },
-    SettingsPage {
-        id: "shell",
-        title: if cfg!(windows) {
-            "Windows shell"
-        } else {
-            "Desktop shell"
-        },
-        keywords: &[
-            "replacement explorer overlay taskbar startup sign-in login policy recovery restore",
+    ),
+    (
+        "Personal",
+        &[
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "accounts",
+                title: "Accounts",
+                keywords: &["user name picture password administrator sign-in login family add"],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "lock",
+                title: "Lock screen",
+                keywords: &["screen saver password privacy timeout away"],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "language",
+                title: "Language & region",
+                keywords: &["locale formats country currency units translation"],
+            },
+            SettingsPage {
+                id: "clock",
+                title: "Date & time",
+                keywords: &[
+                    "clock taskbar time zone timezone city format 12 24 hours date automatic internet ntp",
+                ],
+            },
+            SettingsPage {
+                id: "access",
+                title: "Accessibility",
+                keywords: &[
+                    "visual effects vision animation font smoothing text cursor motion notification duration caret",
+                ],
+            },
         ],
-    },
-    SettingsPage {
-        id: "shortcuts",
-        title: "Shortcuts",
-        keywords: &[
-            "keyboard hotkey shortcut keywiz searchwiz file results index window snap layout suggestions",
+    ),
+    (
+        "System",
+        &[
+            SettingsPage {
+                id: "power",
+                title: "Power & sleep",
+                keywords: &["screen off battery timeout energy idle plugged in monitor plan"],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "updates",
+                title: "Updates",
+                keywords: &["upgrade security software firmware drivers nvidia version"],
+            },
+            SettingsPage {
+                id: "storage",
+                title: "Storage",
+                keywords: &["disk space drives filesystem free capacity files"],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "backup",
+                title: "Backup",
+                keywords: &["restore snapshot timeshift recovery copy"],
+            },
+            SettingsPage {
+                id: "shell",
+                title: if cfg!(windows) {
+                    "Windows shell"
+                } else {
+                    "Desktop shell"
+                },
+                keywords: &[
+                    "replacement explorer overlay taskbar startup sign-in login policy recovery restore",
+                ],
+            },
+            SettingsPage {
+                id: "windows",
+                title: if cfg!(windows) {
+                    "Windows settings"
+                } else {
+                    "System settings"
+                },
+                keywords: &[
+                    "advanced bluetooth devices printers audio microphone sound input apps default startup notifications privacy security update account time language region vpn proxy wifi hotspot backup",
+                ],
+            },
+            SettingsPage {
+                id: "about",
+                title: "About this PC",
+                keywords: &[
+                    "system processor cpu memory ram version build hardware specifications",
+                ],
+            },
         ],
-    },
-    SettingsPage {
-        id: "sound",
-        title: "Audio mixer",
-        keywords: &["sound volume applications devices speakers output headphones mute"],
-    },
-    SettingsPage {
-        id: "network",
-        title: "Network",
-        keywords: &[
-            "wifi wi-fi wireless ethernet internet connection ip address adapter signal lan connect",
-        ],
-    },
-    SettingsPage {
-        id: "display",
-        title: "Display",
-        keywords: &["screen monitors resolution refresh scaling layout"],
-    },
-    SettingsPage {
-        id: "mouse",
-        title: "Mouse",
-        keywords: &["pointer speed cursor wheel scroll buttons primary left right"],
-    },
-    SettingsPage {
-        id: "keyboard",
-        title: "Keyboard",
-        keywords: &["typing key repeat delay speed caret cursor blink"],
-    },
-    SettingsPage {
-        id: "access",
-        title: "Accessibility",
-        keywords: &[
-            "visual effects vision animation font smoothing text cursor motion notification duration caret",
-        ],
-    },
-    SettingsPage {
-        id: "power",
-        title: "Power & sleep",
-        keywords: &["screen off battery timeout energy idle plugged in monitor plan"],
-    },
-    SettingsPage {
-        id: "storage",
-        title: "Storage",
-        keywords: &["disk space drives filesystem free capacity files"],
-    },
-    SettingsPage {
-        id: "about",
-        title: "About this PC",
-        keywords: &["system processor cpu memory ram version build hardware specifications"],
-    },
-    SettingsPage {
-        id: "windows",
-        title: if cfg!(windows) {
-            "Windows settings"
-        } else {
-            "System settings"
-        },
-        keywords: &[
-            "advanced bluetooth devices printers audio microphone sound input apps default startup notifications privacy security update account time language region vpn proxy wifi hotspot backup",
-        ],
-    },
+    ),
 ];
 
 /// Whether ShellWiz is the whole Linux desktop, so leaving it signs out.
@@ -1169,7 +1508,23 @@ fn themes(ui: &mut Ui, m: &mut Model) {
     if let Some(error) = &m.theme_error {
         ui.colored_label(ui.visuals().error_fg_color, error);
     }
-    settings_card(ui, "Wiz colors", None, |ui| {
+    settings_card(ui, "Movement", None, |ui| {
+        let mut moving = wiz_ui::theme::animations(ui.ctx());
+        let before = moving;
+        switch_row(ui, "Smooth animations", &mut moving);
+        if moving != before {
+            m.choose_animations(ui.ctx(), moving);
+        }
+        if moving && !crate::motion::allowed() {
+            ui.label(
+                egui::RichText::new(
+                    "Off for the whole system right now. You can change that under Accessibility.",
+                )
+                .color(colors().muted),
+            );
+        }
+    });
+    settings_card(ui, "Colors", None, |ui| {
         let mut own = selected.is_none();
         switch_row(ui, "Use each app’s original colors", &mut own);
         if own != selected.is_none() {
@@ -1254,9 +1609,9 @@ fn themes(ui: &mut Ui, m: &mut Model) {
     });
     ui.label(
         egui::RichText::new(if selected.is_none() {
-            "Each app uses its own colors. Pick a theme to share it across Wiz apps."
+            "Each app uses its own colors. Pick a theme to share it between them."
         } else {
-            "ShellWiz and compatible Wiz apps update as soon as you choose a theme."
+            "The desktop and compatible apps update as soon as you choose a theme."
         })
         .color(colors().muted),
     );

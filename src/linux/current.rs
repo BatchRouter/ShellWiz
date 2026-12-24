@@ -16,7 +16,7 @@ shellwiz --preview          Try ShellWiz in a window
 
 With the taskbar running:
 shellwiz --toggle           Open or close Start
-shellwiz --settings [page]  Open settings, or the network or sound page
+shellwiz --settings [page]  Open settings, or one page such as network
 shellwiz --notifications    Open notifications
 shellwiz --show-desktop     Minimize all windows, or bring them back
 shellwiz --snap <layout>    picker, left, right, maximize or restore
@@ -131,8 +131,7 @@ impl Command {
         let command = match (words.next()?, words.next()) {
             ("--toggle", None) => Self::Shortcut(Action::Start),
             ("--settings", None) => Self::Shortcut(Action::Settings),
-            ("--settings", Some("network")) => Self::Code(9),
-            ("--settings", Some("sound")) => Self::Code(10),
+            ("--settings", Some(page)) => Self::Code(crate::desktop::page_code(page)? as i32),
             ("--notifications", None) => Self::Shortcut(Action::Notifications),
             ("--show-desktop", None) => Self::Shortcut(Action::ShowDesktop),
             ("--snap", Some("picker")) => Self::Shortcut(Action::SnapLayouts),
@@ -185,11 +184,12 @@ pub fn remote(arguments: &[String]) -> Result<(), String> {
 pub fn forward(code: usize) {
     let command: &[&str] = match code {
         2 => &["--settings"],
-        9 => &["--settings", "network"],
-        10 => &["--settings", "sound"],
         crate::bars::EXIT => &["--exit"],
         crate::bars::SHOW_DESKTOP => &["--show-desktop"],
-        _ => return,
+        _ => match crate::desktop::page_of_code(code) {
+            Some(page) => &["--settings", page],
+            None => return,
+        },
     };
     let command: Vec<String> = command.iter().map(|word| (*word).into()).collect();
     // The answer can take a moment, so do not wait for it while drawing.
@@ -235,7 +235,12 @@ mod tests {
             Command::parse("--toggle"),
             Some(Command::Shortcut(Action::Start))
         );
-        assert_eq!(Command::parse("--settings sound"), Some(Command::Code(10)));
+        assert_eq!(
+            Command::parse("--settings sound"),
+            Some(Command::Code(
+                crate::desktop::page_code("sound").unwrap() as i32
+            ))
+        );
         for bad in [
             "",
             "toggle",

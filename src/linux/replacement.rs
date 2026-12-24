@@ -62,12 +62,12 @@ pub fn settings(ui: &mut Ui, model: &mut Model) -> bool {
     settings_card(ui, "This desktop", None, |ui| {
         ui.label(match model.shell_mode {
             Status::Active if session::own() => {
-                "ShellWiz is the desktop. Sign out to choose another one."
+                "This is the whole desktop. Sign out to choose another one."
             }
             Status::Active => {
-                "ShellWiz takes the place of your panel while it runs. Exit ShellWiz to get the panel back."
+                "This taskbar replaces your panel while it runs. Choose Exit taskbar to get the panel back."
             }
-            Status::Preview => "Preview only. Start ShellWiz without options to use the taskbar.",
+            Status::Preview => "Preview only. Start it without options to use the taskbar.",
         });
     });
     false

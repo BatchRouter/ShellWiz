@@ -45,6 +45,12 @@ const TILES: &[(&str, &str, &str, &str)] = &[
         "Screen and sleep timers",
         "battery-charging",
     ),
+    (
+        "clock",
+        "Date & time",
+        "Clock, format and time zone",
+        "clock",
+    ),
     ("mouse", "Mouse", "Pointer, buttons and wheel", "mouse"),
     ("keyboard", "Keyboard", "Key repeat and delay", "keyboard"),
     (
@@ -283,7 +289,7 @@ impl Machine {
 
     fn handoffs(&mut self, ui: &mut Ui) {
         ui.label(if external().is_empty() {
-            "ShellWiz found no settings program for this desktop."
+            "This desktop has no settings program."
         } else if cfg!(windows) {
             "These controls still open in Windows Settings."
         } else {
@@ -327,7 +333,7 @@ struct Specs {
 impl Specs {
     fn read() -> Self {
         let mut rows = native_pages::specs();
-        rows.push(("ShellWiz", env!("CARGO_PKG_VERSION").to_owned()));
+        rows.push(("ShellWiz version", env!("CARGO_PKG_VERSION").to_owned()));
         Self { rows }
     }
     fn show(&self, ui: &mut Ui) {

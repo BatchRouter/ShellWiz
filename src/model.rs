@@ -53,6 +53,14 @@ pub struct Appearance {
     pub desktop_clock: bool,
     pub desktop_shortcuts: bool,
     pub storage: bool,
+    /// Widgets for the processor, memory and network.
+    pub desktop_system: bool,
+    pub desktop_calendar: bool,
+    /// Draws the desktop on systems that have one of their own.
+    pub own_desktop: bool,
+    pub desktop_files: bool,
+    /// The person's own picture instead of a Wiz wallpaper.
+    pub own_picture: bool,
 }
 impl Default for Appearance {
     fn default() -> Self {
@@ -68,6 +76,11 @@ impl Default for Appearance {
             desktop_clock: true,
             desktop_shortcuts: true,
             storage: true,
+            desktop_system: true,
+            desktop_calendar: false,
+            own_desktop: true,
+            desktop_files: true,
+            own_picture: true,
         }
     }
 }
@@ -83,6 +96,17 @@ impl Appearance {
             | (usize::from(self.storage) << 4)
             | (usize::from(self.clock_12h) << 5)
             | (usize::from(self.sunset_icons) << 6)
+            | self.more_bits()
+    }
+    /// Windows does not draw these yet, and its messages have no room for them.
+    fn more_bits(self) -> usize {
+        if cfg!(windows) {
+            return 0;
+        }
+        (usize::from(self.desktop_files) << 9)
+            | (usize::from(self.own_picture) << 10)
+            | (usize::from(self.desktop_system) << 11)
+            | (usize::from(self.desktop_calendar) << 12)
     }
     pub fn apply_wallpaper_message(&mut self, value: usize) -> usize {
         self.desktop_clock = value & 4 != 0;
@@ -90,6 +114,12 @@ impl Appearance {
         self.storage = value & 16 != 0;
         self.clock_12h = value & 32 != 0;
         self.sunset_icons = value & 64 != 0;
+        if cfg!(not(windows)) {
+            self.desktop_files = value & 0x200 != 0;
+            self.own_picture = value & 0x400 != 0;
+            self.desktop_system = value & 0x800 != 0;
+            self.desktop_calendar = value & 0x1000 != 0;
+        }
         (value & 3).min(2)
     }
 }
@@ -341,6 +371,11 @@ impl DesktopSettings {
                 desktop_clock: field!(desktop_clock),
                 desktop_shortcuts: field!(desktop_shortcuts),
                 storage: field!(storage),
+                desktop_system: field!(desktop_system),
+                desktop_calendar: field!(desktop_calendar),
+                own_desktop: field!(own_desktop),
+                desktop_files: field!(desktop_files),
+                own_picture: field!(own_picture),
             },
         }
     }
@@ -762,6 +797,16 @@ impl Model {
         }
         self.theme_error = None;
         wiz_ui::theme::apply(ctx, wiz_ui::Product::ShellWiz, choice);
+    }
+
+    pub fn choose_animations(&mut self, ctx: &egui::Context, on: bool) {
+        self.theme_error = if self.persist {
+            wiz_ui::theme::write_animations(ctx, on)
+                .err()
+                .map(|error| format!("Couldn’t save the choice. {error}"))
+        } else {
+            None
+        };
     }
 
     fn desktop_settings(&self) -> DesktopSettings {
@@ -1269,7 +1314,8 @@ mod tests {
     }
     #[test]
     fn backdrop_receives_all_widget_combinations_together() {
-        for bits in 0..32 {
+        let more = cfg!(not(windows));
+        for bits in 0..if more { 512 } else { 32 } {
             for theme in 0..3 {
                 let sent = Appearance {
                     desktop_clock: bits & 1 != 0,
@@ -1277,6 +1323,10 @@ mod tests {
                     storage: bits & 4 != 0,
                     clock_12h: bits & 8 != 0,
                     sunset_icons: bits & 16 != 0,
+                    desktop_files: !more || bits & 32 != 0,
+                    own_picture: !more || bits & 64 != 0,
+                    desktop_system: !more || bits & 128 != 0,
+                    desktop_calendar: more && bits & 256 != 0,
                     ..Default::default()
                 };
                 let mut target = Appearance::default();

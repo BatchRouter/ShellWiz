@@ -162,9 +162,45 @@ impl Inbox {
 pub fn inbox() -> MutexGuard<'static, Inbox> {
     static INBOX: OnceLock<Mutex<Inbox>> = OnceLock::new();
     INBOX
-        .get_or_init(Default::default)
+        .get_or_init(|| {
+            Mutex::new(Inbox {
+                do_not_disturb: quiet_marker().is_some_and(|marker| marker.exists()),
+                ..Default::default()
+            })
+        })
         .lock()
         .unwrap_or_else(|e| e.into_inner())
+}
+
+/// This file exists while the person does not want to be disturbed, so the
+/// choice is still there after signing in again.
+fn quiet_marker() -> Option<PathBuf> {
+    Some(shellwiz::settings_dir()?.join("do-not-disturb"))
+}
+
+/// Keeps the choice for the next sign-in.
+pub fn remember_quiet(on: bool) -> Result<(), String> {
+    let failed = |error| format!("The choice could not be saved. {error}");
+    let marker = quiet_marker().ok_or("There is no folder for settings.")?;
+    if on {
+        if let Some(folder) = marker.parent() {
+            std::fs::create_dir_all(folder).map_err(failed)?;
+        }
+        return std::fs::write(marker, "").map_err(failed);
+    }
+    match std::fs::remove_file(marker) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(failed(error)),
+        _ => Ok(()),
+    }
+}
+
+pub fn do_not_disturb() -> bool {
+    inbox().do_not_disturb
+}
+
+pub fn set_do_not_disturb(on: bool) -> Result<(), String> {
+    inbox().do_not_disturb = on;
+    remember_quiet(on)
 }
 
 /// Orders ShellWiz's own messages and app notifications in one list.

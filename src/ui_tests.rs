@@ -410,7 +410,7 @@ fn desktop_shortcuts_resolve_apps_and_expose_native_tools_only_when_shared() {
         let exit = if session {
             "Return to Windows"
         } else {
-            "Exit ShellWiz"
+            "Exit taskbar"
         };
         let mut actions = vec![
             ("FileWiz", None),
@@ -644,10 +644,43 @@ impl Personalization {
     }
 
     fn click(&mut self, label: &str) {
-        let position = button_center(&self.frame([]), label);
+        let mut position = button_center(&self.frame([]), label);
+        // Scroll to controls below the visible part of a long page.
+        if position.x > 180.0 && (380.0..5000.0).contains(&position.y) && self.scrolls(position) {
+            position = button_center(&self.frame([]), label);
+        }
         self.frame([Event::PointerMoved(position)]);
         self.frame([pointer_button(position, true)]);
         self.frame([pointer_button(position, false)]);
+    }
+
+    fn scrolls(&mut self, position: Pos2) -> bool {
+        // The buttons at the bottom stay where they are.
+        if position.y < 460.0 && position.y > 415.0 {
+            return false;
+        }
+        self.frame([Event::PointerMoved(pos2(400.0, 250.0))]);
+        self.frame([Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            phase: egui::TouchPhase::Move,
+            delta: vec2(0.0, 250.0 - position.y),
+            modifiers: Modifiers::NONE,
+        }]);
+        for _ in 0..30 {
+            self.frame([]);
+        }
+        true
+    }
+
+    /// Finds a page by searching, because the sidebar is longer than the window.
+    fn open(&mut self, page: &str) {
+        if find_button_bounds(&self.frame([]), "Clear search").is_some() {
+            self.click("Clear search");
+        }
+        self.click("Search settings");
+        self.frame([Event::Text(page.into())]);
+        self.click(page);
+        self.click("Clear search");
     }
 }
 
@@ -662,13 +695,13 @@ fn taskbar_replacement_is_a_distinct_account_setting() {
         install: Err("Test installation".into()),
         policy: Ok(shellwiz::signin::PolicyState::Unset),
     });
-    settings.click(if cfg!(windows) {
+    settings.open(if cfg!(windows) {
         "Windows shell"
     } else {
         "Desktop shell"
     });
     let frame = settings.frame([]);
-    assert!(find_button_bounds(&frame, "Exit ShellWiz").is_some());
+    assert!(find_button_bounds(&frame, "Exit taskbar").is_some());
     assert!(find_button_bounds(&frame, "Copy installed path").is_none());
     settings.click("Replace Windows taskbar");
     assert!(!settings.model.appearance.replace_taskbar);
@@ -682,7 +715,7 @@ fn taskbar_replacement_is_a_distinct_account_setting() {
 fn personalization_can_restore_native_icons() {
     let mut settings = Personalization::new();
     assert!(settings.model.appearance.sunset_icons);
-    settings.click("Icons");
+    settings.open("Icons");
     settings.click(if cfg!(windows) {
         "Windows defaults"
     } else {
@@ -696,7 +729,7 @@ fn personalization_can_restore_native_icons() {
 #[test]
 fn compact_personalization_updates_start_alignment_and_search_mode() {
     let mut settings = Personalization::new();
-    settings.click("Taskbar");
+    settings.open("Taskbar");
     settings.click("Left");
     assert!(settings.model.appearance.left);
     settings.click("Center");
@@ -724,10 +757,10 @@ fn compact_personalization_updates_start_alignment_and_search_mode() {
 #[test]
 fn compact_personalization_updates_taskbar_and_desktop_toggles() {
     let mut settings = Personalization::new();
-    settings.click("Taskbar");
+    settings.open("Taskbar");
     settings.click("Show pinned apps");
     assert!(!settings.model.appearance.show_pins);
-    settings.click("Clock");
+    settings.open("Date & time");
     settings.click("Show date");
     assert!(!settings.model.appearance.show_date);
     settings.click("12 hours");
@@ -735,12 +768,12 @@ fn compact_personalization_updates_taskbar_and_desktop_toggles() {
     settings.click("24 hours");
     assert!(!settings.model.appearance.clock_12h);
 
-    settings.click("Desktop");
-    settings.click("Clock widget");
+    settings.open("Desktop");
+    settings.click("Clock");
     assert!(!settings.model.appearance.desktop_clock);
     settings.click("Folder shortcuts");
     assert!(!settings.model.appearance.desktop_shortcuts);
-    settings.click("Storage widget");
+    settings.click("Storage space");
     assert!(!settings.model.appearance.storage);
     settings.click("Search settings");
     settings.frame([Event::Text("hotkey".into())]);
@@ -758,16 +791,16 @@ fn compact_personalization_resets_appearance_and_pins_separately() {
         path: "notepad.exe".into(),
         kind: Kind::App,
     });
-    settings.click("Desktop");
+    settings.open("Desktop");
     settings.click("Dusk");
     assert_eq!(settings.model.theme, 1);
-    settings.click("Taskbar");
+    settings.open("Taskbar");
     settings.click("Left");
     settings.click("Hidden");
-    settings.click("Clock");
+    settings.open("Date & time");
     settings.click("Show date");
-    settings.click("Desktop");
-    settings.click("Clock widget");
+    settings.open("Desktop");
+    settings.click("Clock");
     settings.click("Search settings");
     settings.frame([Event::Text("shortcuts keywiz".into())]);
     settings.click("SearchWiz file results");
@@ -814,7 +847,7 @@ fn settings_search_reaches_shortcut_controls_and_recovers_from_an_empty_result()
     let empty = settings.frame([Event::Text("xyz".into())]);
     assert!(find_button_bounds(&empty, "Open KeyWiz").is_none());
     settings.click("Clear search");
-    settings.click("Themes");
+    settings.open("Themes");
     assert!(find_button_bounds(&settings.frame([]), "Sky").is_some());
 }
 

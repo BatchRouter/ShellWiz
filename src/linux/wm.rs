@@ -59,7 +59,7 @@ impl WindowManager for Missing {
         0
     }
     fn apply(&self, _: Op, _: isize) -> Result<(), String> {
-        Err("ShellWiz is not connected to a window manager.".into())
+        Err("The taskbar is not connected to a window manager.".into())
     }
     fn displays(&self) -> Result<Vec<Display>, String> {
         Err("No displays found.".into())
@@ -68,6 +68,6 @@ impl WindowManager for Missing {
         [0, 0, 1280, 720]
     }
     fn snap(&self, _: isize, _: snap::Command) -> Result<(), String> {
-        Err("ShellWiz is not connected to a window manager.".into())
+        Err("The taskbar is not connected to a window manager.".into())
     }
 }

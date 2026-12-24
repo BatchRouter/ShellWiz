@@ -41,12 +41,12 @@ impl Status {
     fn description(self) -> &'static str {
         match self {
             Self::Active => {
-                "ShellWiz owns this taskbar. Explorer is still running for your apps, tray and notifications."
+                "This taskbar replaces the Windows one. Explorer is still running for your apps, tray and notifications."
             }
             Self::Waiting => {
-                "Waiting for a Windows taskbar on this display. ShellWiz will take over when it is ready."
+                "Waiting for a Windows taskbar on this display. This one takes over when it is ready."
             }
-            Self::Overlay => "Both taskbars are running. ShellWiz sits above the Windows bar.",
+            Self::Overlay => "Both taskbars are running. This one sits above the Windows bar.",
             Self::Tray => "Windows has the tray until you move away.",
             Self::Compatibility => {
                 "Compatibility mode keeps both taskbars. Restart without --overlay to use replacement mode."
@@ -55,13 +55,13 @@ impl Status {
                 "The taskbar guard is unavailable. Switch replacement off and on to retry."
             }
             Self::Standalone => {
-                "ShellWiz is the desktop shell. Press Ctrl+Alt+F11 to return to Explorer for this session."
+                "This is the desktop. Press Ctrl+Alt+F11 to return to Explorer for this session."
             }
             Self::Separate => {
                 "This is a separate desktop. Ctrl+Alt+F11 returns to your original desktop."
             }
             Self::Preview => {
-                "Preview only. Open ShellWiz on your desktop to replace the Windows taskbar."
+                "Preview only. Open it on your desktop to replace the Windows taskbar."
             }
         }
     }
@@ -142,15 +142,15 @@ pub fn settings(ui: &mut Ui, model: &mut Model) -> bool {
         ui.label(mode.description());
         if mode.manageable() {
             ui.weak(
-                "Choose Windows tray for temporary access or Exit ShellWiz to restore Windows.",
+                "Choose Windows tray for temporary access, or Exit taskbar to restore Windows.",
             );
         }
     });
     settings_card(
         ui,
-        "Start ShellWiz at sign-in",
+        "Use this desktop at sign-in",
         Some(
-            "Run ShellWiz instead of Explorer for one account. Windows tray apps and native notifications may be unavailable.",
+            "Replace Explorer for one account. Windows tray apps and native notifications may be unavailable.",
         ),
         |ui| {
             if mode == Status::Preview || mode == Status::Separate {
@@ -163,9 +163,7 @@ pub fn settings(ui: &mut Ui, model: &mut Model) -> bool {
             let state = model.signin.get_or_insert_with(signin::status);
             match &state.policy {
                 Ok(PolicyState::Unset) => ui.label("No custom interface policy is applied."),
-                Ok(PolicyState::ShellWiz) => {
-                    ui.label("Windows has applied the ShellWiz sign-in policy.")
-                }
+                Ok(PolicyState::ShellWiz) => ui.label("Windows has applied the sign-in policy."),
                 Ok(PolicyState::Other) => ui.label(
                     "A different custom interface is configured. Leave that policy in place.",
                 ),
@@ -181,7 +179,7 @@ pub fn settings(ui: &mut Ui, model: &mut Model) -> bool {
             }
             if matches!(state.policy, Ok(PolicyState::Unset | PolicyState::ShellWiz)) {
                 ui.collapsing("Set up a test account", |ui| {
-                    ui.label("Install and check ShellWiz in that account first. Keep another administrator account available.");
+                    ui.label("Install and check it in that account first. Keep another administrator account available.");
                     ui.label(signin::POLICY_STEPS);
                     ui.label("Refresh status before signing out. Setup never changes sign-in policy.");
                 });

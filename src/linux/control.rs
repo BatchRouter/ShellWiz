@@ -1,7 +1,7 @@
 //! What the Settings pages ask the running desktop and its system services.
 use std::collections::HashMap;
-use std::io::Read;
-use std::path::Path;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -110,8 +110,163 @@ fn plain(value: &str) -> &str {
     value.trim_matches('\'')
 }
 
+/// Goes back to the value the desktop came with.
+pub fn reset(schema: &str, key: &str) -> Result<(), String> {
+    gsettings(&["reset", schema, key]).map(drop)
+}
+
+/// Waits for changes and hands over each one as `key: value`. Returns when the
+/// tool stops, so call this on a thread of its own.
+pub fn watch(schema: &str, key: Option<&str>, mut changed: impl FnMut(&str)) {
+    use std::{
+        io::{BufRead, BufReader},
+        os::unix::process::CommandExt,
+        process::{Command, Stdio},
+    };
+    let mut monitor = Command::new("gsettings");
+    monitor
+        .args(["monitor", schema])
+        .args(key)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    // SAFETY: prctl only sets a flag of the new process. It then ends with us.
+    unsafe {
+        monitor.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+            Ok(())
+        });
+    }
+    let Ok(mut monitor) = monitor.spawn() else {
+        return;
+    };
+    // Something may have changed before the monitor listened.
+    changed("");
+    if let Some(changes) = monitor.stdout.take() {
+        for line in BufReader::new(changes).lines().map_while(Result::ok) {
+            changed(&line);
+        }
+    }
+    let _ = monitor.wait();
+}
+
+/// A text as `gsettings set` wants it.
+pub fn text(value: &str) -> String {
+    let mut quoted = String::with_capacity(value.len() + 2);
+    quoted.push('\'');
+    for letter in value.chars() {
+        match letter {
+            '\'' | '\\' => quoted.extend(['\\', letter]),
+            '\n' => quoted.push_str("\\n"),
+            letter => quoted.push(letter),
+        }
+    }
+    quoted.push('\'');
+    quoted
+}
+
 pub fn set(schema: &str, key: &str, value: &str) -> Result<(), String> {
     gsettings(&["set", schema, key, value]).map(drop)
+}
+
+/// Runs a system tool and returns what it printed. The text is always English,
+/// so pages can read it. Never waits longer than `limit`.
+pub fn run(program: &str, arguments: &[&str], limit: Duration) -> Result<String, String> {
+    run_with(program, arguments, None, limit)
+}
+
+/// Like [`run`], and hands `input` to the tool. Use this for secrets, because
+/// other programs can read arguments.
+pub fn run_with(
+    program: &str,
+    arguments: &[&str],
+    input: Option<&str>,
+    limit: Duration,
+) -> Result<String, String> {
+    let mut child = Command::new(program)
+        .args(arguments)
+        .env("LC_ALL", "C.UTF-8")
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => format!("{program} is not installed."),
+            _ => format!("Could not start {program}. {error}"),
+        })?;
+    if let (Some(input), Some(mut pipe)) = (input, child.stdin.take()) {
+        // A tool that stops early closes the pipe. Its own message says why.
+        let _ = pipe.write_all(input.as_bytes());
+    }
+    let output = collect(child.stdout.take());
+    let errors = collect(child.stderr.take());
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("{program} did not finish in time."));
+            }
+        }
+    };
+    let output = output.join().unwrap_or_default();
+    if status.success() {
+        return Ok(output);
+    }
+    // pkexec uses these when the person cancels or may not do this.
+    if program == "pkexec" && matches!(status.code(), Some(126 | 127)) {
+        return Err(NO_PERMISSION.into());
+    }
+    let errors = errors.join().unwrap_or_default();
+    let reason = [errors.trim(), output.trim()]
+        .into_iter()
+        .find(|text| !text.is_empty())
+        .unwrap_or("It gave no reason.")
+        .to_owned();
+    Err(reason)
+}
+
+/// Runs a system tool with administrator rights. The system asks for the
+/// password. `program` must be a full path, or `pkexec` refuses it.
+pub fn run_as_admin(program: &str, arguments: &[&str]) -> Result<String, String> {
+    let arguments: Vec<_> = std::iter::once(program)
+        .chain(arguments.iter().copied())
+        .collect();
+    run("pkexec", &arguments, Duration::from_secs(600))
+}
+
+/// Reads a pipe to the end, so a tool never waits for a full one.
+fn collect(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        String::from_utf8_lossy(&bytes).into_owned()
+    })
+}
+
+/// Lets the person choose a file. `None` when they cancel. `patterns` are
+/// file names such as `*.png`. Blocks until then, so call it from a job.
+pub fn pick_file(title: &str, kind: &str, patterns: &[&str]) -> Result<Option<PathBuf>, String> {
+    let title = format!("--title={title}");
+    let filter = format!("--file-filter={kind} | {}", patterns.join(" "));
+    let picked = Command::new("zenity")
+        .args(["--file-selection", &title, &filter])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|_| "No window for choosing files is installed.".to_owned())?;
+    let path = String::from_utf8_lossy(&picked.stdout);
+    let path = path.trim_end_matches('\n');
+    Ok((picked.status.success() && !path.is_empty()).then(|| path.into()))
 }
 
 fn connect(
@@ -130,6 +285,40 @@ fn connect(
 pub fn system_bus() -> zbus::Result<Connection> {
     static BUS: Mutex<Option<Connection>> = Mutex::new(None);
     connect(&BUS, Builder::system)
+}
+
+/// For changes that can wait for a password.
+pub fn asking_bus() -> zbus::Result<Connection> {
+    Builder::system()?
+        .method_timeout(Duration::from_secs(300))
+        .build()
+}
+
+const NO_PERMISSION: &str = "Nothing changed, because the system did not get permission.";
+
+/// Whether nobody offers the service that was asked.
+pub fn missing(error: &zbus::Error) -> bool {
+    matches!(error, zbus::Error::MethodError(name, _, _)
+        if name.ends_with(".ServiceUnknown") || name.ends_with(".NameHasNoOwner"))
+}
+
+/// Why a system service did not make a change.
+pub fn refused(error: &zbus::Error) -> String {
+    match error {
+        zbus::Error::MethodError(name, _, _)
+            if [
+                "AccessDenied",
+                "AuthFailed",
+                "InteractiveAuthorizationRequired",
+            ]
+            .iter()
+            .any(|reason| name.contains(reason)) =>
+        {
+            NO_PERMISSION.into()
+        }
+        zbus::Error::MethodError(_, Some(detail), _) => detail.clone(),
+        error => error.to_string(),
+    }
 }
 
 pub fn session_bus() -> zbus::Result<Connection> {
@@ -288,6 +477,34 @@ mod tests {
         assert_eq!(desktop_from("KDE"), Desktop::Kde);
         assert_eq!(desktop_from("XFCE"), Desktop::Other);
         assert_eq!(desktop_from(""), Desktop::Other);
+    }
+
+    #[test]
+    fn texts_are_quoted_for_gsettings() {
+        assert_eq!(text("plain"), "'plain'");
+        assert_eq!(text(r"it's a \ b"), r"'it\'s a \\ b'");
+    }
+
+    #[test]
+    fn a_tool_returns_its_text_or_its_reason() {
+        let second = Duration::from_secs(5);
+        assert_eq!(run("printf", &["a b"], second), Ok("a b".into()));
+        assert_eq!(
+            run_with("cat", &[], Some("typed"), second),
+            Ok("typed".into())
+        );
+        assert_eq!(
+            run("sh", &["-c", "echo why >&2; exit 3"], second),
+            Err("why".into())
+        );
+        assert_eq!(
+            run("no-such-tool", &[], second),
+            Err("no-such-tool is not installed.".into())
+        );
+        // More than a pipe holds must not block.
+        let long = run("sh", &["-c", "yes | head -c 300000"], second).unwrap();
+        assert_eq!(long.len(), 300_000);
+        assert!(run("sleep", &["5"], Duration::from_millis(50)).is_err());
     }
 
     #[test]

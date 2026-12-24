@@ -106,7 +106,7 @@ pub(super) fn active_services() -> io::Result<Vec<Service>> {
     // The directory systemd creates when it runs the system.
     if !Path::new("/run/systemd/system").is_dir() {
         return Err(io::Error::other(
-            "This system does not use systemd, so ShellWiz cannot list its services.",
+            "This system does not use systemd, so its services cannot be listed.",
         ));
     }
     let started = Instant::now();

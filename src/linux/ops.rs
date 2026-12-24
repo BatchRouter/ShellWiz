@@ -27,9 +27,7 @@ pub fn prepare_end(task: &Task) -> Result<PendingEnd, String> {
         .filter(|&pid| pid > 1)
         .ok_or("This window does not say which app it belongs to.")?;
     if task.pid == std::process::id() {
-        return Err(
-            "Use Close window for ShellWiz Settings. Ending it would stop the taskbar.".into(),
-        );
+        return Err("Use Close window for Settings. Ending it would stop the taskbar.".into());
     }
     let started = start_time(pid).ok_or("The app has already closed.")?;
     Ok(PendingEnd { pid, started })

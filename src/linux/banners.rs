@@ -184,10 +184,16 @@ pub(super) fn panel(ui: &mut Ui, own: &mut VecDeque<Line>) {
         });
         ui.add_space(4.);
         if server::serving() {
-            ui.checkbox(&mut inbox.do_not_disturb, "Do not disturb");
+            if ui
+                .checkbox(&mut inbox.do_not_disturb, "Do not disturb")
+                .changed()
+                && let Err(error) = server::remember_quiet(inbox.do_not_disturb)
+            {
+                eprintln!("ShellWiz: {error}");
+            }
         } else {
             ui.label(
-                RichText::new("ShellWiz isn’t receiving app notifications here.")
+                RichText::new("Another program shows app notifications here.")
                     .color(p.muted)
                     .size(12.),
             );
@@ -224,7 +230,7 @@ pub(super) fn panel(ui: &mut Ui, own: &mut VecDeque<Line>) {
                     if newer_own {
                         let line = &own[mine];
                         let message = Card {
-                            app: "ShellWiz",
+                            app: "Desktop",
                             time: &line.time,
                             title: "",
                             body: &line.message,
