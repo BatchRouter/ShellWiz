@@ -1,3 +1,4 @@
+#[cfg_attr(target_os = "linux", path = "linux/display.rs")]
 mod native;
 mod preview;
 

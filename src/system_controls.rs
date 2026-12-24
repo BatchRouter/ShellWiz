@@ -1,7 +1,9 @@
 //! Direct Windows settings for the ShellWiz control center.
 
 mod catalog;
+#[cfg_attr(target_os = "linux", path = "linux/power.rs")]
 mod power;
+#[cfg_attr(target_os = "linux", path = "linux/preferences.rs")]
 mod preferences;
 
 use eframe::egui::{self, RichText, Ui};

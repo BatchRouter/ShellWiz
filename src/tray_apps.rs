@@ -1,6 +1,8 @@
 //! Live notification icons belong to the desktop's Explorer instance.
 //! The service browser is independent and works without Explorer.
+#[cfg_attr(target_os = "linux", path = "linux/tray_art.rs")]
 mod art;
+#[cfg_attr(target_os = "linux", path = "linux/tray_items.rs")]
 mod uia;
 
 use std::sync::{

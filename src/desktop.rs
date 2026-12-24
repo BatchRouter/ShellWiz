@@ -31,7 +31,8 @@ impl Desktop {
             pending: None,
             disks: if capture {
                 vec![native::Disk {
-                    letter: 'C',
+                    name: "C:".into(),
+                    path: "C:\\".into(),
                     free: 320 * 1024 * 1024 * 1024,
                     total: 512 * 1024 * 1024 * 1024,
                 }]
@@ -233,7 +234,7 @@ impl Desktop {
                 p.text(
                     pos2(left, y),
                     Align2::LEFT_CENTER,
-                    format!("{}:", d.letter),
+                    d.name.clone(),
                     font(ui.ctx(), 13., HEADING),
                     colors().text,
                 );
@@ -270,7 +271,7 @@ impl Desktop {
                         .unwrap_or_else(|| {
                             Action::Launch(Entry {
                                 label: "System drive".into(),
-                                path: format!("{}:\\", self.disks[0].letter).into(),
+                                path: self.disks[0].path.clone(),
                                 kind: Kind::Folder,
                             })
                         }),

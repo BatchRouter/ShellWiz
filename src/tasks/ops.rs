@@ -24,15 +24,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use super::Task;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Op {
-    Activate,
-    Minimize,
-    Maximize,
-    Restore,
-    Close,
-    End,
-}
+pub use crate::window::Op;
 
 pub fn apply(op: Op, task: &Task) -> Result<(), String> {
     if op == Op::End {

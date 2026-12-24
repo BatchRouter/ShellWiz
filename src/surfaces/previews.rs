@@ -1,14 +1,6 @@
 use std::collections::{HashMap, hash_map::Entry};
 
 use eframe::egui::{Align, Rect, Ui, pos2, vec2};
-use windows_sys::Win32::{
-    Foundation::{HWND, RECT, SIZE},
-    Graphics::Dwm::{
-        DWM_THUMBNAIL_PROPERTIES, DWM_TNP_RECTDESTINATION, DWM_TNP_VISIBLE,
-        DwmQueryThumbnailSourceSize, DwmRegisterThumbnail, DwmUnregisterThumbnail,
-        DwmUpdateThumbnailProperties,
-    },
-};
 use wiz_ui::{Icon, fonts};
 
 use super::{
@@ -16,6 +8,10 @@ use super::{
     row_background, task_icon,
 };
 use crate::{native, tasks::ops::Op};
+
+#[cfg_attr(target_os = "linux", path = "../linux/thumbnail.rs")]
+mod thumbnail;
+use thumbnail::Thumbnail;
 
 const INSET: f32 = 8.0;
 const GAP: f32 = 8.0;
@@ -28,7 +24,7 @@ const PAGER_HEIGHT: f32 = 30.0;
 
 type WindowId = (isize, u32);
 
-/// A pointer-opened gallery. DWM relationships live only while their cards are visible.
+/// A pointer-opened gallery. Thumbnails live only while their cards are visible.
 pub(crate) struct Previews {
     key: String,
     center_x: f32,
@@ -169,7 +165,7 @@ impl Previews {
                 entry.insert(thumb)
             }
         };
-        if thumb.show(area, client_size, ui.ctx().pixels_per_point()) {
+        if thumb.show(ui, area, client_size) {
             true
         } else {
             self.thumbnails.remove(&id);
@@ -360,88 +356,6 @@ fn window_card(
     } else {
         None
     }
-}
-
-struct Thumbnail {
-    handle: isize,
-    last_rect: Option<[i32; 4]>,
-}
-
-impl Thumbnail {
-    fn register(destination: isize, source: isize) -> Option<Self> {
-        let mut handle = 0;
-        let status =
-            unsafe { DwmRegisterThumbnail(destination as HWND, source as HWND, &mut handle) };
-        if status < 0 || handle == 0 {
-            return None;
-        }
-        Some(Self {
-            handle,
-            last_rect: None,
-        })
-    }
-
-    fn show(&mut self, area: Rect, client_size: (i32, i32), scale: f32) -> bool {
-        let mut size = SIZE::default();
-        if unsafe { DwmQueryThumbnailSourceSize(self.handle, &mut size) } < 0 {
-            return false;
-        }
-        let Some(rect) = destination_rect(area.shrink(1.0), client_size, scale, size) else {
-            return false;
-        };
-        if self.last_rect == Some(rect) {
-            return true;
-        }
-        let [left, top, right, bottom] = rect;
-        let properties = DWM_THUMBNAIL_PROPERTIES {
-            dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE,
-            rcDestination: RECT {
-                left,
-                top,
-                right,
-                bottom,
-            },
-            fVisible: 1,
-            ..Default::default()
-        };
-        if unsafe { DwmUpdateThumbnailProperties(self.handle, &properties) } < 0 {
-            return false;
-        }
-        self.last_rect = Some(rect);
-        true
-    }
-}
-
-impl Drop for Thumbnail {
-    fn drop(&mut self) {
-        unsafe { DwmUnregisterThumbnail(self.handle) };
-    }
-}
-
-fn destination_rect(
-    area: Rect,
-    client_size: (i32, i32),
-    scale: f32,
-    source: SIZE,
-) -> Option<[i32; 4]> {
-    if source.cx <= 0 || source.cy <= 0 || !area.is_finite() || !area.is_positive() {
-        return None;
-    }
-    // The egui viewport origin is already the HWND client origin. Pixels per point
-    // includes the monitor DPI and egui's zoom. Screen coordinates are irrelevant.
-    let src = vec2(source.cx as f32, source.cy as f32);
-    let fit = (area.width() / src.x).min(area.height() / src.y);
-    let fitted = Rect::from_center_size(area.center(), src * fit);
-    let rect = [fitted.left(), fitted.top(), fitted.right(), fitted.bottom()]
-        .map(|point| (point * scale).round() as i32);
-    let [left, top, right, bottom] = rect;
-    (left >= 0
-        && top >= 0
-        && right <= client_size.0
-        && bottom <= client_size.1
-        && right > left
-        && bottom > top)
-        .then_some(rect)
 }
 
 #[cfg(test)]
@@ -649,25 +563,5 @@ mod tests {
             frame(&ctx, &mut previews, &[], []).0,
             Some(Action::Dismiss)
         ));
-    }
-
-    #[test]
-    fn thumbnail_fits_source_aspect_ratio_in_scaled_client_pixels() {
-        let area = at(10.0, 20.0, 160.0, 100.0);
-        let landscape = SIZE { cx: 1920, cy: 1080 };
-        assert_eq!(
-            destination_rect(area, (300, 180), 1.5, landscape),
-            Some([15, 38, 255, 173])
-        );
-        let portrait = SIZE { cx: 600, cy: 1200 };
-        assert_eq!(
-            destination_rect(area, (400, 250), 2.0, portrait),
-            Some([130, 40, 230, 240])
-        );
-        assert_eq!(destination_rect(area, (200, 180), 1.5, landscape), None);
-        assert_eq!(
-            destination_rect(area, (300, 180), 1.5, SIZE::default()),
-            None
-        );
     }
 }

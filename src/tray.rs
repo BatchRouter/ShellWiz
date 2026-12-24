@@ -1,5 +1,4 @@
 use std::mem;
-use std::ptr::null;
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -9,26 +8,15 @@ use eframe::egui::{
     Response, Sense, Shape, Slider, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType,
     pos2, vec2,
 };
-use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
-use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eMultimedia, eRender};
-use windows::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
-};
-use windows_sys::Win32::Foundation::SYSTEMTIME;
-use windows_sys::Win32::NetworkManagement::IpHelper::GetNetworkConnectivityHint;
-use windows_sys::Win32::Networking::WinSock::{
-    NL_NETWORK_CONNECTIVITY_HINT, NetworkConnectivityLevelHintConstrainedInternetAccess,
-    NetworkConnectivityLevelHintInternetAccess, NetworkConnectivityLevelHintLocalAccess,
-    NetworkConnectivityLevelHintNone,
-};
-use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
-use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use wiz_ui::{
     Product, fonts,
     icons::{self, Icon},
 };
 
 use crate::Action;
+
+#[cfg_attr(target_os = "linux", path = "linux/tray_status.rs")]
+mod native;
 
 fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
@@ -336,14 +324,13 @@ impl Tray {
     }
 
     pub fn calendar(&mut self, ui: &mut Ui) {
-        let mut now = SYSTEMTIME::default();
-        unsafe { GetLocalTime(&mut now) };
+        let now = shellwiz::native::local_time();
         let today = Date {
             month: Month {
-                year: i32::from(now.wYear),
-                month: now.wMonth.clamp(1, 12),
+                year: now.year,
+                month: now.month.clamp(1, 12),
             },
-            day: now.wDay,
+            day: now.day,
         };
         let mut selected = self.calendar_selection.unwrap_or(today);
         let grid_focus = ui.make_persistent_id("tray_calendar_grid");
@@ -387,7 +374,7 @@ impl Tray {
         let footer = surface.bottom() - 42.0;
         draw_surface(ui.painter(), surface, footer);
 
-        let time = format!("{:02}:{:02}", now.wHour, now.wMinute);
+        let time = format!("{:02}:{:02}", now.hour, now.minute);
         let date = format!(
             "{}, {} {}",
             [
@@ -398,8 +385,8 @@ impl Tray {
                 "Thursday",
                 "Friday",
                 "Saturday"
-            ][usize::from(now.wDayOfWeek)],
-            now.wDay,
+            ][usize::from(now.weekday)],
+            now.day,
             today.month.name()
         );
         text(
@@ -947,25 +934,6 @@ impl Network {
             Self::Unknown => "Status unavailable",
         }
     }
-
-    fn read() -> Self {
-        let mut hint = NL_NETWORK_CONNECTIVITY_HINT::default();
-        if unsafe { GetNetworkConnectivityHint(&mut hint) } != 0 {
-            return Self::Unknown;
-        }
-        let level = hint.ConnectivityLevel;
-        if level == NetworkConnectivityLevelHintInternetAccess {
-            Self::Online
-        } else if level == NetworkConnectivityLevelHintLocalAccess {
-            Self::Local
-        } else if level == NetworkConnectivityLevelHintConstrainedInternetAccess {
-            Self::Limited
-        } else if level == NetworkConnectivityLevelHintNone {
-            Self::Offline
-        } else {
-            Self::Unknown
-        }
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -989,36 +957,6 @@ struct Battery {
 }
 
 impl Battery {
-    fn read() -> Option<Self> {
-        let mut status = SYSTEM_POWER_STATUS::default();
-        if unsafe { GetSystemPowerStatus(&mut status) } == 0 {
-            return None;
-        }
-        Self::from_status(status)
-    }
-
-    fn from_status(status: SYSTEM_POWER_STATUS) -> Option<Self> {
-        const NO_BATTERY: u8 = 0x80;
-        const CHARGING: u8 = 0x08;
-        // The unknown battery flag (255) also has NO_BATTERY set.
-        if status.BatteryFlag & NO_BATTERY != 0 {
-            return None;
-        }
-        let power = if status.BatteryFlag & CHARGING != 0 {
-            BatteryPower::Charging
-        } else {
-            match status.ACLineStatus {
-                0 => BatteryPower::OnBattery,
-                1 => BatteryPower::PluggedIn,
-                _ => BatteryPower::Unknown,
-            }
-        };
-        Some(Self {
-            percent: (status.BatteryLifePercent <= 100).then_some(status.BatteryLifePercent),
-            power,
-        })
-    }
-
     fn detail(self) -> String {
         let level = self.percent.map_or_else(
             || "Level unavailable".to_owned(),
@@ -1113,21 +1051,14 @@ impl StatusWorker {
         let thread_state = shared.clone();
         let (wake, requests) = mpsc::sync_channel(1);
         std::thread::spawn(move || {
-            let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-            let devices: Option<IMMDeviceEnumerator> = if com {
-                unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }.ok()
-            } else {
-                None
-            };
+            let mixer = native::Speakers::open();
             loop {
                 let pending = mem::take(&mut thread_state.lock().unwrap().pending);
-                let audio = devices
-                    .as_ref()
-                    .and_then(|devices| read_audio(devices, pending));
+                let audio = mixer.sync(pending);
                 let status = Status {
-                    network: Network::read(),
+                    network: native::network(),
                     audio,
-                    battery: Battery::read(),
+                    battery: native::battery(),
                 };
                 let changed = thread_state.lock().unwrap().publish(status);
                 if changed {
@@ -1138,10 +1069,6 @@ impl StatusWorker {
                 {
                     break;
                 }
-            }
-            drop(devices);
-            if com {
-                unsafe { CoUninitialize() };
             }
         });
         Self { shared, wake }
@@ -1169,63 +1096,9 @@ impl StatusWorker {
     }
 }
 
-fn read_audio(devices: &IMMDeviceEnumerator, pending: AudioChanges) -> Option<Audio> {
-    let device = unsafe { devices.GetDefaultAudioEndpoint(eRender, eMultimedia) }.ok()?;
-    let endpoint: IAudioEndpointVolume = unsafe { device.Activate(CLSCTX_ALL, None) }.ok()?;
-    if let Some(volume) = pending.volume {
-        let _ = unsafe { endpoint.SetMasterVolumeLevelScalar(f32::from(volume) / 100.0, null()) };
-    }
-    if let Some(mute) = pending.mute {
-        let _ = unsafe { endpoint.SetMute(mute, null()) };
-    }
-    let volume = unsafe { endpoint.GetMasterVolumeLevelScalar() }.ok()?;
-    let muted = unsafe { endpoint.GetMute() }.ok()?.as_bool();
-    Some(Audio {
-        volume: (volume.clamp(0.0, 1.0) * 100.0).round() as u8,
-        muted,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn battery_is_hidden_when_windows_reports_absent_or_unknown() {
-        for flags in [128, 255] {
-            let status = SYSTEM_POWER_STATUS {
-                BatteryFlag: flags,
-                BatteryLifePercent: 255,
-                ..Default::default()
-            };
-            assert!(Battery::from_status(status).is_none());
-        }
-    }
-
-    #[test]
-    fn battery_distinguishes_charging_plugged_in_and_unknown_level() {
-        let mut status = SYSTEM_POWER_STATUS {
-            ACLineStatus: 1,
-            BatteryFlag: 8,
-            BatteryLifePercent: 78,
-            ..Default::default()
-        };
-        assert_eq!(
-            Battery::from_status(status).unwrap().detail(),
-            "78% · Charging"
-        );
-        status.BatteryFlag = 1;
-        assert_eq!(
-            Battery::from_status(status).unwrap().detail(),
-            "78% · Plugged in"
-        );
-        status.ACLineStatus = 0;
-        status.BatteryLifePercent = 255;
-        assert_eq!(
-            Battery::from_status(status).unwrap().detail(),
-            "Level unavailable · On battery",
-        );
-    }
 
     #[test]
     fn hover_labels_reflect_live_states_and_only_include_present_battery() {

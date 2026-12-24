@@ -1,4 +1,5 @@
 //! Read-only Windows services list for the tray flyout.
+#[cfg_attr(target_os = "linux", path = "linux/services.rs")]
 mod native;
 
 use std::io;

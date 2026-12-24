@@ -1,0 +1,402 @@
+//! The taskbar window on Linux.
+use crate::{Panel, wm};
+use eframe::egui;
+pub use shellwiz::native::{hwnd, init_dpi};
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicI32, Ordering},
+};
+use wm::x11;
+use x11rb::{
+    connection::Connection,
+    protocol::{
+        shape::{self, ConnectionExt as _},
+        xproto::{
+            AtomEnum, ClipOrdering, ConfigureWindowAux, ConnectionExt as _, PropMode, Rectangle,
+            StackMode, Window as XWindow,
+        },
+    },
+    wrapper::ConnectionExt as _,
+};
+
+static PENDING: AtomicI32 = AtomicI32::new(0);
+
+/// Physical pixels on the whole desktop. Shared screens use the Windows name.
+#[allow(clippy::upper_case_acronyms)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RECT {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+pub struct Disk {
+    pub name: String,
+    pub path: PathBuf,
+    pub free: u64,
+    pub total: u64,
+}
+
+/// The root filesystem and other real disks, in mount order.
+pub fn disks() -> Vec<Disk> {
+    let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+    let mut devices = Vec::new();
+    let mut disks = Vec::new();
+    for line in mounts.lines() {
+        let mut fields = line.split(' ');
+        let (Some(device), Some(path)) = (fields.next(), fields.next()) else {
+            continue;
+        };
+        // Network shares can block and loop devices are app images.
+        if !device.starts_with("/dev/")
+            || device.starts_with("/dev/loop")
+            || path.starts_with("/boot")
+            || devices.contains(&device)
+        {
+            continue;
+        }
+        devices.push(device);
+        let path = PathBuf::from(path.replace("\\040", " "));
+        if let Some((free, total)) = space(&path) {
+            let name = if path == std::path::Path::new("/") {
+                "System".into()
+            } else {
+                path.file_name()
+                    .map_or_else(|| "/".into(), |name| name.to_string_lossy().into_owned())
+            };
+            disks.push(Disk {
+                name,
+                path,
+                free,
+                total,
+            });
+        }
+    }
+    disks.sort_by_key(|disk| disk.path.as_os_str() != "/");
+    disks
+}
+
+fn space(path: &std::path::Path) -> Option<(u64, u64)> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut info: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(path.as_ptr(), &mut info) } != 0 || info.f_blocks == 0 {
+        return None;
+    }
+    let block = info.f_frsize as u64;
+    Some((info.f_bavail as u64 * block, info.f_blocks as u64 * block))
+}
+
+/// The desktop scale before a window exists.
+pub fn dpi() -> f32 {
+    x11::server()
+        .and_then(|server| {
+            x11rb::resource_manager::new_from_default(&server.connection)
+                .ok()?
+                .get_value::<f32>("Xft.dpi", "")
+                .ok()?
+        })
+        .filter(|dpi| (48.0..=960.0).contains(dpi))
+        .map_or(1.0, |dpi| dpi / 96.0)
+}
+
+pub fn primary() -> RECT {
+    crate::displays::all()
+        .ok()
+        .and_then(|displays| displays.into_iter().find(|display| display.primary))
+        .map_or(
+            RECT {
+                left: 0,
+                top: 0,
+                right: 1280,
+                bottom: 720,
+            },
+            |display| display.bounds,
+        )
+}
+
+pub fn virtual_screen() -> RECT {
+    let displays = crate::displays::all().unwrap_or_default();
+    displays
+        .into_iter()
+        .map(|display| display.bounds)
+        .reduce(|a, b| RECT {
+            left: a.left.min(b.left),
+            top: a.top.min(b.top),
+            right: a.right.max(b.right),
+            bottom: a.bottom.max(b.bottom),
+        })
+        .unwrap_or_else(primary)
+}
+
+pub fn work() -> RECT {
+    let [left, top, right, bottom] = wm::get().work_area();
+    RECT {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
+pub fn owner(window: isize) -> u32 {
+    x11::server().map_or(0, |server| server.pid(window))
+}
+
+pub fn alive(window: isize, pid: u32) -> bool {
+    x11::server().is_some_and(|server| server.exists(window) && server.pid(window) == pid)
+}
+
+/// A request from another process, using the same numbers as on Windows.
+pub fn request(code: i32) {
+    PENDING.store(code, Ordering::Release);
+}
+
+pub fn toggle_requested() -> i32 {
+    PENDING.swap(0, Ordering::AcqRel)
+}
+
+pub fn win_start_requested() -> bool {
+    false
+}
+
+pub fn notify(_window: isize, _code: usize) {}
+
+pub fn focus(window: isize) -> bool {
+    let Some(server) = x11::server() else {
+        return false;
+    };
+    if server.pid(window) == std::process::id() {
+        server.take_focus(window)
+    } else {
+        wm::get().apply(crate::window::Op::Activate, window).is_ok()
+    }
+}
+
+/// A window that belongs to ShellWiz's taskbar.
+pub fn shared_bar(window: isize) -> bool {
+    window != 0 && owner(window) == std::process::id()
+}
+
+pub fn dim(window: isize) -> (i32, i32) {
+    x11::server()
+        .and_then(|server| server.geometry(window))
+        .map_or((0, 0), |[left, top, right, bottom]| {
+            (right - left, bottom - top)
+        })
+}
+
+pub fn tooltip_bounds(ctx: &egui::Context) -> Option<egui::Rect> {
+    // Layer visibility includes the preceding frame. Keep the region only
+    // while a tooltip was actually drawn during this pass.
+    if egui::Tooltip::seconds_since_last_tooltip(ctx) > 0. {
+        return None;
+    }
+    ctx.memory(|m| {
+        m.layer_ids()
+            .filter(|layer| layer.order == egui::Order::Tooltip && m.areas().is_visible(layer))
+            .filter_map(|layer| m.area_rect(layer.id))
+            .filter(|r| r.is_finite() && r.is_positive())
+            .last()
+    })
+}
+
+pub struct Host {
+    pub handle: isize,
+    display: Option<crate::displays::Display>,
+    pub hotkey: &'static str,
+    pub reserved: bool,
+    pub session: bool,
+    floating: bool,
+    last_shape: Option<Vec<[i32; 4]>>,
+}
+
+impl Host {
+    pub fn new(
+        handle: isize,
+        floating: bool,
+        session: bool,
+        _background: bool,
+        _bind: bool,
+        _shared: bool,
+        display: Option<crate::displays::Display>,
+    ) -> Self {
+        let mut host = Self {
+            handle,
+            display,
+            hotkey: "",
+            reserved: false,
+            session,
+            floating,
+            last_shape: None,
+        };
+        host.reposition();
+        host
+    }
+
+    pub fn check(&mut self, _bar: bool, _background: bool) {}
+
+    fn screen(&self) -> RECT {
+        self.display
+            .as_ref()
+            .map_or_else(primary, |display| display.bounds)
+    }
+
+    pub fn set_display(&mut self, display: crate::displays::Display) {
+        let changed = self
+            .display
+            .as_ref()
+            .is_none_or(|old| old.bounds != display.bounds || old.dpi != display.dpi);
+        self.display = Some(display);
+        if changed {
+            self.reposition();
+        }
+    }
+
+    /// Panels stay visible. The window manager covers them for fullscreen apps.
+    pub fn conceal(&mut self, _hidden: bool) {}
+
+    pub fn placed(&self) -> bool {
+        self.last_shape.is_some()
+    }
+
+    /// The mouse position in this window, even between egui's own events.
+    pub fn pointer(&self, scale: f32) -> Option<egui::Pos2> {
+        let server = x11::server()?;
+        let reply = server
+            .connection
+            .query_pointer(self.handle as XWindow)
+            .ok()?
+            .reply()
+            .ok()?;
+        let (x, y) = (i32::from(reply.win_x), i32::from(reply.win_y));
+        self.last_shape
+            .as_ref()?
+            .iter()
+            .any(|&[left, top, right, bottom]| {
+                (left..right).contains(&x) && (top..bottom).contains(&y)
+            })
+            .then(|| egui::pos2(x as f32 / scale, y as f32 / scale))
+    }
+
+    pub fn raise_without_focus(&self) {
+        if let Some(server) = x11::server() {
+            let raise = ConfigureWindowAux::new().stack_mode(StackMode::ABOVE);
+            let _ = server
+                .connection
+                .configure_window(self.handle as XWindow, &raise);
+            let _ = server.connection.flush();
+        }
+    }
+
+    /// Fills the display's width at the bottom edge and reserves the bar's
+    /// height there. The window itself is taller, to hold open panels.
+    fn reposition(&mut self) {
+        let Some(server) = x11::server().filter(|_| self.floating && self.handle != 0) else {
+            return;
+        };
+        let scale = self
+            .display
+            .as_ref()
+            .map_or_else(dpi, |display| display.dpi as f32 / 96.);
+        let screen = self.screen();
+        let bar = (crate::BAR_H * scale).round() as i32;
+        let height = (((crate::MENU_H + crate::BAR_H + 22.) * scale).round() as i32)
+            .min(screen.bottom - screen.top);
+        let window = self.handle as XWindow;
+        let place = ConfigureWindowAux::new()
+            .x(screen.left)
+            .y(screen.bottom - height)
+            .width((screen.right - screen.left) as u32)
+            .height(height as u32);
+        let _ = server.connection.configure_window(window, &place);
+        // Struts are measured from the edge of the whole X screen.
+        let bottom = virtual_screen().bottom;
+        let depth = (bottom - screen.bottom + bar).max(0) as u32;
+        let (first, last) = (screen.left as u32, screen.right as u32 - 1);
+        let strut = [0, 0, 0, depth, 0, 0, 0, 0, 0, 0, first, last];
+        self.reserved = [
+            (server.atoms._NET_WM_STRUT_PARTIAL, &strut[..]),
+            (server.atoms._NET_WM_STRUT, &strut[..4]),
+        ]
+        .into_iter()
+        .all(|(property, value)| {
+            server
+                .connection
+                .change_property32(
+                    PropMode::REPLACE,
+                    window,
+                    property,
+                    AtomEnum::CARDINAL,
+                    value,
+                )
+                .is_ok_and(|cookie| cookie.check().is_ok())
+        });
+        self.last_shape = None;
+    }
+
+    pub fn yield_to_app(&mut self, _panel: Panel, _active: Option<isize>, _px: f32) {}
+
+    /// Clicks outside the bar and its open panel go to the windows below.
+    pub fn shape(&mut self, panel: Panel, popup: egui::Rect, px: f32, tip: Option<egui::Rect>) {
+        let Some(server) = x11::server() else {
+            return;
+        };
+        let (width, height) = dim(self.handle);
+        if width < 1 || height < 1 {
+            return;
+        }
+        let rectangle = |r: egui::Rect| {
+            let r = (r * px).intersect(egui::Rect::from_min_max(
+                egui::Pos2::ZERO,
+                egui::pos2(width as f32, height as f32),
+            ));
+            [
+                r.left().floor() as i32,
+                r.top().floor() as i32,
+                r.right().ceil() as i32,
+                r.bottom().ceil() as i32,
+            ]
+        };
+        let bar = (crate::BAR_H * px).round().min(height as f32);
+        let mut shape = vec![rectangle(
+            egui::Rect::from_min_max(
+                egui::pos2(0., height as f32 - bar),
+                egui::pos2(width as f32, height as f32),
+            ) / px,
+        )];
+        if panel != Panel::Closed {
+            shape.push(rectangle(popup));
+        }
+        shape.extend(tip.map(rectangle));
+        if self.last_shape.as_ref() == Some(&shape) {
+            return;
+        }
+        let rectangles: Vec<_> = shape
+            .iter()
+            .map(|&[left, top, right, bottom]| Rectangle {
+                x: left as i16,
+                y: top as i16,
+                width: (right - left).max(0) as u16,
+                height: (bottom - top).max(0) as u16,
+            })
+            .collect();
+        // Cutting the empty part off, as on Windows, also works on desktops
+        // that cannot blend windows.
+        for kind in [shape::SK::INPUT, shape::SK::BOUNDING] {
+            let _ = server.connection.shape_rectangles(
+                shape::SO::SET,
+                kind,
+                ClipOrdering::UNSORTED,
+                self.handle as XWindow,
+                0,
+                0,
+                &rectangles,
+            );
+        }
+        if server.connection.flush().is_ok() {
+            self.last_shape = Some(shape);
+        }
+    }
+}

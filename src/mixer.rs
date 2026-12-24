@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Ui};
 use wiz_ui::fonts;
 
+#[cfg_attr(target_os = "linux", path = "linux/mixer_audio.rs")]
 mod audio;
 
 const REFRESH_INTERVAL: Duration = Duration::from_millis(300);

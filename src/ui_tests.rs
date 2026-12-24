@@ -649,6 +649,7 @@ impl Personalization {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn taskbar_replacement_is_a_distinct_account_setting() {
     let mut settings = Personalization::new();

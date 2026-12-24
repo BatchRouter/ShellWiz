@@ -11,7 +11,6 @@ use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
-    System::SystemInformation::GetLocalTime,
     UI::{HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
 
@@ -74,41 +73,9 @@ pub fn claim_desktop(hwnd: isize) -> Result<(), String> {
     }
     Ok(())
 }
-pub fn clock() -> (String, String, String) {
-    let mut t = SYSTEMTIME::default();
-    unsafe { GetLocalTime(&mut t) };
-    let month = [
-        "",
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ][t.wMonth as usize];
-    let day = [
-        "Sunday",
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-    ][t.wDayOfWeek as usize];
-    (
-        format!("{:02}:{:02}", t.wHour, t.wMinute),
-        format!("{}, {} {}", &day[..3], t.wDay, &month[..3]),
-        format!("{day}, {} {month}", t.wDay),
-    )
-}
 pub struct Disk {
-    pub letter: char,
+    pub name: String,
+    pub path: std::path::PathBuf,
     pub free: u64,
     pub total: u64,
 }
@@ -129,7 +96,8 @@ pub fn disks() -> Vec<Disk> {
         } && total > 0
         {
             data.push(Disk {
-                letter,
+                name: format!("{letter}:"),
+                path: format!("{letter}:\\").into(),
                 free,
                 total,
             });

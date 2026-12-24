@@ -1,9 +1,21 @@
-#![windows_subsystem = "windows"]
-//! ShellWiz, an experimental Windows desktop with a shared Rust UI.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+// The Windows session, backdrop and installer paths have no Linux counterpart yet.
+#![cfg_attr(not(windows), allow(dead_code))]
+//! ShellWiz, an experimental desktop with a shared Rust UI.
+//!
+//! Screens and state are shared. Each module that talks to the operating
+//! system has one file per system with the same functions, so a missing
+//! piece is a compile error. Windows keeps its files in place and Linux has
+//! its versions in `src/linux`.
 mod art;
+#[cfg_attr(target_os = "linux", path = "linux/bars.rs")]
 mod bars;
+#[cfg_attr(target_os = "linux", path = "linux/bindings.rs")]
 mod bindings;
+mod clock;
+#[cfg_attr(target_os = "linux", path = "linux/current.rs")]
 mod current;
+#[cfg_attr(target_os = "linux", path = "linux/displays.rs")]
 mod displays;
 mod hover;
 mod machine;
@@ -11,32 +23,54 @@ mod mixer;
 mod network;
 mod notices;
 mod settings;
+#[cfg_attr(target_os = "linux", path = "linux/snap.rs")]
 mod snap;
+#[cfg(windows)]
 mod snap_pref;
 mod system_controls;
-use shellwiz::{catalog, files, log};
+#[cfg(windows)]
+use shellwiz::files;
+use shellwiz::{catalog, log};
 mod desktop;
 mod display_controls;
 mod model;
+#[cfg_attr(target_os = "linux", path = "linux/native.rs")]
 mod native;
+#[cfg(windows)]
 mod package_icon;
+#[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
 mod replacement;
 mod services;
+#[cfg(windows)]
 mod session;
+#[cfg_attr(target_os = "linux", path = "linux/show_desktop.rs")]
 mod show_desktop;
 mod sunset;
 mod surfaces;
+#[cfg_attr(target_os = "linux", path = "linux/tasks.rs")]
 mod tasks;
 mod tray;
 mod tray_apps;
+#[cfg_attr(target_os = "linux", path = "linux/tray_guard.rs")]
 mod tray_guard;
+#[cfg_attr(target_os = "linux", path = "linux/verify.rs")]
 mod verify;
+#[cfg_attr(target_os = "linux", path = "linux/win_key.rs")]
 mod win_key;
+mod window;
+#[cfg(target_os = "linux")]
+#[path = "linux/wm.rs"]
+mod wm;
 use eframe::egui::{self, Rect, Ui, UiBuilder, pos2, vec2};
 use model::{Action, Model, Panel, View};
 use std::time::{Duration, Instant};
 use std::{env, process::Command};
 
+const KEYWIZ: &str = if cfg!(windows) {
+    "KeyWiz.exe"
+} else {
+    "keywiz"
+};
 const BAR_H: f32 = 48.0;
 const MENU_H: f32 = 610.0;
 const MENU_W: f32 = 616.0;
@@ -70,9 +104,10 @@ impl Mode {
         self == Self::Shell || self.background()
     }
     fn handles_win(self, verify: bool, capture: bool, native_start: bool) -> bool {
-        self == Self::Current && !verify && !capture && !native_start
+        cfg!(windows) && self == Self::Current && !verify && !capture && !native_start
     }
 }
+#[cfg(windows)]
 fn report(err: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
     let text: Vec<u16> = err.encode_utf16().chain([0]).collect();
@@ -84,6 +119,10 @@ fn report(err: &str) {
             MB_OK | MB_ICONERROR,
         );
     }
+}
+#[cfg(not(windows))]
+fn report(err: &str) {
+    eprintln!("ShellWiz: {err}");
 }
 fn main() {
     std::panic::set_hook(Box::new(|err| {
@@ -117,6 +156,7 @@ fn is_preview_executable(path: &std::path::Path) -> bool {
         .is_some_and(|name| name.eq_ignore_ascii_case("ShellWiz-Preview.exe"))
 }
 
+#[cfg(windows)]
 fn dispatch() -> Result<(), String> {
     let arg = env::args().nth(1);
     let offline_preview =
@@ -196,8 +236,27 @@ fn dispatch() -> Result<(), String> {
             );
         }
     };
-    let attach = arg.as_deref() == Some("--attach-probe");
+    start(
+        mode,
+        arg.as_deref() == Some("--attach-probe"),
+        offline_preview,
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn dispatch() -> Result<(), String> {
+    let mode = match env::args().nth(1).as_deref() {
+        None | Some("--current") => Mode::Current,
+        Some("--display-bar") => Mode::Secondary,
+        Some("--preview" | "--compact" | "--render") => Mode::Preview,
+        Some(command) => return current::remote(command),
+    };
+    start(mode, false, false)
+}
+
+fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> {
     let instance = if !attach && matches!(mode, Mode::Current | Mode::Keys) {
+        #[cfg(windows)]
         if current::explorer_bar() == 0 {
             return Err(
                 "The shared taskbar needs Windows Explorer. Use --desktop on an empty desktop."
@@ -253,6 +312,12 @@ fn dispatch() -> Result<(), String> {
             .with_always_on_top()
             .with_taskbar(false)
             .with_active(false);
+        #[cfg(target_os = "linux")]
+        {
+            viewport = viewport
+                .with_transparent(true)
+                .with_window_type(egui::X11WindowType::Dock);
+        }
         "ShellWiz Taskbar"
     } else if mode.background() {
         viewport = viewport
@@ -323,9 +388,13 @@ fn dispatch() -> Result<(), String> {
                 if !native::alive(parent, pid) {
                     return Err("Lost the ShellWiz taskbar before desktop registration.".into());
                 }
-                native::claim_desktop(hwnd)?;
-                log("Registered ShellWiz as the Windows shell desktop window");
+                #[cfg(windows)]
+                {
+                    native::claim_desktop(hwnd)?;
+                    log("Registered ShellWiz as the Windows shell desktop window");
+                }
             }
+            #[cfg(windows)]
             if mode == Mode::Shell && !verify {
                 native::monitor_shortcuts(&cc.egui_ctx, &host);
             }
@@ -359,6 +428,7 @@ fn dispatch() -> Result<(), String> {
             } else {
                 None
             };
+            #[cfg(windows)]
             if mode == Mode::Current
                 && !verify
                 && !has("--keep-snap-assist")
@@ -374,6 +444,9 @@ fn dispatch() -> Result<(), String> {
                 model.appearance.storage = false;
                 model.theme = 1;
             }
+            #[cfg(not(windows))]
+            let backdrop_pid = 0;
+            #[cfg(windows)]
             let backdrop_pid = if mode == Mode::Shell {
                 session::background(hwnd, verify)?
             } else {
@@ -420,7 +493,7 @@ fn dispatch() -> Result<(), String> {
             }))
         }),
     )
-    .map_err(|e| format!("Could not start the Windows renderer. {e}"))?;
+    .map_err(|e| format!("Could not start the renderer. {e}"))?;
     drop(instance);
     if mode == Mode::Current
         && !verify
@@ -519,6 +592,7 @@ fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
     let popup = Rect::from_min_size(pos2(x, bar.top() - 10. - size.y), size);
     (bar, popup)
 }
+#[cfg(windows)]
 fn file_browser_command() -> std::io::Result<Command> {
     let exe = env::current_exe()?;
     let standalone = exe.with_file_name("FileWiz.exe");
@@ -530,8 +604,13 @@ fn file_browser_command() -> std::io::Result<Command> {
     command.arg("--files");
     Ok(command)
 }
+#[cfg(windows)]
 fn launch_files(path: &std::path::Path) -> std::io::Result<std::process::Child> {
     file_browser_command()?.arg(path).spawn()
+}
+#[cfg(not(windows))]
+fn launch_files(path: &std::path::Path) -> std::io::Result<std::process::Child> {
+    Command::new("xdg-open").arg(path).spawn()
 }
 fn open_entry(entry: &catalog::Entry) -> LaunchResult {
     let files = entry.kind == catalog::Kind::App
@@ -541,7 +620,7 @@ fn open_entry(entry: &catalog::Entry) -> LaunchResult {
             .is_some_and(|s| s.eq_ignore_ascii_case("explorer.exe"));
     if entry.kind == catalog::Kind::Folder || files {
         let path = if files {
-            std::path::PathBuf::from(env::var_os("USERPROFILE").ok_or("Home folder unavailable.")?)
+            env::home_dir().ok_or("Home folder unavailable.")?
         } else {
             entry.path.clone()
         };
@@ -716,8 +795,8 @@ impl App {
             }
             Action::KeyWiz => {
                 self.panel(Panel::Closed);
-                if let Err(e) = env::current_exe()
-                    .and_then(|p| Command::new(p.with_file_name("KeyWiz.exe")).spawn())
+                if let Err(e) =
+                    env::current_exe().and_then(|p| Command::new(p.with_file_name(KEYWIZ)).spawn())
                 {
                     self.model.message(format!("Couldn’t open KeyWiz. {e}"));
                     self.panel(Panel::Start);
@@ -917,6 +996,7 @@ impl App {
             Key::Restore => self.snap_window(snap::Command::Restore),
         }
     }
+    #[cfg(windows)]
     fn handle_background(&mut self, ctx: &egui::Context) {
         if let Mode::Backdrop(hwnd, pid) = self.mode {
             if !native::alive(hwnd, pid) {
@@ -977,7 +1057,21 @@ impl App {
     }
 }
 impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        // The taskbar window is taller than the bar. Windows clips it to a
+        // region and other systems blend the empty part with the desktop.
+        if cfg!(not(windows)) && self.mode.floating() {
+            [0.; 4]
+        } else {
+            egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
+        }
+    }
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+}
+impl App {
+    fn draw(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let r = ui.max_rect();
         if self.win_key.as_mut().is_some_and(win_key::Listener::exited) {
@@ -1312,15 +1406,18 @@ impl eframe::App for App {
         {
             self.action(a, &ctx);
         }
+        #[cfg(windows)]
         if self.mode.session() {
             self.handle_background(&ctx)
         }
+        #[cfg(windows)]
         if self.verify && self.mode == Mode::Current {
             self.probe_attach(&ctx, bar, popup);
         }
         if (self.verify && self.mode == Mode::Shell) || self.capture {
             self.probe(&ctx, bar, popup)
         }
+        #[cfg(windows)]
         if self.mode == Mode::Shell && self.ready && has("--timed") {
             self.demo(&ctx)
         }
@@ -1339,6 +1436,7 @@ impl eframe::App for App {
 mod tests {
     use super::*;
     #[test]
+    #[cfg(windows)]
     fn offline_preview_executable_is_matched_by_case_insensitive_basename() {
         use std::path::Path;
 
@@ -1354,6 +1452,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn only_a_live_shared_taskbar_owns_the_windows_key() {
         assert!(Mode::Current.handles_win(false, false, false));
         assert!(!Mode::Current.handles_win(true, false, false));

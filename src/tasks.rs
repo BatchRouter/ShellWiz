@@ -1,4 +1,6 @@
 pub(crate) mod ops;
+pub use crate::window::Task;
+pub(crate) use crate::window::icon_texture;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsString, c_void};
@@ -57,7 +59,6 @@ use windows_sys::core::{GUID, HRESULT, PCWSTR, PWSTR};
 
 // The taskbar uses up to 26 logical pixels. Keep artwork suitable for 250% DPI.
 const PREFERRED_ICON_EDGE: usize = 64;
-const RETAINED_ICON_EDGE: usize = 80;
 const MAX_ICON_EDGE: usize = 256;
 const MAX_ICON_RESOURCE_BYTES: usize = 1024 * 1024;
 const MAX_ICO_FILE_BYTES: usize = 8 * MAX_ICON_RESOURCE_BYTES;
@@ -65,19 +66,6 @@ const MAX_ICON_FRAMES: usize = 256;
 const ICON_CACHE_CAPACITY: usize = 256;
 const ICON_SCAN_BUDGET: Duration = Duration::from_millis(100);
 const ICON_MESSAGE_TIMEOUT_MS: u32 = 35;
-
-#[derive(Clone)]
-pub struct Task {
-    pub id: isize,
-    /// Owner of the top-level HWND. A packaged child can use a different PID.
-    pub pid: u32,
-    pub title: String,
-    pub app: String,
-    pub package: Option<PathBuf>,
-    pub sunset_id: Option<&'static str>,
-    pub icon: Option<Arc<ColorImage>>,
-    pub minimized: bool,
-}
 
 struct IconEntry {
     image: Option<Arc<ColorImage>>,
@@ -605,6 +593,15 @@ fn display_name(executable: &str) -> String {
 /// for the call and supports workers already initialized as an STA.
 fn app_icon(path: &Path) -> Option<ColorImage> {
     app_artwork(path).1
+}
+
+/// Artwork for a catalog entry. Packaged apps have an ID instead of a file.
+pub fn entry_artwork(path: &Path) -> (Option<&'static str>, Option<ColorImage>) {
+    if path.is_absolute() {
+        app_artwork(path)
+    } else {
+        (None, crate::package_icon::load(path))
+    }
 }
 
 pub fn app_artwork(path: &Path) -> (Option<&'static str>, Option<ColorImage>) {
@@ -1195,26 +1192,6 @@ fn render_icon(icon: HICON, [width, height]: [usize; 2]) -> Option<ColorImage> {
         }
         image
     }
-}
-
-pub(crate) fn icon_texture(rgba: Vec<u8>, [width, height]: [usize; 2]) -> Option<ColorImage> {
-    if rgba.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
-        return None;
-    }
-    let max_edge = width.max(height);
-    if max_edge <= RETAINED_ICON_EDGE {
-        return Some(ColorImage::from_rgba_premultiplied([width, height], &rgba));
-    }
-    // Downsample in premultiplied RGBA so transparent edges stay clean.
-    let image = image::RgbaImage::from_raw(width as u32, height as u32, rgba)?;
-    let scaled = [width, height].map(|edge| (edge * RETAINED_ICON_EDGE / max_edge).max(1));
-    let image = image::imageops::resize(
-        &image,
-        scaled[0] as u32,
-        scaled[1] as u32,
-        image::imageops::FilterType::Triangle,
-    );
-    Some(ColorImage::from_rgba_premultiplied(scaled, image.as_raw()))
 }
 
 fn recover_rgba(black: &[u8], white: &[u8]) -> Vec<u8> {

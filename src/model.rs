@@ -295,7 +295,7 @@ impl Preferences {
 }
 
 fn config_path() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("ShellWiz").join("desktop.json"))
+    shellwiz::settings_dir().map(|directory| directory.join("desktop.json"))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -576,11 +576,7 @@ fn async_sources(
             ctx.request_repaint();
             if !wallpaper {
                 for (i, path) in paths.into_iter().enumerate() {
-                    let (shortcut_id, icon) = if path.is_absolute() {
-                        tasks::app_artwork(&path)
-                    } else {
-                        (None, crate::package_icon::load(&path))
-                    };
+                    let (shortcut_id, icon) = tasks::entry_artwork(&path);
                     if (shortcut_id.is_some() || icon.is_some())
                         && tx.send(Event::AppArtwork(path, shortcut_id, icon)).is_err()
                     {
@@ -981,7 +977,7 @@ impl Model {
             fg
         };
         self.active = active_window(&self.tasks, self.active, fg, host);
-        (self.clock, self.date, self.long_date) = crate::native::clock();
+        (self.clock, self.date, self.long_date) = crate::clock::text();
         if self.appearance.clock_12h {
             self.clock = twelve_hour(&self.clock);
         }

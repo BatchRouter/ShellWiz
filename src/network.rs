@@ -1,4 +1,5 @@
 //! Network controls shared by the tray flyout and the full settings window.
+#[cfg_attr(target_os = "linux", path = "linux/network.rs")]
 mod native;
 
 use std::fmt::Display;
