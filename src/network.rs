@@ -25,6 +25,8 @@ pub struct Network {
     last_read: Option<Instant>,
     message: Option<String>,
     confirm: Option<(InterfaceId, NetworkKey)>,
+    #[cfg(target_os = "linux")]
+    password: native::PasswordField,
 }
 
 struct Pending {
@@ -43,6 +45,8 @@ impl Network {
     }
 
     pub fn show(&mut self, ui: &mut Ui) {
+        // Listing networks on Linux raises no consent prompt, so just do it.
+        self.discover |= cfg!(target_os = "linux");
         self.receive();
         if self.pending.is_none()
             && self.confirm.is_none()
@@ -79,7 +83,14 @@ impl Network {
                 action = Some(UiAction::Request(self.status_request(true)));
             }
             if ui
-                .add(Button::quiet(Icon::Settings, "Windows network settings"))
+                .add(Button::quiet(
+                    Icon::Settings,
+                    if cfg!(windows) {
+                        "Windows network settings"
+                    } else {
+                        "Network settings"
+                    },
+                ))
                 .clicked()
             {
                 action = Some(UiAction::Open(Page::Network));
@@ -145,7 +156,11 @@ impl Network {
             }
             Err(code) => {
                 ui.label(secondary(
-                    format!("Could not read adapter status (Windows error {code})."),
+                    if cfg!(windows) {
+                        format!("Could not read adapter status (Windows error {code}).")
+                    } else {
+                        "Could not read adapter status from NetworkManager.".into()
+                    },
                     p.muted,
                 ));
             }
@@ -203,7 +218,11 @@ impl Network {
                     }
                     if let Some(error) = interface.scan_error {
                         ui.label(secondary(
-                            "Showing the last network list from Windows.",
+                            if cfg!(windows) {
+                                "Showing the last network list from Windows."
+                            } else {
+                                "Showing the last network list."
+                            },
                             p.muted,
                         ));
                         action = wifi_error(ui, error);
@@ -216,7 +235,15 @@ impl Network {
                         let enabled = self.pending.as_ref().is_none_or(|pending| pending.quiet);
                         if let Some(next) = ui
                             .push_id(&row.key, |ui| {
-                                wifi_card(ui, row, interface.id, confirmation, enabled)
+                                wifi_card(
+                                    ui,
+                                    row,
+                                    interface.id,
+                                    confirmation,
+                                    enabled,
+                                    #[cfg(target_os = "linux")]
+                                    &self.password,
+                                )
                             })
                             .inner
                         {
@@ -232,6 +259,11 @@ impl Network {
     }
 
     fn apply(&mut self, ui: &Ui, action: UiAction) {
+        // A typed password never outlives the box it was typed in.
+        #[cfg(target_os = "linux")]
+        if !matches!(action, UiAction::Copy(_)) {
+            self.password.clear(ui.ctx());
+        }
         match action {
             UiAction::Discover => {
                 self.discover = true;
@@ -251,7 +283,14 @@ impl Network {
             }
             UiAction::Open(page) => {
                 if !native::open_settings(page) {
-                    self.message = Some("Could not open Windows Settings.".into());
+                    self.message = Some(
+                        if cfg!(windows) {
+                            "Could not open Windows Settings."
+                        } else {
+                            "Could not open network settings."
+                        }
+                        .into(),
+                    );
                 }
             }
         }
@@ -318,7 +357,20 @@ fn can_disconnect(snapshot: &Snapshot, id: InterfaceId, key: &NetworkKey) -> boo
         .ok()
         .and_then(|interfaces| interfaces.iter().find(|interface| interface.id == id))
         .and_then(|interface| interface.networks.as_ref().ok())
-        .is_some_and(|rows| rows.iter().any(|row| row.key == *key && row.connected))
+        .is_some_and(|rows| {
+            rows.iter()
+                .any(|row| row.key == *key && (row.connected || asks_password(row)))
+        })
+}
+
+fn asks_password(row: &Nearby) -> bool {
+    #[cfg(target_os = "linux")]
+    return row.action() == WifiAction::Password;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = row;
+        false
+    }
 }
 
 enum UiAction {
@@ -459,6 +511,7 @@ fn wifi_card(
     interface: InterfaceId,
     confirmation: bool,
     enabled: bool,
+    #[cfg(target_os = "linux")] password: &native::PasswordField,
 ) -> Option<UiAction> {
     let p = wiz_ui::palette(ui.ctx());
     card(ui, |ui| {
@@ -512,14 +565,40 @@ fn wifi_card(
                         .add_enabled(enabled, Button::secondary(Icon::Link, "Connect"))
                         .clicked()
                         .then(|| UiAction::Request(Request::Connect(interface, row.key.clone()))),
+                    #[cfg(target_os = "linux")]
+                    WifiAction::Password => ui
+                        .add_enabled(enabled, Button::secondary(Icon::Link, "Connect"))
+                        .clicked()
+                        .then(|| UiAction::Confirm(interface, row.key.clone())),
                     WifiAction::WindowsSettings => ui
-                        .add(Button::quiet(Icon::Open, "Windows…"))
-                        .on_hover_text("Open Windows Wi-Fi to join this network")
+                        .add(Button::quiet(
+                            Icon::Open,
+                            if cfg!(windows) {
+                                "Windows…"
+                            } else {
+                                "Settings…"
+                            },
+                        ))
+                        .on_hover_text(if cfg!(windows) {
+                            "Open Windows Wi-Fi to join this network"
+                        } else {
+                            "Open network settings to join this network"
+                        })
                         .clicked()
                         .then_some(UiAction::Open(Page::Wifi)),
                 }
             })
             .inner;
+
+        #[cfg(target_os = "linux")]
+        if confirmation && row.action() == WifiAction::Password {
+            return password.ask(ui, row, enabled).map(|answer| match answer {
+                Some(secret) => {
+                    UiAction::Request(Request::Join(interface, row.key.clone(), secret))
+                }
+                None => UiAction::Cancel,
+            });
+        }
 
         if confirmation {
             ui.label(secondary(
@@ -554,9 +633,17 @@ fn wifi_error(ui: &mut Ui, error: WifiError) -> Option<UiAction> {
         ui.label(secondary(error.message(), p.muted));
         ui.horizontal_wrapped(|ui| {
             let windows = ui
-                .add(Button::quiet(Icon::Settings, "Open Windows Wi-Fi"))
+                .add(Button::quiet(
+                    Icon::Settings,
+                    if cfg!(windows) {
+                        "Open Windows Wi-Fi"
+                    } else {
+                        "Open Wi-Fi settings"
+                    },
+                ))
                 .clicked();
-            let location = error == WifiError::AccessDenied
+            let location = cfg!(windows)
+                && error == WifiError::AccessDenied
                 && ui
                     .add(Button::quiet(Icon::Settings, "Location settings"))
                     .clicked();
