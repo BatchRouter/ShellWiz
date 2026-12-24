@@ -6,6 +6,7 @@ use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{ComboBox, RichText, Ui};
+use shellwiz::OS;
 use wiz_ui::{Button, Icon, palette, settings::settings_card};
 
 use self::native::Screen;
@@ -85,6 +86,11 @@ impl DisplayControls {
                     Err(error) => show_error(ui, error),
                 }
             }
+            #[cfg(target_os = "linux")]
+            if self.read_error.is_none() {
+                let text = "A kept mode lasts until you sign out.";
+                ui.label(RichText::new(text).small().color(palette(ui.ctx()).muted));
+            }
         });
         ui.ctx().request_repaint_after(POLL_INTERVAL);
     }
@@ -146,7 +152,7 @@ impl DisplayControls {
 
     fn show_editor(&mut self, ui: &mut Ui) {
         if self.desktop.is_empty() {
-            ui.label("Windows did not report an active display.");
+            ui.label(format!("{OS} did not report an active display."));
             return;
         }
         let mut selection = self.selection;
@@ -177,11 +183,13 @@ impl DisplayControls {
                 .color(palette(ui.ctx()).muted),
         );
         let Some(target) = screen.target() else {
-            ui.label("Windows does not report a unique monitor for this display. Mode changes are unavailable.");
+            ui.label(format!(
+                "{OS} does not report a unique monitor for this display. Mode changes are unavailable."
+            ));
             return;
         };
         if self.modes.is_empty() {
-            ui.label("Windows did not report compatible display modes.");
+            ui.label(format!("{OS} did not report compatible display modes."));
             return;
         }
 

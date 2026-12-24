@@ -1,0 +1,340 @@
+//! What the Settings pages ask the running desktop and its system services.
+use std::collections::HashMap;
+use std::io::Read;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use zbus::blocking::{Connection, connection::Builder};
+use zbus::zvariant::OwnedValue;
+
+/// A stuck service must not hold up a page for longer than this.
+const LIMIT: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Desktop {
+    Cinnamon,
+    Gnome,
+    Kde,
+    Other,
+}
+
+pub fn desktop() -> Desktop {
+    desktop_from(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default())
+}
+
+/// The value is a list, such as `ubuntu:GNOME`.
+fn desktop_from(current: &str) -> Desktop {
+    for name in current.split(':') {
+        match name.to_ascii_lowercase().as_str() {
+            "cinnamon" | "x-cinnamon" => return Desktop::Cinnamon,
+            "gnome" => return Desktop::Gnome,
+            "kde" => return Desktop::Kde,
+            _ => {}
+        }
+    }
+    Desktop::Other
+}
+
+pub fn wayland() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some()
+        || std::env::var("XDG_SESSION_TYPE").is_ok_and(|kind| kind == "wayland")
+}
+
+/// Runs `gsettings` with a time limit. Its output is small enough to read after exit.
+fn gsettings(arguments: &[&str]) -> Result<String, String> {
+    let mut child = Command::new("gsettings")
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("Could not run gsettings. {error}"))?;
+    let deadline = Instant::now() + LIMIT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(3)),
+            result => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(result.map_or_else(
+                    |error| format!("Could not wait for gsettings. {error}"),
+                    |_| "The desktop settings did not answer in time.".into(),
+                ));
+            }
+        }
+    };
+    let mut text = String::new();
+    let pipe: Option<&mut dyn Read> = if status.success() {
+        child.stdout.as_mut().map(|pipe| pipe as _)
+    } else {
+        child.stderr.as_mut().map(|pipe| pipe as _)
+    };
+    if let Some(pipe) = pipe {
+        let _ = pipe.read_to_string(&mut text);
+    }
+    let text = text.trim().to_owned();
+    if status.success() {
+        Ok(text)
+    } else {
+        Err(text)
+    }
+}
+
+/// Whether the installed desktop has this setting. Schemas do not change while running.
+pub fn has_key(schema: &'static str, key: &str) -> bool {
+    static KEYS: OnceLock<Mutex<HashMap<&'static str, String>>> = OnceLock::new();
+    let mut known = KEYS.get_or_init(Mutex::default).lock().unwrap();
+    known
+        .entry(schema)
+        .or_insert_with(|| gsettings(&["list-keys", schema]).unwrap_or_default())
+        .lines()
+        .any(|line| line == key)
+}
+
+/// The value without the type and quotes that `gsettings get` prints around it.
+pub fn get(schema: &str, key: &str) -> Result<String, String> {
+    gsettings(&["get", schema, key]).map(|value| plain(&value).to_owned())
+}
+
+fn plain(value: &str) -> &str {
+    let value = value.split_once(' ').map_or(value, |(kind, rest)| {
+        if kind.starts_with("uint") || kind.starts_with("int") {
+            rest
+        } else {
+            value
+        }
+    });
+    value.trim_matches('\'')
+}
+
+pub fn set(schema: &str, key: &str, value: &str) -> Result<(), String> {
+    gsettings(&["set", schema, key, value]).map(drop)
+}
+
+fn connect(
+    cache: &Mutex<Option<Connection>>,
+    builder: fn() -> zbus::Result<Builder<'static>>,
+) -> zbus::Result<Connection> {
+    let mut cache = cache.lock().unwrap();
+    if let Some(connection) = cache.as_ref() {
+        return Ok(connection.clone());
+    }
+    let connection = builder()?.method_timeout(LIMIT).build()?;
+    *cache = Some(connection.clone());
+    Ok(connection)
+}
+
+pub fn system_bus() -> zbus::Result<Connection> {
+    static BUS: Mutex<Option<Connection>> = Mutex::new(None);
+    connect(&BUS, Builder::system)
+}
+
+pub fn session_bus() -> zbus::Result<Connection> {
+    static BUS: Mutex<Option<Connection>> = Mutex::new(None);
+    connect(&BUS, Builder::session)
+}
+
+pub type Properties = HashMap<String, OwnedValue>;
+
+pub fn properties(
+    bus: &Connection,
+    service: &str,
+    path: &str,
+    interface: &str,
+) -> zbus::Result<Properties> {
+    bus.call_method(
+        Some(service),
+        path,
+        Some("org.freedesktop.DBus.Properties"),
+        "GetAll",
+        &(interface,),
+    )?
+    .body()
+    .deserialize()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Charge {
+    Charging,
+    PluggedIn,
+    OnBattery,
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Battery {
+    pub percent: Option<u8>,
+    pub charge: Charge,
+}
+
+/// The computer's own battery. Mice and headsets do not count.
+pub fn battery() -> Option<Battery> {
+    upower().unwrap_or_else(|_| from_supplies(&supplies(Path::new("/sys/class/power_supply"))))
+}
+
+/// UPower's display device combines every battery that powers the computer.
+fn upower() -> zbus::Result<Option<Battery>> {
+    const SERVICE: &str = "org.freedesktop.UPower";
+    let bus = system_bus()?;
+    let device = properties(
+        &bus,
+        SERVICE,
+        "/org/freedesktop/UPower/devices/DisplayDevice",
+        "org.freedesktop.UPower.Device",
+    )?;
+    let number = |name: &str| {
+        device
+            .get(name)
+            .and_then(|value| value.downcast_ref::<u32>().ok())
+    };
+    let present = device
+        .get("IsPresent")
+        .and_then(|value| value.downcast_ref::<bool>().ok())
+        .unwrap_or(false);
+    // 2 is a battery and 3 an uninterruptible supply.
+    if !present || !matches!(number("Type"), Some(2 | 3)) {
+        return Ok(None);
+    }
+    let percent = device
+        .get("Percentage")
+        .and_then(|value| value.downcast_ref::<f64>().ok());
+    let charge = match number("State") {
+        Some(1) => Charge::Charging,
+        // Full, or held below full while on the charger.
+        Some(4 | 5) => Charge::PluggedIn,
+        Some(2 | 6) => Charge::OnBattery,
+        _ => Charge::Unknown,
+    };
+    Ok(Some(Battery {
+        percent: percent.map(|percent| percent.clamp(0.0, 100.0).round() as u8),
+        charge,
+    }))
+}
+
+/// One entry of `/sys/class/power_supply`.
+#[derive(Default)]
+struct Supply {
+    kind: String,
+    scope: String,
+    status: String,
+    capacity: Option<u8>,
+    online: bool,
+}
+
+fn supplies(root: &Path) -> Vec<Supply> {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|entry| {
+            let read = |name: &str| {
+                std::fs::read_to_string(entry.path().join(name))
+                    .map(|text| text.trim().to_owned())
+                    .unwrap_or_default()
+            };
+            Supply {
+                kind: read("type"),
+                scope: read("scope"),
+                status: read("status"),
+                capacity: read("capacity").parse().ok(),
+                online: read("online") == "1",
+            }
+        })
+        .collect()
+}
+
+fn from_supplies(supplies: &[Supply]) -> Option<Battery> {
+    let batteries = supplies
+        .iter()
+        .filter(|supply| supply.kind == "Battery" && supply.scope != "Device")
+        .collect::<Vec<_>>();
+    if batteries.is_empty() {
+        return None;
+    }
+    let levels = batteries
+        .iter()
+        .filter_map(|battery| battery.capacity.map(|level| u32::from(level.min(100))))
+        .collect::<Vec<_>>();
+    let percent = (!levels.is_empty())
+        .then(|| (levels.iter().sum::<u32>() as f32 / levels.len() as f32).round() as u8);
+    let any = |status: &str| batteries.iter().any(|battery| battery.status == status);
+    let mains = supplies
+        .iter()
+        .any(|supply| supply.kind == "Mains" && supply.online);
+    let charge = if any("Charging") {
+        Charge::Charging
+    } else if any("Discharging") {
+        Charge::OnBattery
+    } else if mains || any("Full") || any("Not charging") {
+        Charge::PluggedIn
+    } else {
+        Charge::Unknown
+    };
+    Some(Battery { percent, charge })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_names_come_from_a_colon_separated_list() {
+        assert_eq!(desktop_from("X-Cinnamon"), Desktop::Cinnamon);
+        assert_eq!(desktop_from("ubuntu:GNOME"), Desktop::Gnome);
+        assert_eq!(desktop_from("KDE"), Desktop::Kde);
+        assert_eq!(desktop_from("XFCE"), Desktop::Other);
+        assert_eq!(desktop_from(""), Desktop::Other);
+    }
+
+    #[test]
+    fn printed_values_lose_their_type_and_quotes() {
+        assert_eq!(plain("uint32 900"), "900");
+        assert_eq!(plain("-0.5"), "-0.5");
+        assert_eq!(plain("'rgba'"), "rgba");
+        assert_eq!(plain("true"), "true");
+    }
+
+    fn supply(kind: &str, scope: &str, status: &str, capacity: Option<u8>) -> Supply {
+        Supply {
+            kind: kind.into(),
+            scope: scope.into(),
+            status: status.into(),
+            capacity,
+            online: false,
+        }
+    }
+
+    #[test]
+    fn a_desktop_computer_ignores_mouse_and_headset_batteries() {
+        let mouse = supply("Battery", "Device", "Discharging", Some(40));
+        let mains = supply("Mains", "", "", None);
+        assert_eq!(from_supplies(&[mouse, mains]), None);
+    }
+
+    #[test]
+    fn two_laptop_batteries_are_averaged() {
+        let mut mains = supply("Mains", "", "", None);
+        mains.online = true;
+        let held = supply("Battery", "", "Not charging", Some(100));
+        let full = supply("Battery", "", "Full", Some(89));
+        assert_eq!(
+            from_supplies(&[mains, held, full]),
+            Some(Battery {
+                percent: Some(95),
+                charge: Charge::PluggedIn
+            })
+        );
+        let draining = supply("Battery", "", "Discharging", None);
+        assert_eq!(
+            from_supplies(&[draining]),
+            Some(Battery {
+                percent: None,
+                charge: Charge::OnBattery
+            })
+        );
+    }
+}

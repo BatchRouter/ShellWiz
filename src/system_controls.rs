@@ -1,4 +1,4 @@
-//! Direct Windows settings for the ShellWiz control center.
+//! Direct system settings for the ShellWiz control center.
 
 mod catalog;
 #[cfg_attr(target_os = "linux", path = "linux/power.rs")]
@@ -64,6 +64,7 @@ impl Page {
                 rows: group
                     .settings
                     .into_iter()
+                    .filter_map(Spec::here)
                     .map(|spec| Row {
                         spec,
                         windows: spec.backend.read(&plan),
@@ -72,6 +73,7 @@ impl Page {
                     })
                     .collect(),
             })
+            .filter(|card: &Card| !card.rows.is_empty())
             .collect();
         Self {
             cards,
@@ -81,6 +83,11 @@ impl Page {
     }
 
     fn show(&mut self, ui: &mut Ui, section: Section) {
+        if self.cards.is_empty() {
+            let text = "ShellWiz cannot change these settings on this desktop yet.";
+            ui.label(RichText::new(text).color(palette(ui.ctx()).muted));
+            return;
+        }
         let pending = self
             .cards
             .iter()
@@ -129,7 +136,10 @@ impl Page {
                 self.apply();
             }
             let (icon, label) = if pending == 0 {
-                (Icon::Refresh, "Read from Windows")
+                (
+                    Icon::Refresh,
+                    wording("Read from Windows", "Read current values"),
+                )
             } else {
                 (Icon::Close, "Discard changes")
             };
@@ -163,10 +173,39 @@ impl Page {
             }
         }
         self.status = Some(if failures == 0 {
-            "Changes applied and verified in Windows."
+            wording(
+                "Changes applied and verified in Windows.",
+                "Changes applied and verified.",
+            )
         } else {
             "Review the settings marked below before applying again."
         });
+    }
+}
+
+/// Windows text names Windows. Elsewhere the desktop keeps these values.
+const fn wording(windows: &'static str, other: &'static str) -> &'static str {
+    if cfg!(windows) { windows } else { other }
+}
+
+impl Spec {
+    /// The row as this system offers it, or `None` to leave it out.
+    #[cfg(not(target_os = "linux"))]
+    fn here(self) -> Option<Self> {
+        Some(self)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn here(mut self) -> Option<Self> {
+        let available = match self.backend {
+            Backend::Windows(setting) => setting.available(),
+            Backend::Timeout(source, timeout) => power::has_timeout(source, timeout),
+            Backend::Mode(source) => power::has_mode(source),
+        };
+        if matches!(self.backend, Backend::Mode(_)) && available && !power::has_performance() {
+            self.editor = Editor::Choices(catalog::WITHOUT_PERFORMANCE);
+        }
+        available.then_some(self)
     }
 }
 
@@ -297,7 +336,8 @@ impl Row {
             self.error = None;
         }
         if self.draft.is_some() {
-            let text = format!("Windows value · {}", self.spec.value_label(current));
+            let name = wording("Windows value", "Current value");
+            let text = format!("{name} · {}", self.spec.value_label(current));
             ui.label(RichText::new(text).small().color(palette(ui.ctx()).muted));
         }
         value != before
@@ -324,7 +364,10 @@ impl Row {
         }
         if self.windows != Ok(current) {
             self.windows = Ok(current);
-            self.error = Some("This setting changed in Windows while you were editing. Review the current value below the control.".into());
+            self.error = Some(wording(
+                "This setting changed in Windows while you were editing. Review the current value below the control.",
+                "This setting changed elsewhere while you were editing. Review the current value below the control.",
+            ).into());
             return;
         }
         let result = write(current, draft);
@@ -339,7 +382,8 @@ impl Row {
             (Err(error), _) => Some(format!("Could not apply this setting. {error}")),
             (Ok(()), Err(error)) => Some(format!("Could not verify the new value. {error}")),
             (Ok(()), Ok(value)) if value != draft => Some(format!(
-                "Windows reports {} after applying. Your change is still pending.",
+                "{} reports {} after applying. Your change is still pending.",
+                wording("Windows", "The system"),
                 self.spec.value_label(value)
             )),
             (Ok(()), Ok(_)) => None,

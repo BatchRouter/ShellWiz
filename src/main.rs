@@ -12,6 +12,9 @@ mod art;
 mod bars;
 mod bindings;
 mod clock;
+#[cfg(target_os = "linux")]
+#[path = "linux/control.rs"]
+mod control;
 #[cfg_attr(target_os = "linux", path = "linux/current.rs")]
 mod current;
 #[cfg_attr(target_os = "linux", path = "linux/displays.rs")]
