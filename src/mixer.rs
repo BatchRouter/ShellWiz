@@ -11,7 +11,7 @@ mod audio;
 
 const REFRESH_INTERVAL: Duration = Duration::from_millis(300);
 
-/// Lazily opens the Windows playback mixer when its content is shown.
+/// Lazily opens the playback mixer when its content is shown.
 #[derive(Default)]
 pub struct Mixer {
     worker: Option<Worker>,
@@ -70,8 +70,8 @@ enum OutputView {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Target {
     endpoint: String,
-    // The Windows session instance identifier distinguishes sessions that share a
-    // process, app name or session identifier.
+    // The session identifier distinguishes sessions that share a process or app
+    // name.
     session_instance: Option<String>,
 }
 
@@ -293,7 +293,7 @@ fn show_content(ui: &mut Ui, selection: Selection<'_>) -> Vec<Action> {
                 return;
             };
             if snapshot.unavailable {
-                ui.label("Windows audio is unavailable.");
+                ui.label(unavailable_text());
                 return;
             }
 
@@ -335,7 +335,7 @@ fn show_content(ui: &mut Ui, selection: Selection<'_>) -> Vec<Action> {
             if selection.edit_failed {
                 ui.colored_label(
                     palette.muted,
-                    "Windows could not apply the last adjustment.",
+                    format!("{} could not apply the last adjustment.", shellwiz::OS),
                 );
             }
 
@@ -366,6 +366,14 @@ fn show_content(ui: &mut Ui, selection: Selection<'_>) -> Vec<Action> {
             }
         });
     actions
+}
+
+fn unavailable_text() -> String {
+    #[cfg(target_os = "linux")]
+    if let Some(problem) = crate::sound::problem() {
+        return problem.into();
+    }
+    format!("{} audio is unavailable.", shellwiz::OS)
 }
 
 fn output_picker(ui: &mut Ui, view: &OutputView, snapshot: &Snapshot) -> Option<OutputView> {
