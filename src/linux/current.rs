@@ -131,7 +131,7 @@ impl Command {
         let command = match (words.next()?, words.next()) {
             ("--toggle", None) => Self::Shortcut(Action::Start),
             ("--settings", None) => Self::Shortcut(Action::Settings),
-            ("--settings", Some(page)) => Self::Code(crate::desktop::page_code(page)? as i32),
+            ("--settings", Some(page)) => Self::Code(crate::pages::code(page)? as i32),
             ("--notifications", None) => Self::Shortcut(Action::Notifications),
             ("--show-desktop", None) => Self::Shortcut(Action::ShowDesktop),
             ("--snap", Some("picker")) => Self::Shortcut(Action::SnapLayouts),
@@ -186,7 +186,7 @@ pub fn forward(code: usize) {
         2 => &["--settings"],
         crate::bars::EXIT => &["--exit"],
         crate::bars::SHOW_DESKTOP => &["--show-desktop"],
-        _ => match crate::desktop::page_of_code(code) {
+        _ => match crate::pages::of_code(code) {
             Some(page) => &["--settings", page],
             None => return,
         },
@@ -237,9 +237,7 @@ mod tests {
         );
         assert_eq!(
             Command::parse("--settings sound"),
-            Some(Command::Code(
-                crate::desktop::page_code("sound").unwrap() as i32
-            ))
+            Some(Command::Code(crate::pages::code("sound").unwrap() as i32))
         );
         for bad in [
             "",

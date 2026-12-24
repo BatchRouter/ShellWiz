@@ -1,7 +1,7 @@
 use crate::{
     Action, Panel, art,
     catalog::{Entry, Kind},
-    model::{Model, SearchStyle, StartMark, View},
+    model::{Model, View},
     native,
 };
 use eframe::egui::{
@@ -13,18 +13,10 @@ use wiz_ui::{
     icons,
 };
 
-fn colors() -> wiz_ui::Palette {
+pub(crate) fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
 }
 
-mod groups;
-use groups::GROUPS;
-#[cfg(target_os = "linux")]
-pub use groups::{page_code, page_of_code};
-mod look;
-#[cfg(target_os = "linux")]
-use look::desktop_choices;
-use look::themes;
 mod popup;
 pub use popup::options;
 mod settings_window;
@@ -115,7 +107,7 @@ pub(crate) fn switch_row(ui: &mut Ui, label: &str, value: &mut bool) {
     wiz_ui::switch_at(ui, rect, value, label);
 }
 
-fn choice_frame(ui: &Ui, rect: Rect, response: &egui::Response, selected: bool) {
+pub(crate) fn choice_frame(ui: &Ui, rect: Rect, response: &egui::Response, selected: bool) {
     let p = colors();
     let fill = if selected {
         p.active

@@ -8,6 +8,13 @@ use native::{Choice, Locale, Status};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "language",
+    title: "Language & region",
+    words: "locale formats country currency units translation",
+    show: |ui, shown| shown.state::<Language>().show(ui),
+};
+
 const READ_INTERVAL: Duration = Duration::from_secs(10);
 
 #[derive(Default)]

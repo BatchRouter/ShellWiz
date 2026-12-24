@@ -26,8 +26,8 @@ pub struct Views {
     #[cfg(not(target_os = "linux"))]
     pub system: crate::system_controls::SystemControls,
     pub machine: crate::machine::Machine,
-    #[cfg(target_os = "linux")]
-    pub pages: crate::pages::Pages,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub pages: crate::pages::States,
 }
 
 impl Views {
@@ -67,7 +67,7 @@ impl App {
             return;
         }
         #[cfg(target_os = "linux")]
-        let code = page.map_or(Some(2), crate::desktop::page_code).unwrap_or(2);
+        let code = page.map_or(Some(2), crate::pages::code).unwrap_or(2);
         #[cfg(not(target_os = "linux"))]
         let code = match page {
             Some("network") => 9,

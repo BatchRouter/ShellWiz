@@ -11,6 +11,13 @@ use native::{Screen, Status, Values};
 use std::path::PathBuf;
 use wiz_ui::{Button, Icon, palette, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "greeter",
+    title: "Sign-in screen",
+    words: "login greeter background user list automatic",
+    show: |ui, shown| shown.state::<Greeter>().show(ui),
+};
+
 const PICKER: f32 = 230.;
 /// Room kept below the last card for the bar that saves.
 const BAR: f32 = 64.;

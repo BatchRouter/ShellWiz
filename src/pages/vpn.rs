@@ -8,6 +8,13 @@ use native::{Link, Mode, Proxy, Vpn as Connection};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "vpn",
+    title: "VPN & proxy",
+    words: "virtual private network wireguard openvpn tunnel proxy server privacy",
+    show: |ui, shown| shown.state::<Vpn>().show(ui),
+};
+
 const READ_INTERVAL: Duration = Duration::from_secs(3);
 
 struct Read {

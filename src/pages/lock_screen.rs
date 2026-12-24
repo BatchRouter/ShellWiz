@@ -8,6 +8,13 @@ use native::{Change, Delay, Status, Switch, Text, Timer};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "lock",
+    title: "Lock screen",
+    words: "screen saver password privacy timeout away",
+    show: |ui, shown| shown.state::<LockScreen>().show(ui),
+};
+
 const READ_INTERVAL: Duration = Duration::from_secs(5);
 const LONGEST_MESSAGE: usize = 200;
 const IDLE_CHOICES: [u32; 8] = [60, 300, 600, 900, 1800, 2700, 3600, 0];

@@ -13,6 +13,13 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "accounts",
+    title: "Accounts",
+    words: "user name picture password administrator sign-in login family add",
+    show: |ui, shown| shown.state::<Accounts>().show(ui),
+};
+
 #[path = "accounts/details.rs"]
 mod details;
 #[path = "accounts/groups.rs"]

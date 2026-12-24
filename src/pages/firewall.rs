@@ -8,6 +8,13 @@ use native::{Direction, Policy, Rule, Status};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "firewall",
+    title: "Firewall",
+    words: "security protection incoming ports rules allow block",
+    show: |ui, shown| shown.state::<Firewall>().show(ui),
+};
+
 const READ_INTERVAL: Duration = Duration::from_secs(5);
 
 /// What people want to let in, in their words.

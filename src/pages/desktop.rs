@@ -1,0 +1,85 @@
+//! Wallpaper, icons and widgets.
+use super::Shown;
+use crate::{art, desktop::switch_row};
+#[cfg(target_os = "linux")]
+use crate::{
+    desktop::{can_replace, own_session},
+    model::Model,
+};
+use eframe::egui::Ui;
+use wiz_ui::settings::settings_card;
+
+pub const PAGE: super::Page = super::Page {
+    id: "desktop",
+    title: "Desktop",
+    words: "wallpaper background picture photo tide dusk glacier clock widget storage folders shortcuts",
+    show,
+};
+
+fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
+    #[cfg(target_os = "linux")]
+    shown.state::<super::background::Background>().show(ui);
+    #[cfg(target_os = "linux")]
+    desktop_choices(ui, shown.model);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let m = &mut *shown.model;
+        settings_card(
+            ui,
+            "Wallpaper",
+            Some("Changes the wallpaper on the separate desktop."),
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for (index, label) in art::THEMES.into_iter().enumerate() {
+                        wiz_ui::radio_value(ui, &mut m.theme, index, label);
+                    }
+                });
+            },
+        );
+        settings_card(ui, "Desktop widgets", None, |ui| {
+            switch_row(ui, "Clock", &mut m.appearance.desktop_clock);
+            switch_row(ui, "Folder shortcuts", &mut m.appearance.desktop_shortcuts);
+            switch_row(ui, "Storage space", &mut m.appearance.storage);
+        });
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn desktop_choices(ui: &mut Ui, m: &mut Model) {
+    let look = &mut m.appearance;
+    if !own_session() && can_replace() {
+        settings_card(ui, "Icons and widgets", None, |ui| {
+            switch_row(ui, "Show them on the desktop", &mut look.own_desktop);
+            if !look.own_desktop {
+                ui.weak("The desktop that came with this system is in use.");
+            }
+        });
+        if !look.own_desktop {
+            return;
+        }
+    } else if !own_session() {
+        return;
+    }
+    settings_card(ui, "Behind the icons", None, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            wiz_ui::radio_value(ui, &mut look.own_picture, true, "Your picture");
+            for (index, label) in art::THEMES.into_iter().enumerate() {
+                let mut chosen = (!look.own_picture).then_some(m.theme);
+                if wiz_ui::radio_value(ui, &mut chosen, Some(index), label).changed() {
+                    look.own_picture = false;
+                    m.theme = index;
+                }
+            }
+        });
+    });
+    settings_card(ui, "Icons", None, |ui| {
+        switch_row(ui, "Files, drives and Trash", &mut look.desktop_files);
+        switch_row(ui, "Folder shortcuts", &mut look.desktop_shortcuts);
+    });
+    settings_card(ui, "Widgets", None, |ui| {
+        switch_row(ui, "Clock", &mut look.desktop_clock);
+        switch_row(ui, "System load", &mut look.desktop_system);
+        switch_row(ui, "Storage space", &mut look.storage);
+        switch_row(ui, "Calendar", &mut look.desktop_calendar);
+    });
+}

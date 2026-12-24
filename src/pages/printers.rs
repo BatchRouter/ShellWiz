@@ -8,6 +8,13 @@ use native::{Choice, Found, Printer, State, Status, Waiting};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, motion, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "printers",
+    title: "Printers",
+    words: "print scanner queue paper default",
+    show: |ui, shown| shown.state::<Printers>().show(ui),
+};
+
 const READ_INTERVAL: Duration = Duration::from_secs(5);
 
 /// A printer being added under the name being typed.

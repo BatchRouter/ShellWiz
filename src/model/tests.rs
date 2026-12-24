@@ -279,3 +279,26 @@ fn icons_on_the_taskbar_load_before_all_others() {
     pinned_first(&mut paths, &list(&["d", "gone", "b"]));
     assert_eq!(paths, list(&["d", "b", "a", "c"]));
 }
+
+#[test]
+fn a_file_that_cannot_be_read_is_kept_for_repair() {
+    let root = temporary_profile();
+    let path = root.join("desktop.json");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(&path, "{\"pins\": [").unwrap();
+    let before = Preferences::default().settings();
+    let edits = PreferenceEdits {
+        before,
+        after: DesktopSettings { theme: 1, ..before },
+        pins: &[],
+        apps: &[],
+    };
+    assert_eq!(Preferences::update(&path, &edits).unwrap().0.theme, 1);
+    let copy = path.with_extension("unreadable.json");
+    assert_eq!(fs::read(&copy).unwrap(), b"{\"pins\": [");
+    // The next save finds a good file and leaves the copy alone.
+    Preferences::update(&path, &edits).unwrap();
+    assert_eq!(fs::read(&copy).unwrap(), b"{\"pins\": [");
+    fs::remove_file(copy).unwrap();
+    remove_preferences(&path);
+}

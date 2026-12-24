@@ -11,6 +11,13 @@ use native::{Activity, Listing, Place, Restart, State, Target, Update};
 use std::time::Duration;
 use wiz_ui::{Button, Icon, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "updates",
+    title: "Updates",
+    words: "upgrade security software firmware drivers nvidia version",
+    show: |ui, shown| shown.state::<Updates>().show(ui),
+};
+
 /// A list older than this is read again.
 const STALE: Duration = Duration::from_secs(300);
 const TICK: Duration = Duration::from_millis(300);

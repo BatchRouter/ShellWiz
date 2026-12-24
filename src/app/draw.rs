@@ -274,8 +274,8 @@ impl App {
             4 if self.mode == Mode::Shell => self.action(Action::MinimizeAll, &ctx),
             6 if self.mode == Mode::Shell => self.open_settings(&ctx, None),
             #[cfg(target_os = "linux")]
-            code if desktop::page_of_code(code as usize).is_some() => {
-                self.open_settings(&ctx, desktop::page_of_code(code as usize));
+            code if crate::pages::of_code(code as usize).is_some() => {
+                self.open_settings(&ctx, crate::pages::of_code(code as usize));
             }
             t @ 0x100..=0x17f if self.mode.background() => {
                 self.model.theme = self.model.appearance.apply_wallpaper_message(t as usize);

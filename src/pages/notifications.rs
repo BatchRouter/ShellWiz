@@ -10,6 +10,16 @@ use eframe::egui::{ComboBox, Ui};
 use native::{Switch, Values};
 use wiz_ui::{Button, Icon, radio_value, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "notifications",
+    title: "Notifications",
+    words: "do not disturb pop-ups banners alerts messages sounds",
+    show: |ui, shown| {
+        shown.state::<Notifications>().show(ui);
+        shown.options(ui);
+    },
+};
+
 #[derive(Default)]
 pub struct Notifications {
     values: Option<Values>,

@@ -18,6 +18,13 @@ use std::{
 };
 use wiz_ui::{Button, Icon, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "apps",
+    title: "Apps",
+    words: "default browser mail video music photos startup autostart sign-in installed programs uninstall remove",
+    show: |ui, shown| shown.state::<Apps>().show(ui),
+};
+
 /// Away from the page for longer than this, and everything is read again.
 const AWAY: Duration = Duration::from_secs(3);
 const ICON: f32 = 24.;

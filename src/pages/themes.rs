@@ -1,44 +1,30 @@
-//! The Themes page and the choices on the Desktop page.
-use super::*;
-#[cfg(target_os = "linux")]
-pub(super) fn desktop_choices(ui: &mut Ui, m: &mut Model) {
-    use wiz_ui::settings::settings_card;
-    let look = &mut m.appearance;
-    if !own_session() && can_replace() {
-        settings_card(ui, "Icons and widgets", None, |ui| {
-            switch_row(ui, "Show them on the desktop", &mut look.own_desktop);
-            if !look.own_desktop {
-                ui.weak("The desktop that came with this system is in use.");
-            }
-        });
-        if !look.own_desktop {
-            return;
-        }
-    } else if !own_session() {
-        return;
+//! Colors and movement.
+use super::Shown;
+use crate::{
+    desktop::{choice_frame, colors, switch_row},
+    model::Model,
+};
+use eframe::egui::{self, Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
+use wiz_ui::{
+    Product,
+    fonts::{LABEL, font},
+    settings::settings_card,
+};
+
+pub const PAGE: super::Page = super::Page {
+    id: "themes",
+    title: "Themes",
+    words: "colors colours palette appearance accent animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold",
+    show,
+};
+
+fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
+    themes(ui, shown.model);
+    #[cfg(target_os = "linux")]
+    {
+        shown.state::<super::look::Look>().show(ui);
+        shown.options(ui);
     }
-    settings_card(ui, "Behind the icons", None, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            wiz_ui::radio_value(ui, &mut look.own_picture, true, "Your picture");
-            for (index, label) in art::THEMES.into_iter().enumerate() {
-                let mut chosen = (!look.own_picture).then_some(m.theme);
-                if wiz_ui::radio_value(ui, &mut chosen, Some(index), label).changed() {
-                    look.own_picture = false;
-                    m.theme = index;
-                }
-            }
-        });
-    });
-    settings_card(ui, "Icons", None, |ui| {
-        switch_row(ui, "Files, drives and Trash", &mut look.desktop_files);
-        switch_row(ui, "Folder shortcuts", &mut look.desktop_shortcuts);
-    });
-    settings_card(ui, "Widgets", None, |ui| {
-        switch_row(ui, "Clock", &mut look.desktop_clock);
-        switch_row(ui, "System load", &mut look.desktop_system);
-        switch_row(ui, "Storage space", &mut look.storage);
-        switch_row(ui, "Calendar", &mut look.desktop_calendar);
-    });
 }
 
 const THEMES: [(Product, &str); 8] = [
@@ -52,8 +38,7 @@ const THEMES: [(Product, &str); 8] = [
     (Product::WatchWiz, "Rose"),
 ];
 
-pub(super) fn themes(ui: &mut Ui, m: &mut Model) {
-    use wiz_ui::settings::settings_card;
+fn themes(ui: &mut Ui, m: &mut Model) {
     let selected = wiz_ui::theme::selected(ui.ctx());
     if let Some(error) = &m.theme_error {
         ui.colored_label(ui.visuals().error_fg_color, error);

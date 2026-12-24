@@ -40,6 +40,7 @@ impl StoredPin {
 
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct Preferences {
+    #[serde(default)]
     pub(super) pins: Vec<StoredPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) taskbar_pins: Option<Vec<StoredPin>>,
@@ -115,12 +116,18 @@ impl Preferences {
             .write(true)
             .open(path.with_extension("lock"))?;
         lock.lock()?;
-        let mut latest = Self::load(path)?
-            .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok())
-            .unwrap_or_else(|| Self {
-                pins: stored_defaults(edits.apps),
-                ..Self::default()
-            });
+        let stored = Self::load(path)?;
+        let known = stored
+            .as_ref()
+            .and_then(|bytes| serde_json::from_slice::<Self>(bytes).ok());
+        if let (Some(bytes), None) = (&stored, &known) {
+            // Nobody can use it as it is, but it can still be repaired.
+            fs::write(path.with_extension("unreadable.json"), bytes)?;
+        }
+        let mut latest = known.unwrap_or_else(|| Self {
+            pins: stored_defaults(edits.apps),
+            ..Self::default()
+        });
         let settings = latest.settings().with_changes(edits.before, edits.after);
         latest.indexed = Some(settings.indexed);
         latest.theme = settings.theme;
@@ -149,36 +156,12 @@ impl DesktopSettings {
         fn choose<T: Copy + Eq>(stored: T, before: T, after: T) -> T {
             if before == after { stored } else { after }
         }
-        macro_rules! field {
-            ($name:ident) => {
-                choose(
-                    self.appearance.$name,
-                    before.appearance.$name,
-                    after.appearance.$name,
-                )
-            };
-        }
         Self {
             indexed: choose(self.indexed, before.indexed, after.indexed),
             theme: choose(self.theme, before.theme, after.theme),
-            appearance: Appearance {
-                left: field!(left),
-                start_mark: field!(start_mark),
-                search: field!(search),
-                show_pins: field!(show_pins),
-                sunset_icons: field!(sunset_icons),
-                replace_taskbar: field!(replace_taskbar),
-                show_date: field!(show_date),
-                clock_12h: field!(clock_12h),
-                desktop_clock: field!(desktop_clock),
-                desktop_shortcuts: field!(desktop_shortcuts),
-                storage: field!(storage),
-                desktop_system: field!(desktop_system),
-                desktop_calendar: field!(desktop_calendar),
-                own_desktop: field!(own_desktop),
-                desktop_files: field!(desktop_files),
-                own_picture: field!(own_picture),
-            },
+            appearance: self
+                .appearance
+                .with_changes(before.appearance, after.appearance),
         }
     }
 }

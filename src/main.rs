@@ -15,7 +15,6 @@ mod art;
 #[cfg_attr(target_os = "linux", path = "linux/bars.rs")]
 mod bars;
 mod bindings;
-#[cfg(target_os = "linux")]
 mod calculator;
 mod center;
 mod clock;
@@ -59,7 +58,6 @@ mod package_icon;
 #[cfg(target_os = "linux")]
 #[path = "linux/packages.rs"]
 mod packages;
-#[cfg(target_os = "linux")]
 mod pages;
 #[cfg(target_os = "linux")]
 #[path = "linux/panel_guard.rs"]

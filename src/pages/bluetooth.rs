@@ -8,6 +8,13 @@ use native::{Device, Pairing, Prompt, Search, State};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "bluetooth",
+    title: "Bluetooth",
+    words: "wireless headphones headset mouse keyboard phone pair connect device battery",
+    show: |ui, shown| shown.state::<Bluetooth>().show(ui),
+};
+
 const READ_INTERVAL: Duration = Duration::from_millis(2500);
 /// Choices for how long the computer stays visible, in seconds.
 const VISIBLE_FOR: [u32; 4] = [120, 600, 1800, 0];

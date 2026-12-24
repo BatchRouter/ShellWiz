@@ -8,6 +8,13 @@ use native::{Program, Setup, State};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
+pub const PAGE: super::Page = super::Page {
+    id: "backup",
+    title: "Backup",
+    words: "restore snapshot timeshift recovery copy",
+    show: |ui, shown| shown.state::<Backup>().show(ui),
+};
+
 const READ_INTERVAL: Duration = Duration::from_secs(5);
 const TICK: Duration = Duration::from_millis(500);
 
