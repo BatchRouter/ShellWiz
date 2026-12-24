@@ -143,6 +143,7 @@ impl Icons {
     }
 
     pub(super) fn keys(&mut self, ui: &Ui, grid: &Grid, places: &[Cell], acts: &mut Vec<Act>) {
+        let clipboard = clipboard_key(ui.ctx());
         let free = ui.input(|input| input.focused)
             && ui.memory(|memory| memory.focused().is_none())
             && self.question.is_none()
@@ -172,13 +173,11 @@ impl Icons {
         if pressed(Key::F2) {
             acts.extend(single.clone().map(Act::Rename));
         }
-        for event in ui.input(|input| input.events.clone()) {
-            match event {
-                Event::Copy => acts.push(Act::Copy(false)),
-                Event::Cut => acts.push(Act::Copy(true)),
-                Event::Paste(_) => acts.extend(native::folder().map(Act::Paste)),
-                _ => {}
-            }
+        match clipboard {
+            Some(ClipboardKey::Copy) => acts.push(Act::Copy(false)),
+            Some(ClipboardKey::Cut) => acts.push(Act::Copy(true)),
+            Some(ClipboardKey::Paste) => acts.extend(native::folder().map(Act::Paste)),
+            None => {}
         }
         let step = [
             (Key::ArrowUp, vec2(0., -1.)),

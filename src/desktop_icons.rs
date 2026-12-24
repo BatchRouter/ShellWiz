@@ -10,12 +10,12 @@ use crate::{
     sunset::{self, NativeIcon},
 };
 use eframe::egui::{
-    self, Align, Color32, Event, FontId, Key, Modifiers, Painter, Pos2, Rect, Response, Sense,
-    Stroke, StrokeKind, Ui, Vec2, pos2, text::LayoutJob, vec2,
+    self, Align, Color32, FontId, Key, Modifiers, Painter, Pos2, Rect, Response, Sense, Stroke,
+    StrokeKind, Ui, Vec2, pos2, text::LayoutJob, vec2,
 };
 use filewiz::{
     file_ops::{self, Operation},
-    files::properties::Properties,
+    files::{ClipboardKey, clipboard_key, properties::Properties},
 };
 use native::{Item, Origin, Shown, Watcher};
 use std::{
@@ -102,6 +102,7 @@ pub struct Icons {
     /// A new item with this name gets its name field as soon as it shows up.
     name_next: Option<String>,
     work: Job<Outcome>,
+    copying: filewiz::Card,
     apps: Job<(String, Vec<Entry>)>,
     known_apps: HashMap<String, Vec<Entry>>,
     status: Option<(String, Instant)>,
@@ -139,6 +140,9 @@ impl Icons {
             self.keys(ui, &grid, &places, &mut acts);
         }
         self.dropped_files(ui, area, window);
+        if self.work.busy() && self.copying.visible(ui.ctx()) {
+            self.copying.show_window(ui.ctx());
+        }
         self.ask(ui, &mut acts);
         if let Some(properties) = &mut self.properties
             && !properties.show(ui.ctx())

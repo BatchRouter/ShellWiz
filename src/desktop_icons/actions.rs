@@ -232,7 +232,10 @@ impl Icons {
             self.tell("Wait until the last change is done.");
             return;
         }
-        self.work
-            .start(ui, move || (file_ops::perform(window, operation), name));
+        let progress = self.copying.follow();
+        self.work.start(ui, move || {
+            let result = file_ops::perform_with(window, operation, &progress);
+            (result, name)
+        });
     }
 }
