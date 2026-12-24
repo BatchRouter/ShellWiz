@@ -266,9 +266,19 @@ fn starts_directly(entry: &Entry) -> bool {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
 }
 
+/// Windows Shell prefers a program over a folder with the same name, so opening
+/// `Report` would run `Report.exe` beside it. A trailing separator names the
+/// folder only. A stored pin can name a folder whatever its kind says.
+fn open_target(path: &Path) -> PathBuf {
+    if path.is_dir() {
+        path.join("")
+    } else {
+        path.to_path_buf()
+    }
+}
+
 fn launch_entry(entry: &Entry) -> Result<(), String> {
-    let mut path: Vec<u16> = entry.path.as_os_str().encode_wide().collect();
-    if !valid_path(entry) || path.contains(&0) {
+    if !valid_path(entry) || entry.path.as_os_str().encode_wide().any(|unit| unit == 0) {
         return Err("The selected item has an invalid path.".into());
     }
     let arguments = if entry.kind == Kind::App {
@@ -287,7 +297,11 @@ fn launch_entry(entry: &Entry) -> Result<(), String> {
             }
         }
     }
-    path.push(0);
+    let path: Vec<u16> = open_target(&entry.path)
+        .as_os_str()
+        .encode_wide()
+        .chain([0])
+        .collect();
 
     // ShellExecute can delegate to COM shell extensions.
     let initialized = unsafe {
@@ -946,6 +960,23 @@ mod tests {
         entry.kind = Kind::App;
         entry.path = r"C:\Menu\Example.lnk".into();
         assert!(!starts_directly(&entry));
+    }
+
+    #[test]
+    fn folders_open_with_a_trailing_separator() {
+        let fixture = ManagedFixture::new();
+        let folder = fixture.0.join("Report");
+        let program = fixture.0.join("Report.exe");
+        fs::create_dir(&folder).unwrap();
+        fs::write(&program, b"fixture").unwrap();
+
+        // Path equality ignores a trailing separator, so compare the text.
+        let mut expected = folder.clone().into_os_string();
+        expected.push("\\");
+        assert_eq!(open_target(&folder).as_os_str(), expected);
+        assert_eq!(open_target(&program).as_os_str(), program.as_os_str());
+        let root = fixture.0.ancestors().last().unwrap();
+        assert_eq!(open_target(root).as_os_str(), root.as_os_str());
     }
 
     #[test]
