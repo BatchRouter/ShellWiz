@@ -294,7 +294,11 @@ impl Surfaces {
             notices_open || notices.hovered(),
         );
         let notice_title = if data.shared {
-            "Open Windows notification center"
+            if cfg!(windows) {
+                "Open Windows notification center"
+            } else {
+                "Open notifications"
+            }
         } else {
             "Open Wiz notifications"
         };
