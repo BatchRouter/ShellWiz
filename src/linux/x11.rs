@@ -224,16 +224,18 @@ impl Server {
         }
         // Two strings, the instance and then the class, each ending in zero.
         let class = self.bytes(window, AtomEnum::WM_CLASS);
-        let app_id = class
+        let mut names = class
             .split(|&byte| byte == 0)
-            .rfind(|part| !part.is_empty())
-            .map(|part| String::from_utf8_lossy(part).into_owned())
-            .unwrap_or_default();
+            .filter(|part| !part.is_empty())
+            .map(|part| String::from_utf8_lossy(part).into_owned());
+        let instance = names.next().unwrap_or_default();
+        let app_id = names.next().unwrap_or_else(|| instance.clone());
         Some(Window {
             id,
             pid: self.pid(id),
             title: String::from_utf8_lossy(&title).into_owned(),
             app_id,
+            instance,
             icon: self.icon(id),
             minimized: states.contains(&self.atoms._NET_WM_STATE_HIDDEN),
             maximized: states.contains(&self.atoms._NET_WM_STATE_MAXIMIZED_VERT)

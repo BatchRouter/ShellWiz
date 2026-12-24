@@ -372,6 +372,11 @@ fn start(mut command: Command, label: &str) -> Result<Receiver<Option<i32>>, Str
     Ok(result)
 }
 
+/// Starts one of the Wiz programs so that it outlives the taskbar.
+pub fn detach(command: Command) -> Result<(), String> {
+    start(command, "FileWiz").map(drop)
+}
+
 /// Folders and files open in the person's default app.
 fn open(path: &Path) -> Result<(), String> {
     if !path.exists() {

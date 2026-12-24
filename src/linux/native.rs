@@ -283,15 +283,36 @@ impl Host {
             .map_or_else(primary, |display| display.bounds)
     }
 
+    /// Follows the screen. The window library or the window manager can put an
+    /// old size back, so this compares with where the window really is.
     pub fn set_display(&mut self, display: crate::displays::Display) {
         let changed = self
             .display
             .as_ref()
             .is_none_or(|old| old.bounds != display.bounds);
         self.display = Some(display);
-        if changed {
+        let moved = self.floating
+            && x11::server().is_some_and(|server| {
+                server
+                    .geometry(self.handle)
+                    .is_some_and(|bounds| bounds != self.place())
+            });
+        if changed || moved {
             self.reposition();
         }
+    }
+
+    /// The bar and the room above it for open panels.
+    fn place(&self) -> [i32; 4] {
+        let screen = self.screen();
+        let height = (((crate::MENU_H + crate::BAR_H + 22.) * self.scale).round() as i32)
+            .min(screen.bottom - screen.top);
+        [
+            screen.left,
+            screen.bottom - height,
+            screen.right,
+            screen.bottom,
+        ]
     }
 
     /// Panels stay visible. The window manager covers them for fullscreen apps.
@@ -350,11 +371,8 @@ impl Host {
         let scale = self.scale;
         let screen = self.screen();
         let bar = (crate::BAR_H * scale).round() as i32;
-        let height = (((crate::MENU_H + crate::BAR_H + 22.) * scale).round() as i32)
-            .min(screen.bottom - screen.top);
         let window = self.handle as XWindow;
-        let top = screen.bottom - height;
-        server.resize(self.handle, [screen.left, top, screen.right, screen.bottom]);
+        server.resize(self.handle, self.place());
         // Struts are measured from the edge of the whole X screen.
         let bottom = virtual_screen().bottom;
         let depth = (bottom - screen.bottom + bar).max(0) as u32;
@@ -383,7 +401,13 @@ impl Host {
     pub fn yield_to_app(&mut self, _panel: Panel, _active: Option<isize>, _px: f32) {}
 
     /// Clicks outside the bar and its open panel go to the windows below.
-    pub fn shape(&mut self, panel: Panel, popup: egui::Rect, px: f32, tip: Option<egui::Rect>) {
+    pub fn shape(
+        &mut self,
+        panel: Panel,
+        popup: egui::Rect,
+        px: f32,
+        extra: impl IntoIterator<Item = egui::Rect>,
+    ) {
         let Some(server) = x11::server() else {
             return;
         };
@@ -418,7 +442,7 @@ impl Host {
         if panel != Panel::Closed {
             shape.push(rectangle(popup));
         }
-        shape.extend(tip.map(rectangle));
+        shape.extend(extra.into_iter().map(rectangle));
         if self.last_shape.as_ref() == Some(&shape) {
             return;
         }

@@ -204,7 +204,8 @@ impl Flyout {
             return Some(Action::Shortcuts);
         }
         let right = Rect::from_min_size(pos2(x + width - 146., footer + 10.), vec2(146., 34.));
-        if shared && desktop::control(ui, right, "Windows tray", Icon::More, false) {
+        if cfg!(windows) && shared && desktop::control(ui, right, "Windows tray", Icon::More, false)
+        {
             return Some(Action::WindowsTray);
         }
         None

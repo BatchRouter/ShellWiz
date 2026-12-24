@@ -16,6 +16,7 @@ wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "012f2
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
 wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "1fa481a1c7085cf87942520ec73e61e03dbf0997" }
 keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "f8e950163a18c0cadd983eb5e1feb8274add992c" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "61bd2f66526d3b19d1470a411e31b1cfd0010332" }
 raw-window-handle = "0.6"
 serde = {version = "1", features = ["derive"]}
 serde_json = "1"
@@ -27,7 +28,6 @@ sha2 = "0.10"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 windows-core = "0.62.2"
 windows = { version = "0.62.2", features = ["Win32_UI_Shell","Win32_UI_Shell_PropertiesSystem","Win32_Storage_EnhancedStorage","Win32_System_Com","Win32_Foundation","Win32_Graphics_Gdi","Win32_Media_Audio_Endpoints","Win32_Media_Audio","Win32_System_Com_StructuredStorage","Win32_System_Variant","Win32_System_Ole","Win32_UI_Accessibility"] }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "7755e10404007661454484d0b713881d16284891" }
 windows-sys = { version = "0.61.2", features = [
  "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_Security",
  "Win32_System_Services", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole",

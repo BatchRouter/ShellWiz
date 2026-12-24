@@ -1055,11 +1055,12 @@ dependencies = [
 
 [[package]]
 name = "filewiz"
-version = "0.1.3"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=7755e10404007661454484d0b713881d16284891#7755e10404007661454484d0b713881d16284891"
+version = "0.1.4"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=61bd2f66526d3b19d1470a411e31b1cfd0010332#61bd2f66526d3b19d1470a411e31b1cfd0010332"
 dependencies = [
  "eframe",
  "image",
+ "libc",
  "png",
  "raw-window-handle",
  "serde",
@@ -1069,6 +1070,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "winresource",
  "wiz-ui",
+ "x11rb",
 ]
 
 [[package]]

@@ -292,7 +292,8 @@ impl Desktop {
                 font(ui.ctx(), 13., LABEL),
                 colors().muted,
             );
-        } else if control(ui, button, "Separate desktop…", Icon::Forward, false) {
+        } else if cfg!(windows) && control(ui, button, "Separate desktop…", Icon::Forward, false)
+        {
             action = Some(Action::Session);
         }
         action
@@ -369,7 +370,7 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
         painter.text(
             surface.left_top() + vec2(17., 36.),
             Align2::LEFT_TOP,
-            "Using your Windows desktop",
+            format!("Using your {} desktop", shellwiz::OS),
             font(ui.ctx(), 12., REGULAR),
             colors().muted,
         );
@@ -394,7 +395,7 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
             label: "FileWiz",
             icon: Icon::Folder,
             accent: colors().accent,
-            action: catalog_entry("FileWiz"),
+            action: catalog_entry("FileWiz").or_else(home_folder),
         },
         Shortcut {
             label: "Snap layouts",
@@ -436,7 +437,7 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
     let shortcuts: Vec<_> = shortcuts
         .into_iter()
         .filter(|item| {
-            data.shared
+            (cfg!(windows) && data.shared)
                 || !matches!(
                     item.action,
                     Some(Action::WindowsTray | Action::Multitasking)
@@ -487,16 +488,16 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
         }
     }
 
-    #[cfg(target_os = "linux")]
-    let own_session = crate::session::own();
-    #[cfg(not(target_os = "linux"))]
-    let own_session = false;
-    let (label, icon, hint) = if own_session {
+    let (label, icon, hint) = if own_session() {
         ("Sign out", Icon::Back, None)
     } else if data.session {
         ("Return to Windows", Icon::Back, Some("Ctrl+Alt+F11"))
     } else if data.shared {
-        ("Exit ShellWiz", Icon::Close, Some("Show Windows taskbar"))
+        (
+            "Exit ShellWiz",
+            Icon::Close,
+            cfg!(windows).then_some("Show Windows taskbar"),
+        )
     } else {
         ("Exit ShellWiz", Icon::Close, None)
     };
@@ -854,7 +855,11 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                             ui,
                             &mut m.appearance.sunset_icons,
                             false,
-                            "Windows defaults",
+                            if cfg!(windows) {
+                                "Windows defaults"
+                            } else {
+                                "System defaults"
+                            },
                         );
                     },
                 );
@@ -912,7 +917,7 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                         ui.weak("Install SearchWiz to include file results in Start.");
                     }
                 });
-                if m.shared {
+                if cfg!(windows) && m.shared {
                     settings_card(
                         ui,
                         "Window snapping",
@@ -959,9 +964,11 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
         m.reset_pins();
         m.message("Default pins restored.");
     }
-    let (label, icon, leave_action) = if m.session {
+    let (label, icon, leave_action) = if own_session() {
+        ("Sign out", Icon::Back, Action::Exit)
+    } else if m.session {
         ("Return to Windows", Icon::Back, Action::Exit)
-    } else if m.shared {
+    } else if m.shared || cfg!(not(windows)) {
         ("Exit ShellWiz", Icon::Close, Action::Exit)
     } else {
         ("Separate desktop…", Icon::Forward, Action::Session)
@@ -1015,7 +1022,11 @@ const PAGES: &[SettingsPage<'static>] = &[
     },
     SettingsPage {
         id: "shell",
-        title: "Windows shell",
+        title: if cfg!(windows) {
+            "Windows shell"
+        } else {
+            "Desktop shell"
+        },
         keywords: &[
             "replacement explorer overlay taskbar startup sign-in login policy recovery restore",
         ],
@@ -1078,12 +1089,35 @@ const PAGES: &[SettingsPage<'static>] = &[
     },
     SettingsPage {
         id: "windows",
-        title: "Windows settings",
+        title: if cfg!(windows) {
+            "Windows settings"
+        } else {
+            "System settings"
+        },
         keywords: &[
             "advanced bluetooth devices printers audio microphone sound input apps default startup notifications privacy security update account time language region vpn proxy wifi hotspot backup",
         ],
     },
 ];
+
+/// Whether ShellWiz is the whole Linux desktop, so leaving it signs out.
+fn own_session() -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::session::own();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+/// Opens the file browser where no app entry for it exists.
+pub fn home_folder() -> Option<Action> {
+    cfg!(not(windows)).then(std::env::home_dir)?.map(|path| {
+        Action::Launch(shellwiz::catalog::Entry {
+            label: "FileWiz".into(),
+            path,
+            kind: shellwiz::catalog::Kind::Folder,
+        })
+    })
+}
 
 const THEMES: [(Product, &str); 8] = [
     (Product::CoreWiz, "Sky"),

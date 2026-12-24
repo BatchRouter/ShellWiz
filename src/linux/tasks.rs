@@ -48,7 +48,9 @@ fn task(index: &Arc<Index>, window: wm::Window) -> Task {
         let executable = (window.pid != 0)
             .then(|| std::fs::read_link(format!("/proc/{}/exe", window.pid)).ok())
             .flatten();
-        index.for_window(&window.app_id, executable.as_deref())
+        index
+            .for_instance(&window.instance)
+            .or_else(|| index.for_window(&window.app_id, executable.as_deref()))
     };
     let mut icon = window.icon.clone();
     if let Some(entry) = entry

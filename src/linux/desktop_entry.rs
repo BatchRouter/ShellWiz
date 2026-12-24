@@ -395,6 +395,13 @@ impl Index {
         self.entries.iter().find(|entry| entry.id == id)
     }
 
+    /// The entry of a browser's web app, which shares the browser's class.
+    pub fn for_instance(&self, instance: &str) -> Option<&DesktopEntry> {
+        self.entries
+            .iter()
+            .find(|entry| !instance.is_empty() && entry.wm_class == instance)
+    }
+
     /// The entry that owns a window, from its app ID or class and its program file.
     pub fn for_window(&self, app_id: &str, executable: Option<&Path>) -> Option<&DesktopEntry> {
         self.entries

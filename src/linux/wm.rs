@@ -16,6 +16,8 @@ pub struct Window {
     pub title: String,
     /// Wayland app ID or X11 class, used to find the matching `.desktop` file.
     pub app_id: String,
+    /// X11 instance. A browser gives each web app its own.
+    pub instance: String,
     pub icon: Option<Arc<ColorImage>>,
     pub minimized: bool,
     pub maximized: bool,

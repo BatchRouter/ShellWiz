@@ -34,9 +34,7 @@ mod snap_pref;
 #[path = "linux/sound.rs"]
 mod sound;
 mod system_controls;
-#[cfg(windows)]
-use shellwiz::files;
-use shellwiz::{catalog, log};
+use shellwiz::{catalog, files, log};
 mod desktop;
 mod display_controls;
 mod model;
@@ -159,6 +157,16 @@ fn main() {
         std::process::exit(1)
     }
 }
+/// The included file browser, in the given folder or the home folder.
+fn browse() -> Result<(), String> {
+    let folder = env::args_os()
+        .nth(2)
+        .map(Into::into)
+        .or_else(env::home_dir)
+        .ok_or("Missing folder")?;
+    native::init_dpi();
+    files::run(folder)
+}
 fn has(name: &str) -> bool {
     env::args().any(|a| a == name)
 }
@@ -200,11 +208,7 @@ fn dispatch() -> Result<(), String> {
         Some("--session-guard") => return session::run_guard(),
         Some("--session") => return session::run(false),
         Some("--timed-session") => return session::run_timed(),
-        Some("--files") => {
-            let folder = env::args_os().nth(2).ok_or("Missing folder")?;
-            native::init_dpi();
-            return files::run(folder.into());
-        }
+        Some("--files") => return browse(),
         Some("--verify-ops") => {
             session::ensure_probe_desktop()?;
             shellwiz::ops_probe::run()?;
@@ -263,6 +267,7 @@ fn dispatch() -> Result<(), String> {
             session::join();
             Mode::Current
         }
+        Some("--files") => return browse(),
         Some("--display-bar") => Mode::Secondary,
         Some("--backdrop") => Mode::Backdrop(0, 0),
         Some("--preview" | "--compact" | "--render") => Mode::Preview,
@@ -620,25 +625,31 @@ fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
     let popup = Rect::from_min_size(pos2(x, bar.top() - 10. - size.y), size);
     (bar, popup)
 }
-#[cfg(windows)]
 fn file_browser_command() -> std::io::Result<Command> {
     let exe = env::current_exe()?;
-    let standalone = exe.with_file_name("FileWiz.exe");
+    let standalone = exe.with_file_name(if cfg!(windows) {
+        "FileWiz.exe"
+    } else {
+        "filewiz"
+    });
     if standalone.is_file() {
         return Ok(Command::new(standalone));
     }
-    // A copy of ShellWiz.exe on its own still includes the file browser.
+    // ShellWiz on its own still includes the file browser.
     let mut command = Command::new(exe);
     command.arg("--files");
     Ok(command)
 }
-#[cfg(windows)]
-fn launch_files(path: &std::path::Path) -> std::io::Result<std::process::Child> {
-    file_browser_command()?.arg(path).spawn()
-}
-#[cfg(not(windows))]
-fn launch_files(path: &std::path::Path) -> std::io::Result<std::process::Child> {
-    Command::new("xdg-open").arg(path).spawn()
+fn launch_files(path: &std::path::Path) -> LaunchResult {
+    let failed = |error: &dyn std::fmt::Display| format!("Couldn’t open FileWiz: {error}");
+    let mut command = file_browser_command().map_err(|error| failed(&error))?;
+    command.arg(path);
+    #[cfg(windows)]
+    return command.spawn().map(Some).map_err(|error| failed(&error));
+    #[cfg(not(windows))]
+    catalog::detach(command)
+        .map(|()| None)
+        .map_err(|error| failed(&error))
 }
 fn open_entry(entry: &catalog::Entry) -> LaunchResult {
     let files = entry.kind == catalog::Kind::App
@@ -653,8 +664,6 @@ fn open_entry(entry: &catalog::Entry) -> LaunchResult {
             entry.path.clone()
         };
         launch_files(&path)
-            .map(Some)
-            .map_err(|e| format!("Couldn’t open FileWiz: {e}"))
     } else {
         catalog::launch(entry).map(|_| None)
     }
@@ -1025,6 +1034,8 @@ impl App {
                 .cloned();
                 if let Some(item) = item {
                     self.action(Action::Launch(item), ctx)
+                } else if let Some(home) = desktop::home_folder().filter(|_| key == Key::FileWiz) {
+                    self.action(home, ctx)
                 } else {
                     self.model.message("The app isn’t available in Start yet.");
                     self.panel(Panel::Start);
@@ -1449,7 +1460,7 @@ impl App {
         if self.mode.floating() {
             let extra = native::tooltip_bounds(&ctx);
             #[cfg(target_os = "linux")]
-            let extra = extra.into_iter().chain(banner).reduce(Rect::union);
+            let extra = extra.into_iter().chain(banner);
             self.host
                 .shape(self.model.panel, popup, ctx.pixels_per_point(), extra);
             self.replacement.sync(

@@ -4,7 +4,6 @@ pub mod catalog;
 pub mod entry;
 #[cfg_attr(target_os = "linux", path = "linux/signin.rs")]
 pub mod signin;
-#[cfg(windows)]
 pub use filewiz::{files, ops_probe};
 pub use keywiz;
 mod logo_pixels;

@@ -284,7 +284,9 @@ fn arrow_flyout_switches_views_and_preserves_shortcuts_and_native_tray() {
         ));
         assert!(click("Tray apps").is_none());
         assert!(click("Windows Security").is_none());
-        assert!(matches!(click("Windows tray"), Some(Action::WindowsTray)));
+        if cfg!(windows) {
+            assert!(matches!(click("Windows tray"), Some(Action::WindowsTray)));
+        }
         assert!(matches!(click("Close"), Some(Action::Dismiss)));
     }
 }
@@ -419,7 +421,7 @@ fn desktop_shortcuts_resolve_apps_and_expose_native_tools_only_when_shared() {
             (exit, Some(Action::Exit)),
         ];
         let (_, output) = frame(vec![]);
-        if shared {
+        if shared && cfg!(windows) {
             actions.push(("Windows tray", Some(Action::WindowsTray)));
             actions.push(("Snap settings", Some(Action::Multitasking)));
             assert!(find_button_bounds(&output, "Task Manager").is_none());
@@ -660,7 +662,11 @@ fn taskbar_replacement_is_a_distinct_account_setting() {
         install: Err("Test installation".into()),
         policy: Ok(shellwiz::signin::PolicyState::Unset),
     });
-    settings.click("Windows shell");
+    settings.click(if cfg!(windows) {
+        "Windows shell"
+    } else {
+        "Desktop shell"
+    });
     let frame = settings.frame([]);
     assert!(find_button_bounds(&frame, "Exit ShellWiz").is_some());
     assert!(find_button_bounds(&frame, "Copy installed path").is_none());
@@ -677,7 +683,11 @@ fn personalization_can_restore_native_icons() {
     let mut settings = Personalization::new();
     assert!(settings.model.appearance.sunset_icons);
     settings.click("Icons");
-    settings.click("Windows defaults");
+    settings.click(if cfg!(windows) {
+        "Windows defaults"
+    } else {
+        "System defaults"
+    });
     assert!(!settings.model.appearance.sunset_icons);
     settings.click("Wiz Sunset");
     assert!(settings.model.appearance.sunset_icons);

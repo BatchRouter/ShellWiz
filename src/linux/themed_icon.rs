@@ -1,11 +1,10 @@
 //! Icons that apps name in tray items and notifications.
 use eframe::egui::{Color32, ColorImage};
 use resvg::{tiny_skia, usvg};
-use std::{
-    fs::File,
-    io::Read,
-    path::{Path, PathBuf},
-};
+use shellwiz::catalog::icon_theme;
+use std::{fs::File, io::Read, path::Path};
+
+use crate::window::RETAINED_ICON_EDGE;
 
 /// Icons are drawn at a few dozen points, so larger art is scaled down.
 const EDGE: u32 = 64;
@@ -15,7 +14,7 @@ const SIZES: [&str; 8] = [
 ];
 const CATEGORIES: [&str; 5] = ["apps", "status", "devices", "categories", "actions"];
 
-/// An absolute path, or a name in the app's own icon folder or the hicolor theme.
+/// An absolute path, or a name in the app's own icon folder or the desktop's theme.
 pub fn themed_icon(name: &str, extra_dir: Option<&Path>) -> Option<ColorImage> {
     if name.is_empty() {
         return None;
@@ -27,40 +26,24 @@ pub fn themed_icon(name: &str, extra_dir: Option<&Path>) -> Option<ColorImage> {
     if name.contains(['/', ':']) {
         return None;
     }
-    let extra = extra_dir.filter(|dir| dir.is_absolute());
-    let data = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|home| home.join(".local/share")));
-    let system =
-        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
-    let roots = extra
-        .map(Path::to_path_buf)
-        .into_iter()
-        .chain(extra.map(|dir| dir.join("hicolor")))
-        .chain(
-            data.into_iter()
-                .chain(std::env::split_paths(&system))
-                .map(|dir| dir.join("icons/hicolor")),
-        );
-    for root in roots {
-        let folders = std::iter::once(root.clone()).chain(SIZES.iter().flat_map(|size| {
-            CATEGORIES
-                .iter()
-                .map(|category| root.join(size).join(category))
-                .collect::<Vec<_>>()
-        }));
-        for folder in folders {
-            for extension in ["png", "svg"] {
-                let path = folder.join(format!("{name}.{extension}"));
-                if path.is_file() {
-                    return load(&path);
-                }
-            }
-        }
-    }
-    ["png", "svg"].iter().find_map(|extension| {
-        load(&Path::new("/usr/share/pixmaps").join(format!("{name}.{extension}")))
+    own_icon(name, extra_dir).or_else(|| {
+        let (pixels, size) = icon_theme::art(name, RETAINED_ICON_EDGE as u32)?;
+        Some(ColorImage::from_rgba_premultiplied(size, &pixels))
     })
+}
+
+fn own_icon(name: &str, folder: Option<&Path>) -> Option<ColorImage> {
+    let folder = folder.filter(|folder| folder.is_absolute())?;
+    let theme = folder.join("hicolor");
+    let sizes = SIZES.iter().flat_map(|size| {
+        let folder = theme.join(size);
+        CATEGORIES.iter().map(move |category| folder.join(category))
+    });
+    std::iter::once(folder.to_path_buf())
+        .chain(sizes)
+        .flat_map(|folder| ["png", "svg"].map(|kind| folder.join(format!("{name}.{kind}"))))
+        .find(|path| path.is_file())
+        .and_then(|path| load(&path))
 }
 
 /// A PNG, JPEG or SVG file of a sensible size.
