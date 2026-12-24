@@ -1,6 +1,6 @@
 [package]
 name = "shellwiz"
-version = "0.1.13"
+version = "0.1.14"
 edition = "2024"
 description = "An experimental Wiz desktop for Windows"
 license = "Apache-2.0"
@@ -19,7 +19,7 @@ windows-core = "0.62.2"
 windows = { version = "0.62.2", features = ["Win32_UI_Shell","Win32_UI_Shell_PropertiesSystem","Win32_Storage_EnhancedStorage","Win32_System_Com","Win32_Foundation","Win32_Graphics_Gdi","Win32_Media_Audio_Endpoints","Win32_Media_Audio","Win32_System_Com_StructuredStorage","Win32_System_Variant","Win32_System_Ole","Win32_UI_Accessibility"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
 wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "1fa481a1c7085cf87942520ec73e61e03dbf0997" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "7755e10404007661454484d0b713881d16284891" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "7703758a48a800ef936cd509a4c10143834104ea" }
 keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "27ea0b780011171609e01a2648d20209e8d26ca0" }
 raw-window-handle = "0.6"
 serde = {version = "1", features = ["derive"]}

@@ -636,7 +636,7 @@ fn local_drive_path(path: &Path) -> Option<(u8, std::path::Components<'_>)> {
     Some((drive, components))
 }
 
-fn local_icon_file(path: &Path) -> Option<Vec<u16>> {
+pub(crate) fn local_icon_file(path: &Path) -> Option<Vec<u16>> {
     const DRIVE_FIXED: u32 = 3;
     let (drive, components) = local_drive_path(path)?;
     let root = [u16::from(drive), u16::from(b':'), u16::from(b'\\'), 0];
