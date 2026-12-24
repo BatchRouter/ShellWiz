@@ -68,14 +68,9 @@ impl Monitors {
                     };
                     let mut value = slider.wanted.unwrap_or(level);
                     let changed = center::row(ui, name, "", |ui| {
-                        ui.spacing_mut().slider_width = 220.;
-                        // The rail must be seen on the card.
-                        let colors = palette(ui.ctx());
-                        ui.visuals_mut().selection.bg_fill = colors.accent;
-                        ui.visuals_mut().widgets.inactive.bg_fill = colors.line;
-                        let bar = egui::Slider::new(&mut value, least..=100)
-                            .suffix(" %")
-                            .trailing_fill(true);
+                        let bar = wiz_ui::Slider::new(&mut value, least..=100)
+                            .width(220.)
+                            .unit(" %");
                         ui.add(bar).changed()
                     });
                     if changed {

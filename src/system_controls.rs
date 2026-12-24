@@ -346,11 +346,11 @@ impl Row {
 }
 
 fn slider(ui: &mut Ui, value: &mut u32, min: u32, max: u32, suffix: &str, label: egui::Id) {
-    ui.spacing_mut().slider_width = (ui.available_width() - 88.0).clamp(48.0, 144.0);
+    let width = (ui.available_width() - 88.0).clamp(48.0, 144.0);
     ui.add(
-        egui::Slider::new(value, min..=max)
-            .suffix(suffix)
-            .clamping(egui::SliderClamping::Edits),
+        wiz_ui::Slider::new(value, min..=max)
+            .width(width)
+            .unit(suffix),
     )
     .labelled_by(label);
 }

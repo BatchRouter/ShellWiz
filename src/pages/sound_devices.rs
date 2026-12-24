@@ -142,17 +142,10 @@ impl SoundDevices {
             Some((dragged, value, _)) if dragged == knob => value,
             _ => real,
         };
-        ui.spacing_mut().slider_width = width.max(0.);
-        let palette = wiz_ui::palette(ui.ctx());
-        ui.visuals_mut().selection.bg_fill = palette.accent;
-        // Without a filled part the rail must be seen on the card.
+        let mut slider = wiz_ui::Slider::new(&mut value, range).width(width);
         if knob == Knob::Balance {
-            ui.visuals_mut().widgets.inactive.bg_fill = palette.line;
+            slider = slider.origin(0.);
         }
-        let slider = egui::Slider::new(&mut value, range)
-            .show_value(false)
-            .trailing_fill(knob != Knob::Balance)
-            .smart_aim(false);
         if ui.add(slider).labelled_by(label).changed() {
             self.drag = Some((knob, value, true));
         }

@@ -5,8 +5,7 @@ use std::time::Duration;
 
 use eframe::egui::{
     self, Align2, Color32, Context, Event, Key, Modifiers, MouseWheelUnit, Painter, Pos2, Rect,
-    Response, Sense, Shape, Slider, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType,
-    pos2, vec2,
+    Response, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
 };
 use wiz_ui::{
     Product, fonts,

@@ -467,17 +467,12 @@ fn volume_card(
                 ui.horizontal(|ui| {
                     // Wide enough for "100%" and "Unmute".
                     let (percent_width, mute_width) = (42.0, 80.0);
-                    ui.spacing_mut().slider_width = (ui.available_width()
+                    let width = ui.available_width()
                         - percent_width
                         - mute_width
-                        - 2.0 * ui.spacing().item_spacing.x)
-                        .max(0.0);
-                    ui.visuals_mut().selection.bg_fill = palette.accent;
+                        - 2.0 * ui.spacing().item_spacing.x;
                     ui.add(
-                        egui::Slider::new(&mut volume, 0..=loudest(level.volume))
-                            .show_value(false)
-                            .trailing_fill(true)
-                            .smart_aim(false),
+                        wiz_ui::Slider::new(&mut volume, 0..=loudest(level.volume)).width(width),
                     )
                     .labelled_by(heading.id);
                     ui.add_sized(

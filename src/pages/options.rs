@@ -7,12 +7,10 @@ use crate::{
     center::{self, Job},
     mark::{self, Place},
 };
-use eframe::egui::{
-    ComboBox, DragValue, Id, ScrollArea, Sense, Slider, SliderClamping, TextEdit, Ui, vec2,
-};
+use eframe::egui::{ComboBox, DragValue, Id, ScrollArea, Sense, TextEdit, Ui, vec2};
 use native::{COMMAND, Change, Corner, Font, Gesture, Kind, Number, Page, Row};
 use std::collections::{HashMap, HashSet};
-use wiz_ui::{Button, CONTROL_HEIGHT, Icon, palette, settings::settings_card};
+use wiz_ui::{Button, CONTROL_HEIGHT, Icon, Slider, palette, settings::settings_card};
 
 const PICKER: f32 = 208.;
 
@@ -348,20 +346,13 @@ impl Edit {
                 _ => stored * number.factor,
             };
             let mut value = now;
-            ui.spacing_mut().slider_width = 144.;
-            // The rail would otherwise have the color of the card.
-            ui.visuals_mut().widgets.inactive.bg_fill = palette(ui.ctx()).line;
-            ui.spacing_mut().interact_size = vec2(64., CONTROL_HEIGHT);
-            let step = number.step * number.factor;
             let slider = Slider::new(
                 &mut value,
                 number.min * number.factor..=number.max * number.factor,
             )
-            .step_by(step)
-            .max_decimals(if step.fract() == 0. { 0 } else { 1 })
-            .suffix(number.unit)
-            .trailing_fill(true)
-            .clamping(SliderClamping::Edits);
+            .step(number.step * number.factor)
+            .width(144.)
+            .unit(number.unit);
             let slider = ui.add(slider);
             slider.widget_info(|| eframe::egui::WidgetInfo::slider(true, value, row.title));
             if slider.dragged() || slider.has_focus() && value != now {

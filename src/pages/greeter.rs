@@ -6,10 +6,10 @@ use crate::{
     center::{self, Job},
     desktop::switch_row,
 };
-use eframe::egui::{self, ComboBox, DragValue, Frame, Order, Slider, Ui, vec2};
+use eframe::egui::{self, ComboBox, DragValue, Frame, Order, Ui, vec2};
 use native::{Screen, Status, Values};
 use std::path::PathBuf;
-use wiz_ui::{Button, Icon, palette, settings::settings_card};
+use wiz_ui::{Button, Icon, Slider, palette, settings::settings_card};
 
 pub const PAGE: super::Page = super::Page {
     id: "greeter",
@@ -444,9 +444,7 @@ impl Form {
             let mut size = old;
             center::row(ui, "Pointer size", "", |ui| {
                 let (low, high) = native::POINTER_SIZES;
-                ui.visuals_mut().widgets.inactive.bg_fill = palette(ui.ctx()).line;
-                ui.spacing_mut().slider_width = 144.;
-                ui.add(Slider::new(&mut size, low..=high).trailing_fill(true));
+                ui.add(Slider::new(&mut size, low..=high).width(144.).unit(""));
             });
             if size != old {
                 self.choose(status, "cursor-theme-size", size.to_string());

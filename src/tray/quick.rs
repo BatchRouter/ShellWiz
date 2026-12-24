@@ -104,15 +104,10 @@ impl Tray {
         let track = at(left + 54.0, top + 146.0, right - left - 73.0, 28.0);
         let response = ui
             .scope_builder(UiBuilder::new().max_rect(track), |ui| {
-                ui.spacing_mut().slider_width = track.width();
                 ui.spacing_mut().interact_size.y = track.height();
-                ui.visuals_mut().selection.bg_fill = colors().accent;
                 ui.add_enabled(
                     status.audio.is_some(),
-                    Slider::new(&mut volume, 0..=loudest)
-                        .show_value(false)
-                        .trailing_fill(true)
-                        .smart_aim(false),
+                    wiz_ui::Slider::new(&mut volume, 0..=loudest).width(track.width()),
                 )
             })
             .inner;
