@@ -455,8 +455,13 @@ fn volume_card(
                     )
                     .on_hover_text(name);
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().slider_width =
-                        (ui.available_width() - 102.0 - 2.0 * ui.spacing().item_spacing.x).max(0.0);
+                    // Wide enough for "100%" and "Unmute".
+                    let (percent_width, mute_width) = (42.0, 80.0);
+                    ui.spacing_mut().slider_width = (ui.available_width()
+                        - percent_width
+                        - mute_width
+                        - 2.0 * ui.spacing().item_spacing.x)
+                        .max(0.0);
                     ui.visuals_mut().selection.bg_fill = palette.accent;
                     ui.add(
                         egui::Slider::new(&mut volume, 0..=100)
@@ -466,16 +471,21 @@ fn volume_card(
                     )
                     .labelled_by(heading.id);
                     ui.add_sized(
-                        [34.0, wiz_ui::CONTROL_HEIGHT],
+                        [percent_width, wiz_ui::CONTROL_HEIGHT],
                         egui::Label::new(
                             egui::RichText::new(format!("{volume}%")).color(palette.muted),
                         ),
                     );
-                    let mute_label = if muted { "Unmute" } else { "Mute" };
+                    let (mute_label, mute_color) = if muted {
+                        ("Unmute", palette.ink)
+                    } else {
+                        ("Mute", palette.text)
+                    };
                     if ui
                         .add_sized(
-                            [68.0, wiz_ui::CONTROL_HEIGHT],
-                            egui::Button::new(mute_label).selected(muted),
+                            [mute_width, wiz_ui::CONTROL_HEIGHT],
+                            egui::Button::new(egui::RichText::new(mute_label).color(mute_color))
+                                .selected(muted),
                         )
                         .labelled_by(heading.id)
                         .clicked()
