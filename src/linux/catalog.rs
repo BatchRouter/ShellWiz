@@ -61,11 +61,52 @@ fn menu_entries(entries: &[DesktopEntry]) -> Vec<Entry> {
     let mut seen = HashSet::new();
     let mut apps: Vec<_> = entries
         .iter()
-        .filter(|entry| entry.shown && seen.insert((&entry.name, &entry.exec)))
+        .filter(|entry| entry.shown && own_page(&entry.path).is_none())
+        .filter(|entry| seen.insert((&entry.name, &entry.exec)))
         .map(app_entry)
         .collect();
     apps.sort_by_key(|entry| entry.label.to_lowercase());
     apps
+}
+
+/// The settings windows of Cinnamon that a page of ours replaces. Those for
+/// applets, desklets, extensions and special devices stay among the apps.
+pub const REPLACED: &[(&str, &str)] = &[
+    ("cinnamon-display-panel", "display"),
+    ("cinnamon-network-panel", "network"),
+    ("cinnamon-settings", "home"),
+    ("cinnamon-settings-backgrounds", "desktop"),
+    ("cinnamon-settings-calendar", "clock"),
+    ("cinnamon-settings-default", "apps"),
+    ("cinnamon-settings-desktop", "desktop"),
+    ("cinnamon-settings-effects", "multitasking"),
+    ("cinnamon-settings-fonts", "fonts"),
+    ("cinnamon-settings-general", "shell"),
+    ("cinnamon-settings-gestures", "gestures"),
+    ("cinnamon-settings-hotcorner", "multitasking"),
+    ("cinnamon-settings-keyboard", "keyboard"),
+    ("cinnamon-settings-mouse", "mouse"),
+    ("cinnamon-settings-nightlight", "display"),
+    ("cinnamon-settings-notifications", "notifications"),
+    ("cinnamon-settings-panel", "taskbar"),
+    ("cinnamon-settings-power", "power"),
+    ("cinnamon-settings-privacy", "privacy"),
+    ("cinnamon-settings-screensaver", "lock"),
+    ("cinnamon-settings-sound", "sound"),
+    ("cinnamon-settings-startup", "apps"),
+    ("cinnamon-settings-themes", "themes"),
+    ("cinnamon-settings-universal-access", "access"),
+    ("cinnamon-settings-user", "accounts"),
+    ("cinnamon-settings-users", "accounts"),
+    ("cinnamon-settings-windows", "multitasking"),
+    ("cinnamon-settings-workspaces", "multitasking"),
+];
+
+/// Our page for one of the desktop's own settings windows.
+pub fn own_page(app: &Path) -> Option<&'static str> {
+    let name = app.file_name()?.to_str()?.strip_suffix(".desktop")?;
+    let (_, page) = REPLACED.iter().find(|(replaced, _)| *replaced == name)?;
+    Some(page)
 }
 
 fn app_entry(entry: &DesktopEntry) -> Entry {
@@ -166,7 +207,6 @@ pub fn default_apps(apps: &[Entry]) -> Vec<Entry> {
         (
             "",
             &[
-                "cinnamon-settings.desktop",
                 "org.gnome.Settings.desktop",
                 "systemsettings.desktop",
                 "xfce-settings-manager.desktop",

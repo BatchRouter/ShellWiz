@@ -105,6 +105,7 @@ pub(crate) fn switch_row(ui: &mut Ui, label: &str, value: &mut bool) {
         Sense::hover(),
     );
     wiz_ui::switch_at(ui, rect, value, label);
+    crate::mark::show(ui, "", label, rect);
 }
 
 pub(crate) fn choice_frame(ui: &Ui, rect: Rect, response: &egui::Response, selected: bool) {

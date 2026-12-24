@@ -1,5 +1,6 @@
 //! The search box, and which apps, windows and files Start lists for it.
 use super::*;
+use crate::mark::Place;
 
 impl Surfaces {
     pub(super) fn search(&mut self, ui: &mut Ui, data: &View<'_>, rect: Rect) -> SearchKeys {
@@ -129,6 +130,8 @@ pub(super) enum MenuItem<'a> {
     Command(&'static Command),
     /// A page of the settings.
     Page(&'static Page),
+    /// An option on such a page.
+    Choice(&'static Choice),
 }
 
 impl MenuItem<'_> {
@@ -140,7 +143,10 @@ impl MenuItem<'_> {
             (Self::Answer(answer), false) => Some(Action::Copy(answer.to_owned())),
             (Self::Command(command), false) => Some(command.action.clone()),
             (Self::Page(page), false) => Some(Action::SettingsPage(page.id)),
-            (Self::Task(_) | Self::Answer(_) | Self::Command(_) | Self::Page(_), true) => None,
+            (Self::Choice(choice), false) => {
+                Some(Action::SettingsOption(choice.page.id, choice.place))
+            }
+            (_, true) => None,
         }
     }
 
@@ -224,7 +230,7 @@ pub(super) fn menu_groups<'a>(
             groups.push(Group {
                 label: "Settings and actions",
                 layout: GroupLayout::Rows,
-                items: settings_and_actions(&query),
+                items: settings_and_actions(&query, crate::pages::choices()),
             });
         }
         if scope.includes(Scope::Places) {
@@ -240,8 +246,11 @@ pub(super) fn menu_groups<'a>(
 }
 
 /// The best few, so that places and files stay in sight.
-pub(super) fn settings_and_actions<'a>(query: &SearchQuery) -> Vec<MenuItem<'a>> {
-    const MOST: usize = 5;
+pub(super) fn settings_and_actions<'a>(
+    query: &SearchQuery,
+    choices: &'static [Choice],
+) -> Vec<MenuItem<'a>> {
+    const MOST: usize = 6;
     if query.compact.len() < 2 {
         return Vec::new();
     }
@@ -258,6 +267,20 @@ pub(super) fn settings_and_actions<'a>(query: &SearchQuery) -> Vec<MenuItem<'a>>
         .chain(pages)
         .filter_map(|(title, words, item)| Some((query.rank_words(title, words)?, item)))
         .collect();
+    found.extend(choices.iter().filter_map(|choice| {
+        let Place { card, title } = choice.place;
+        let near = format!("{title} {card}");
+        let words = format!("{near} {}", choice.page.title);
+        // Its card alone would bring everything that is on it.
+        if !query.touches(title) {
+            return None;
+        }
+        let rank = query.rank_words(title, &near).or_else(|| {
+            let found = query.rank_words(title, &words);
+            found.map(|_| MatchRank::Typo)
+        })?;
+        Some((rank, MenuItem::Choice(choice)))
+    }));
     found.sort_by_key(|(rank, _)| *rank);
     found.into_iter().take(MOST).map(|(_, item)| item).collect()
 }
@@ -352,6 +375,15 @@ impl SearchQuery {
             terms,
             compact,
         }
+    }
+
+    /// Whether a title has one of the words, or could be meant by them.
+    fn touches(&self, title: &str) -> bool {
+        self.rank(title, true).is_some()
+            || search_words(title).iter().any(|word| {
+                let starts = |term: &String| word.starts_with(term);
+                self.terms.iter().any(starts)
+            })
     }
 
     /// How well a title fits, or else other words for the same thing.

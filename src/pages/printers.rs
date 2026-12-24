@@ -12,6 +12,7 @@ pub const PAGE: super::Page = super::Page {
     id: "printers",
     title: "Printers",
     words: "print scanner queue paper default",
+    rows: &[],
     show: |ui, shown| shown.state::<Printers>().show(ui),
 };
 

@@ -76,11 +76,12 @@ mod shortcut_keys;
 #[cfg(target_os = "linux")]
 mod sound_devices;
 
-use crate::{Action, Model, settings::Views};
+use crate::{Action, Model, mark::Place, settings::Views};
 use eframe::egui::Ui;
 use std::{
     any::{Any, TypeId},
     collections::HashMap,
+    sync::OnceLock,
 };
 use wiz_ui::settings::SettingsPage;
 
@@ -91,7 +92,59 @@ pub struct Page {
     pub title: &'static str,
     /// Other words that find the page.
     pub words: &'static str,
+    /// Options the page draws itself, for search. Those in the tables of
+    /// `options` are found without it.
+    pub rows: &'static [&'static str],
     pub show: fn(&mut Ui, &mut Shown<'_>),
+}
+
+/// An option on a page, for the search in Start.
+pub struct Choice {
+    pub page: &'static Page,
+    pub place: Place,
+    /// Tells it from others with the same name.
+    pub near: &'static str,
+}
+
+/// The options this computer has. On Linux the first call only starts to look,
+/// because the desktop has to be asked for each of them.
+pub fn choices() -> &'static [Choice] {
+    static FOUND: OnceLock<Vec<Choice>> = OnceLock::new();
+    #[cfg(target_os = "linux")]
+    {
+        static STARTED: std::sync::Once = std::sync::Once::new();
+        if !cfg!(test) {
+            STARTED.call_once(|| {
+                std::thread::spawn(|| {
+                    let _ = FOUND.set(find());
+                    crate::native::wake();
+                });
+            });
+        }
+        FOUND.get().map_or(&[], Vec::as_slice)
+    }
+    #[cfg(not(target_os = "linux"))]
+    FOUND.get_or_init(find)
+}
+
+fn find() -> Vec<Choice> {
+    let mut all = Vec::new();
+    for page in ALL {
+        let drawn = page.rows.iter().map(|title| Place { card: "", title });
+        #[cfg(target_os = "linux")]
+        let drawn = drawn.chain(options::places(page.id));
+        let places: Vec<_> = drawn.collect();
+        for &place in &places {
+            let same = places.iter().filter(|other| other.title == place.title);
+            let near = if same.count() > 1 && !place.card.is_empty() {
+                place.card
+            } else {
+                page.title
+            };
+            all.push(Choice { page, place, near });
+        }
+    }
+    all
 }
 
 /// What a page can use while it is drawn.
@@ -272,6 +325,38 @@ mod tests {
         assert!(ALL.iter().all(|page| !page.words.trim().is_empty()));
         assert_eq!(known("sound"), Some("sound"));
         assert_eq!(known("nothing"), None);
+    }
+
+    #[test]
+    fn the_options_that_search_offers_are_on_a_page() {
+        fn read(folder: &std::path::Path, text: &mut String) {
+            for file in std::fs::read_dir(folder).unwrap() {
+                let path = file.unwrap().path();
+                if path.is_dir() {
+                    read(&path, text);
+                } else {
+                    *text += &std::fs::read_to_string(path).unwrap();
+                }
+            }
+        }
+        let mut text = String::new();
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src/pages");
+        read(folder.as_ref(), &mut text);
+        for page in ALL {
+            for title in page.rows {
+                // Once in the list, and at least once where it is drawn.
+                let count = text.matches(&format!("\"{title}\"")).count();
+                assert!(count > 1, "{title} on {}", page.id);
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn every_replaced_settings_window_has_a_page() {
+        for (window, page) in shellwiz::catalog::REPLACED {
+            assert!(known(page).is_some(), "{window}");
+        }
     }
 
     #[test]

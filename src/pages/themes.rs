@@ -15,6 +15,11 @@ pub const PAGE: super::Page = super::Page {
     id: "themes",
     title: "Themes",
     words: "colors colours palette appearance accent animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold",
+    rows: if cfg!(target_os = "linux") {
+        &["Smooth animations", "Use these colors in other apps"]
+    } else {
+        &["Smooth animations"]
+    },
     show,
 };
 

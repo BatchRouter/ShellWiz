@@ -12,6 +12,7 @@ pub const PAGE: super::Page = super::Page {
     id: "language",
     title: "Language & region",
     words: "locale formats country currency units translation",
+    rows: &[],
     show: |ui, shown| shown.state::<Language>().show(ui),
 };
 

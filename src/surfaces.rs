@@ -16,7 +16,7 @@ use crate::{
     catalog::{Entry, Kind},
     commands::Command,
     model::{Appearance, Panel, SearchStyle},
-    pages::Page,
+    pages::{Choice, Page},
     tasks::Task,
 };
 

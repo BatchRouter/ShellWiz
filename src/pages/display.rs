@@ -6,6 +6,11 @@ pub const PAGE: super::Page = super::Page {
     id: "display",
     title: "Display",
     words: "screen monitors resolution refresh scaling layout night light warm brightness rotate mirror projector",
+    rows: if cfg!(target_os = "linux") {
+        &["Resolution", "Refresh rate", "Scale", "Rotation"]
+    } else {
+        &[]
+    },
     show,
 };
 

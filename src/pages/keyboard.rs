@@ -6,6 +6,11 @@ pub const PAGE: super::Page = super::Page {
     id: "keyboard",
     title: "Keyboard",
     words: "typing layout language input key repeat delay speed caret cursor blink",
+    rows: if cfg!(target_os = "linux") {
+        &["Each window keeps its own layout"]
+    } else {
+        &[]
+    },
     show,
 };
 

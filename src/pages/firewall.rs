@@ -12,6 +12,7 @@ pub const PAGE: super::Page = super::Page {
     id: "firewall",
     title: "Firewall",
     words: "security protection incoming ports rules allow block",
+    rows: &["Firewall on"],
     show: |ui, shown| shown.state::<Firewall>().show(ui),
 };
 

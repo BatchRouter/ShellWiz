@@ -6,6 +6,11 @@ pub const PAGE: super::Page = super::Page {
     id: "sound",
     title: "Sound",
     words: "audio mixer volume microphone input applications devices speakers output headphones mute",
+    rows: if cfg!(target_os = "linux") {
+        &["Allow speaker volume above 100%"]
+    } else {
+        &[]
+    },
     show,
 };
 

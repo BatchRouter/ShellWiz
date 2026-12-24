@@ -15,6 +15,7 @@ pub const PAGE: super::Page = super::Page {
     id: "greeter",
     title: "Sign-in screen",
     words: "login greeter background user list automatic",
+    rows: &[],
     show: |ui, shown| shown.state::<Greeter>().show(ui),
 };
 

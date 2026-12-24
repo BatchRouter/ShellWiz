@@ -3,7 +3,10 @@
 #[path = "../linux/pages/options.rs"]
 mod native;
 
-use crate::center::{self, Job};
+use crate::{
+    center::{self, Job},
+    mark::{self, Place},
+};
 use eframe::egui::{
     ComboBox, DragValue, Id, ScrollArea, Sense, Slider, SliderClamping, TextEdit, Ui, vec2,
 };
@@ -67,6 +70,22 @@ impl Fonts {
         }
         &self.names
     }
+}
+
+/// The choices of a page that this computer has. Takes a moment.
+pub fn places(id: &str) -> Vec<Place> {
+    if !native::has(id) {
+        return Vec::new();
+    }
+    let page = native::read(id);
+    let places = page.cards.iter().flat_map(|shown| {
+        let rows = shown.rows.iter().chain(&shown.more);
+        rows.map(|row| Place {
+            card: shown.card.title,
+            title: row.title,
+        })
+    });
+    places.filter(|place| !place.title.is_empty()).collect()
 }
 
 impl Options {
@@ -141,12 +160,19 @@ impl State {
             let title = shown.card.title;
             let more: Vec<_> = shown.more.iter().filter(visible).copied().collect();
             let rows: Vec<_> = shown.rows.iter().filter(visible).copied().collect();
+            let hidden = |place: Place| {
+                place.card == title && more.iter().any(|row| row.title == place.title)
+            };
+            if mark::wanted(ui.ctx()).is_some_and(hidden) {
+                self.more.insert(title);
+            }
             settings_card(ui, title, None, |ui| {
                 if !shown.card.note.is_empty() {
                     center::muted(ui, shown.card.note);
                 }
                 for row in &rows {
-                    self.waiting.extend(self.edit.row(ui, page, row, fonts));
+                    self.waiting
+                        .extend(self.edit.row(ui, page, (title, row), fonts));
                 }
                 if more.is_empty() {
                     return;
@@ -154,7 +180,8 @@ impl State {
                 let open = self.more.contains(title);
                 let pressed = center::more(ui, open, |ui| {
                     for row in &more {
-                        self.waiting.extend(self.edit.row(ui, page, row, fonts));
+                        self.waiting
+                            .extend(self.edit.row(ui, page, (title, row), fonts));
                     }
                 });
                 if pressed && !self.more.remove(title) {
@@ -223,8 +250,14 @@ impl Edit {
         answers.inner
     }
 
-    fn row(&mut self, ui: &mut Ui, page: &mut Page, row: &Row, fonts: &mut Fonts) -> Vec<Change> {
-        ui.push_id(row.id(), |ui| match row.kind {
+    fn row(
+        &mut self,
+        ui: &mut Ui,
+        page: &mut Page,
+        (card, row): (&str, &Row),
+        fonts: &mut Fonts,
+    ) -> Vec<Change> {
+        let drawn = ui.push_id(row.id(), |ui| match row.kind {
             Kind::Switch => {
                 let (old, mut on) = (page.on(row, row.key), page.on(row, row.key));
                 center::row(ui, row.title, row.detail, |ui| {
@@ -301,8 +334,9 @@ impl Edit {
                 }
                 Vec::new()
             }
-        })
-        .inner
+        });
+        mark::show(ui, card, row.title, drawn.response.rect);
+        drawn.inner
     }
 
     /// Stores a slider's value when it is let go, not on the way there.

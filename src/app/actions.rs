@@ -103,6 +103,10 @@ impl App {
             }
             Action::Settings => self.open_settings(ctx, None),
             Action::SettingsPage(id) => self.open_settings(ctx, Some(id)),
+            Action::SettingsOption(id, place) => {
+                crate::mark::set(ctx, place);
+                self.open_settings(ctx, Some(id));
+            }
             Action::Exit => {
                 if !self
                     .bars
@@ -139,6 +143,10 @@ impl App {
                     self.model.message(format!("Couldn’t open desktop: {e}"));
                     self.panel(Panel::Start)
                 }
+            }
+            #[cfg(target_os = "linux")]
+            Action::Launch(entry) if catalog::own_page(&entry.path).is_some() => {
+                self.open_settings(ctx, catalog::own_page(&entry.path));
             }
             Action::Launch(entry) => {
                 self.panel(Panel::Closed);

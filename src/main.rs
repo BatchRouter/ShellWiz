@@ -30,6 +30,7 @@ mod displays;
 mod hover;
 mod layouts;
 mod machine;
+mod mark;
 mod mixer;
 mod motion;
 mod network;

@@ -13,6 +13,18 @@ pub const PAGE: super::Page = super::Page {
     id: "desktop",
     title: "Desktop",
     words: "wallpaper background picture photo tide dusk glacier clock widget storage folders shortcuts",
+    rows: if cfg!(target_os = "linux") {
+        &[
+            "Files, drives and Trash",
+            "Folder shortcuts",
+            "Clock",
+            "System load",
+            "Storage space",
+            "Calendar",
+        ]
+    } else {
+        &["Clock", "Folder shortcuts", "Storage space"]
+    },
     show,
 };
 

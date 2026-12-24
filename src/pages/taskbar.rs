@@ -15,6 +15,7 @@ pub const PAGE: super::Page = super::Page {
     id: "taskbar",
     title: "Taskbar",
     words: "start alignment left center tiles spark icon wiz pinned apps search box hidden",
+    rows: &["Show pinned apps"],
     show,
 };
 

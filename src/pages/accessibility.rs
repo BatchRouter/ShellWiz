@@ -6,6 +6,7 @@ pub const PAGE: super::Page = super::Page {
     id: "access",
     title: "Accessibility",
     words: "visual effects vision animation font smoothing text cursor motion notification duration caret",
+    rows: &[],
     show,
 };
 

@@ -7,6 +7,7 @@ pub const PAGE: super::Page = super::Page {
     id: "icons",
     title: "Icons",
     words: "taskbar appearance sunset native defaults files folders start applications icons",
+    rows: &[],
     show,
 };
 

@@ -11,6 +11,7 @@ pub const PAGE: super::Page = super::Page {
         "Desktop shell"
     },
     words: "replacement explorer overlay taskbar startup sign-in login policy recovery restore",
+    rows: &[],
     show,
 };
 

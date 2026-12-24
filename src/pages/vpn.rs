@@ -12,6 +12,7 @@ pub const PAGE: super::Page = super::Page {
     id: "vpn",
     title: "VPN & proxy",
     words: "virtual private network wireguard openvpn tunnel proxy server privacy",
+    rows: &[],
     show: |ui, shown| shown.state::<Vpn>().show(ui),
 };
 

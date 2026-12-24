@@ -412,7 +412,7 @@ fn taskbar_combines_app_aliases_and_cycles_through_windows() {
 #[test]
 fn search_finds_settings_and_actions_by_other_words() {
     let first = |text: &str| {
-        search::settings_and_actions(&search::SearchQuery::new(text))
+        search::settings_and_actions(&search::SearchQuery::new(text), &[])
             .first()
             .map(|item| match item {
                 MenuItem::Command(command) => command.id,
@@ -440,4 +440,43 @@ fn ending_the_session_takes_more_than_typing_and_enter() {
     };
     assert!(ends("restart") && ends("shut-down") && ends("sign-out"));
     assert!(!ends("lock") && !ends("sleep") && !ends("mute"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn search_finds_single_options() {
+    let page = |id: &str| {
+        let mut pages = crate::pages::ALL.iter();
+        pages.find(|page| page.id == id).unwrap()
+    };
+    let choice = |id, card, title| crate::pages::Choice {
+        page: page(id),
+        place: crate::mark::Place { card, title },
+        near: "",
+    };
+    let choices: &'static [_] = Box::leak(Box::new([
+        choice("mouse", "Mouse", "Speed"),
+        choice("mouse", "Touchpad", "Speed"),
+        choice("display", "Night light", "Warmer colors at night"),
+        choice("display", "Night light", "Warmth"),
+    ]));
+    let found = |text: &str| -> Vec<_> {
+        search::settings_and_actions(&search::SearchQuery::new(text), choices)
+            .into_iter()
+            .filter_map(|item| match item {
+                MenuItem::Choice(choice) => Some((choice.place.card, choice.place.title)),
+                _ => None,
+            })
+            .collect()
+    };
+    // The page of both has "touchpad" in its name, but the card says it better.
+    assert_eq!(
+        found("touchpad speed"),
+        [("Touchpad", "Speed"), ("Mouse", "Speed")]
+    );
+    assert_eq!(
+        found("night light"),
+        [("Night light", "Warmer colors at night")]
+    );
+    assert_eq!(found("speed").len(), 2);
 }

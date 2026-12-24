@@ -8,6 +8,11 @@ pub const PAGE: super::Page = super::Page {
     id: "clock",
     title: "Date & time",
     words: "clock taskbar time zone timezone city format 12 24 hours date automatic internet ntp",
+    rows: if cfg!(target_os = "linux") {
+        &["Show date", "Set the time automatically"]
+    } else {
+        &["Show date"]
+    },
     show,
 };
 

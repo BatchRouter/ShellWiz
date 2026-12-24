@@ -17,6 +17,7 @@ pub const PAGE: super::Page = super::Page {
     id: "accounts",
     title: "Accounts",
     words: "user name picture password administrator sign-in login family add",
+    rows: &[],
     show: |ui, shown| shown.state::<Accounts>().show(ui),
 };
 

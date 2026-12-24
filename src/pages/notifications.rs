@@ -14,6 +14,7 @@ pub const PAGE: super::Page = super::Page {
     id: "notifications",
     title: "Notifications",
     words: "do not disturb pop-ups banners alerts messages sounds",
+    rows: &["Do not disturb", "Show each one for"],
     show: |ui, shown| {
         shown.state::<Notifications>().show(ui);
         shown.options(ui);

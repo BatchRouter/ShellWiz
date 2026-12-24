@@ -64,7 +64,7 @@ pub(super) fn draw_group(
                     MenuItem::Answer(answer) => answer_button(ui, rect, answer, selected),
                     MenuItem::Command(command) => {
                         let clicked =
-                            named_button(ui, rect, command.icon, command.title, "", selected);
+                            named_button(ui, rect, command.icon, (command.title, ""), selected);
                         clicked.then(|| command.action.clone())
                     }
                     MenuItem::Page(page) => {
@@ -72,11 +72,19 @@ pub(super) fn draw_group(
                             ui,
                             rect,
                             Icon::Settings,
-                            page.title,
-                            "Settings",
+                            (page.title, "Settings"),
                             selected,
                         );
                         clicked.then_some(Action::SettingsPage(page.id))
+                    }
+                    MenuItem::Choice(choice) => {
+                        let place = choice.place;
+                        let named = (place.title, choice.near);
+                        ui.push_id((choice.page.id, place.card), |ui| {
+                            named_button(ui, rect, Icon::Settings, named, selected)
+                        })
+                        .inner
+                        .then_some(Action::SettingsOption(choice.page.id, place))
                     }
                 };
                 action = result.or(action);
@@ -355,7 +363,13 @@ fn answer_button(ui: &Ui, rect: Rect, answer: &str, selected: bool) -> Option<Ac
 }
 
 /// A row with one of our icons, and what kind of thing it is on the right.
-fn named_button(ui: &Ui, rect: Rect, mark: Icon, title: &str, kind: &str, selected: bool) -> bool {
+fn named_button(
+    ui: &Ui,
+    rect: Rect,
+    mark: Icon,
+    (title, kind): (&str, &str),
+    selected: bool,
+) -> bool {
     let response = control(ui, rect, ("named", title), title);
     let painter = ui.painter();
     row_background(painter, rect, &response, selected, true);

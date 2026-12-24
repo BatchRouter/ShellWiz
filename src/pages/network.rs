@@ -6,6 +6,11 @@ pub const PAGE: super::Page = super::Page {
     id: "network",
     title: "Network",
     words: "wifi wi-fi wireless ethernet internet connection ip address adapter signal lan connect",
+    rows: if cfg!(target_os = "linux") {
+        &["Wi-Fi", "Airplane mode"]
+    } else {
+        &[]
+    },
     show,
 };
 

@@ -12,6 +12,7 @@ pub const PAGE: super::Page = super::Page {
     id: "lock",
     title: "Lock screen",
     words: "screen saver password privacy timeout away",
+    rows: &[],
     show: |ui, shown| shown.state::<LockScreen>().show(ui),
 };
 

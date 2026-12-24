@@ -8,6 +8,7 @@ pub const PAGE: super::Page = super::Page {
     id: "shortcuts",
     title: "Shortcuts",
     words: "keyboard hotkey shortcut keywiz searchwiz file results index window snap layout suggestions",
+    rows: &[],
     show,
 };
 

@@ -12,5 +12,6 @@ pub const PAGE: super::Page = super::Page {
     } else {
         "app store software sources drivers disks usage snapshot color profile tablet thunderbolt online accounts"
     },
+    rows: &[],
     show: |ui, shown| shown.views.machine.show(ui, shown.id),
 };

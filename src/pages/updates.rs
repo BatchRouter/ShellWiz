@@ -15,6 +15,7 @@ pub const PAGE: super::Page = super::Page {
     id: "updates",
     title: "Updates",
     words: "upgrade security software firmware drivers nvidia version",
+    rows: &[],
     show: |ui, shown| shown.state::<Updates>().show(ui),
 };
 

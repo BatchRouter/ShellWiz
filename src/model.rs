@@ -75,6 +75,8 @@ pub enum Action {
     Exit,
     Settings,
     SettingsPage(&'static str),
+    /// A page, and what to point at there.
+    SettingsOption(&'static str, crate::mark::Place),
     Session,
     Quick,
     Network,

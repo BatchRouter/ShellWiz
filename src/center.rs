@@ -47,7 +47,7 @@ impl<T: Send + 'static> Job<T> {
 pub fn row<R>(ui: &mut Ui, name: &str, detail: &str, controls: impl FnOnce(&mut Ui) -> R) -> R {
     let muted = palette(ui.ctx()).muted;
     let height = CONTROL_HEIGHT + if detail.is_empty() { 0. } else { 10. };
-    ui.allocate_ui_with_layout(
+    let drawn = ui.allocate_ui_with_layout(
         vec2(ui.available_width(), height),
         Layout::right_to_left(Align::Center),
         |ui| {
@@ -66,8 +66,9 @@ pub fn row<R>(ui: &mut Ui, name: &str, detail: &str, controls: impl FnOnce(&mut 
             });
             result
         },
-    )
-    .inner
+    );
+    crate::mark::show(ui, "", name, drawn.response.rect);
+    drawn.inner
 }
 
 /// A switch for the end of a `row`, which already says what it is for.

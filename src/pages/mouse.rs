@@ -10,6 +10,7 @@ pub const PAGE: super::Page = super::Page {
         "Mouse & touchpad"
     },
     words: "pointer speed cursor wheel scroll buttons primary left right touchpad tap click",
+    rows: &[],
     show,
 };
 

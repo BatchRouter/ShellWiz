@@ -22,6 +22,7 @@ pub const PAGE: super::Page = super::Page {
     id: "apps",
     title: "Apps",
     words: "default browser mail video music photos startup autostart sign-in installed programs uninstall remove",
+    rows: &[],
     show: |ui, shown| shown.state::<Apps>().show(ui),
 };
 

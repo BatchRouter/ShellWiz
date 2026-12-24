@@ -6,6 +6,7 @@ pub const PAGE: super::Page = super::Page {
     id: "power",
     title: "Power & sleep",
     words: "screen off battery timeout energy idle plugged in monitor plan lid button hibernate shut down dim",
+    rows: &[],
     show,
 };
 

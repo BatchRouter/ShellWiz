@@ -12,6 +12,7 @@ pub const PAGE: super::Page = super::Page {
     id: "backup",
     title: "Backup",
     words: "restore snapshot timeshift recovery copy",
+    rows: &[],
     show: |ui, shown| shown.state::<Backup>().show(ui),
 };
 
