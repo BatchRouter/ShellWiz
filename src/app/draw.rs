@@ -277,6 +277,12 @@ impl App {
             code if crate::pages::of_code(code as usize).is_some() => {
                 self.open_settings(&ctx, crate::pages::of_code(code as usize));
             }
+            #[cfg(target_os = "linux")]
+            code if crate::commands::of_code(code as usize).is_some() => {
+                if let Some(command) = crate::commands::of_code(code as usize) {
+                    self.action(command.action.clone(), &ctx);
+                }
+            }
             t @ 0x100..=0x17f if self.mode.background() => {
                 self.model.theme = self.model.appearance.apply_wallpaper_message(t as usize);
             }

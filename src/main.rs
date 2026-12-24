@@ -16,8 +16,10 @@ mod art;
 mod bars;
 mod bindings;
 mod calculator;
+#[cfg(target_os = "linux")]
 mod center;
 mod clock;
+mod commands;
 #[cfg(target_os = "linux")]
 #[path = "linux/control.rs"]
 mod control;

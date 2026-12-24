@@ -67,13 +67,16 @@ fn search_ranks_apps_and_excludes_files_from_the_previous_query() {
     };
     let groups = menu_groups(&data, false, "APP", false, Scope::All);
     let headings: Vec<_> = groups.iter().map(|group| group.label).collect();
-    assert_eq!(headings, ["Apps", "Open windows", "Places"]);
+    assert_eq!(
+        headings,
+        ["Apps", "Open windows", "Settings and actions", "Places"]
+    );
     let order: Vec<_> = groups[0]
         .items
         .iter()
         .filter_map(|item| match item {
             MenuItem::Entry(entry) => Some(entry.label.as_str()),
-            MenuItem::Task(_) | MenuItem::Answer(_) => None,
+            _ => None,
         })
         .collect();
     assert_eq!(order, ["App", "App Catalog", "Toolkit App"]);
@@ -162,7 +165,7 @@ fn ranking_prefers_pinned_apps_for_equal_wiz_matches() {
         .iter()
         .filter_map(|item| match item {
             MenuItem::Entry(entry) => Some(entry.label.as_str()),
-            MenuItem::Task(_) | MenuItem::Answer(_) => None,
+            _ => None,
         })
         .collect();
     assert_eq!(labels, ["SearchWiz", "SpaceWiz", "FindWiz"]);
@@ -404,4 +407,37 @@ fn taskbar_combines_app_aliases_and_cycles_through_windows() {
     assert_eq!(groups.len(), 3);
     assert!(groups.iter().all(|group| !group.windows.is_empty()));
     assert_eq!(groups[1].pin.unwrap().label, "FileWiz");
+}
+
+#[test]
+fn search_finds_settings_and_actions_by_other_words() {
+    let first = |text: &str| {
+        search::settings_and_actions(&search::SearchQuery::new(text))
+            .first()
+            .map(|item| match item {
+                MenuItem::Command(command) => command.id,
+                MenuItem::Page(page) => page.id,
+                _ => "",
+            })
+    };
+    assert_eq!(first("mute"), Some("mute"));
+    assert_eq!(first("Settings"), Some("settings"));
+    assert_eq!(first("control panel"), Some("settings"));
+    assert_eq!(first("wallpaper"), Some("desktop"));
+    assert_eq!(first("themes"), Some("themes"));
+    assert_eq!(first("s"), None);
+    assert_eq!(first("zzzz"), None);
+    #[cfg(not(windows))]
+    assert_eq!(first("reboot"), Some("restart"));
+}
+
+#[cfg(not(windows))]
+#[test]
+fn ending_the_session_takes_more_than_typing_and_enter() {
+    let ends = |id: &str| {
+        let command = crate::commands::ALL.iter().find(|c| c.id == id).unwrap();
+        MenuItem::Command(command).needs_a_choice()
+    };
+    assert!(ends("restart") && ends("shut-down") && ends("sign-out"));
+    assert!(!ends("lock") && !ends("sleep") && !ends("mute"));
 }

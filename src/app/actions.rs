@@ -41,7 +41,6 @@ impl App {
                     self.panel(Panel::Start);
                 }
             },
-            #[cfg(not(windows))]
             Action::Snap(command) => self.snap_window(command),
             #[cfg(not(windows))]
             Action::Power(power) => {
@@ -90,6 +89,18 @@ impl App {
                 }
             }
             Action::Dismiss => self.panel(Panel::Closed),
+            Action::Mute => self.tray.toggle_mute(ctx),
+            Action::Files => {
+                let app = ["FileWiz", "File Explorer"]
+                    .iter()
+                    .find_map(|name| self.model.apps.iter().find(|e| e.label == *name));
+                let files = app.cloned().map(Action::Launch);
+                self.open_or_explain(files.or_else(desktop::home_folder), ctx);
+            }
+            Action::TaskManager => {
+                let app = catalog::task_manager(&self.model.apps);
+                self.open_or_explain(app.cloned().map(Action::Launch), ctx);
+            }
             Action::Settings => self.open_settings(ctx, None),
             Action::SettingsPage(id) => self.open_settings(ctx, Some(id)),
             Action::Exit => {
@@ -181,37 +192,18 @@ impl App {
         }
     }
 
+    fn open_or_explain(&mut self, app: Option<Action>, ctx: &egui::Context) {
+        if let Some(app) = app {
+            self.action(app, ctx);
+        } else {
+            self.model.message("The app isn’t available in Start yet.");
+            self.panel(Panel::Start);
+        }
+    }
+
     pub(super) fn shortcut(&mut self, key: shellwiz::keywiz::Action, ctx: &egui::Context) {
-        use shellwiz::keywiz::Action as Key;
-        match key {
-            Key::Start => self.action(Action::Toggle, ctx),
-            Key::FileWiz | Key::TaskManager => {
-                let item = if key == Key::TaskManager {
-                    catalog::task_manager(&self.model.apps)
-                } else {
-                    ["FileWiz", "File Explorer"]
-                        .iter()
-                        .find_map(|name| self.model.apps.iter().find(|e| e.label == *name))
-                }
-                .cloned();
-                if let Some(item) = item {
-                    self.action(Action::Launch(item), ctx)
-                } else if let Some(home) = desktop::home_folder().filter(|_| key == Key::FileWiz) {
-                    self.action(home, ctx)
-                } else {
-                    self.model.message("The app isn’t available in Start yet.");
-                    self.panel(Panel::Start);
-                }
-            }
-            Key::ShowDesktop => self.action(Action::MinimizeAll, ctx),
-            Key::Settings => self.action(Action::Settings, ctx),
-            Key::Notifications => self.action(Action::Notifications, ctx),
-            Key::KeyWiz => self.action(Action::KeyWiz, ctx),
-            Key::SnapLayouts => self.action(Action::SnapLayouts, ctx),
-            Key::SnapLeft => self.snap_window(snap::Command::Left),
-            Key::SnapRight => self.snap_window(snap::Command::Right),
-            Key::Maximize => self.snap_window(snap::Command::Maximize),
-            Key::Restore => self.snap_window(snap::Command::Restore),
+        if let Some(command) = crate::commands::of_key(key) {
+            self.action(command.action.clone(), ctx);
         }
     }
 }

@@ -111,17 +111,26 @@ impl Surfaces {
             && query.chars().count() >= 2
             && (data.searching || keys.changed);
         let count = groups.iter().map(|group| group.items.len()).sum::<usize>();
-        self.selected = move_selection(self.selected, count, keys.move_by, searchable);
+        let before = self.selected;
+        self.selected = move_selection(before, count, keys.move_by, searchable);
+        let item = |index| {
+            let mut items = groups.iter().flat_map(|group| &group.items);
+            items.nth(index).copied()
+        };
+        if before.is_none()
+            && keys.move_by == 0
+            && self
+                .selected
+                .and_then(item)
+                .is_some_and(MenuItem::needs_a_choice)
+        {
+            self.selected = None;
+        }
         let selected = self.selected;
         let mut action = selected
             .filter(|_| keys.launch || keys.pin)
-            .and_then(|index| {
-                groups
-                    .iter()
-                    .flat_map(|group| group.items.iter())
-                    .nth(index)
-                    .and_then(|item| item.action(keys.pin))
-            });
+            .and_then(item)
+            .and_then(|item| item.action(keys.pin));
 
         let mut body_bottom = footer_top - 9.0;
         if let Some(status) = data.status {

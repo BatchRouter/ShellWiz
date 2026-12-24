@@ -82,8 +82,10 @@ pub enum Action {
     TrayApps,
     Shortcuts,
     Calendar,
-    /// Windows draws its snap picker in a separate native window.
-    #[cfg(not(windows))]
+    /// The file manager.
+    Files,
+    TaskManager,
+    Mute,
     Snap(crate::layouts::Command),
     #[cfg(not(windows))]
     Power(crate::power_menu::Power),

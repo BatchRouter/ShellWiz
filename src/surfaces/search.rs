@@ -126,6 +126,9 @@ pub(super) enum MenuItem<'a> {
     Task(&'a Task),
     /// The result of a sum or a conversion.
     Answer(&'a str),
+    Command(&'static Command),
+    /// A page of the settings.
+    Page(&'static Page),
 }
 
 impl MenuItem<'_> {
@@ -135,8 +138,15 @@ impl MenuItem<'_> {
             (Self::Entry(entry), true) => Some(Action::Pin(entry.clone())),
             (Self::Task(task), false) => Some(Action::Task(task.id)),
             (Self::Answer(answer), false) => Some(Action::Copy(answer.to_owned())),
-            (Self::Task(_) | Self::Answer(_), true) => None,
+            (Self::Command(command), false) => Some(command.action.clone()),
+            (Self::Page(page), false) => Some(Action::SettingsPage(page.id)),
+            (Self::Task(_) | Self::Answer(_) | Self::Command(_) | Self::Page(_), true) => None,
         }
+    }
+
+    /// Whether typing and Enter are not enough to choose this.
+    pub(super) fn needs_a_choice(self) -> bool {
+        matches!(self, Self::Command(command) if command.ends_session())
     }
 }
 
@@ -210,6 +220,13 @@ pub(super) fn menu_groups<'a>(
                 items: task_items(Some(&query)),
             });
         }
+        if scope == Scope::All {
+            groups.push(Group {
+                label: "Settings and actions",
+                layout: GroupLayout::Rows,
+                items: settings_and_actions(&query),
+            });
+        }
         if scope.includes(Scope::Places) {
             groups.push(matching("Places", data.places, data.pins, &query));
         }
@@ -220,6 +237,29 @@ pub(super) fn menu_groups<'a>(
     };
     groups.retain(|group| !group.items.is_empty() || group.layout == GroupLayout::Tiles);
     groups
+}
+
+/// The best few, so that places and files stay in sight.
+pub(super) fn settings_and_actions<'a>(query: &SearchQuery) -> Vec<MenuItem<'a>> {
+    const MOST: usize = 5;
+    if query.compact.len() < 2 {
+        return Vec::new();
+    }
+    let commands = crate::commands::ALL
+        .iter()
+        .filter(|command| !command.words.is_empty())
+        .map(|command| (command.title, command.words, MenuItem::Command(command)));
+    // The first page is what the "Settings" command opens.
+    let pages = crate::pages::ALL
+        .iter()
+        .skip(1)
+        .map(|page| (page.title, page.words, MenuItem::Page(page)));
+    let mut found: Vec<_> = commands
+        .chain(pages)
+        .filter_map(|(title, words, item)| Some((query.rank_words(title, words)?, item)))
+        .collect();
+    found.sort_by_key(|(rank, _)| *rank);
+    found.into_iter().take(MOST).map(|(_, item)| item).collect()
 }
 
 fn group<'a>(label: &'static str, layout: GroupLayout, entries: &'a [Entry]) -> Group<'a> {
@@ -312,6 +352,17 @@ impl SearchQuery {
             terms,
             compact,
         }
+    }
+
+    /// How well a title fits, or else other words for the same thing.
+    fn rank_words(&self, title: &str, words: &str) -> Option<MatchRank> {
+        self.rank(title, true).or_else(|| {
+            let words = words.to_lowercase();
+            self.text
+                .split_whitespace()
+                .all(|term| words.split_whitespace().any(|word| word.starts_with(term)))
+                .then_some(MatchRank::Contains)
+        })
     }
 
     pub(super) fn rank(&self, label: &str, fuzzy: bool) -> Option<MatchRank> {

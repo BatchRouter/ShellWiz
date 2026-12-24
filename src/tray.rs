@@ -54,6 +54,12 @@ impl Tray {
         }
     }
 
+    pub fn toggle_mute(&mut self, ctx: &Context) {
+        let worker = self.worker(ctx);
+        if let Some(audio) = worker.snapshot().audio {
+            worker.set_mute(!audio.muted);
+        }
+    }
     pub fn indicator_width(&mut self, ctx: &Context) -> f32 {
         if self.worker(ctx).snapshot().battery.is_some() {
             88.0

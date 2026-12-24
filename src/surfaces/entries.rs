@@ -62,6 +62,22 @@ pub(super) fn draw_group(
                     ),
                     MenuItem::Task(task) => window_button(ui, rect, task, data, selected),
                     MenuItem::Answer(answer) => answer_button(ui, rect, answer, selected),
+                    MenuItem::Command(command) => {
+                        let clicked =
+                            named_button(ui, rect, command.icon, command.title, "", selected);
+                        clicked.then(|| command.action.clone())
+                    }
+                    MenuItem::Page(page) => {
+                        let clicked = named_button(
+                            ui,
+                            rect,
+                            Icon::Settings,
+                            page.title,
+                            "Settings",
+                            selected,
+                        );
+                        clicked.then_some(Action::SettingsPage(page.id))
+                    }
                 };
                 action = result.or(action);
             }
@@ -336,6 +352,39 @@ fn answer_button(ui: &Ui, rect: Rect, answer: &str, selected: bool) -> Option<Ac
         colors().muted,
     );
     response.clicked().then(|| Action::Copy(answer.to_owned()))
+}
+
+/// A row with one of our icons, and what kind of thing it is on the right.
+fn named_button(ui: &Ui, rect: Rect, mark: Icon, title: &str, kind: &str, selected: bool) -> bool {
+    let response = control(ui, rect, ("named", title), title);
+    let painter = ui.painter();
+    row_background(painter, rect, &response, selected, true);
+    icon(
+        painter,
+        pos2(rect.left() + 22.0, rect.center().y),
+        20.0,
+        mark,
+        colors().accent,
+    );
+    clipped_text(
+        painter,
+        at(rect.left() + 43.0, rect.top(), rect.width() - 125.0, 44.0),
+        title,
+        13.5,
+        fonts::LABEL,
+        colors().text,
+        Align::Min,
+    );
+    text(
+        painter,
+        pos2(rect.right() - 13.0, rect.center().y),
+        Align2::RIGHT_CENTER,
+        kind,
+        12.0,
+        fonts::LABEL,
+        colors().muted,
+    );
+    response.clicked()
 }
 
 fn window_button(

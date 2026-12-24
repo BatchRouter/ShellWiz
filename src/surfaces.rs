@@ -14,7 +14,9 @@ use crate::{
     Action, View,
     art::start_mark,
     catalog::{Entry, Kind},
+    commands::Command,
     model::{Appearance, Panel, SearchStyle},
+    pages::Page,
     tasks::Task,
 };
 

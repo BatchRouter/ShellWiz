@@ -1,6 +1,5 @@
 //! One taskbar per session, and commands sent to the running one.
-use crate::{bindings, native};
-use shellwiz::keywiz::Action;
+use crate::{commands, native};
 use std::{
     fs::{File, TryLockError},
     io::{Read, Write},
@@ -17,10 +16,10 @@ shellwiz --preview          Try ShellWiz in a window
 With the taskbar running:
 shellwiz --toggle           Open or close Start
 shellwiz --settings [page]  Open settings, or one page such as network
-shellwiz --notifications    Open notifications
-shellwiz --show-desktop     Minimize all windows, or bring them back
-shellwiz --snap <layout>    picker, left, right, maximize or restore
-shellwiz --exit             Close the taskbar";
+shellwiz --do <name>        Do one of the actions below
+shellwiz --exit             Close the taskbar
+
+Actions:";
 
 /// Held while this process owns the taskbar. The lock ends with the process,
 /// so a crash never blocks the next start.
@@ -103,12 +102,8 @@ fn answer(mut stream: UnixStream) {
         return;
     };
     let command = std::str::from_utf8(&command[..length]).unwrap_or_default();
-    let reply = match Command::parse(command) {
-        Some(Command::Shortcut(action)) => {
-            bindings::request(action);
-            "ok"
-        }
-        Some(Command::Code(code)) => {
+    let reply = match parse(command) {
+        Some(code) => {
             native::request(code);
             "ok"
         }
@@ -118,32 +113,34 @@ fn answer(mut stream: UnixStream) {
     let _ = stream.write_all(reply.as_bytes());
 }
 
-#[derive(Debug, PartialEq)]
-enum Command {
-    Shortcut(Action),
-    /// The numbers that `App` handles in `toggle_requested`.
-    Code(i32),
+/// The number that `App` handles in `toggle_requested`.
+fn parse(line: &str) -> Option<i32> {
+    let mut words = line.split_whitespace();
+    let code = match (words.next()?, words.next()) {
+        ("--do", Some(name)) => commands::code(name)?,
+        ("--toggle", None) => commands::code("start")?,
+        ("--settings", None) => commands::code("settings")?,
+        ("--settings", Some(page)) => crate::pages::code(page)?,
+        ("--exit", None) => crate::bars::EXIT,
+        // Older names, which people may use in their own shortcuts.
+        ("--notifications", None) => commands::code("notifications")?,
+        ("--show-desktop", None) => commands::code("show-desktop")?,
+        ("--snap", Some("picker")) => commands::code("snap")?,
+        ("--snap", Some("left")) => commands::code("snap-left")?,
+        ("--snap", Some("right")) => commands::code("snap-right")?,
+        ("--snap", Some("maximize")) => commands::code("maximize")?,
+        ("--snap", Some("restore")) => commands::code("restore")?,
+        _ => return None,
+    };
+    words.next().is_none().then_some(code as i32)
 }
 
-impl Command {
-    fn parse(line: &str) -> Option<Self> {
-        let mut words = line.split_whitespace();
-        let command = match (words.next()?, words.next()) {
-            ("--toggle", None) => Self::Shortcut(Action::Start),
-            ("--settings", None) => Self::Shortcut(Action::Settings),
-            ("--settings", Some(page)) => Self::Code(crate::pages::code(page)? as i32),
-            ("--notifications", None) => Self::Shortcut(Action::Notifications),
-            ("--show-desktop", None) => Self::Shortcut(Action::ShowDesktop),
-            ("--snap", Some("picker")) => Self::Shortcut(Action::SnapLayouts),
-            ("--snap", Some("left")) => Self::Shortcut(Action::SnapLeft),
-            ("--snap", Some("right")) => Self::Shortcut(Action::SnapRight),
-            ("--snap", Some("maximize")) => Self::Shortcut(Action::Maximize),
-            ("--snap", Some("restore")) => Self::Shortcut(Action::Restore),
-            ("--exit", None) => Self::Code(crate::bars::EXIT as i32),
-            _ => return None,
-        };
-        words.next().is_none().then_some(command)
+fn help() -> String {
+    let mut text = HELP.to_owned();
+    for command in commands::ALL {
+        text += &format!("\n  {:<16}{}", command.id, command.title);
     }
+    text
 }
 
 /// Passes a command such as `--toggle` to the running taskbar.
@@ -151,7 +148,7 @@ pub fn remote(arguments: &[String]) -> Result<(), String> {
     let line = arguments.join(" ");
     match line.as_str() {
         "--help" | "-h" => {
-            println!("{HELP}");
+            println!("{}", help());
             return Ok(());
         }
         "--version" => {
@@ -160,8 +157,8 @@ pub fn remote(arguments: &[String]) -> Result<(), String> {
         }
         _ => {}
     }
-    if Command::parse(&line).is_none() {
-        return Err(format!("Unknown command {line}\n\n{HELP}"));
+    if parse(&line).is_none() {
+        return Err(format!("Unknown command {line}\n\n{}", help()));
     }
     let path = runtime_path().ok_or("XDG_RUNTIME_DIR and a display are needed.")?;
     let mut stream = UnixStream::connect(path.with_extension("sock"))
@@ -231,14 +228,13 @@ mod tests {
 
     #[test]
     fn commands_are_exact() {
-        assert_eq!(
-            Command::parse("--toggle"),
-            Some(Command::Shortcut(Action::Start))
-        );
-        assert_eq!(
-            Command::parse("--settings sound"),
-            Some(Command::Code(crate::pages::code("sound").unwrap() as i32))
-        );
+        let named = |name| commands::code(name).map(|code| code as i32);
+        assert!(named("start").is_some());
+        assert_eq!(parse("--toggle"), named("start"));
+        assert_eq!(parse("--do mute"), named("mute"));
+        assert_eq!(parse("--snap left"), named("snap-left"));
+        let sound = crate::pages::code("sound").unwrap() as i32;
+        assert_eq!(parse("--settings sound"), Some(sound));
         for bad in [
             "",
             "toggle",
@@ -246,8 +242,11 @@ mod tests {
             "--settings ../x",
             "--snap",
             "--snap left right",
+            "--do",
+            "--do everything",
+            "--do mute now",
         ] {
-            assert_eq!(Command::parse(bad), None, "{bad}");
+            assert_eq!(parse(bad), None, "{bad}");
         }
     }
 }

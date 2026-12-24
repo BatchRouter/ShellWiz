@@ -190,7 +190,7 @@ macro_rules! pages {
             )*]),
         )*];
 
-        static ALL: &[Page] = &[$($($(#[$system])* $page::PAGE,)*)*];
+        pub static ALL: &[Page] = &[$($($(#[$system])* $page::PAGE,)*)*];
     };
 }
 
