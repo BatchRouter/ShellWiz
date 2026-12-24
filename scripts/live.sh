@@ -8,8 +8,10 @@ set -u
 cd "$(dirname "$0")/.." || exit
 command -v cargo >/dev/null || PATH="$HOME/.cargo/bin:$PATH"
 target=${CARGO_TARGET_DIR:-target}
-run=$target/live-run
-mkdir -p "$run"
+# The file name says which app a window belongs to, so it stays the same.
+now=$target/live-run/now/shellwiz
+new=$target/live-run/new/shellwiz
+mkdir -p "${now%/*}" "${new%/*}"
 shell=
 hold=
 
@@ -26,7 +28,7 @@ sources() {
 build() {
     local output
     if output=$(nice cargo build --locked --profile live --bin shellwiz --message-format short 2>&1); then
-        cp "$target/live/shellwiz" "$run/next"
+        cp "$target/live/shellwiz" "$new"
     else
         echo "$output"
         tell "The change does not build. $(grep -m 1 'error' <<<"$output")"
@@ -37,7 +39,7 @@ running() { [ -n "$shell" ] && kill -0 "$shell" 2>/dev/null; }
 # Only the shell itself starts with the pipe closed: an app opened from Start
 # must not keep the panel hidden after live mode has ended.
 start() {
-    "$run/$1" --live {hold}>&- &
+    "$1" --live {hold}>&- &
     shell=$!
     for _ in {1..30}; do
         sleep 0.1
@@ -46,7 +48,7 @@ start() {
 }
 stop() {
     running || return 0
-    "$run/current" --exit 2>/dev/null
+    "$now" --exit 2>/dev/null
     for _ in {1..30}; do
         running || return 0
         sleep 0.1
@@ -55,40 +57,40 @@ stop() {
 }
 update() {
     local settings=
-    xwininfo -root -tree 2>/dev/null | grep -Eq '"Settings": \("(next|current)"' && settings=1
+    xwininfo -root -tree 2>/dev/null | grep -Eq '"Settings": \("shellwiz"' && settings=1
     stop
-    if start next; then
-        mv "$run/next" "$run/current"
-        [ -n "$settings" ] && "$run/current" --settings
+    if start "$new"; then
+        mv "$new" "$now"
+        [ -n "$settings" ] && "$now" --settings
         say "Updated."
     else
         tell "The new version stopped at the start. Going back to the last one."
-        [ -e "$run/current" ] && start current
+        [ -e "$now" ] && start "$now"
     fi
 }
 
 say "Building. The first time takes a few minutes."
 seen=$(sources)
 build || exit 1
-mv "$run/next" "$run/current"
+mv "$new" "$now"
 trap stop EXIT
 trap 'exit 0' INT TERM HUP
 # Keeps the desktop's own panel hidden between two versions.
-exec {hold}> >(exec "$run/current" --panel-guard)
-start current || exit 1
+exec {hold}> >(exec "$now" --panel-guard)
+start "$now" || exit 1
 say "Running. Save a file to update it."
 while sleep 0.5; do
     if ! running; then
         wait "$shell" && exit 0
         tell "ShellWiz crashed. Starting it again."
-        start current || exit 1
+        start "$now" || exit 1
     fi
-    now=$(sources)
-    [ "$now" = "$seen" ] && continue
+    state=$(sources)
+    [ "$state" = "$seen" ] && continue
     # Wait until an editor or a checkout has written everything.
-    while sleep 0.5 && next=$(sources) && [ "$next" != "$now" ]; do now=$next; done
-    seen=$now
+    while sleep 0.5 && later=$(sources) && [ "$later" != "$state" ]; do state=$later; done
+    seen=$state
     say "Building the change."
     build || continue
-    if cmp -s "$run/next" "$run/current"; then say "Nothing changed."; else update; fi
+    if cmp -s "$new" "$now"; then say "Nothing changed."; else update; fi
 done

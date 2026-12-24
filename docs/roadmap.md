@@ -16,9 +16,25 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | 5 | Everyday tools, and the same features on Windows and macOS |
 | 6 | Speed, accessibility, languages and releases |
 
+## Progress
+
+| No. | State |
+| --- | --- |
+| F-01 | Partly. The shared and Linux files are split. Ten files that only Windows uses are still over 700 lines |
+| F-04 | Done. The gallery in `wiz-ui` shows every movement |
+| F-05 | Done. `tests/box/run.sh` |
+| F-06 | Done. `tests/box/compare.sh` |
+| H-10 | Partly. One command compares the bars. It does not run on every change yet |
+| M-05 | Partly. "More options" opens smoothly on every page. Questions still appear at once |
+| M-06 | Done. The case `bar_motion` films ten apps that open and close |
+| M-07 | Done |
+| S-02 | Partly. Sums and units work. Time zones are missing |
+| T-19 | Done on Linux. The Windows part is written and has not been tried on a real taskbar yet |
+| G-03 | Started. The gallery has the buttons, switches, fields and movements |
+
 ## Already there
 
-On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 32 pages. Changes from Settings go straight to the system. All of this is a preview and waits for review.
+On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 34 pages. Changes from Settings go straight to the system. All of this is a preview and waits for review.
 
 ## One header everywhere, without hacks
 
@@ -104,6 +120,10 @@ Fast and quiet: most movements take 80 to 160 ms. All of them follow the one swi
 | T-13 | Tray icons of older apps | An app with an old-style tray icon shows it and its menu opens | 2 |
 | T-14 | Choose and order tray icons by dragging | Stays after a restart | 2 |
 | T-15 | Network icon with signal strength, cable, VPN and "no internet" | Checked for all five states | 2 |
+| T-16 | Small meters for processor, memory, graphics and network | Each can be turned on alone, updates once a second, and costs under 0.1 % processor | 2 |
+| T-17 | The bar on any edge, full width or as a floating dock | Bottom, top, left and right work with panels, previews and windows in full screen | 2 |
+| T-18 | Buttons of the app under its preview | A music player shows previous, play and next there | 2 |
+| T-19 | New and closed windows show on the taskbar at once | Within a tenth of a second, without looking at the windows over and over | 1 |
 
 ## 5. Start and search
 
@@ -119,6 +139,10 @@ Fast and quiet: most movements take 80 to 160 ms. All of them follow the one swi
 | S-08 | Quick actions: lock, sleep, dark, mute, empty Trash | Each asks first when something can be lost | 2 |
 | S-09 | Learn from use | The app you choose most for a word comes first, all on this computer | 2 |
 | S-10 | Start sizes: compact, normal and full screen | Usable with keyboard, mouse and touch | 2 |
+| S-11 | End a program by typing `kill` and its name | Shows what will be closed, asks first, and never offers parts of the system | 2 |
+| S-12 | Search the text inside files through GrepWiz | The first results come while it still searches, and plain text, PDF and office files work | 2 |
+| S-13 | Leave out folders, and keep a result at the top | Both can be done from the right-click menu of a result and undone in Settings | 2 |
+| S-14 | Short codes that become longer text | Works in other apps, stays off in password fields, and can be turned off per app | 5 |
 
 ## 6. Panels and notifications
 
@@ -148,6 +172,7 @@ Fast and quiet: most movements take 80 to 160 ms. All of them follow the one swi
 | D-06 | New file from a template | Templates come from the user's own folder | 2 |
 | D-07 | Trash with restore, and size | Restores to the old place | 5 |
 | D-08 | Several displays: plug in, unplug, rotate | Icons and widgets never end up out of sight | 4 |
+| D-09 | Video as wallpaper | Pauses when a window covers it, in full screen and on battery | 5 |
 
 ## 8. Windows and workspaces
 
@@ -162,6 +187,9 @@ Fast and quiet: most movements take 80 to 160 ms. All of them follow the one swi
 | W-07 | Always on top, see-through, and keep on all workspaces | In the menu of the bar | 4 |
 | W-08 | Rules for apps: workspace, display, size | A rule is made from the open window | 4 |
 | W-09 | An app that does not answer | Is shown as such, and can be waited for or closed | 4 |
+| W-10 | Windows snap to edges and to each other while dragging | The distance can be set, and a key held down turns it off for one move | 4 |
+| W-11 | Tile all open windows with one command, and undo it | The old places come back exactly | 4 |
+| W-12 | Snapped windows come back as a group | Choosing one in Alt+Tab or the taskbar brings the others with it | 4 |
 
 ## 9. Settings that replace the system's own
 
@@ -189,6 +217,8 @@ Fast and quiet: most movements take 80 to 160 ms. All of them follow the one swi
 | C-20 | The same pages on Windows | Bluetooth, apps, printers, updates, power, accounts and language through Windows' own interfaces | 5 |
 | C-21 | The same pages on macOS | What Apple allows is built in, and the rest opens the right page of System Settings | 5 |
 | C-22 | Scanners | Find, scan to picture or PDF | 5 |
+| C-23 | Night light and color temperature on every system | Follows sunset, fades slowly, and the display keeps its color profile | 5 |
+| C-24 | Data used per network and per app | The numbers match the system's own counters after a day | 3 |
 
 ## 10. Lock screen, sign-in and security
 
@@ -222,6 +252,10 @@ The password always keeps working. A key or finger is an extra way in.
 | A-11 | TaskWiz from the taskbar and with Ctrl+Shift+Esc | Opens in under a second, also on a busy computer | 5 |
 | A-12 | Install and update apps in one place | System packages, Flatpak and Wiz apps, with sizes and reviews of what changes | 5 |
 | A-13 | Viewer for pictures and PDF | Opens at once, and next with the arrow keys | 5 |
+| A-14 | Screenshot of a whole scrolling page | A long page becomes one picture without doubled lines | 5 |
+| A-15 | Keep a screenshot floating on the screen | Stays on top, can be moved, resized and closed, and is not in later screenshots | 5 |
+| A-16 | Which program is using this file | FileWiz names it when something cannot be deleted, and offers to close it | 5 |
+| A-17 | Clean up temporary files, with 30 days to undo | Shows every file first, and each one can be brought back | 5 |
 
 ## 12. Solid, fast and for everyone
 
@@ -239,6 +273,8 @@ The password always keeps working. A key or finger is an extra way in.
 | X-10 | Real computers | Intel, AMD and NVIDIA, a dock, two displays, sleep and wake, a week of use each | 6 |
 | X-11 | Security review of everything that uses administrator rights | Done by someone who did not write it, and every finding is closed | 6 |
 | X-12 | A log page with "copy for a report" | Contains no names, addresses or file names | 6 |
+| X-13 | Try it for 15 minutes without installing | Afterwards the old taskbar is back and no file is left | 6 |
+| X-14 | The old taskbar returns by itself if ours cannot start | Proved by a program that always crashes | 6 |
 
 ## 13. Systems and releases
 
@@ -253,6 +289,26 @@ The password always keeps working. A key or finger is an extra way in.
 | R-07 | One installer for all three systems | Picks the right parts, and can restore the old desktop | 6 |
 | R-08 | Signed downloads | Windows, macOS and Linux check the signature | 6 |
 | R-09 | Help pages with pictures made by the test box | They are always up to date | 6 |
+
+## 14. Look and design
+
+Our own look, the same on every system. DesignWiz holds the values and the icons, and `wiz-ui` turns them into controls.
+
+| No. | What | Done when | Wave |
+| --- | --- | --- | --- |
+| G-01 | Colors, sizes, spacing, corners, shadows and text sizes in one file in DesignWiz | `wiz-ui`, the Linux theme and the web styles are made from it, and a test fails when they differ | 1 |
+| G-02 | The missing controls: slider, dropdown, tabs, dialog, toast, tooltip, list row, tile, progress bar, empty page | Every app uses these, and no page draws its own version | 1 |
+| G-03 | A gallery app with every control in every state | Mouse over, pressed, focused, disabled and error are shown side by side, and picture tests use it | 1 |
+| G-04 | A fresh look for Start, the panels and Settings, drawn first and then built | Three drafts of each to choose from, then the chosen one on the real screen | 2 |
+| G-05 | Depth: soft shadows, thin edges, and panels that let the background shine through | Falls back to a plain surface where the system cannot blend, and stays readable on any wallpaper | 2 |
+| G-06 | Saved looks | Colors, bar, Start and wallpaper are saved as one look, switched with one click, and shared as a file | 2 |
+| G-07 | Accent color from the wallpaper | Text on it always has enough contrast, and it can be turned off | 2 |
+| G-08 | Complete icons: every settings page, tray state, action and file kind | No page shows a stand-in icon, and each one is clear at 16 pixels | 2 |
+| G-09 | Text sizes and density: compact, normal, roomy | No text is cut off on any page in the picture tests | 2 |
+| G-10 | Springs for things that are dragged or thrown | They stop where they should, never swing twice, and follow the switch for animations | 2 |
+| G-11 | Our own wallpapers, in light and dark | Ten pictures that fit the palettes, sharp on large displays | 3 |
+| G-12 | A mouse pointer and sounds that fit | Both are choices, and both are off until chosen | 5 |
+| G-13 | Short design rules with pictures | Someone new can build a page that fits without asking | 3 |
 
 ## Rules for every item
 
