@@ -277,12 +277,21 @@ pub(super) fn settings_and_actions<'a>(
         }
         let rank = query.rank_words(title, &near).or_else(|| {
             let found = query.rank_words(title, &words);
-            found.map(|_| MatchRank::Typo)
+            found.map(|_| MatchRank::Initials)
         })?;
         Some((rank, MenuItem::Choice(choice)))
     }));
     found.sort_by_key(|(rank, _)| *rank);
-    found.into_iter().take(MOST).map(|(_, item)| item).collect()
+    // Guess at typing mistakes only when nothing fits as it is written.
+    let guess = found
+        .first()
+        .is_some_and(|(rank, _)| *rank == MatchRank::Typo);
+    found
+        .into_iter()
+        .filter(|(rank, _)| guess || *rank != MatchRank::Typo)
+        .take(MOST)
+        .map(|(_, item)| item)
+        .collect()
 }
 
 fn group<'a>(label: &'static str, layout: GroupLayout, entries: &'a [Entry]) -> Group<'a> {

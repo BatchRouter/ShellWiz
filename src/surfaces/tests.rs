@@ -479,4 +479,10 @@ fn search_finds_single_options() {
         [("Night light", "Warmer colors at night")]
     );
     assert_eq!(found("speed").len(), 2);
+    assert_eq!(found("wamrth"), [("Night light", "Warmth")]);
+    // "Right" is one letter from "night", and there are better answers.
+    let right = |item: &MenuItem| matches!(item, MenuItem::Command(c) if c.id == "snap-right");
+    let night = search::SearchQuery::new("night");
+    let answers = search::settings_and_actions(&night, choices);
+    assert!(!answers.iter().any(right));
 }
