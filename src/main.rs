@@ -42,6 +42,8 @@ mod model;
 mod native;
 #[cfg(windows)]
 mod package_icon;
+#[cfg(not(windows))]
+mod power_menu;
 #[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
 mod replacement;
 mod services;
@@ -851,6 +853,11 @@ impl App {
             },
             #[cfg(not(windows))]
             Action::Snap(command) => self.snap_window(command),
+            #[cfg(not(windows))]
+            Action::Power(power) => {
+                self.panel(Panel::Closed);
+                self.work(ctx, move || session::power(power).map(|()| None));
+            }
             Action::Quick => self.toggle_panel(Panel::Quick),
             Action::Network => self.toggle_panel(Panel::Network),
             Action::Mixer => self.toggle_panel(Panel::Mixer),
@@ -934,24 +941,7 @@ impl App {
             }
             Action::Launch(entry) => {
                 self.panel(Panel::Closed);
-                // COM launch handlers can take an arbitrary amount of time. Keep
-                // the shell responsive and report failures on its own UI thread.
-                let tx = self.launch_tx.clone();
-                let serial = self.action_serial;
-                let wake = ctx.clone();
-                if let Err(e) = std::thread::Builder::new()
-                    .name("launch".into())
-                    .spawn(move || {
-                        let _ = tx.send((serial, open_entry(&entry)));
-                        wake.request_repaint();
-                    })
-                {
-                    self.model
-                        .message(format!("Couldn’t start a launch worker: {e}"));
-                    if !self.mode.background() {
-                        self.panel(Panel::Start);
-                    }
-                }
+                self.work(ctx, move || open_entry(&entry));
             }
             Action::Task(id) => {
                 self.panel(Panel::Closed);
@@ -1017,6 +1007,26 @@ impl App {
         if let Err(e) = self.snap.command(command) {
             self.model.message(e);
             self.panel(Panel::Start);
+        }
+    }
+    /// Launch handlers can take an arbitrary amount of time. Keep the shell
+    /// responsive and report failures on its own UI thread.
+    fn work(&mut self, ctx: &egui::Context, work: impl FnOnce() -> LaunchResult + Send + 'static) {
+        let tx = self.launch_tx.clone();
+        let serial = self.action_serial;
+        let wake = ctx.clone();
+        if let Err(e) = std::thread::Builder::new()
+            .name("launch".into())
+            .spawn(move || {
+                let _ = tx.send((serial, work()));
+                wake.request_repaint();
+            })
+        {
+            self.model
+                .message(format!("Couldn’t start a launch worker: {e}"));
+            if !self.mode.background() {
+                self.panel(Panel::Start);
+            }
         }
     }
     fn shortcut(&mut self, key: shellwiz::keywiz::Action, ctx: &egui::Context) {

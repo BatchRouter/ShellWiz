@@ -1798,13 +1798,20 @@ fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
         colors().text,
     );
     let exit = at(rect.right() - 30.0, rect.top(), 30.0, rect.height());
-    let settings = at(exit.left() - 36.0, rect.top(), 30.0, rect.height());
+    // Without a taskbar underneath, signing out in the power menu is the way out.
+    let closable = !crate::desktop::own_session();
+    let settings = if closable {
+        at(exit.left() - 36.0, rect.top(), 30.0, rect.height())
+    } else {
+        exit
+    };
     let label = if data.session {
         "Leave Wiz desktop"
     } else {
         "Exit ShellWiz"
     };
-    if icon_control(ui, exit, "menu_exit", label, Icon::Close, colors().muted).clicked() {
+    if closable && icon_control(ui, exit, "menu_exit", label, Icon::Close, colors().muted).clicked()
+    {
         return Some(Action::Exit);
     }
     if icon_control(
@@ -1819,7 +1826,14 @@ fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
     {
         return Some(Action::Settings);
     }
-    if !data.session {
+    #[cfg(not(windows))]
+    if let Some(action) = crate::power_menu::button(
+        ui,
+        at(settings.left() - 92.0, rect.top(), 86.0, rect.height()),
+    ) {
+        return Some(action);
+    }
+    if cfg!(windows) && !data.session {
         let show_label = rect.width() >= 340.0;
         let width = if show_label { 153.0 } else { 30.0 };
         let session = at(

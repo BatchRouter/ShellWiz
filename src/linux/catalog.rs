@@ -101,6 +101,23 @@ pub fn task_manager(apps: &[Entry]) -> Option<&Entry> {
         })
 }
 
+/// Whether this app opens folders by default on this desktop.
+pub fn is_file_manager(entry: &Entry) -> bool {
+    mime_defaults().get("inode/directory").is_some_and(|ids| {
+        ids.iter()
+            .any(|id| entry.path.file_name() == Some(OsStr::new(id)))
+    }) || FILE_MANAGERS
+        .iter()
+        .any(|id| entry.path.file_name() == Some(OsStr::new(id)))
+}
+
+const FILE_MANAGERS: [&str; 4] = [
+    "nemo.desktop",
+    "org.gnome.Nautilus.desktop",
+    "org.kde.dolphin.desktop",
+    "thunar.desktop",
+];
+
 /// The desktop's own choices and the usual apps, for a new profile's pins.
 pub fn default_apps(apps: &[Entry]) -> Vec<Entry> {
     let index = desktop_entry::index();
@@ -119,15 +136,7 @@ pub fn default_apps(apps: &[Entry]) -> Vec<Entry> {
                 "chromium.desktop",
             ],
         ),
-        (
-            "inode/directory",
-            &[
-                "nemo.desktop",
-                "org.gnome.Nautilus.desktop",
-                "org.kde.dolphin.desktop",
-                "thunar.desktop",
-            ],
-        ),
+        ("inode/directory", &FILE_MANAGERS),
         (
             "",
             &[

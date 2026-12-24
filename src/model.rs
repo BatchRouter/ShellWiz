@@ -147,6 +147,8 @@ pub enum Action {
     /// Windows draws its snap picker in a separate native window.
     #[cfg(not(windows))]
     Snap(crate::layouts::Command),
+    #[cfg(not(windows))]
+    Power(crate::power_menu::Power),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
@@ -486,11 +488,13 @@ fn default_pins(apps: &[Entry]) -> Vec<Entry> {
             "CopyWiz",
         ],
     );
+    #[cfg(target_os = "linux")]
+    let has_files = pins.iter().any(|pin| pin.label == "FileWiz");
     // Linux names its browser, file manager and editor differently on each
     // desktop, so ask which ones this computer uses.
     #[cfg(target_os = "linux")]
     for app in catalog::default_apps(apps) {
-        if !pins.contains(&app) {
+        if !pins.contains(&app) && !(catalog::is_file_manager(&app) && has_files) {
             pins.push(app);
         }
     }

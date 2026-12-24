@@ -2,7 +2,7 @@
 //!
 //! The session manager starts the window manager and ShellWiz, keeps both
 //! running and handles sign-out. See `packaging/linux`.
-use crate::{bars, native};
+use crate::{bars, native, power_menu::Power};
 use std::sync::{
     Once,
     atomic::{AtomicBool, Ordering},
@@ -79,11 +79,63 @@ fn follow() -> zbus::Result<()> {
 /// Opens the sign-out question of the session manager.
 pub fn sign_out() {
     std::thread::spawn(|| {
-        let result = Connection::session()
-            .and_then(|bus| Proxy::new(&bus, MANAGER, "/org/gnome/SessionManager", MANAGER))
-            .and_then(|manager| manager.call::<_, _, ()>("Logout", &0_u32));
-        if let Err(error) = result {
-            crate::log(&format!("Signing out: {error}"));
+        if let Err(error) = power(Power::SignOut) {
+            crate::log(&error);
         }
     });
+}
+
+/// The session manager asks before it ends anything.
+pub fn power(choice: Power) -> Result<(), String> {
+    let manage = |method: &str| {
+        let bus = Connection::session()?;
+        let manager = Proxy::new(&bus, MANAGER, "/org/gnome/SessionManager", MANAGER)?;
+        match choice {
+            Power::SignOut => manager.call(method, &0_u32),
+            _ => manager.call(method, &()),
+        }
+    };
+    let (result, failed): (zbus::Result<()>, _) = match choice {
+        Power::Lock => (lock(), "Couldn’t lock the screen"),
+        Power::Sleep => {
+            // A computer that wakes up should ask for the password.
+            if let Err(error) = lock() {
+                crate::log(&format!("Locking before sleep: {error}"));
+            }
+            (suspend(), "Couldn’t go to sleep")
+        }
+        Power::SignOut => (manage("Logout"), "Couldn’t sign out"),
+        Power::Restart => (manage("Reboot"), "Couldn’t restart"),
+        Power::ShutDown => (manage("Shutdown"), "Couldn’t shut down"),
+    };
+    result.map_err(|error| format!("{failed}: {error}"))
+}
+
+/// Asks the desktop's own lock screen, which D-Bus starts when needed.
+fn lock() -> zbus::Result<()> {
+    let bus = Connection::session()?;
+    let call = |name: &'static str, path: &'static str| Proxy::new(&bus, name, path, name);
+    call("org.cinnamon.ScreenSaver", "/org/cinnamon/ScreenSaver")?
+        .call("Lock", &"")
+        .or_else(|_| call("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver")?.call("Lock", &()))
+        .or_else(|_| {
+            call(
+                "org.freedesktop.ScreenSaver",
+                "/org/freedesktop/ScreenSaver",
+            )?
+            .call("Lock", &())
+        })
+}
+
+fn suspend() -> zbus::Result<()> {
+    const LOGIN: &str = "org.freedesktop.login1";
+    let bus = Connection::system()?;
+    // True lets the system ask for a password when its rules need one.
+    Proxy::new(
+        &bus,
+        LOGIN,
+        "/org/freedesktop/login1",
+        "org.freedesktop.login1.Manager",
+    )?
+    .call("Suspend", &true)
 }

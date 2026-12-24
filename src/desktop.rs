@@ -1101,7 +1101,7 @@ const PAGES: &[SettingsPage<'static>] = &[
 ];
 
 /// Whether ShellWiz is the whole Linux desktop, so leaving it signs out.
-fn own_session() -> bool {
+pub fn own_session() -> bool {
     #[cfg(target_os = "linux")]
     return crate::session::own();
     #[cfg(not(target_os = "linux"))]
