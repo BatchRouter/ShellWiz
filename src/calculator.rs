@@ -1,8 +1,7 @@
 //! Answers for sums and conversions typed into the search field.
 //!
 //! The parser is adapted from WinRust, https://github.com/HuhDept/WinRust,
-//! Copyright (c) 2026 Lemxy, MIT OR Apache-2.0. The license text is in
-//! `notices/WinRust-LICENSE.txt`.
+//! Copyright (c) 2026 Lemxy, MIT OR Apache-2.0. See `NOTICE`.
 
 /// Longer text is not a sum, and the limit also bounds the work per key press.
 const LONGEST: usize = 200;
