@@ -127,6 +127,56 @@ pub fn choices() -> &'static [Choice] {
     FOUND.get_or_init(find)
 }
 
+/// The sidebar. Its search also knows the options, once they were found.
+pub fn groups() -> &'static [(&'static str, &'static [SettingsPage<'static>])] {
+    static WITH_OPTIONS: OnceLock<&[(&str, &[SettingsPage<'static>])]> = OnceLock::new();
+    let choices = choices();
+    if choices.is_empty() {
+        return GROUPS;
+    }
+    WITH_OPTIONS.get_or_init(|| {
+        let known = |page: &SettingsPage<'static>| {
+            let own = choices.iter().filter(|choice| choice.page.id == page.id);
+            let options = own.flat_map(|choice| [choice.place.title, choice.place.card]);
+            let keywords: Vec<_> = page.keywords.iter().copied().chain(options).collect();
+            SettingsPage {
+                keywords: keywords.leak(),
+                ..*page
+            }
+        };
+        let groups = GROUPS.iter().map(|(name, pages)| {
+            let pages: Vec<_> = pages.iter().map(known).collect();
+            (*name, &*pages.leak())
+        });
+        groups.collect::<Vec<_>>().leak()
+    })
+}
+
+/// The option on a page that a search most likely means.
+pub fn meant(choices: &[Choice], page: &str, query: &str) -> Option<Place> {
+    let query = query.trim().to_lowercase();
+    if query.chars().count() < 3 {
+        return None;
+    }
+    let score = |choice: &Choice| {
+        let title = choice.place.title.to_lowercase();
+        let near = choice.place.card.to_lowercase();
+        let terms = || query.split_whitespace();
+        let all = terms().all(|term| title.contains(term) || near.contains(term));
+        let count = terms().filter(|term| title.contains(term)).count();
+        (all && count > 0).then_some((count, title.starts_with(&query)))
+    };
+    let mut best: Option<((usize, bool), Place)> = None;
+    for choice in choices.iter().filter(|choice| choice.page.id == page) {
+        if let Some(found) = score(choice)
+            && best.is_none_or(|(other, _)| found > other)
+        {
+            best = Some((found, choice.place));
+        }
+    }
+    best.map(|(_, place)| place)
+}
+
 fn find() -> Vec<Choice> {
     let mut all = Vec::new();
     for page in ALL {
@@ -231,8 +281,7 @@ pub fn of_code(code: usize) -> Option<&'static str> {
 
 macro_rules! pages {
     ($($group:literal: [$($(#[$system:meta])* $page:ident,)*],)*) => {
-        /// The sidebar.
-        pub const GROUPS: &[(&str, &[SettingsPage<'static>])] = &[$(
+        const GROUPS: &[(&str, &[SettingsPage<'static>])] = &[$(
             ($group, &[$(
                 $(#[$system])*
                 SettingsPage {
@@ -357,6 +406,28 @@ mod tests {
         for (window, page) in shellwiz::catalog::REPLACED {
             assert!(known(page).is_some(), "{window}");
         }
+    }
+
+    #[test]
+    fn a_search_in_settings_means_one_option() {
+        let page = ALL.iter().find(|page| page.id == "mouse").unwrap();
+        let choice = |card, title| Choice {
+            page,
+            place: Place { card, title },
+            near: "",
+        };
+        let choices = [
+            choice("Mouse", "Speed"),
+            choice("Touchpad", "Speed"),
+            choice("Touchpad", "Tap to click"),
+        ];
+        let card = |query: &str| meant(&choices, "mouse", query).map(|place| place.card);
+        assert_eq!(card("speed"), Some("Mouse"));
+        assert_eq!(card("touchpad speed"), Some("Touchpad"));
+        // A card alone means the page, not the first thing on the card.
+        assert_eq!(card("touchpad"), None);
+        assert_eq!(card("sp"), None);
+        assert_eq!(meant(&choices, "sound", "speed"), None);
     }
 
     #[test]

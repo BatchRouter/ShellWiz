@@ -31,7 +31,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-05 | Partly. "More options" opens smoothly on every page. Questions still appear at once |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
-| S-01 | Done in Start on Linux. The search box inside Settings still finds only pages |
+| S-01 | Done on Linux, in Start and inside Settings. On Windows only the options of our own pages are known |
 | S-02 | Partly. Sums and units work. Time zones are missing |
 | S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |

@@ -56,7 +56,7 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 | People and privacy | Accounts, Lock screen, Sign-in screen, Privacy |
 | System | Language & region, Date & time, Accessibility, Power & sleep, Updates, Storage, Backup, About this PC |
 
-Start finds pages and single options, such as "night light", and shows where they are. It leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets, extensions and special devices stay in Start.
+Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets, extensions and special devices stay in Start.
 
 **More tools** still opens the system's own window for app sources, drivers, disks, restoring a snapshot, color profiles, drawing tablets, Thunderbolt and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
 

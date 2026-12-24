@@ -44,7 +44,7 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
     wiz_ui::settings::grouped_settings_view(
         &mut page,
         &mut state,
-        crate::pages::GROUPS,
+        crate::pages::groups(),
         |ui, id| {
             active = crate::pages::known(id).unwrap_or_default();
             let mut shown = crate::pages::Shown {
@@ -60,6 +60,13 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
         },
     );
     views.retain(active);
+    let meant = crate::pages::meant(crate::pages::choices(), active, state.query());
+    if meant != views.pointed {
+        views.pointed = meant;
+        if let Some(place) = meant {
+            crate::mark::set(&ctx, place);
+        }
+    }
     m.settings = if let Some(id) = go {
         wiz_ui::settings::SettingsState::on_page(id)
     } else {

@@ -28,6 +28,8 @@ pub struct Views {
     pub machine: crate::machine::Machine,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub pages: crate::pages::States,
+    /// What the search in the window pointed at last.
+    pub pointed: Option<crate::mark::Place>,
 }
 
 impl Views {

@@ -153,6 +153,14 @@ fn async_sources(
             } else {
                 pinned
             };
+            // These are not in the list of apps, and a pin still needs its icon.
+            #[cfg(target_os = "linux")]
+            paths.extend(
+                pinned
+                    .iter()
+                    .filter(|path| catalog::own_page(path).is_some())
+                    .cloned(),
+            );
             pinned_first(&mut paths, &pinned);
             let _ = tx.send(Event::Apps(apps, places, catalog::file_search_available()));
             ctx.request_repaint();
