@@ -245,7 +245,7 @@ fn display_name(name: &str) -> Option<String> {
     if !name.starts_with('@') {
         return Some(name.to_owned());
     }
-    if names_network_path(name) {
+    if !local_reference(name) {
         return None;
     }
     let mut buffer = [0; 1024];
@@ -255,11 +255,40 @@ fn display_name(name: &str) -> Option<String> {
 }
 
 /// Any app can choose its session name, so a resource reference in it must not
-/// make Windows open a file on another computer.
-fn names_network_path(reference: &str) -> bool {
+/// make Windows open a file on another computer. Accept only an installed
+/// package or a file on a local drive.
+fn local_reference(name: &str) -> bool {
+    let Some(reference) = name.strip_prefix('@') else {
+        return false;
+    };
+    if let Some(reference) = reference.strip_prefix('{') {
+        return reference
+            .strip_suffix('}')
+            .and_then(|reference| reference.split_once("?ms-resource:"))
+            .is_some_and(|(source, _)| package_name(source) || local_file(source));
+    }
     reference
-        .trim_start_matches(|c: char| c == '@' || c == '"' || c.is_whitespace())
-        .starts_with(['\\', '/'])
+        .split_once(',')
+        .is_some_and(|(path, _)| local_file(path))
+}
+
+fn package_name(source: &str) -> bool {
+    !source.is_empty()
+        && source
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-~".contains(&c))
+}
+
+fn local_file(path: &str) -> bool {
+    const ROOT: &str = "%SystemRoot%";
+    let path = match path.split_at_checked(ROOT.len()) {
+        Some((root, rest)) if root.eq_ignore_ascii_case(ROOT) => {
+            std::env::var("SystemRoot").unwrap_or_default() + rest
+        }
+        _ => path.to_owned(),
+    };
+    // Windows expands any other variable after this check.
+    !path.contains('%') && crate::tasks::local_icon_file(Path::new(&path)).is_some()
 }
 
 fn process_name(pid: u32) -> Option<String> {
@@ -331,23 +360,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn session_names_cannot_load_resources_from_the_network() {
-        for name in [
-            r"@\\server\share\names.dll,-1",
-            r"@//server/share/names.dll,-1",
-            r"@ \\server\share\names.dll,-1",
-            "@\"\\\\server\\share\\names.dll\",-1",
-            r"@\\?\UNC\server\share\names.dll,-1",
+    fn session_names_only_load_resources_from_this_computer() {
+        for path in [
+            r"\\server\share\names.pri",
+            "//server/share/names.pri",
+            r"\/server\share\names.pri",
+            r"/\server/share/names.pri",
+            r" \\server\share\names.pri",
+            r#""\\server\share\names.pri""#,
+            r"\\?\UNC\server\share\names.pri",
+            r"\\.\UNC\server\share\names.pri",
+            r"\??\UNC\server\share\names.pri",
+            r"%LOGONSERVER%\share\names.pri",
+            r"%SystemRoot%\%LOGONSERVER%\names.pri",
+            "%SystemRoot%",
+            "",
         ] {
-            assert!(names_network_path(name), "{name}");
-            assert_eq!(display_name(name), None, "{name}");
+            for name in [
+                format!("@{path},-1"),
+                format!("@{path}"),
+                format!("@{{{path}?ms-resource://Example/Resources/Name}}"),
+                format!("@{{ {path}?ms-resource://Example/Resources/Name}}"),
+            ] {
+                assert!(!local_reference(&name), "{name}");
+                assert_eq!(display_name(&name), None, "{name}");
+            }
         }
+        let windows = std::env::var("SystemRoot").unwrap();
         for name in [
-            r"@%SystemRoot%\System32\AudioSrv.Dll,-202",
-            r"@C:\Windows\System32\AudioSrv.Dll,-202",
-            "@{Example_1.0.0.0_x64__test?ms-resource://Example/Resources/Name}",
+            r"@%SystemRoot%\System32\kernel32.dll,-202".to_owned(),
+            format!(r"@{windows}\System32\kernel32.dll,-202"),
+            format!(r"@{{{windows}\System32\kernel32.dll?ms-resource://Example/Name}}"),
+            "@{Example_1.0.0.0_x64__test?ms-resource://Example/Resources/Name}".to_owned(),
         ] {
-            assert!(!names_network_path(name), "{name}");
+            assert!(local_reference(&name), "{name}");
         }
     }
 
