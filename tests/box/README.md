@@ -14,7 +14,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | Variable | Meaning |
 | --- | --- |
 | `SHELLWIZ` | The program to test. Default: `target/debug/shellwiz` |
-| `LIMIT` | Seconds until the run is stopped. Default: 45 |
+| `LIMIT` | Seconds until the run is stopped. Default: 90 |
 | `BOX_OUT` | Folder for the results |
 | `SIZE` | Size of the screen. Default: `1440x900` |
 
@@ -26,8 +26,15 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/before_<name>.sh` | Optional. Prepares files or services before the desktop starts |
 | `pages/mock_<name>.py` | Made-up system services on a private bus. `log()` records each call |
 | `pages/bin*` | Made-up commands. They write what they were asked to `$CALLS` |
-| `pages/raw_<name>.sh` | A case that starts everything itself, such as `headers` |
-| `xt.py` | Moves the pointer, clicks, types and saves the screen |
+| `pages/raw_<name>.sh` | A case that starts everything itself, such as `headers`, `start`, `search`, `panels` and `windows`. `desktop` starts the program and waits until it is drawn |
+| `compare.sh` | Runs cases with an old and a new program and fails when a picture differs |
+| `compare.py` | Compares two pictures, two folders, or areas of one picture |
+| `ignore.txt` | Areas that may differ, such as the clock |
+| `xt.py` | Moves the pointer, clicks, types, waits until the screen is still and saves it |
 | `sheet.py` | Puts pictures side by side: `sheet.py out.png one.png two.png` |
+| `film.py` | Films a part of the screen, for movements. `more` and `bar_motion` use it |
+| `windows.py` | Opens small windows of made-up apps |
 
-`headers` fails with "WRONG HEIGHT" when the bar of another app does not have the height of ours. For everything else, look at the pictures.
+`headers` fails with "WRONG HEIGHT" or "THE BARS DIFFER" when the bar of another app is not the same as ours. For everything else, compare with the version before, or look at the pictures.
+
+Run two cases at a time on a small computer. A busy one needs a larger `LIMIT`.

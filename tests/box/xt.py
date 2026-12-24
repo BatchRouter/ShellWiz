@@ -1,10 +1,17 @@
 #!/usr/bin/python3 -I
-"""xt.py click X Y | rclick X Y | move X Y | dclick X Y | drag X Y X2 Y2 [hold FILE] | type TEXT | key NAME | shot FILE | sleep S  (any sequence), on $DISPLAY via XTEST"""
+"""xt.py click X Y | rclick X Y | move X Y | dclick X Y | drag X Y X2 Y2 [hold FILE] | type TEXT | key NAME | shot FILE | still [LONGEST] | sleep S  (any sequence), on $DISPLAY via XTEST"""
 import ctypes as C, sys, time, subprocess
 X=C.CDLL('libX11.so.6'); T=C.CDLL('libXtst.so.6')
 X.XOpenDisplay.restype=C.c_void_p; X.XStringToKeysym.restype=C.c_ulong; X.XStringToKeysym.argtypes=[C.c_char_p]; X.XKeysymToKeycode.argtypes=[C.c_void_p,C.c_ulong]; X.XKeysymToKeycode.restype=C.c_ubyte
+X.XKeycodeToKeysym.restype=C.c_ulong; X.XKeycodeToKeysym.argtypes=[C.c_void_p,C.c_ubyte,C.c_int]
 d=C.c_void_p(X.XOpenDisplay(None)); a=sys.argv[1:]
 f=lambda:(X.XFlush(d),time.sleep(.06))
+class I(C.Structure): _fields_=[('w',C.c_int),('h',C.c_int),('xo',C.c_int),('fmt',C.c_int),('data',C.c_void_p),('bo',C.c_int),('bu',C.c_int),('bbo',C.c_int),('pad',C.c_int),('depth',C.c_int),('bpl',C.c_int),('bpp',C.c_int)]
+X.XGetImage.restype=C.POINTER(I); X.XGetImage.argtypes=[C.c_void_p,C.c_ulong,C.c_int,C.c_int,C.c_uint,C.c_uint,C.c_ulong,C.c_int]
+X.XDestroyImage.argtypes=[C.c_void_p]; X.XDefaultRootWindow.restype=C.c_ulong; X.XDefaultRootWindow.argtypes=[C.c_void_p]
+def grab():
+    r=X.XDefaultRootWindow(d); g=[C.c_ulong()]+[C.c_int() for _ in range(6)]; X.XGetGeometry(d,C.c_ulong(r),*[C.byref(v) for v in g]); w,h=g[3].value,g[4].value
+    p=X.XGetImage(d,r,0,0,w,h,0xffffffff,2); im=p.contents; raw=C.string_at(im.data,im.bpl*h); found=(w,h,im.bpp//8,im.bpl,raw); im.data=None; X.XDestroyImage(p); return found
 def key(n):
     mods=n.split('+'); cs=[X.XKeysymToKeycode(d,X.XStringToKeysym(k.encode())) for k in mods]
     for c in cs: T.XTestFakeKeyEvent(d,c,1,0)
@@ -16,7 +23,7 @@ while a:
     if c in('click','rclick','move'):
         x,y=int(a.pop(0)),int(a.pop(0)); T.XTestFakeMotionEvent(d,-1,x,y,0); f(); time.sleep(.12)
         if c!='move':
-            b=3 if c=='rclick' else 1; T.XTestFakeButtonEvent(d,b,1,0); f(); T.XTestFakeButtonEvent(d,b,0,0); f()
+            b=3 if c=='rclick' else 1; T.XTestFakeButtonEvent(d,b,1,0); f(); time.sleep(.05); T.XTestFakeButtonEvent(d,b,0,0); f()
     elif c=='dclick':
         x,y=int(a.pop(0)),int(a.pop(0)); T.XTestFakeMotionEvent(d,-1,x,y,0); f(); time.sleep(.12)
         for _ in (0,1): T.XTestFakeButtonEvent(d,1,1,0); f(); T.XTestFakeButtonEvent(d,1,0,0); f()
@@ -27,16 +34,23 @@ while a:
         time.sleep(.15); T.XTestFakeButtonEvent(d,1,0,0); f()
     elif c in('press','release'): T.XTestFakeButtonEvent(d,1,c=='press',0); f()
     elif c=='type':
-        for ch in a.pop(0): key({' ':'space'}.get(ch,ch))
+        # The number of a Latin character is also the number of its key symbol.
+        for ch in a.pop(0):
+            code=X.XKeysymToKeycode(d,ord(ch)); shift=X.XKeycodeToKeysym(d,code,0)!=ord(ch)
+            if shift: T.XTestFakeKeyEvent(d,X.XKeysymToKeycode(d,0xffe1),1,0)
+            T.XTestFakeKeyEvent(d,code,1,0); T.XTestFakeKeyEvent(d,code,0,0)
+            if shift: T.XTestFakeKeyEvent(d,X.XKeysymToKeycode(d,0xffe1),0,0)
+            f()
     elif c=='key': key(a.pop(0))
     elif c=='sleep': time.sleep(float(a.pop(0)))
+    elif c=='still':
+        # Until nothing has changed for a while, so that pictures do not depend on how busy the computer is.
+        longest=float(a.pop(0)) if a and a[0].replace('.','',1).isdigit() else 5; start=since=time.time(); last=grab()
+        while time.time()-since<.6 and time.time()-start<longest:
+            time.sleep(.1); now=grab()
+            if now!=last: last,since=now,time.time()
     elif c=='shot':
-        import struct,zlib; p=a.pop(0)
-        class I(C.Structure): _fields_=[('w',C.c_int),('h',C.c_int),('xo',C.c_int),('fmt',C.c_int),('data',C.c_void_p),('bo',C.c_int),('bu',C.c_int),('bbo',C.c_int),('pad',C.c_int),('depth',C.c_int),('bpl',C.c_int),('bpp',C.c_int)]
-        X.XGetImage.restype=C.POINTER(I); X.XGetImage.argtypes=[C.c_void_p,C.c_ulong,C.c_int,C.c_int,C.c_uint,C.c_uint,C.c_ulong,C.c_int]
-        X.XDefaultRootWindow.restype=C.c_ulong; X.XDefaultRootWindow.argtypes=[C.c_void_p]
-        r=X.XDefaultRootWindow(d); g=[C.c_ulong()]+[C.c_int() for _ in range(6)]; X.XGetGeometry(d,C.c_ulong(r),*[C.byref(v) for v in g]); w,hh=g[3].value,g[4].value
-        im=X.XGetImage(d,r,0,0,w,hh,0xffffffff,2).contents; raw=C.string_at(im.data,im.bpl*hh); bpp=im.bpp//8; bpl=im.bpl
+        import struct,zlib; p=a.pop(0); w,hh,bpp,bpl,raw=grab()
         def row(y):
             b=raw[y*bpl:y*bpl+w*bpp]; o=bytearray(w*3+1); o[1::3]=b[2::bpp]; o[2::3]=b[1::bpp]; o[3::3]=b[0::bpp]; return bytes(o)
         ch=lambda t,b: struct.pack('>I',len(b))+t+b+struct.pack('>I',zlib.crc32(t+b))
