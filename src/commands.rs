@@ -8,6 +8,7 @@ use wiz_ui::Icon;
 
 pub struct Command {
     /// Never changes, because people's own shortcuts start it by this name.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub id: &'static str,
     pub title: &'static str,
     /// Other words that find it. Search leaves out a command without any.
@@ -55,6 +56,12 @@ impl Command {
     }
 }
 
+const KEYS: Action = if cfg!(target_os = "linux") {
+    Action::SettingsPage("shortcuts")
+} else {
+    Action::KeyWiz
+};
+
 pub static ALL: &[Command] = &[
     Command::new("start", "Start", Icon::Grid, Action::Toggle).key(Key::Start),
     Command::new("files", "Files", Icon::Folder, Action::Files).key(Key::FileWiz),
@@ -65,7 +72,7 @@ pub static ALL: &[Command] = &[
         Action::TaskManager,
     )
     .key(Key::TaskManager),
-    Command::new("keys", "Change shortcuts", Icon::Edit, Action::KeyWiz).key(Key::KeyWiz),
+    Command::new("keys", "Change shortcuts", Icon::Edit, KEYS).key(Key::KeyWiz),
     Command::new("settings", "Settings", Icon::Settings, Action::Settings)
         .found_by("control panel options preferences system")
         .key(Key::Settings),

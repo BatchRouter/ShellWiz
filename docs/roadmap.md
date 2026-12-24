@@ -21,15 +21,20 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | No. | State |
 | --- | --- |
 | F-01 | Partly. The shared and Linux files are split. Ten files that only Windows uses are still over 700 lines |
+| F-02 | Done. A page is one file and one place in the list in `src/pages.rs` |
+| F-03 | Done. An option is one line in `src/model/options.rs`. One unknown value no longer resets the others |
 | F-04 | Done. The gallery in `wiz-ui` shows every movement |
 | F-05 | Done. `tests/box/run.sh` |
 | F-06 | Done. `tests/box/compare.sh` |
+| F-07 | Partly. Shortcuts, the command line and search use the list in `src/commands.rs`. Gestures and screen corners do not exist yet |
 | H-10 | Partly. One command compares the bars. It does not run on every change yet |
 | M-05 | Partly. "More options" opens smoothly on every page. Questions still appear at once |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
+| S-01 | Partly. Search in Start finds all pages, also by other words. Single options are missing |
 | S-02 | Partly. Sums and units work. Time zones are missing |
-| T-19 | Done on Linux. The Windows part is written and has not been tried on a real taskbar yet |
+| S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |
+| T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 
 ## Already there

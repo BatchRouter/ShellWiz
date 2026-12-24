@@ -164,3 +164,10 @@ fn a_command_must_start_with_a_program() {
     );
     assert_eq!(program_missing(""), None);
 }
+
+#[test]
+fn our_own_actions_can_be_started_from_anywhere() {
+    let command = own_command("mute");
+    assert!(command.ends_with(" --do mute"), "{command}");
+    assert_eq!(program_missing(&command), None);
+}

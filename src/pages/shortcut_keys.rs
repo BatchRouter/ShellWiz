@@ -2,9 +2,13 @@
 #[path = "../linux/pages/shortcuts.rs"]
 mod native;
 
-use crate::center::{self, Job};
+use crate::{
+    center::{self, Job},
+    commands,
+};
 use eframe::egui::{
-    Align2, FontId, Rect, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align2, ComboBox, FontId, Rect, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, pos2,
+    vec2,
 };
 use native::{CATEGORIES, Change, Data, Heard, OWN, Place, Recorder, Row};
 use std::{sync::Arc, time::Duration};
@@ -359,6 +363,24 @@ impl Shortcuts {
     fn form(&mut self, ui: &mut Ui) {
         let Some(draft) = &mut self.draft else { return };
         let width = ui.available_width().min(360.);
+        if draft.id.is_none() {
+            let mut chosen = None;
+            ComboBox::from_id_salt("shortcut_action")
+                .width(width)
+                .selected_text("Choose an action, or write a command")
+                .show_ui(ui, |ui| {
+                    for command in commands::ALL {
+                        if ui.selectable_label(false, command.title).clicked() {
+                            chosen = Some(command);
+                        }
+                    }
+                });
+            if let Some(command) = chosen {
+                draft.name = command.title.to_owned();
+                draft.command = native::own_command(command.id);
+                self.missing = None;
+            }
+        }
         wiz_ui::text_edit(ui, &mut draft.name)
             .hint_text("Name")
             .char_limit(100)

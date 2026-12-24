@@ -60,6 +60,12 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 
 Pages that need administrator rights ask through the system's own password window. A refused password changes nothing, and each page shows the real value after a change.
 
+## Actions by name
+
+`shellwiz --do <name>` does what the taskbar can do, for example `shellwiz --do mute` or `shellwiz --do snap-left`. `shellwiz --help` lists the names. The same actions are under **Settings → Shortcuts → Add a shortcut**, and the search in Start finds them along with the settings pages.
+
+Signing out, restarting and shutting down have to be picked in the search results. Typing and Enter alone never do it.
+
 ## The same header everywhere
 
 Settings, FileWiz and KeyWiz draw their own header from `wiz-ui`, so it is the same on Windows, Linux and macOS.
@@ -71,6 +77,14 @@ On Windows and macOS, other apps keep the header their system gives them.
 ## Test without touching your desktop
 
 `tests/box/run.sh <case>` opens the desktop on a private screen with made-up devices, clicks through it and saves pictures. See [tests/box](../tests/box/README.md).
+
+## Where a new thing goes
+
+| New | File |
+| --- | --- |
+| Settings page | One file in `src/pages` with a `PAGE`, and its place in the list in `src/pages.rs`. What talks to the system goes in `src/linux/pages` |
+| Option of the taskbar, Start or the desktop | One line in `src/model/options.rs` |
+| Action for shortcuts, search and the command line | One entry in `src/commands.rs` |
 
 ## What is missing on Linux
 

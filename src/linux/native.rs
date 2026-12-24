@@ -3,8 +3,12 @@ use crate::{Panel, wm};
 use eframe::egui;
 pub use shellwiz::native::{hwnd, init_dpi};
 use std::{
+    collections::VecDeque,
     path::PathBuf,
-    sync::atomic::{AtomicI32, Ordering},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicI32, Ordering},
+    },
 };
 use wm::x11;
 use x11rb::{
@@ -19,7 +23,8 @@ use x11rb::{
     wrapper::ConnectionExt as _,
 };
 
-static PENDING: AtomicI32 = AtomicI32::new(0);
+/// Requests in the order they came, so that quick ones do not replace each other.
+static PENDING: Mutex<VecDeque<i32>> = Mutex::new(VecDeque::new());
 
 /// Physical pixels on the whole desktop. Shared screens use the Windows name.
 #[allow(clippy::upper_case_acronyms)]
@@ -150,7 +155,11 @@ pub fn alive(window: isize, pid: u32) -> bool {
 
 /// A request from another process, using the same numbers as on Windows.
 pub fn request(code: i32) {
-    PENDING.store(code, Ordering::Release);
+    const MOST: usize = 16;
+    let mut pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
+    if pending.len() < MOST {
+        pending.push_back(code);
+    }
 }
 
 static CONTEXT: std::sync::OnceLock<egui::Context> = std::sync::OnceLock::new();
@@ -167,7 +176,12 @@ pub fn wake() {
 }
 
 pub fn toggle_requested() -> i32 {
-    PENDING.swap(0, Ordering::AcqRel)
+    let mut pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
+    let next = pending.pop_front().unwrap_or(0);
+    if !pending.is_empty() {
+        wake();
+    }
+    next
 }
 
 pub fn win_start_requested() -> bool {

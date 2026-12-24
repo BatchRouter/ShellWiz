@@ -671,6 +671,16 @@ fn program(command: &str) -> String {
         .to_owned()
 }
 
+/// The command line for one of our own actions.
+pub fn own_command(id: &str) -> String {
+    let installed = "shellwiz";
+    let program = match std::env::current_exe() {
+        Ok(path) if program_missing(installed).is_some() => format!("'{}'", path.display()),
+        _ => installed.to_owned(),
+    };
+    format!("{program} --do {id}")
+}
+
 /// The program a command starts with, when there is no such program.
 pub fn program_missing(command: &str) -> Option<String> {
     use std::os::unix::fs::PermissionsExt;
