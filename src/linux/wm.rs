@@ -1,6 +1,6 @@
 //! What ShellWiz needs from the display server. X11 and Wayland each have an
 //! implementation, chosen once at startup.
-use crate::{displays::Display, window::Op};
+use crate::{displays::Display, snap, window::Op};
 use eframe::egui::ColorImage;
 use std::sync::{Arc, OnceLock};
 
@@ -21,8 +21,7 @@ pub struct Window {
     pub maximized: bool,
 }
 
-/// A rectangle in physical pixels: left, top, right, bottom.
-pub type Bounds = [i32; 4];
+pub use crate::layouts::Bounds;
 
 pub trait WindowManager: Send + Sync {
     fn windows(&self) -> Vec<Window>;
@@ -33,8 +32,8 @@ pub trait WindowManager: Send + Sync {
     fn displays(&self) -> Result<Vec<Display>, String>;
     /// The primary display without space taken by panels.
     fn work_area(&self) -> Bounds;
-    /// Moves an app window, including its frame, to `bounds`.
-    fn place(&self, id: isize, bounds: Bounds) -> Result<(), String>;
+    /// Every command except `Picker`, which only opens ShellWiz's own panel.
+    fn snap(&self, id: isize, command: snap::Command) -> Result<(), String>;
 }
 
 pub fn get() -> &'static dyn WindowManager {
@@ -66,7 +65,7 @@ impl WindowManager for Missing {
     fn work_area(&self) -> Bounds {
         [0, 0, 1280, 720]
     }
-    fn place(&self, _: isize, _: Bounds) -> Result<(), String> {
+    fn snap(&self, _: isize, _: snap::Command) -> Result<(), String> {
         Err("ShellWiz is not connected to a window manager.".into())
     }
 }

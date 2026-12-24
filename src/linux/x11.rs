@@ -1,6 +1,6 @@
 //! Window list, window actions and displays through EWMH and RandR.
 use super::{Bounds, Window, WindowManager};
-use crate::{displays::Display, native::RECT, window::Op};
+use crate::{displays::Display, layouts, native::RECT, snap, window::Op};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, OnceLock},
@@ -24,7 +24,7 @@ x11rb::atom_manager! {
         _NET_ACTIVE_WINDOW,
         _NET_CLIENT_LIST,
         _NET_CLOSE_WINDOW,
-        _NET_CURRENT_DESKTOP,
+        _GTK_FRAME_EXTENTS,
         _NET_FRAME_EXTENTS,
         _NET_MOVERESIZE_WINDOW,
         _NET_WM_ICON,
@@ -40,7 +40,6 @@ x11rb::atom_manager! {
         _NET_WM_WINDOW_TYPE,
         _NET_WM_WINDOW_TYPE_DESKTOP,
         _NET_WM_WINDOW_TYPE_DOCK,
-        _NET_WORKAREA,
     }
 }
 
@@ -54,6 +53,8 @@ pub struct Server {
     pub root: XWindow,
     pub atoms: Atoms,
     icons: Mutex<HashMap<isize, Option<Arc<eframe::egui::ColorImage>>>>,
+    /// Where snapped windows were before.
+    snapped: Mutex<HashMap<isize, Bounds>>,
 }
 
 fn text(error: impl std::fmt::Display) -> String {
@@ -79,6 +80,7 @@ impl Server {
             root,
             atoms,
             icons: Mutex::default(),
+            snapped: Mutex::default(),
         })
     }
 
@@ -201,6 +203,68 @@ impl Server {
         })
     }
 
+    /// The window as the person sees it: with the window manager's frame and
+    /// without the invisible shadow border that GTK apps add.
+    fn frame(&self, id: isize) -> Option<Bounds> {
+        let [left, top, right, bottom] = self.geometry(id)?;
+        let (outer, shadow) = self.borders(id);
+        Some([
+            left - outer[0] + shadow[0],
+            top - outer[2] + shadow[2],
+            right + outer[1] - shadow[1],
+            bottom + outer[3] - shadow[3],
+        ])
+    }
+
+    /// Frame and shadow sizes: left, right, top, bottom.
+    fn borders(&self, id: isize) -> ([i32; 4], [i32; 4]) {
+        let read = |property| {
+            <[u32; 4]>::try_from(self.numbers(id as XWindow, property, 4))
+                .unwrap_or_default()
+                .map(|value| value.min(1000) as i32)
+        };
+        (
+            read(self.atoms._NET_FRAME_EXTENTS),
+            read(self.atoms._GTK_FRAME_EXTENTS),
+        )
+    }
+
+    fn usable(&self, screen: Bounds) -> Bounds {
+        let struts: Vec<[u32; 12]> = self
+            .numbers(self.root, self.atoms._NET_CLIENT_LIST, 4096)
+            .into_iter()
+            .filter_map(|window| {
+                self.numbers(window, self.atoms._NET_WM_STRUT_PARTIAL, 12)
+                    .try_into()
+                    .ok()
+            })
+            .collect();
+        let [_, _, width, height] = self.geometry(self.root as isize).unwrap_or(screen);
+        without_struts(screen, (width, height), &struts)
+    }
+
+    /// Moves the visible window edges to `bounds`.
+    fn place(&self, id: isize, bounds: Bounds) -> Result<(), String> {
+        let [left, top, right, bottom] = bounds;
+        let (outer, shadow) = self.borders(id);
+        let size = |from: i32, to: i32, a: usize, b: usize| {
+            (to - from - outer[a] - outer[b] + shadow[a] + shadow[b]).max(1) as u32
+        };
+        // x, y, width and height are all given.
+        const FIELDS: u32 = 0b1111 << 8 | FROM_PAGER << 12;
+        self.send(
+            id,
+            self.atoms._NET_MOVERESIZE_WINDOW,
+            [
+                FIELDS,
+                (left - shadow[0]) as u32,
+                (top - shadow[2]) as u32,
+                size(left, right, 0, 1),
+                size(top, bottom, 2, 3),
+            ],
+        )
+    }
+
     fn maximize(&self, id: isize, on: bool) -> Result<(), String> {
         self.send(
             id,
@@ -224,6 +288,10 @@ impl WindowManager for Server {
             .map(|window| window as isize)
             .collect();
         self.icons.lock().unwrap().retain(|id, _| ids.contains(id));
+        self.snapped
+            .lock()
+            .unwrap()
+            .retain(|id, _| ids.contains(id));
         ids.into_iter().filter_map(|id| self.window(id)).collect()
     }
 
@@ -294,56 +362,91 @@ impl WindowManager for Server {
     }
 
     fn work_area(&self) -> Bounds {
-        let desktop = self
-            .numbers(self.root, self.atoms._NET_CURRENT_DESKTOP, 1)
-            .first()
-            .copied()
-            .unwrap_or(0) as usize;
-        let areas = self.numbers(self.root, self.atoms._NET_WORKAREA, 256);
-        let display = self
-            .displays()
+        self.displays()
             .ok()
             .and_then(|displays| displays.into_iter().find(|display| display.primary))
             .map_or([0, 0, 1280, 720], |display| {
-                let b = display.bounds;
-                [b.left, b.top, b.right, b.bottom]
-            });
-        let Some(&[x, y, width, height]) = areas
-            .as_chunks::<4>()
-            .0
-            .get(desktop)
-            .or_else(|| areas.as_chunks::<4>().0.first())
-        else {
-            return display;
-        };
-        // The work area spans every display. Keep the part on the primary one.
-        let area = [x, y, x + width, y + height].map(|edge| edge as i32);
-        [
-            area[0].max(display[0]),
-            area[1].max(display[1]),
-            area[2].min(display[2]),
-            area[3].min(display[3]),
-        ]
+                self.usable(edges(display.bounds))
+            })
     }
 
-    fn place(&self, id: isize, bounds: Bounds) -> Result<(), String> {
+    fn snap(&self, id: isize, command: snap::Command) -> Result<(), String> {
+        const GONE: &str = "The app window is no longer available for snapping.";
+        let state = self.window(id).ok_or(GONE)?;
+        let frame = self.frame(id).ok_or(GONE)?;
+        let saved = self.snapped.lock().unwrap().get(&id).copied();
+        match command {
+            snap::Command::Maximize => return self.maximize(id, true),
+            snap::Command::Restore if state.maximized => return self.maximize(id, false),
+            snap::Command::Restore => {
+                let bounds = saved.ok_or("The app window has no saved snap position.")?;
+                self.snapped.lock().unwrap().remove(&id);
+                return self.place(id, bounds);
+            }
+            _ => {}
+        }
+        let screens: Vec<_> = self
+            .displays()?
+            .into_iter()
+            .map(|display| edges(display.bounds))
+            .collect();
+        let screen = nearest(&screens, frame).ok_or("No display found for the app window.")?;
+        let bounds = layouts::zone(command, self.usable(screen)).ok_or("Choose a snap layout.")?;
+        if saved.is_none() && !state.maximized {
+            self.snapped.lock().unwrap().insert(id, frame);
+        }
         self.maximize(id, false)?;
-        let [left, top, right, bottom] = bounds;
-        let frame = self.numbers(id as XWindow, self.atoms._NET_FRAME_EXTENTS, 4);
-        let [l, r, t, b] = frame.try_into().unwrap_or([0; 4]);
-        const FIELDS: u32 = 0b1111 << 8 | FROM_PAGER << 12;
-        self.send(
-            id,
-            self.atoms._NET_MOVERESIZE_WINDOW,
-            [
-                FIELDS,
-                left as u32,
-                top as u32,
-                (right - left).max(1) as u32 - (l + r).min((right - left).max(1) as u32 - 1),
-                (bottom - top).max(1) as u32 - (t + b).min((bottom - top).max(1) as u32 - 1),
-            ],
-        )
+        self.place(id, bounds)
     }
+}
+
+fn edges(r: RECT) -> Bounds {
+    [r.left, r.top, r.right, r.bottom]
+}
+
+/// The screen under the middle of a window, or the closest one.
+fn nearest(screens: &[Bounds], [left, top, right, bottom]: Bounds) -> Option<Bounds> {
+    let (x, y) = ((left + right) / 2, (top + bottom) / 2);
+    screens.iter().copied().min_by_key(|&[l, t, r, b]| {
+        let (dx, dy) = (x - x.clamp(l, r - 1), y - y.clamp(t, b - 1));
+        i64::from(dx).pow(2) + i64::from(dy).pow(2)
+    })
+}
+
+/// A screen without the panels that reserve space on it. Struts are measured
+/// from the edges of the whole desktop and have a start and end along it.
+fn without_struts(screen: Bounds, desktop: (i32, i32), struts: &[[u32; 12]]) -> Bounds {
+    let [mut left, mut top, mut right, mut bottom] = screen;
+    for strut in struts {
+        let s = strut.map(|value| i32::try_from(value).unwrap_or(i32::MAX / 2));
+        let along = |from: i32, to: i32, start: usize| from <= s[start + 1] && to > s[start];
+        let vertical = |start| along(screen[1], screen[3], start);
+        let horizontal = |start| along(screen[0], screen[2], start);
+        // A panel deeper than half the screen belongs to a neighbouring one.
+        let limit = |edge: i32, current: i32, size: i32| (edge - current).abs() <= size / 2;
+        let (width, height) = (screen[2] - screen[0], screen[3] - screen[1]);
+        if s[0] > left && vertical(4) && limit(s[0], screen[0], width) {
+            left = s[0];
+        }
+        if s[1] > 0
+            && desktop.0 - s[1] < right
+            && vertical(6)
+            && limit(desktop.0 - s[1], screen[2], width)
+        {
+            right = desktop.0 - s[1];
+        }
+        if s[2] > top && horizontal(8) && limit(s[2], screen[1], height) {
+            top = s[2];
+        }
+        if s[3] > 0
+            && desktop.1 - s[3] < bottom
+            && horizontal(10)
+            && limit(desktop.1 - s[3], screen[3], height)
+        {
+            bottom = desktop.1 - s[3];
+        }
+    }
+    [left, top, right, bottom]
 }
 
 /// `_NET_WM_ICON` holds several images, each as width, height and ARGB pixels.
@@ -385,6 +488,34 @@ fn decode_icon(units: &[u32]) -> Option<eframe::egui::ColorImage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn work_area_leaves_out_only_the_panels_on_that_screen() {
+        // Two screens side by side, the right one shorter.
+        let (left, right) = ([0, 0, 1920, 1080], [1920, 0, 3200, 720]);
+        let desktop = (3200, 1080);
+        let bar = |from: u32, to: u32, depth: u32| {
+            let mut strut = [0; 12];
+            strut[3] = depth;
+            strut[10] = from;
+            strut[11] = to;
+            strut
+        };
+        // The right bar's strut also counts the dead space below its screen.
+        let struts = [bar(0, 1919, 48), bar(1920, 3199, 360 + 48)];
+        assert_eq!(without_struts(left, desktop, &struts), [0, 0, 1920, 1032]);
+        assert_eq!(
+            without_struts(right, desktop, &struts),
+            [1920, 0, 3200, 672]
+        );
+        let mut top = [0; 12];
+        top[2] = 30;
+        top[9] = 1919;
+        assert_eq!(without_struts(left, desktop, &[top]), [0, 30, 1920, 1080]);
+        assert_eq!(without_struts(right, desktop, &[top]), right);
+        assert_eq!(nearest(&[left, right], [2000, 100, 2400, 300]), Some(right));
+        assert_eq!(nearest(&[left, right], [-900, 0, -500, 90]), Some(left));
+    }
 
     #[test]
     fn icon_prefers_the_smallest_sharp_image_and_ignores_truncated_data() {

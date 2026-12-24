@@ -36,7 +36,8 @@ pub fn settings_base() -> Option<PathBuf> {
     absolute("XDG_CONFIG_HOME").or_else(|| absolute("HOME").map(|home| home.join(".config")))
 }
 
-pub(crate) fn absolute(name: &str) -> Option<PathBuf> {
+/// An environment variable that holds an absolute path.
+pub fn absolute(name: &str) -> Option<PathBuf> {
     std::env::var_os(name)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())

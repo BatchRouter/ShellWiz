@@ -10,7 +10,6 @@
 mod art;
 #[cfg_attr(target_os = "linux", path = "linux/bars.rs")]
 mod bars;
-#[cfg_attr(target_os = "linux", path = "linux/bindings.rs")]
 mod bindings;
 mod clock;
 #[cfg_attr(target_os = "linux", path = "linux/current.rs")]
@@ -18,6 +17,7 @@ mod current;
 #[cfg_attr(target_os = "linux", path = "linux/displays.rs")]
 mod displays;
 mod hover;
+mod layouts;
 mod machine;
 mod mixer;
 mod network;
@@ -45,6 +45,8 @@ mod services;
 mod session;
 #[cfg_attr(target_os = "linux", path = "linux/show_desktop.rs")]
 mod show_desktop;
+#[cfg(not(windows))]
+mod snap_picker;
 mod sunset;
 mod surfaces;
 #[cfg_attr(target_os = "linux", path = "linux/tasks.rs")]
@@ -245,11 +247,12 @@ fn dispatch() -> Result<(), String> {
 
 #[cfg(target_os = "linux")]
 fn dispatch() -> Result<(), String> {
-    let mode = match env::args().nth(1).as_deref() {
+    let arguments: Vec<_> = env::args().skip(1).collect();
+    let mode = match arguments.first().map(String::as_str) {
         None | Some("--current") => Mode::Current,
         Some("--display-bar") => Mode::Secondary,
         Some("--preview" | "--compact" | "--render") => Mode::Preview,
-        Some(command) => return current::remote(command),
+        Some(_) => return current::remote(&arguments),
     };
     start(mode, false, false)
 }
@@ -374,6 +377,8 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 wiz_ui::theme::apply(&cc.egui_ctx, Product::ShellWiz, Some(palette));
             }
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+            #[cfg(target_os = "linux")]
+            native::wake_with(&cc.egui_ctx);
             let hwnd = native::hwnd(cc);
             let mut host = native::Host::new(
                 hwnd,
@@ -567,6 +572,8 @@ fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
         Panel::Calendar => (355., 394.),
         Panel::Confirm => (MENU_W, 337.),
         Panel::Settings => (744., 532.),
+        #[cfg(not(windows))]
+        Panel::Snap => snap_picker::SIZE,
         _ => (MENU_W, MENU_H),
     };
     let size = vec2(
@@ -802,7 +809,18 @@ impl App {
                     self.panel(Panel::Start);
                 }
             }
+            #[cfg(windows)]
             Action::SnapLayouts => self.snap_window(snap::Command::Picker),
+            #[cfg(not(windows))]
+            Action::SnapLayouts => match self.snap.target() {
+                Ok(_) => self.toggle_panel(Panel::Snap),
+                Err(message) => {
+                    self.model.message(message);
+                    self.panel(Panel::Start);
+                }
+            },
+            #[cfg(not(windows))]
+            Action::Snap(command) => self.snap_window(command),
             Action::Quick => self.toggle_panel(Panel::Quick),
             Action::Network => self.toggle_panel(Panel::Network),
             Action::Mixer => self.toggle_panel(Panel::Mixer),

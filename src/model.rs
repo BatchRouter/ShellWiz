@@ -144,6 +144,9 @@ pub enum Action {
     TrayApps,
     Shortcuts,
     Calendar,
+    /// Windows draws its snap picker in a separate native window.
+    #[cfg(not(windows))]
+    Snap(crate::layouts::Command),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
@@ -161,6 +164,8 @@ pub enum Panel {
     TrayApps,
     Shortcuts,
     Calendar,
+    #[cfg(not(windows))]
+    Snap,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct StoredPin {

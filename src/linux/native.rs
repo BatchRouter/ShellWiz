@@ -153,6 +153,19 @@ pub fn request(code: i32) {
     PENDING.store(code, Ordering::Release);
 }
 
+static CONTEXT: std::sync::OnceLock<egui::Context> = std::sync::OnceLock::new();
+
+/// Lets shortcut and command threads wake the taskbar.
+pub fn wake_with(ctx: &egui::Context) {
+    let _ = CONTEXT.set(ctx.clone());
+}
+
+pub fn wake() {
+    if let Some(ctx) = CONTEXT.get() {
+        ctx.request_repaint();
+    }
+}
+
 pub fn toggle_requested() -> i32 {
     PENDING.swap(0, Ordering::AcqRel)
 }
@@ -209,6 +222,7 @@ pub struct Host {
     pub reserved: bool,
     pub session: bool,
     floating: bool,
+    scale: f32,
     last_shape: Option<Vec<[i32; 4]>>,
 }
 
@@ -222,8 +236,12 @@ impl Host {
         _shared: bool,
         display: Option<crate::displays::Display>,
     ) -> Self {
+        let scale = display
+            .as_ref()
+            .map_or_else(dpi, |display| display.dpi as f32 / 96.);
         let mut host = Self {
             handle,
+            scale,
             display,
             hotkey: "",
             reserved: false,
@@ -247,7 +265,7 @@ impl Host {
         let changed = self
             .display
             .as_ref()
-            .is_none_or(|old| old.bounds != display.bounds || old.dpi != display.dpi);
+            .is_none_or(|old| old.bounds != display.bounds);
         self.display = Some(display);
         if changed {
             self.reposition();
@@ -296,10 +314,7 @@ impl Host {
         let Some(server) = x11::server().filter(|_| self.floating && self.handle != 0) else {
             return;
         };
-        let scale = self
-            .display
-            .as_ref()
-            .map_or_else(dpi, |display| display.dpi as f32 / 96.);
+        let scale = self.scale;
         let screen = self.screen();
         let bar = (crate::BAR_H * scale).round() as i32;
         let height = (((crate::MENU_H + crate::BAR_H + 22.) * scale).round() as i32)
@@ -343,6 +358,11 @@ impl Host {
         let Some(server) = x11::server() else {
             return;
         };
+        // The scale is a guess until egui has drawn a frame.
+        if (self.scale - px).abs() > 0.01 {
+            self.scale = px;
+            self.reposition();
+        }
         let (width, height) = dim(self.handle);
         if width < 1 || height < 1 {
             return;

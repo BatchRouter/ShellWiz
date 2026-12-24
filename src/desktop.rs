@@ -580,6 +580,10 @@ fn shortcut_button(ui: &Ui, rect: Rect, item: &Shortcut<'_>, hint: Option<&str>)
 }
 
 pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
+    #[cfg(not(windows))]
+    if m.panel == Panel::Snap {
+        return crate::snap_picker::show(ui);
+    }
     // The screenshot harness renders just the client area on its private desktop.
     if m.panel == Panel::Settings {
         return settings(ui, m, &mut Default::default());
