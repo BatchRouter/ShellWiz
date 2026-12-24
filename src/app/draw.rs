@@ -60,12 +60,42 @@ impl eframe::App for App {
             egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
         }
     }
+    /// Also runs while nothing of the window can be seen. Drawing stops then,
+    /// and a resized window can hide the bar that way: its shape is still that
+    /// of the old size. So the bar is put back from here.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let hidden = ctx.input(|input| input.viewport().visible()) == Some(false);
+        if !hidden || !self.mode.floating() {
+            return;
+        }
+        if !self.follow_displays() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        self.host
+            .shape(Panel::Closed, Rect::NOTHING, ctx.pixels_per_point(), None);
+        ctx.request_repaint_after(Duration::from_millis(100));
+    }
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.draw(ui);
     }
 }
 
 impl App {
+    /// Keeps the bars on the right screens. False ends this one.
+    fn follow_displays(&mut self) -> bool {
+        #[cfg(target_os = "linux")]
+        if let Some(bars) = &mut self.bars {
+            bars.desktop = self.model.appearance.own_desktop
+                && self.mode == Mode::Current
+                && !self.verify
+                && desktop::can_replace();
+        }
+        self.bars
+            .as_mut()
+            .is_none_or(|bars| bars.poll(&mut self.host))
+    }
+
     /// Draws the open panel.
     fn pane(&mut self, pane: &mut Ui) -> Option<Action> {
         match self.model.panel {
@@ -133,18 +163,7 @@ impl App {
             self.model
                 .message("Windows is handling Start. Use the Wiz Start shortcut.");
         }
-        #[cfg(target_os = "linux")]
-        if let Some(bars) = &mut self.bars {
-            bars.desktop = self.model.appearance.own_desktop
-                && self.mode == Mode::Current
-                && !self.verify
-                && desktop::can_replace();
-        }
-        if self
-            .bars
-            .as_mut()
-            .is_some_and(|bars| !bars.poll(&mut self.host))
-        {
+        if !self.follow_displays() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
         }
