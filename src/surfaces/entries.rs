@@ -329,7 +329,7 @@ pub(super) fn elide_path(path: &str, mut fits: impl FnMut(&str) -> bool) -> Cow<
 }
 
 fn answer_button(ui: &Ui, rect: Rect, answer: &str, selected: bool) -> Option<Action> {
-    let response = control(ui, rect, "answer", &format!("Copy {answer}"));
+    let response = control(ui, rect, ("answer", answer), &format!("Copy {answer}"));
     let painter = ui.painter();
     row_background(painter, rect, &response, selected, true);
     text(
@@ -345,7 +345,7 @@ fn answer_button(ui: &Ui, rect: Rect, answer: &str, selected: bool) -> Option<Ac
         painter,
         at(rect.left() + 43.0, rect.top(), rect.width() - 100.0, 44.0),
         answer,
-        18.0,
+        if answer.len() > 24 { 15.0 } else { 18.0 },
         fonts::HEADING,
         colors().text,
         Align::Min,

@@ -90,18 +90,26 @@ impl Surfaces {
             );
         }
         let query = self.query.trim();
-        let answer = (self.scope == Scope::All)
-            .then(|| crate::calculator::answer(query))
-            .flatten();
+        let mut answers = Vec::new();
+        if self.scope == Scope::All {
+            answers = crate::zones::answers(query, data.appearance.clock_12h);
+            if answers.is_empty() {
+                answers.extend(crate::calculator::answer(query));
+            } else {
+                // The time goes on while the answer is there.
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_secs(1));
+            }
+        }
         let mut groups = menu_groups(data, self.all_apps, query, !keys.changed, self.scope);
-        if let Some(answer) = &answer {
-            let items = vec![MenuItem::Answer(answer)];
+        if !answers.is_empty() {
+            let items = answers.iter().map(|answer| MenuItem::Answer(answer));
             groups.insert(
                 0,
                 Group {
                     label: "Result",
                     layout: GroupLayout::Rows,
-                    items,
+                    items: items.collect(),
                 },
             );
         }

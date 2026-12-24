@@ -101,6 +101,7 @@ mod window;
 #[cfg(target_os = "linux")]
 #[path = "linux/wm.rs"]
 mod wm;
+mod zones;
 #[cfg(windows)]
 use app::file_browser_command;
 use app::{App, launch_files, region};

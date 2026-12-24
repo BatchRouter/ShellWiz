@@ -33,3 +33,18 @@ pub fn text() -> (String, String, String) {
         format!("{day}, {} {month}", t.day),
     )
 }
+
+/// `21:59` as `9:59 PM`.
+pub fn twelve_hour(time: &str) -> String {
+    let Some((hour, minutes)) = time.split_once(':') else {
+        return time.into();
+    };
+    let Ok(hour) = hour.parse::<u32>() else {
+        return time.into();
+    };
+    format!(
+        "{}:{minutes} {}",
+        (hour + 11) % 12 + 1,
+        if hour < 12 { "AM" } else { "PM" }
+    )
+}

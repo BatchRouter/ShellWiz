@@ -1,7 +1,7 @@
 use super::*;
 use super::{
     actions::reorder,
-    loading::{active_window, pinned_first, twelve_hour},
+    loading::{active_window, pinned_first},
 };
 
 fn temporary_profile() -> PathBuf {
@@ -243,9 +243,9 @@ fn backdrop_receives_all_widget_combinations_together() {
 }
 #[test]
 fn am_pm_at_midnight_and_noon() {
-    assert_eq!(twelve_hour("00:02"), "12:02 AM");
-    assert_eq!(twelve_hour("12:09"), "12:09 PM");
-    assert_eq!(twelve_hour("21:59"), "9:59 PM");
+    assert_eq!(crate::clock::twelve_hour("00:02"), "12:02 AM");
+    assert_eq!(crate::clock::twelve_hour("12:09"), "12:09 PM");
+    assert_eq!(crate::clock::twelve_hour("21:59"), "9:59 PM");
 }
 #[test]
 fn pin_moves_keep_target_indices_in_both_directions() {

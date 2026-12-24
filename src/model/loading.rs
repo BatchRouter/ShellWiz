@@ -388,7 +388,7 @@ impl Model {
         self.active = active_window(&self.tasks, self.active, fg, host);
         (self.clock, self.date, self.long_date) = crate::clock::text();
         if self.appearance.clock_12h {
-            self.clock = twelve_hour(&self.clock);
+            self.clock = crate::clock::twelve_hour(&self.clock);
         }
     }
 }
@@ -420,18 +420,4 @@ pub(super) fn active_window(
         .iter()
         .find(|t| t.id == candidate && !t.minimized)
         .map_or(0, |t| t.id)
-}
-
-pub(super) fn twelve_hour(time: &str) -> String {
-    let Some((hour, minutes)) = time.split_once(':') else {
-        return time.into();
-    };
-    let Ok(hour) = hour.parse::<u32>() else {
-        return time.into();
-    };
-    format!(
-        "{}:{minutes} {}",
-        (hour + 11) % 12 + 1,
-        if hour < 12 { "AM" } else { "PM" }
-    )
 }
