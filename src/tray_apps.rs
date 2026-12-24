@@ -2,6 +2,9 @@
 //! The service browser is independent and works without Explorer.
 #[cfg_attr(target_os = "linux", path = "linux/tray_art.rs")]
 mod art;
+#[cfg(target_os = "linux")]
+#[path = "linux/tray_menu.rs"]
+mod menu;
 #[cfg_attr(target_os = "linux", path = "linux/tray_items.rs")]
 mod uia;
 
@@ -34,16 +37,44 @@ struct Tile {
 enum Reply {
     Icons(Result<Vec<(uia::Item, art::Artwork)>, String>),
     Activated(Result<(), String>),
+    /// Linux apps publish their menus for the tray to draw.
+    #[cfg(target_os = "linux")]
+    Menu(menu::Menu),
 }
 
 fn discover() -> Reply {
     Reply::Icons(uia::read().map(|items| {
-        let names = items
-            .iter()
-            .map(|item| item.name.clone())
-            .collect::<Vec<_>>();
-        items.into_iter().zip(art::icons(&names)).collect()
+        #[cfg(windows)]
+        let pictures = art::icons(
+            &items
+                .iter()
+                .map(|item| item.name.clone())
+                .collect::<Vec<_>>(),
+        );
+        #[cfg(target_os = "linux")]
+        let pictures = art::icons(&items);
+        items.into_iter().zip(pictures).collect()
     }))
+}
+
+#[cfg(windows)]
+fn activate(key: uia::Key, context: bool) -> Reply {
+    Reply::Activated(uia::act(&key, context))
+}
+
+#[cfg(target_os = "linux")]
+fn activate(key: uia::Key, context: bool) -> Reply {
+    match uia::act(&key, context) {
+        Ok(Some(menu)) => Reply::Menu(menu),
+        Ok(None) => Reply::Activated(Ok(())),
+        Err(message) => Reply::Activated(Err(message)),
+    }
+}
+
+/// Connects the tray when the taskbar starts, so that apps can find it.
+#[cfg(target_os = "linux")]
+pub fn start(ctx: &egui::Context) {
+    uia::start(ctx);
 }
 
 #[derive(Default)]
@@ -55,6 +86,11 @@ pub struct Flyout {
     activation: Option<Receiver<Reply>>,
     last_scan: Option<Instant>,
     error: Option<String>,
+    /// The open app menu, with the levels above it.
+    #[cfg(target_os = "linux")]
+    menus: Vec<menu::Menu>,
+    #[cfg(target_os = "linux")]
+    seen: u64,
 }
 
 fn run(ui: &Ui, work: impl FnOnce() -> Reply + Send + 'static) -> Receiver<Reply> {
@@ -112,6 +148,8 @@ impl Flyout {
                 }
                 Reply::Activated(Ok(())) => return Some(Action::Dismiss),
                 Reply::Activated(Err(message)) => self.error = Some(message),
+                #[cfg(target_os = "linux")]
+                Reply::Menu(menu) => self.menus.push(menu),
             }
         }
         None
@@ -176,6 +214,10 @@ impl Flyout {
         if capture && self.items.is_empty() {
             self.items = sample_icons();
         }
+        #[cfg(target_os = "linux")]
+        if !self.menus.is_empty() {
+            return self.menu(ui);
+        }
         let p = wiz_ui::palette(ui.ctx());
         let waiting = self.scan.is_some() || self.activation.is_some();
         let refresh = ui
@@ -209,6 +251,14 @@ impl Flyout {
             let delay = self.last_scan.map_or(Duration::ZERO, |last| {
                 REFRESH.saturating_sub(last.elapsed())
             });
+            // Linux apps report changes, so those show without waiting.
+            #[cfg(target_os = "linux")]
+            let delay = if self.seen == uia::generation() {
+                delay
+            } else {
+                self.seen = uia::generation();
+                Duration::ZERO
+            };
             if refresh || delay.is_zero() {
                 self.error = None;
                 self.scan = Some(run(ui, discover));
@@ -222,6 +272,11 @@ impl Flyout {
         if self.items.is_empty() {
             if self.scan.is_some() {
                 ui.spinner();
+            } else if cfg!(not(windows)) {
+                ui.colored_label(
+                    p.muted,
+                    "No running app has a tray icon. Select Services to see active services.",
+                );
             } else if shared {
                 ui.colored_label(p.muted, "No tray icons found. Open Windows tray, expand the hidden icons once, then try Refresh.");
             } else {
@@ -265,8 +320,41 @@ impl Flyout {
             && !ui.ctx().will_discard()
         {
             self.error = None;
-            self.activation = Some(run(ui, move || Reply::Activated(uia::act(&key, context))));
+            self.activation = Some(run(ui, move || activate(key, context)));
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn menu(&mut self, ui: &mut Ui) {
+        let Some(open) = self.menus.last() else {
+            return;
+        };
+        if let Some(message) = &self.error {
+            ui.colored_label(wiz_ui::palette(ui.ctx()).muted, message);
+        }
+        let Some(choice) = open.show(ui, self.activation.is_none()) else {
+            return;
+        };
+        if ui.ctx().will_discard() {
+            return;
+        }
+        let key = open.key.clone();
+        self.error = None;
+        match choice {
+            menu::Choice::Back => {
+                self.menus.pop();
+            }
+            menu::Choice::Open(id, title) => {
+                self.activation = Some(run(ui, move || match uia::menu(&key, id) {
+                    Ok(menu) => Reply::Menu(menu::Menu { title, ..menu }),
+                    Err(message) => Reply::Activated(Err(message)),
+                }));
+            }
+            menu::Choice::Click(id) => {
+                self.activation = Some(run(ui, move || Reply::Activated(uia::click(&key, id))));
+            }
+        }
+        ui.ctx().request_repaint();
     }
 
     pub fn sample_services(&mut self) {

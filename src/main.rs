@@ -54,6 +54,9 @@ mod sunset;
 mod surfaces;
 #[cfg_attr(target_os = "linux", path = "linux/tasks.rs")]
 mod tasks;
+#[cfg(target_os = "linux")]
+#[path = "linux/themed_icon.rs"]
+mod themed_icon;
 mod tray;
 mod tray_apps;
 #[cfg_attr(target_os = "linux", path = "linux/tray_guard.rs")]
@@ -470,6 +473,11 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             if mode == Mode::Bar && !host.reserved {
                 log("Appbar reservation unavailable, using work area.")
             }
+            #[cfg(target_os = "linux")]
+            if matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) && !verify && !capture {
+                tray_apps::start(&cc.egui_ctx);
+                notices::start(&cc.egui_ctx);
+            }
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();
             Ok(Box::new(App {
                 replacement,
@@ -794,7 +802,7 @@ impl App {
         self.action_serial = self.action_serial.wrapping_add(1);
         let menu_was_open = self.model.panel != Panel::Closed;
         match action {
-            Action::Notifications if self.model.shared => {
+            Action::Notifications if cfg!(windows) && self.model.shared => {
                 self.panel(Panel::Closed);
                 self.current.notices();
             }
@@ -1431,13 +1439,16 @@ impl App {
                 }
             }
         }
+        #[cfg(target_os = "linux")]
+        let banner = (!self.mode.background())
+            .then(|| notices::banners(&ctx, Rect::from_min_max(r.min, bar.right_top())))
+            .flatten();
         if self.mode.floating() {
-            self.host.shape(
-                self.model.panel,
-                popup,
-                ctx.pixels_per_point(),
-                native::tooltip_bounds(&ctx),
-            );
+            let extra = native::tooltip_bounds(&ctx);
+            #[cfg(target_os = "linux")]
+            let extra = extra.into_iter().chain(banner).reduce(Rect::union);
+            self.host
+                .shape(self.model.panel, popup, ctx.pixels_per_point(), extra);
             self.replacement.sync(
                 &self.host,
                 self.model.appearance.replace_taskbar,
