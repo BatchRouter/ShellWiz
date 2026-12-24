@@ -264,8 +264,11 @@ fn local_reference(name: &str) -> bool {
     if let Some(reference) = reference.strip_prefix('{') {
         return reference
             .strip_suffix('}')
-            .and_then(|reference| reference.split_once("?ms-resource:"))
-            .is_some_and(|(source, _)| package_name(source) || local_file(source));
+            .and_then(|reference| reference.split_once('?'))
+            .is_some_and(|(source, resource)| {
+                resource.trim_start().starts_with("ms-resource:")
+                    && (package_name(source) || local_file(source))
+            });
     }
     reference
         .split_once(',')
@@ -280,13 +283,15 @@ fn package_name(source: &str) -> bool {
 }
 
 fn local_file(path: &str) -> bool {
-    const ROOT: &str = "%SystemRoot%";
-    let path = match path.split_at_checked(ROOT.len()) {
-        Some((root, rest)) if root.eq_ignore_ascii_case(ROOT) => {
-            std::env::var("SystemRoot").unwrap_or_default() + rest
-        }
-        _ => path.to_owned(),
-    };
+    let path = ["%SystemRoot%", "%windir%"]
+        .iter()
+        .find_map(|root| {
+            let (start, rest) = path.split_at_checked(root.len())?;
+            start
+                .eq_ignore_ascii_case(root)
+                .then(|| std::env::var("SystemRoot").unwrap_or_default() + rest)
+        })
+        .unwrap_or_else(|| path.to_owned());
     // Windows expands any other variable after this check.
     !path.contains('%') && crate::tasks::local_icon_file(Path::new(&path)).is_some()
 }
@@ -373,6 +378,7 @@ mod tests {
             r"\??\UNC\server\share\names.pri",
             r"%LOGONSERVER%\share\names.pri",
             r"%SystemRoot%\%LOGONSERVER%\names.pri",
+            r"%windir%\%LOGONSERVER%\names.pri",
             "%SystemRoot%",
             "",
         ] {
@@ -389,9 +395,11 @@ mod tests {
         let windows = std::env::var("SystemRoot").unwrap();
         for name in [
             r"@%SystemRoot%\System32\kernel32.dll,-202".to_owned(),
+            r"@%windir%\System32\kernel32.dll,-202".to_owned(),
             format!(r"@{windows}\System32\kernel32.dll,-202"),
             format!(r"@{{{windows}\System32\kernel32.dll?ms-resource://Example/Name}}"),
             "@{Example_1.0.0.0_x64__test?ms-resource://Example/Resources/Name}".to_owned(),
+            "@{Example_1.0.0.0_x64__test? ms-resource://Example/Resources/Name}".to_owned(),
         ] {
             assert!(local_reference(&name), "{name}");
         }
