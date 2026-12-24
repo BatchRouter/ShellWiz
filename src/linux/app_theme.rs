@@ -71,9 +71,86 @@ fn write(theme: &Path, palette: &Palette) -> io::Result<()> {
         // Another session of the same user may be reading the old file.
         let draft = folder.join(format!(".gtk-{}.css", std::process::id()));
         fs::write(&draft, css(base, palette))?;
+        for (name, picture) in marks(palette) {
+            fs::write(folder.join(name), picture)?;
+        }
+        fs::write(folder.join(DARK), "@import url(\"gtk.css\");\n")?;
         fs::rename(draft, folder.join("gtk.css"))?;
     }
     Ok(())
+}
+
+/// Apps that ask for a dark window read this file instead.
+const DARK: &str = "gtk-dark.css";
+
+/// The marks on the window buttons, drawn as in wiz-ui: 10 pixels wide in a
+/// picture of 14.
+const MARKS: [(&str, &str); 4] = [
+    ("minimize", "M2 7H12"),
+    (
+        "maximize",
+        "M3.5 2h7a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-7a1.5 1.5 0 0 1-1.5-1.5v-7a1.5 1.5 0 0 1 1.5-1.5z",
+    ),
+    (
+        "restore",
+        "M3.5 4.5h4.5a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1-1.5 1.5h-4.5a1.5 1.5 0 0 1-1.5-1.5v-4.5a1.5 1.5 0 0 1 1.5-1.5zM4.5 2H12V9.5",
+    ),
+    ("close", "M2 2L12 12M12 2L2 12"),
+];
+
+fn mark_file(mark: &str, hovered: bool, scale: u32) -> String {
+    let state = if hovered { "-hover" } else { "" };
+    format!("{mark}{state}@{scale}.svg")
+}
+
+fn marks(palette: &Palette) -> Vec<(String, String)> {
+    let mut files = Vec::new();
+    for (mark, path) in MARKS {
+        for (hovered, scale) in [(false, 1), (false, 2), (true, 1), (true, 2)] {
+            let color = match (hovered, mark) {
+                (false, _) => palette.muted,
+                (true, "close") => Color32::WHITE,
+                (true, _) => palette.text,
+            };
+            let size = 14 * scale;
+            files.push((
+                mark_file(mark, hovered, scale),
+                format!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 14 14"><path d="{path}" fill="none" stroke="{}" stroke-width="1.2"/></svg>"#,
+                    hex(color)
+                ),
+            ));
+        }
+    }
+    files
+}
+
+/// Puts the marks on the buttons of a window.
+fn mark_rules() -> String {
+    let mut css = String::new();
+    for (mark, _) in MARKS {
+        // One button does both, and a window that fills the screen has a class.
+        let (window, button) = match mark {
+            "restore" => (".maximized ", "maximize"),
+            _ => ("", mark),
+        };
+        for hovered in [false, true] {
+            let state = if hovered { ":hover" } else { "" };
+            let _ = writeln!(
+                css,
+                "{window}button.titlebutton.{button}{state}, \
+                 {window}windowcontrols > button.{button}:not(.titlebutton){state} {{\n  \
+                 background-image: -gtk-scaled(url(\"{}\"), url(\"{}\"));\n}}",
+                mark_file(mark, hovered, 1),
+                mark_file(mark, hovered, 2),
+            );
+        }
+    }
+    css
+}
+
+fn hex(color: Color32) -> String {
+    format!("#{:02x}{:02x}{:02x}", color.r(), color.g(), color.b())
 }
 
 /// The settings that hold the theme on this desktop.
@@ -145,7 +222,12 @@ fn remove_old(themes: &Path, keep: [&str; 2]) {
         // Only what `write` made, so nothing else can be lost.
         for (folder, _) in BASES {
             let folder = theme.path().join(folder);
-            let _ = fs::remove_file(folder.join("gtk.css"));
+            for name in ["gtk.css".to_owned(), DARK.to_owned()]
+                .into_iter()
+                .chain(marks(&palette()).into_iter().map(|(name, _)| name))
+            {
+                let _ = fs::remove_file(folder.join(name));
+            }
             let _ = fs::remove_dir(folder);
         }
         let _ = fs::remove_dir(theme.path());
@@ -189,7 +271,6 @@ const BASES: [(&str, &str); 2] = [
 
 fn css(base: &str, palette: &Palette) -> String {
     let mut css = format!("@import url(\"resource:///org/gtk/libgtk/theme/{base}\");\n");
-    let hex = |color: Color32| format!("#{:02x}{:02x}{:02x}", color.r(), color.g(), color.b());
     for (names, color) in [
         ("wiz_bg theme_base_color content_view_bg", palette.bg),
         ("wiz_panel theme_bg_color", palette.panel),
@@ -206,7 +287,7 @@ fn css(base: &str, palette: &Palette) -> String {
             let _ = writeln!(css, "@define-color {name} {};", hex(color));
         }
     }
-    css + include_str!("app_theme.css")
+    css + include_str!("app_theme.css") + &mark_rules()
 }
 
 #[cfg(test)]
