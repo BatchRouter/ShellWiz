@@ -245,10 +245,21 @@ fn display_name(name: &str) -> Option<String> {
     if !name.starts_with('@') {
         return Some(name.to_owned());
     }
+    if names_network_path(name) {
+        return None;
+    }
     let mut buffer = [0; 1024];
     unsafe { SHLoadIndirectString(&HSTRING::from(name), &mut buffer, None) }.ok()?;
     let length = buffer.iter().position(|&unit| unit == 0)?;
     (length != 0).then(|| String::from_utf16_lossy(&buffer[..length]))
+}
+
+/// Any app can choose its session name, so a resource reference in it must not
+/// make Windows open a file on another computer.
+fn names_network_path(reference: &str) -> bool {
+    reference
+        .trim_start_matches(|c: char| c == '@' || c == '"' || c.is_whitespace())
+        .starts_with(['\\', '/'])
 }
 
 fn process_name(pid: u32) -> Option<String> {
@@ -318,6 +329,27 @@ fn write_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_names_cannot_load_resources_from_the_network() {
+        for name in [
+            r"@\\server\share\names.dll,-1",
+            r"@//server/share/names.dll,-1",
+            r"@ \\server\share\names.dll,-1",
+            "@\"\\\\server\\share\\names.dll\",-1",
+            r"@\\?\UNC\server\share\names.dll,-1",
+        ] {
+            assert!(names_network_path(name), "{name}");
+            assert_eq!(display_name(name), None, "{name}");
+        }
+        for name in [
+            r"@%SystemRoot%\System32\AudioSrv.Dll,-202",
+            r"@C:\Windows\System32\AudioSrv.Dll,-202",
+            "@{Example_1.0.0.0_x64__test?ms-resource://Example/Resources/Name}",
+        ] {
+            assert!(!names_network_path(name), "{name}");
+        }
+    }
 
     #[test]
     fn edits_keep_the_rendered_endpoint_and_session() {
