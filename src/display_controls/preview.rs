@@ -3,6 +3,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use eframe::egui::Context;
+use shellwiz::OS;
 
 use super::Mode;
 use super::native::{self, Change, ModeState, NativeMode, Screen, Target};
@@ -94,7 +95,9 @@ fn run_preview(
         native::set_mode(target, candidate, Change::Preview)?;
         let preview = native::snapshot()?;
         if !matches_preview(desktop, &preview, target, expected) {
-            return Err("Windows changed the display layout during the preview.".into());
+            return Err(format!(
+                "{OS} changed the display layout during the preview."
+            ));
         }
         report(Update::Active(deadline));
         let decision = decisions
@@ -180,7 +183,9 @@ fn restore(
         }
         native::set_mode(target, previous, Change::Restore)?;
         if native::state(&native::current_mode(target)?) != previous_state {
-            return Err("Windows did not report the previous mode after restoring it.".into());
+            return Err(format!(
+                "{OS} did not report the previous mode after restoring it."
+            ));
         }
         Ok(())
     };
@@ -199,7 +204,11 @@ fn restore_needed(
         return Ok(false);
     }
     if current != previewed || stored != saved {
-        return Err("Windows now reports different display settings.");
+        return Err(if cfg!(windows) {
+            "Windows now reports different display settings."
+        } else {
+            "The system now reports different display settings."
+        });
     }
     Ok(true)
 }

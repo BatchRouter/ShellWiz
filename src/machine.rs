@@ -1,10 +1,22 @@
-//! Device overview and a short list of system pages that still need Windows.
+//! Device overview and a short list of system pages that open outside ShellWiz.
 use crate::{displays, native};
 use eframe::egui::{self, Align2, Rect, Sense, Ui, Vec2, vec2};
 use wiz_ui::{Icon, fonts, icons, settings::settings_card};
 
 #[cfg_attr(target_os = "linux", path = "linux/machine.rs")]
 mod native_pages;
+
+/// Windows has every page. A Linux desktop has the ones it installed.
+#[cfg(windows)]
+fn external() -> &'static [native_pages::Links] {
+    native_pages::EXTERNAL
+}
+#[cfg(windows)]
+fn has_page(_id: &str) -> bool {
+    true
+}
+#[cfg(target_os = "linux")]
+use native_pages::{external, has_page};
 
 #[derive(Default)]
 pub struct Machine {
@@ -47,7 +59,16 @@ const TILES: &[(&str, &str, &str, &str)] = &[
         "Drive space and folders",
         "hard-drive",
     ),
-    ("shell", "Windows shell", "Startup and recovery", "settings"),
+    (
+        "shell",
+        if cfg!(windows) {
+            "Windows shell"
+        } else {
+            "Desktop shell"
+        },
+        "Startup and recovery",
+        "settings",
+    ),
     (
         "about",
         "About this PC",
@@ -206,7 +227,12 @@ impl Machine {
             }
         });
         self.display.show(ui);
-        if ui.button("Open Windows display settings").clicked() {
+        let label = if cfg!(windows) {
+            "Open Windows display settings"
+        } else {
+            "Open desktop display settings"
+        };
+        if has_page("display") && ui.button(label).clicked() {
             self.open("display");
         }
     }
@@ -241,7 +267,12 @@ impl Machine {
                 });
             });
         }
-        if ui.button("Open Windows storage settings").clicked() {
+        let label = if cfg!(windows) {
+            "Open Windows storage settings"
+        } else {
+            "Open disk usage"
+        };
+        if has_page("storagesense") && ui.button(label).clicked() {
             self.open("storagesense");
         }
     }
@@ -251,11 +282,17 @@ impl Machine {
     }
 
     fn handoffs(&mut self, ui: &mut Ui) {
-        ui.label("These controls still open in Windows Settings.");
-        for (group, links) in native_pages::EXTERNAL {
+        ui.label(if external().is_empty() {
+            "ShellWiz found no settings program for this desktop."
+        } else if cfg!(windows) {
+            "These controls still open in Windows Settings."
+        } else {
+            "These controls open in your desktop's settings."
+        });
+        for (group, links) in external() {
             settings_card(ui, group, None, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    for &(name, uri) in *links {
+                    for &(name, uri) in links.iter() {
                         if ui.button(name).clicked() {
                             self.open(uri);
                         }
