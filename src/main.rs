@@ -45,6 +45,9 @@ mod model;
 mod native;
 #[cfg(windows)]
 mod package_icon;
+#[cfg(target_os = "linux")]
+#[path = "linux/panel_guard.rs"]
+mod panel_guard;
 #[cfg(not(windows))]
 mod power_menu;
 #[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
@@ -275,6 +278,7 @@ fn dispatch() -> Result<(), String> {
             Mode::Current
         }
         Some("--files") => return browse(),
+        Some(panel_guard::OPTION) => return panel_guard::run(),
         Some("--display-bar") => Mode::Secondary,
         Some("--backdrop") => Mode::Backdrop(0, 0),
         Some("--preview" | "--compact" | "--render") => Mode::Preview,

@@ -8,8 +8,10 @@ Status: preview. It runs on Linux Mint 22.3 (X11). There is no release yet.
 
 | Mode | How to start | What you get |
 | --- | --- | --- |
-| Taskbar on your current desktop | Run `shellwiz` | The taskbar, Start and Settings on an X11 desktop. Your own desktop keeps running |
+| Taskbar on your current desktop | Run `shellwiz` | The taskbar, Start and Settings on an X11 desktop. On Cinnamon it takes the place of the bottom panel and the Super key |
 | ShellWiz session | Choose **ShellWiz** on the login screen | The whole desktop: wallpaper, taskbar, Start, tray, notifications and FileWiz |
+
+On Cinnamon the panel and its menu key come back when you exit ShellWiz, also after a crash. No Cinnamon setting is changed. Other desktops keep their panel, so move it away from the bottom edge first.
 
 Your usual desktop stays on the login screen, so you can always go back to it.
 
