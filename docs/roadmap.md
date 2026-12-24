@@ -57,7 +57,7 @@ Until H-06 is ready, other Linux apps get our colors, bar height and buttons thr
 | H-07 | Help for apps that draw their own bar | Settings lists the installed ones and changes only what the app itself offers a setting for | 4 |
 | H-08 | Matching bar colors for other apps on Windows 11 | First prove that the official call works on other apps' windows. Then the colors follow our theme, and return when turned off | 5 |
 | H-09 | Our header on macOS | Our apps look the same there, and full screen, the menu bar and keyboard control work | 5 |
-| H-10 | A header check that runs on every change | One command opens every app and compares the bars. A difference fails | 1 |
+| H-10 | A header check that runs on every change | One command opens every app and compares the bars. A difference fails | 0 |
 | H-11 | Our colors in Qt apps on Linux | A Qt app and a GTK app side by side have the same colors, bar height and buttons | 3 |
 | H-12 | One focus look | The window in use is easy to tell from the others, in the same way for every app | 4 |
 
@@ -83,7 +83,7 @@ Fast and quiet: most movements take 80 to 160 ms. All of them follow the one swi
 | M-14 | A calm bar in the middle for volume, brightness, Caps Lock and layout | It follows the keys without delay and never takes the focus | 2 |
 | M-15 | Windows open, close, and shrink into their taskbar button | Works for every app in our window manager | 4 |
 | M-16 | Workspaces slide, and follow the fingers on a touchpad | A half swipe can be taken back | 4 |
-| M-17 | Speed test for motion | No dropped frames on built-in graphics, and no drawing at all while nothing moves | 1 |
+| M-17 | Speed test for motion | No dropped frames on built-in graphics, and no drawing at all while nothing moves | 0 |
 
 ## 4. Taskbar
 
@@ -244,7 +244,7 @@ The password always keeps working. A key or finger is an extra way in.
 
 | No. | What | Done when | Wave |
 | --- | --- | --- | --- |
-| R-01 | Checks on Linux, Windows and macOS for every change | Build, tests and the picture tests | 1 |
+| R-01 | Checks on Linux, Windows and macOS for every change | Build, tests and the picture tests | 0 |
 | R-02 | Linux packages: deb, rpm, Arch and ExeWiz | A clean computer installs, starts and removes it without leftovers | 6 |
 | R-03 | The Wayland session as the main one | A normal day of work without falling back to X11 | 4 |
 | R-04 | Updates in the background, with a way back | A broken update returns to the last working one by itself | 6 |

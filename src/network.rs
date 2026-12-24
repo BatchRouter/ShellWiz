@@ -288,6 +288,7 @@ impl Network {
                                     interface.id,
                                     confirmation,
                                     enabled,
+                                    #[cfg(target_os = "linux")]
                                     flows,
                                     #[cfg(target_os = "linux")]
                                     &self.password,
@@ -563,7 +564,7 @@ fn wifi_card(
     interface: InterfaceId,
     confirmation: bool,
     enabled: bool,
-    flows: bool,
+    #[cfg(target_os = "linux")] flows: bool,
     #[cfg(target_os = "linux")] password: &native::PasswordField,
 ) -> Option<UiAction> {
     let p = wiz_ui::palette(ui.ctx());
