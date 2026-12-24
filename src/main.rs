@@ -7,6 +7,9 @@
 //! system has one file per system with the same functions, so a missing
 //! piece is a compile error. Windows keeps its files in place and Linux has
 //! its versions in `src/linux`.
+#[cfg(target_os = "linux")]
+#[path = "linux/app_theme.rs"]
+mod app_theme;
 mod art;
 #[cfg_attr(target_os = "linux", path = "linux/bars.rs")]
 mod bars;
@@ -265,6 +268,8 @@ fn dispatch() -> Result<(), String> {
     let arguments: Vec<_> = env::args().skip(1).collect();
     let mode = match arguments.first().map(String::as_str) {
         None | Some("--current") => Mode::Current,
+        Some("--manage-windows") => return session::manage_windows(),
+        Some("--sign-in") => return session::sign_in(&arguments[1..]),
         Some("--session") => {
             session::join();
             Mode::Current

@@ -2,7 +2,7 @@
 Type=Application
 Name=ShellWiz
 Comment=Sign in to the ShellWiz desktop
-Exec=cinnamon-session --session shellwiz
+Exec=shellwiz --sign-in
 TryExec=shellwiz
 Icon=shellwiz
 DesktopNames=X-Cinnamon

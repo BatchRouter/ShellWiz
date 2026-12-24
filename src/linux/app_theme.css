@@ -1,0 +1,125 @@
+
+/* Windows and their title bars. The sizes follow the header in wiz-ui. */
+window, .background, .background:backdrop, dialog, messagedialog, .dialog-vbox,
+.dialog-action-area {
+  background-color: @wiz_panel;
+  color: @wiz_text;
+}
+decoration {
+  border-radius: 0;
+  box-shadow: 0 0 0 1px @wiz_line, 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+headerbar, .titlebar, .titlebar:backdrop, headerbar:backdrop {
+  min-height: 40px;
+  padding: 0 8px;
+  border: none;
+  border-bottom: 1px solid @wiz_line;
+  border-radius: 0;
+  background: @wiz_bg;
+  box-shadow: none;
+  color: @wiz_text;
+  text-shadow: none;
+}
+headerbar .title, .titlebar .title { font-weight: 700; color: @wiz_text; }
+headerbar:backdrop .title, .titlebar:backdrop .title,
+headerbar .subtitle { color: @wiz_muted; }
+button.titlebutton, button.titlebutton:backdrop,
+windowcontrols > button:not(.titlebutton),
+windowcontrols > button:not(.titlebutton):backdrop {
+  min-width: 38px;
+  min-height: 32px;
+  margin: 0 1px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  color: @wiz_muted;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+}
+button.titlebutton:hover, windowcontrols > button:not(.titlebutton):hover {
+  background: @wiz_hover;
+  color: @wiz_text;
+}
+button.titlebutton.close:hover, windowcontrols > button.close:not(.titlebutton):hover {
+  background: #c8302c;
+  color: white;
+}
+windowcontrols > button > image { background: none; box-shadow: none; }
+
+/* Content */
+.view, .view:backdrop, .view text, .view text:backdrop, iconview, iconview:backdrop, textview text, textview text:backdrop,
+treeview.view, treeview.view:backdrop, list, list:backdrop, listview, columnview {
+  background-color: @wiz_bg;
+  color: @wiz_text;
+}
+toolbar, .toolbar, .primary-toolbar, menubar, statusbar, actionbar > revealer > box,
+.sidebar, placessidebar, stacksidebar, searchbar > revealer > box, notebook > header,
+toolbar:backdrop, menubar:backdrop, statusbar:backdrop, .sidebar:backdrop,
+notebook > header:backdrop {
+  border-color: @wiz_line;
+  background: @wiz_bg;
+  box-shadow: none;
+  color: @wiz_text;
+}
+menu, .menu, .context-menu, popover > contents, popover > arrow, popover.background {
+  border-color: @wiz_line;
+  background-color: @wiz_surface;
+  color: @wiz_text;
+}
+menuitem:hover, menubar > menuitem:hover, modelbutton:hover, row.activatable:hover {
+  background: @wiz_hover;
+  color: @wiz_text;
+}
+tooltip, tooltip.background { background-color: @wiz_surface; color: @wiz_text; }
+separator, paned > separator { background: @wiz_line; }
+frame > border, .frame, scrolledwindow.frame { border-color: @wiz_line; }
+
+/* Controls */
+button:not(.titlebutton), button:not(.titlebutton):backdrop, combobox > box > button,
+spinbutton, spinbutton:backdrop, entry, entry:backdrop {
+  border-color: @wiz_line;
+  background-image: none;
+  background-color: @wiz_surface;
+  box-shadow: none;
+  color: @wiz_text;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+}
+entry, entry:backdrop, spinbutton, spinbutton:backdrop { background-color: @wiz_bg; caret-color: @wiz_accent; }
+button:not(.titlebutton):hover { background-color: @wiz_hover; }
+button:not(.titlebutton):active, button:not(.titlebutton):checked {
+  background-color: @wiz_active;
+}
+button:not(.titlebutton):disabled { color: @wiz_muted; background-color: transparent; }
+button.flat:not(:hover):not(:checked):not(.titlebutton),
+button.flat:backdrop:not(:hover):not(:checked):not(.titlebutton) {
+  border-color: transparent;
+  background-color: transparent;
+}
+button.suggested-action:not(.titlebutton), button.suggested-action:not(.titlebutton):backdrop,
+button.default:not(.titlebutton), button.default:not(.titlebutton):backdrop {
+  border-color: @wiz_accent;
+  background-color: @wiz_accent;
+  color: @wiz_ink;
+}
+entry:focus, entry:focus-within, spinbutton:focus-within {
+  border-color: @wiz_accent;
+  outline-color: @wiz_accent;
+}
+selection, .view:selected, treeview.view:selected, iconview:selected, row:selected,
+textview text selection, entry selection, label selection {
+  background-color: @wiz_active;
+  color: @wiz_text;
+}
+check:checked, check:checked:backdrop, radio:checked, radio:checked:backdrop, switch:checked,
+switch:checked:backdrop, scale highlight, scale highlight:backdrop, progressbar progress,
+progressbar progress:backdrop, levelbar > trough > block.filled {
+  border-color: @wiz_accent;
+  background-image: none;
+  background-color: @wiz_accent;
+  color: @wiz_ink;
+}
+scrollbar { border-color: @wiz_line; background-color: @wiz_bg; }
+link, button.link, *:link { color: @wiz_accent; }

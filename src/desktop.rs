@@ -699,36 +699,31 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
     let right = rect.right() - 20.;
     let top = rect.top() + 19.;
     let pos = |n: f32| pos2(x, top + n);
-    let mark = Rect::from_min_size(pos(-4.), Vec2::splat(32.));
-    wiz_ui::mark::paint(&p, mark, Product::ShellWiz);
-    p.text(
-        pos2(mark.right() + 8.0, top),
-        Align2::LEFT_TOP,
-        "ShellWiz Settings",
-        font(&ctx, 23., BRAND),
-        colors().text,
-    );
-    if let Some((message, _)) = &m.status {
-        let label = p.with_clip_rect(Rect::from_min_max(
-            pos2(x + 268., top),
-            pos2(right, top + 36.),
-        ));
-        label.text(
-            pos2(x + 268., top + 12.),
-            Align2::LEFT_CENTER,
-            message,
-            font(&ctx, 12., REGULAR),
-            colors().muted,
-        );
-    } else {
-        p.text(
-            pos2(right, top + 12.),
-            Align2::RIGHT_CENTER,
-            "Ctrl+F   Search settings",
-            font(&ctx, 12., REGULAR),
-            colors().muted,
-        );
-    }
+    let hint = m
+        .status
+        .as_ref()
+        .map_or("Ctrl+F   Search settings", |(message, _)| message);
+    wiz_ui::Header::new(Product::ShellWiz)
+        .window()
+        .show_inside(ui, |bar| {
+            bar.leading(|ui| {
+                ui.label(
+                    egui::RichText::new("Settings")
+                        .font(font(&ctx, 14., LABEL))
+                        .color(colors().text),
+                )
+            });
+            bar.trailing(|ui| {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(hint)
+                            .font(font(&ctx, 12., REGULAR))
+                            .color(colors().muted),
+                    )
+                    .truncate(),
+                )
+            });
+        });
     let before = m.appearance;
     let old_wallpaper = m.theme;
     let old_indexed = m.indexed;

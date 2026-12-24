@@ -2,10 +2,15 @@
 //!
 //! The session manager starts the window manager and ShellWiz, keeps both
 //! running and handles sign-out. See `packaging/linux`.
-use crate::{bars, native, power_menu::Power};
-use std::sync::{
-    Once,
-    atomic::{AtomicBool, Ordering},
+use crate::{app_theme, bars, native, power_menu::Power};
+use std::{
+    collections::HashMap,
+    os::unix::process::CommandExt,
+    process::Command,
+    sync::{
+        Once,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use zbus::{
     blocking::{Connection, Proxy},
@@ -17,6 +22,52 @@ const STARTUP_ID: &str = "DESKTOP_AUTOSTART_ID";
 
 static OWN: AtomicBool = AtomicBool::new(false);
 static ENDING: AtomicBool = AtomicBool::new(false);
+
+/// Turns this process into the session manager. Returns only when that fails.
+pub fn sign_in(arguments: &[String]) -> Result<(), String> {
+    let mut manager = Command::new("cinnamon-session");
+    manager.args(["--session", "shellwiz"]).args(arguments);
+    if std::env::var_os(app_theme::VARIABLE).is_none() {
+        // Nobody should be kept from signing in by a color.
+        match app_theme::save() {
+            Ok(()) => drop(manager.env(app_theme::VARIABLE, app_theme::NAME)),
+            Err(error) => crate::log(&format!("Theme for other apps: {error}")),
+        }
+    }
+    Err(format!("Starting cinnamon-session: {}", manager.exec()))
+}
+
+/// Turns this process into the window manager. Returns only when that fails.
+pub fn manage_windows() -> Result<(), String> {
+    let mut manager = Command::new("muffin");
+    match app_theme::title_bars() {
+        Ok(folder) => drop(manager.env("XDG_DATA_HOME", folder)),
+        Err(error) => crate::log(&format!("Theme for title bars: {error}")),
+    }
+    Err(format!("Starting muffin: {}", manager.exec()))
+}
+
+/// The session manager shares its environment with services that can outlive
+/// the session. Without this, they could open apps with the ShellWiz theme in
+/// the next desktop.
+fn withdraw_theme(bus: &Connection) -> zbus::Result<()> {
+    if std::env::var(app_theme::VARIABLE).as_deref() != Ok(app_theme::NAME) {
+        return Ok(());
+    }
+    const BUS: &str = "org.freedesktop.DBus";
+    const SYSTEMD: &str = "org.freedesktop.systemd1";
+    Proxy::new(bus, BUS, "/org/freedesktop/DBus", BUS)?.call::<_, _, ()>(
+        "UpdateActivationEnvironment",
+        &HashMap::from([(app_theme::VARIABLE, "")]),
+    )?;
+    Proxy::new(
+        bus,
+        SYSTEMD,
+        "/org/freedesktop/systemd1",
+        "org.freedesktop.systemd1.Manager",
+    )?
+    .call("UnsetEnvironment", &[app_theme::VARIABLE].as_slice())
+}
 
 /// Marks this process as the taskbar of its own session.
 pub fn join() {
@@ -67,6 +118,9 @@ fn follow() -> zbus::Result<()> {
             }
             Some("Stop") => {
                 ENDING.store(true, Ordering::Release);
+                if let Err(error) = withdraw_theme(&bus) {
+                    crate::log(&format!("Theme for other apps: {error}"));
+                }
                 native::request(bars::EXIT as i32);
                 native::wake();
             }

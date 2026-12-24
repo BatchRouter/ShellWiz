@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=ShellWiz window manager
-Exec=muffin
+Exec=shellwiz --manage-windows
 TryExec=muffin
 NoDisplay=true
 StartupNotify=false

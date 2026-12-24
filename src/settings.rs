@@ -100,9 +100,8 @@ impl Center {
                     (area.y - 96.).clamp(450., 724.),
                 );
                 let offset = (area - size) * 0.5;
-                egui::ViewportBuilder::default()
+                wiz_ui::frameless(egui::ViewportBuilder::default())
                     .with_title(TITLE)
-                    .with_decorations(true)
                     .with_taskbar(true)
                     .with_resizable(true)
                     .with_min_inner_size([632., 438.])
