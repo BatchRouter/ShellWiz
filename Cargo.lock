@@ -1009,8 +1009,8 @@ dependencies = [
 
 [[package]]
 name = "filewiz"
-version = "0.1.3"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=7755e10404007661454484d0b713881d16284891#7755e10404007661454484d0b713881d16284891"
+version = "0.1.4"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=7703758a48a800ef936cd509a4c10143834104ea#7703758a48a800ef936cd509a4c10143834104ea"
 dependencies = [
  "eframe",
  "image",
