@@ -4,7 +4,7 @@ use std::io::Read;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::fs::MetadataExt;
 use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::process::{Command, Stdio};
 use std::ptr::{null, null_mut};
 use std::sync::mpsc;
@@ -13,16 +13,21 @@ use std::time::{Duration, Instant};
 
 pub use crate::entry::{Entry, Kind};
 use serde::Deserialize;
-use windows_sys::Win32::Foundation::{ERROR_ELEVATION_REQUIRED, RPC_E_CHANGED_MODE};
+use windows_sys::Win32::Foundation::{
+    ERROR_ACCESS_DENIED, ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED, ERROR_FILE_NOT_FOUND,
+    ERROR_NO_ASSOCIATION, ERROR_PATH_NOT_FOUND, GetLastError, RPC_E_CHANGED_MODE,
+};
 use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 use windows_sys::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows_sys::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows_sys::Win32::UI::Shell::{
     FOLDERID_CommonPrograms, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads,
     FOLDERID_LocalAppData, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_Programs,
-    FOLDERID_System, FOLDERID_Videos, FOLDERID_Windows, SHGetKnownFolderPath, ShellExecuteW,
+    FOLDERID_System, FOLDERID_Videos, FOLDERID_Windows, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST,
+    SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHGetKnownFolderPath, SHParseDisplayName, ShellExecuteExW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows_sys::core::GUID;
@@ -242,9 +247,99 @@ pub fn launch(entry: &Entry) -> Result<(), String> {
     })
 }
 
+/// Only known apps start without the shell. A file found by search can be a
+/// download, and Windows checks those only when the shell opens them.
+fn starts_directly(entry: &Entry) -> bool {
+    entry.kind == Kind::App
+        && entry.path.is_absolute()
+        && entry
+            .path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+}
+
+/// One shell item, named exactly. Given a path, Windows Shell can prefer a program, so opening
+/// `Report` could run `Report.exe` beside it. An ID list names only an item that exists.
+struct ShellItem(*mut ITEMIDLIST);
+
+impl ShellItem {
+    /// COM must be initialized. The error is a Windows error code.
+    fn new(path: &Path) -> Result<Self, u32> {
+        let path: Vec<u16> = shell_path(path)
+            .as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect();
+        let mut item = null_mut();
+        let status =
+            unsafe { SHParseDisplayName(path.as_ptr(), null_mut(), &mut item, 0, null_mut()) };
+        let item = Self(item);
+        if status < 0 || item.0.is_null() {
+            let status = status as u32;
+            // 0x8007xxxx carries a plain Windows error.
+            return Err(if status >> 16 == 0x8007 {
+                status & 0xFFFF
+            } else {
+                status
+            });
+        }
+        Ok(item)
+    }
+}
+
+impl Drop for ShellItem {
+    fn drop(&mut self) {
+        unsafe { CoTaskMemFree(self.0.cast()) };
+    }
+}
+
+/// The shell parser does not take `/`, `..` or the `\\?\` prefix.
+fn shell_path(path: &Path) -> PathBuf {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut parts = path.components();
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return path;
+    };
+    let mut plain = std::ffi::OsString::new();
+    match prefix.kind() {
+        Prefix::VerbatimDisk(drive) => plain.push(format!("{}:", char::from(drive))),
+        Prefix::VerbatimUNC(server, share) => {
+            plain.push(r"\\");
+            plain.push(server);
+            plain.push(r"\");
+            plain.push(share);
+        }
+        _ => return path,
+    }
+    plain.push(parts.as_path());
+    plain.into()
+}
+
+/// COM must be initialized. The error is a Windows error code.
+fn open_item(path: &Path, parameters: *const u16) -> Result<(), u32> {
+    let item = ShellItem::new(path)?;
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        // The calling thread can end right after this, and the app shows errors itself.
+        fMask: SEE_MASK_IDLIST | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        lpVerb: windows_sys::core::w!("open"),
+        lpParameters: parameters,
+        nShow: SW_SHOWNORMAL,
+        lpIDList: item.0.cast(),
+        ..Default::default()
+    };
+    if unsafe { ShellExecuteExW(&mut info) } != 0 {
+        return Ok(());
+    }
+    match unsafe { GetLastError() } {
+        // The user chose Cancel in a Windows prompt.
+        ERROR_CANCELLED => Ok(()),
+        code => Err(code),
+    }
+}
+
 fn launch_entry(entry: &Entry) -> Result<(), String> {
-    let mut path: Vec<u16> = entry.path.as_os_str().encode_wide().collect();
-    if !valid_path(entry) || path.contains(&0) {
+    if !valid_path(entry) || entry.path.as_os_str().encode_wide().any(|unit| unit == 0) {
         return Err("The selected item has an invalid path.".into());
     }
     let arguments = if entry.kind == Kind::App {
@@ -252,19 +347,8 @@ fn launch_entry(entry: &Entry) -> Result<(), String> {
     } else {
         &[]
     };
-    if entry.path.is_absolute()
-        && entry.kind != Kind::Folder
-        && entry
-            .path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-    {
-        let mut command = if entry.kind == Kind::App {
-            desktop_command(&entry.path)
-        } else {
-            Command::new(&entry.path)
-        };
-        match command.spawn() {
+    if starts_directly(entry) {
+        match desktop_command(&entry.path).spawn() {
             Ok(_) => return Ok(()),
             Err(error) if error.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED as i32) => {}
             Err(error) => {
@@ -274,7 +358,6 @@ fn launch_entry(entry: &Entry) -> Result<(), String> {
             }
         }
     }
-    path.push(0);
 
     // ShellExecute can delegate to COM shell extensions.
     let initialized = unsafe {
@@ -299,32 +382,26 @@ fn launch_entry(entry: &Entry) -> Result<(), String> {
         return result
             .map_err(|error| format!("Windows could not activate the selected app ({error})."));
     }
-    let open = [b'o' as u16, b'p' as u16, b'e' as u16, b'n' as u16, 0];
     let parameters = if arguments.is_empty() {
         null()
     } else {
         windows_sys::core::w!("desktop")
     };
-    let result = unsafe {
-        ShellExecuteW(
-            null_mut(),
-            open.as_ptr(),
-            path.as_ptr(),
-            parameters,
-            null(),
-            SW_SHOWNORMAL,
-        )
-    } as isize;
+    let result = open_item(&entry.path, parameters);
     if initialized >= 0 {
         unsafe { CoUninitialize() };
     }
     match result {
-        33.. => Ok(()),
-        2 | 3 => Err("Windows could not find the selected item.".into()),
-        5 => Err("Windows denied access to the selected item.".into()),
-        31 => Err("Windows has no default app for the selected item.".into()),
-        code => Err(format!(
-            "Windows could not open the selected item (error {code})."
+        Ok(()) => Ok(()),
+        Err(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND) => {
+            Err("Windows could not find the selected item.".into())
+        }
+        Err(ERROR_ACCESS_DENIED) => Err("Windows denied access to the selected item.".into()),
+        Err(ERROR_NO_ASSOCIATION) => {
+            Err("Windows has no default app for the selected item.".into())
+        }
+        Err(code) => Err(format!(
+            "Windows could not open the selected item (0x{code:08X})."
         )),
     }
 }
@@ -779,6 +856,7 @@ fn packaged_apps() -> Vec<(String, PathBuf)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows_sys::Win32::UI::Shell::SHGetPathFromIDListW;
 
     struct ManagedFixture(PathBuf);
 
@@ -916,6 +994,70 @@ mod tests {
         let cli = newer.join("srw.exe");
         fs::write(&cli, b"fixture").unwrap();
         assert_eq!(managed_searchwiz_cli(&fixture.0), Some(cli));
+    }
+
+    #[test]
+    fn executables_found_as_files_open_through_the_shell() {
+        let mut entry = Entry {
+            label: "Example.EXE".into(),
+            kind: Kind::App,
+            path: r"C:\Downloads\Example.EXE".into(),
+        };
+        assert!(starts_directly(&entry));
+        entry.kind = Kind::File;
+        assert!(!starts_directly(&entry));
+        entry.kind = Kind::Folder;
+        assert!(!starts_directly(&entry));
+        entry.kind = Kind::App;
+        entry.path = r"C:\Menu\Example.lnk".into();
+        assert!(!starts_directly(&entry));
+    }
+
+    fn item_path(path: &Path) -> std::ffi::OsString {
+        let item = ShellItem::new(path).unwrap();
+        let mut buffer = [0; 260];
+        assert_ne!(
+            unsafe { SHGetPathFromIDListW(item.0, buffer.as_mut_ptr()) },
+            0
+        );
+        let length = buffer.iter().position(|&unit| unit == 0).unwrap();
+        std::ffi::OsString::from_wide(&buffer[..length])
+    }
+
+    #[test]
+    fn shell_items_name_the_exact_file_or_folder() {
+        let fixture = ManagedFixture::new();
+        // The temporary folder can have a short name, which the shell expands.
+        let root = fs::canonicalize(&fixture.0).unwrap();
+        fs::create_dir(root.join("Report")).unwrap();
+        for name in ["Report.exe", "README", "README.exe", "Gone.exe"] {
+            fs::write(root.join(name), b"fixture").unwrap();
+        }
+        unsafe { CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) };
+        let items = ["Report", "Report.exe", "README", "README.exe"].map(|name| {
+            let path = root.join(name);
+            (item_path(&path), shell_path(&path))
+        });
+        let missing = ShellItem::new(&root.join("Gone")).is_err();
+        unsafe { CoUninitialize() };
+        for (item, path) in items {
+            assert_eq!(item, path.as_os_str());
+        }
+        assert!(missing);
+    }
+
+    #[test]
+    fn shell_paths_are_plain_windows_paths() {
+        for (path, plain) in [
+            (r"C:\Files\README", r"C:\Files\README"),
+            ("C:/Files/./Old/../README", r"C:\Files\README"),
+            (r"\\?\C:\Files\README", r"C:\Files\README"),
+            (r"\\?\C:\", r"C:\"),
+            (r"\\server\share\README", r"\\server\share\README"),
+            (r"\\?\UNC\server\share\README", r"\\server\share\README"),
+        ] {
+            assert_eq!(shell_path(Path::new(path)).as_os_str(), plain);
+        }
     }
 
     #[test]
