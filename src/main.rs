@@ -27,6 +27,9 @@ mod settings;
 mod snap;
 #[cfg(windows)]
 mod snap_pref;
+#[cfg(target_os = "linux")]
+#[path = "linux/sound.rs"]
+mod sound;
 mod system_controls;
 #[cfg(windows)]
 use shellwiz::files;
