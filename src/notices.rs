@@ -1,23 +1,56 @@
-//! The shared desktop uses Windows Notification Center. Without Explorer
+//! On Windows the shared desktop uses Notification Center. Without Explorer
 //! keep ShellWiz feedback local to this session, without reading app toasts.
-use eframe::egui::{self, RichText, Ui};
+//! On Linux this panel also holds app notifications.
+#[cfg(target_os = "linux")]
+#[path = "linux/banners.rs"]
+mod cards;
+#[cfg(target_os = "linux")]
+#[path = "linux/notify.rs"]
+mod server;
+#[cfg(target_os = "linux")]
+pub use {
+    cards::banners,
+    server::{plain, start},
+};
+
+#[cfg(windows)]
+use eframe::egui::RichText;
+use eframe::egui::{self, Ui};
 use std::collections::VecDeque;
+#[cfg(windows)]
 use wiz_ui::fonts;
 
+struct Line {
+    message: String,
+    time: String,
+    #[cfg(target_os = "linux")]
+    order: u64,
+}
+
 #[derive(Default)]
-pub struct History(VecDeque<(String, String)>);
+pub struct History(VecDeque<Line>);
 impl History {
     pub fn push(&mut self, message: &str, time: &str) {
         if self
             .0
             .front()
-            .is_some_and(|(m, t)| m == message && t == time)
+            .is_some_and(|line| line.message == message && line.time == time)
         {
             return;
         }
-        self.0.push_front((message.into(), time.into()));
+        self.0.push_front(Line {
+            message: message.into(),
+            time: time.into(),
+            #[cfg(target_os = "linux")]
+            order: server::order(),
+        });
         self.0.truncate(40);
     }
+    #[cfg(target_os = "linux")]
+    pub fn show(&mut self, ui: &mut Ui) {
+        cards::panel(ui, &mut self.0);
+    }
+    #[cfg(windows)]
     pub fn show(&mut self, ui: &mut Ui) {
         let p = wiz_ui::palette(ui.ctx());
         gui_background(ui);
@@ -63,7 +96,7 @@ impl History {
                 .max_height(bounds.height() - 66.)
                 .show(ui, |ui| {
                     let mut remove = None;
-                    for (i, (message, time)) in self.0.iter().enumerate() {
+                    for (i, Line { message, time }) in self.0.iter().enumerate() {
                         egui::Frame::NONE
                             .fill(p.panel)
                             .corner_radius(8)
@@ -116,7 +149,7 @@ mod tests {
         }
         h.push("49", "11:15");
         assert_eq!(h.0.len(), 40);
-        assert_eq!(h.0[0].0, "49");
-        assert_eq!(h.0[39].0, "10");
+        assert_eq!(h.0[0].message, "49");
+        assert_eq!(h.0[39].message, "10");
     }
 }
