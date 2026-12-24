@@ -44,7 +44,7 @@ mod package_icon;
 #[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
 mod replacement;
 mod services;
-#[cfg(windows)]
+#[cfg_attr(target_os = "linux", path = "linux/session.rs")]
 mod session;
 #[cfg_attr(target_os = "linux", path = "linux/show_desktop.rs")]
 mod show_desktop;
@@ -253,7 +253,12 @@ fn dispatch() -> Result<(), String> {
     let arguments: Vec<_> = env::args().skip(1).collect();
     let mode = match arguments.first().map(String::as_str) {
         None | Some("--current") => Mode::Current,
+        Some("--session") => {
+            session::join();
+            Mode::Current
+        }
         Some("--display-bar") => Mode::Secondary,
+        Some("--backdrop") => Mode::Backdrop(0, 0),
         Some("--preview" | "--compact" | "--render") => Mode::Preview,
         Some(_) => return current::remote(&arguments),
     };
@@ -334,6 +339,10 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             .with_window_level(egui::WindowLevel::AlwaysOnBottom)
             .with_taskbar(false)
             .with_active(false);
+        #[cfg(target_os = "linux")]
+        {
+            viewport = viewport.with_window_type(egui::X11WindowType::Desktop);
+        }
         "ShellWiz Desktop"
     } else {
         let size = if compact {
@@ -392,15 +401,13 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 (mode.overlay() && !standalone) || mode == Mode::Keys,
                 display,
             );
+            #[cfg(windows)]
             if let Mode::Backdrop(parent, pid) = mode {
                 if !native::alive(parent, pid) {
                     return Err("Lost the ShellWiz taskbar before desktop registration.".into());
                 }
-                #[cfg(windows)]
-                {
-                    native::claim_desktop(hwnd)?;
-                    log("Registered ShellWiz as the Windows shell desktop window");
-                }
+                native::claim_desktop(hwnd)?;
+                log("Registered ShellWiz as the Windows shell desktop window");
             }
             #[cfg(windows)]
             if mode == Mode::Shell && !verify {
@@ -874,6 +881,12 @@ impl App {
                     .as_ref()
                     .is_some_and(|bars| bars.forward(bars::EXIT))
                 {
+                    #[cfg(target_os = "linux")]
+                    if session::own() && !session::ending() {
+                        self.panel(Panel::Closed);
+                        session::sign_out();
+                        return;
+                    }
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             }
@@ -1015,6 +1028,21 @@ impl App {
             Key::SnapRight => self.snap_window(snap::Command::Right),
             Key::Maximize => self.snap_window(snap::Command::Maximize),
             Key::Restore => self.snap_window(snap::Command::Restore),
+        }
+    }
+    /// Keeps the taskbar's settings and the wallpaper process in step.
+    #[cfg(target_os = "linux")]
+    fn handle_background(&mut self, _ctx: &egui::Context) {
+        if self.mode.background() {
+            self.host.cover_desktop();
+            if let Some(look) = native::desktop_look() {
+                self.model.theme = self.model.appearance.apply_wallpaper_message(look);
+            }
+        } else if session::own() && self.mode == Mode::Current {
+            native::set_desktop_look(self.model.appearance.wallpaper_message(self.model.theme));
+            if self.host.placed() {
+                session::ready();
+            }
         }
     }
     #[cfg(windows)]
@@ -1232,7 +1260,7 @@ impl App {
             }
             4 if self.mode == Mode::Shell => self.action(Action::MinimizeAll, &ctx),
             6 if self.mode == Mode::Shell => self.open_settings(&ctx, None),
-            t @ 0x100..=0x13f if self.mode.background() => {
+            t @ 0x100..=0x17f if self.mode.background() => {
                 self.model.theme = self.model.appearance.apply_wallpaper_message(t as usize);
             }
             _ => {}
@@ -1427,8 +1455,7 @@ impl App {
         {
             self.action(a, &ctx);
         }
-        #[cfg(windows)]
-        if self.mode.session() {
+        if self.mode.session() || cfg!(target_os = "linux") {
             self.handle_background(&ctx)
         }
         #[cfg(windows)]

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ShellWiz window manager
+Exec=muffin
+TryExec=muffin
+NoDisplay=true
+StartupNotify=false
+X-GNOME-Autostart-Phase=WindowManager
+X-GNOME-Autostart-Notify=true
+X-GNOME-AutoRestart=true

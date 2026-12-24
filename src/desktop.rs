@@ -282,7 +282,9 @@ impl Desktop {
             pos2(left, bounds.bottom() - inset - 37.),
             vec2(if background { 256. } else { 194. }, 37.),
         );
-        if background {
+        if background && cfg!(not(windows)) {
+            // Signing out is in Start.
+        } else if background {
             p.text(
                 button.left_center(),
                 Align2::LEFT_CENTER,
@@ -485,7 +487,13 @@ pub fn shortcuts(ui: &mut Ui, data: &View<'_>) -> Option<Action> {
         }
     }
 
-    let (label, icon, hint) = if data.session {
+    #[cfg(target_os = "linux")]
+    let own_session = crate::session::own();
+    #[cfg(not(target_os = "linux"))]
+    let own_session = false;
+    let (label, icon, hint) = if own_session {
+        ("Sign out", Icon::Back, None)
+    } else if data.session {
         ("Return to Windows", Icon::Back, Some("Ctrl+Alt+F11"))
     } else if data.shared {
         ("Exit ShellWiz", Icon::Close, Some("Show Windows taskbar"))

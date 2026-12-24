@@ -11,6 +11,7 @@ use std::{
 
 const HELP: &str = "\
 shellwiz                    Start the taskbar
+shellwiz --session          Start it as the whole desktop, from the login screen
 shellwiz --preview          Try ShellWiz in a window
 
 With the taskbar running:
@@ -178,6 +179,25 @@ pub fn remote(arguments: &[String]) -> Result<(), String> {
     } else {
         Err("The running taskbar has a different version. Restart it.".into())
     }
+}
+
+/// Sends a request to the primary taskbar from another ShellWiz process.
+pub fn forward(code: usize) {
+    let command: &[&str] = match code {
+        2 => &["--settings"],
+        9 => &["--settings", "network"],
+        10 => &["--settings", "sound"],
+        crate::bars::EXIT => &["--exit"],
+        crate::bars::SHOW_DESKTOP => &["--show-desktop"],
+        _ => return,
+    };
+    let command: Vec<String> = command.iter().map(|word| (*word).into()).collect();
+    // The answer can take a moment, so do not wait for it while drawing.
+    std::thread::spawn(move || {
+        if let Err(error) = remote(&command) {
+            crate::log(&error);
+        }
+    });
 }
 
 pub fn multitasking() -> Result<(), String> {

@@ -3,7 +3,7 @@
 use crate::{
     current,
     displays::{self, Display},
-    native,
+    native, session,
 };
 use std::{
     os::unix::process::CommandExt,
@@ -18,16 +18,17 @@ pub const SHOW_DESKTOP: usize = 8;
 pub const STANDALONE_FLAG: &str = "--standalone-bar";
 pub const OVERLAY_FLAG: &str = "--overlay";
 
-struct Bar {
-    device: String,
+/// A taskbar on another screen, or the wallpaper.
+struct Helper {
+    arguments: Vec<String>,
     process: Child,
 }
 
 pub struct Bars {
     /// The screen of a secondary taskbar. None on the primary one.
     device: Option<String>,
-    children: Vec<Bar>,
-    retry: Vec<(String, Instant)>,
+    children: Vec<Helper>,
+    retry: Vec<(Vec<String>, Instant)>,
     next: Instant,
 }
 
@@ -70,17 +71,7 @@ impl Bars {
         if self.device.is_none() {
             return false;
         }
-        let command = match action {
-            EXIT => "--exit",
-            SHOW_DESKTOP => "--show-desktop",
-            _ => return true,
-        };
-        // The answer can take a moment, so do not wait for it while drawing.
-        std::thread::spawn(move || {
-            if let Err(error) = current::remote(&[command.into()]) {
-                crate::log(&error);
-            }
-        });
+        current::forward(action);
         true
     }
 
@@ -103,32 +94,31 @@ impl Bars {
             return true;
         }
         self.retry.retain(|(_, until)| *until > now);
-        self.children.retain_mut(|bar| {
-            let Ok(Some(status)) = bar.process.try_wait() else {
+        self.children.retain_mut(|helper| {
+            let Ok(Some(status)) = helper.process.try_wait() else {
                 return true;
             };
             // A bar leaves by itself when its screen is unplugged. Only a
             // failure has to wait before the next attempt.
             if !status.success() {
-                self.retry.push((bar.device.clone(), now + RETRY));
+                self.retry.push((helper.arguments.clone(), now + RETRY));
             }
             false
         });
-        for display in displays.iter().filter(|display| !display.primary) {
-            let device = &display.device;
-            if self.children.iter().any(|bar| bar.device == *device)
-                || self.retry.iter().any(|(failed, _)| failed == device)
+        for arguments in helpers(&displays, session::own()) {
+            if self
+                .children
+                .iter()
+                .any(|child| child.arguments == arguments)
+                || self.retry.iter().any(|(failed, _)| *failed == arguments)
             {
                 continue;
             }
-            match start(device) {
-                Ok(process) => self.children.push(Bar {
-                    device: device.clone(),
-                    process,
-                }),
+            match start(&arguments) {
+                Ok(process) => self.children.push(Helper { arguments, process }),
                 Err(error) => {
-                    self.retry.push((device.clone(), now + RETRY));
-                    crate::log(&format!("Starting a secondary taskbar: {error}"));
+                    crate::log(&format!("Starting {}: {error}", arguments.join(" ")));
+                    self.retry.push((arguments, now + RETRY));
                 }
             }
         }
@@ -136,9 +126,19 @@ impl Bars {
     }
 }
 
-fn start(device: &str) -> std::io::Result<Child> {
+/// What the primary taskbar has to keep running.
+fn helpers(displays: &[Display], own_session: bool) -> Vec<Vec<String>> {
+    displays
+        .iter()
+        .filter(|display| !display.primary)
+        .map(|display| vec!["--display-bar".into(), display.device.clone()])
+        .chain(own_session.then(|| vec!["--backdrop".into()]))
+        .collect()
+}
+
+fn start(arguments: &[String]) -> std::io::Result<Child> {
     let mut command = Command::new(std::env::current_exe()?);
-    command.args(["--display-bar", device]);
+    command.args(arguments);
     let parent = std::process::id();
     // The kernel closes the extra bars if this process crashes.
     unsafe {
@@ -157,10 +157,10 @@ fn start(device: &str) -> std::io::Result<Child> {
 
 impl Drop for Bars {
     fn drop(&mut self) {
-        for bar in &mut self.children {
-            // These are ShellWiz's own processes and have no children to lose.
-            let _ = bar.process.kill();
-            let _ = bar.process.wait();
+        for helper in &mut self.children {
+            // These are ShellWiz's own processes and have nothing to save.
+            let _ = helper.process.kill();
+            let _ = helper.process.wait();
         }
     }
 }
@@ -190,5 +190,7 @@ mod tests {
         // It became the primary display, which already has a bar.
         assert!(bars(Some("eDP-1")).own(&screens).is_none());
         assert!(bars(Some("DP-3")).own(&screens).is_none());
+        assert_eq!(helpers(&screens, false), [["--display-bar", "HDMI-1"]]);
+        assert_eq!(helpers(&screens, true).last().unwrap(), &["--backdrop"]);
     }
 }

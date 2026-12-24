@@ -174,7 +174,29 @@ pub fn win_start_requested() -> bool {
     false
 }
 
-pub fn notify(_window: isize, _code: usize) {}
+/// Passes a request to the taskbar process from another ShellWiz window.
+pub fn notify(_taskbar: isize, code: usize) {
+    crate::current::forward(code);
+}
+
+/// The desktop settings travel to the wallpaper process in a root property.
+const LOOK: &str = "_SHELLWIZ_DESKTOP";
+
+pub fn set_desktop_look(look: usize) {
+    static LAST: AtomicI32 = AtomicI32::new(0);
+    if LAST.swap(look as i32, Ordering::Relaxed) != look as i32
+        && let Some(server) = x11::server()
+    {
+        server.set_root_number(LOOK, look as u32);
+    }
+}
+
+pub fn desktop_look() -> Option<usize> {
+    x11::server()?
+        .root_number(LOOK)
+        .map(|look| look as usize)
+        .filter(|look| look & 0x100 != 0)
+}
 
 pub fn focus(window: isize) -> bool {
     let Some(server) = x11::server() else {
@@ -308,6 +330,17 @@ impl Host {
         }
     }
 
+    /// The wallpaper window follows every change to the screens.
+    pub fn cover_desktop(&mut self) {
+        let screen = virtual_screen();
+        let [left, top, right, bottom] = [screen.left, screen.top, screen.right, screen.bottom];
+        if let Some(server) = x11::server()
+            && server.geometry(self.handle) != Some([left, top, right, bottom])
+        {
+            server.resize(self.handle, [left, top, right, bottom]);
+        }
+    }
+
     /// Fills the display's width at the bottom edge and reserves the bar's
     /// height there. The window itself is taller, to hold open panels.
     fn reposition(&mut self) {
@@ -320,12 +353,8 @@ impl Host {
         let height = (((crate::MENU_H + crate::BAR_H + 22.) * scale).round() as i32)
             .min(screen.bottom - screen.top);
         let window = self.handle as XWindow;
-        let place = ConfigureWindowAux::new()
-            .x(screen.left)
-            .y(screen.bottom - height)
-            .width((screen.right - screen.left) as u32)
-            .height(height as u32);
-        let _ = server.connection.configure_window(window, &place);
+        let top = screen.bottom - height;
+        server.resize(self.handle, [screen.left, top, screen.right, screen.bottom]);
         // Struts are measured from the edge of the whole X screen.
         let bottom = virtual_screen().bottom;
         let depth = (bottom - screen.bottom + bar).max(0) as u32;

@@ -7,14 +7,16 @@ use std::{
 };
 use x11rb::{
     connection::Connection,
+    properties::WmSizeHints,
     protocol::{
         randr::ConnectionExt as _,
         xproto::{
-            Atom, AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, InputFocus,
-            Window as XWindow,
+            Atom, AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, EventMask,
+            InputFocus, PropMode, Window as XWindow,
         },
     },
     rust_connection::RustConnection,
+    wrapper::ConnectionExt as _,
 };
 
 x11rb::atom_manager! {
@@ -135,6 +137,42 @@ impl Server {
         self.numbers(self.root, self.atoms._NET_ACTIVE_WINDOW, 1)
             .first()
             .map_or(0, |&window| window as isize)
+    }
+
+    pub fn root_number(&self, name: &str) -> Option<u32> {
+        let atom = self.connection.intern_atom(false, name.as_bytes()).ok()?;
+        self.numbers(self.root, atom.reply().ok()?.atom, 1)
+            .first()
+            .copied()
+    }
+
+    pub fn set_root_number(&self, name: &str, value: u32) {
+        if let Ok(atom) = self.connection.intern_atom(false, name.as_bytes())
+            && let Ok(atom) = atom.reply()
+        {
+            let _ = self.connection.change_property32(
+                PropMode::REPLACE,
+                self.root,
+                atom.atom,
+                AtomEnum::CARDINAL,
+                &[value],
+            );
+            let _ = self.connection.flush();
+        }
+    }
+
+    /// Places one of ShellWiz's own windows. A window that people cannot
+    /// resize carries its first size as a limit, so that goes first.
+    pub fn resize(&self, window: isize, [left, top, right, bottom]: Bounds) {
+        let place = ConfigureWindowAux::new()
+            .x(left)
+            .y(top)
+            .width((right - left).max(1) as u32)
+            .height((bottom - top).max(1) as u32);
+        let window = window as XWindow;
+        let _ = WmSizeHints::new().set_normal_hints(&self.connection, window);
+        let _ = self.connection.configure_window(window, &place);
+        let _ = self.connection.flush();
     }
 
     /// Focus for ShellWiz's own windows. Docks are not activated by the
