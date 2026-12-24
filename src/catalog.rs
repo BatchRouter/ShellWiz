@@ -255,6 +255,17 @@ pub fn launch(entry: &Entry) -> Result<(), String> {
     })
 }
 
+/// Only known apps start without the shell. A file found by search can be a
+/// download, and Windows checks those only when the shell opens them.
+fn starts_directly(entry: &Entry) -> bool {
+    entry.kind == Kind::App
+        && entry.path.is_absolute()
+        && entry
+            .path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+}
+
 fn launch_entry(entry: &Entry) -> Result<(), String> {
     let mut path: Vec<u16> = entry.path.as_os_str().encode_wide().collect();
     if !valid_path(entry) || path.contains(&0) {
@@ -265,19 +276,8 @@ fn launch_entry(entry: &Entry) -> Result<(), String> {
     } else {
         &[]
     };
-    if entry.path.is_absolute()
-        && entry.kind != Kind::Folder
-        && entry
-            .path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-    {
-        let mut command = if entry.kind == Kind::App {
-            desktop_command(&entry.path)
-        } else {
-            Command::new(&entry.path)
-        };
-        match command.spawn() {
+    if starts_directly(entry) {
+        match desktop_command(&entry.path).spawn() {
             Ok(_) => return Ok(()),
             Err(error) if error.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED as i32) => {}
             Err(error) => {
@@ -929,6 +929,23 @@ mod tests {
         let cli = newer.join("srw.exe");
         fs::write(&cli, b"fixture").unwrap();
         assert_eq!(managed_searchwiz_cli(&fixture.0), Some(cli));
+    }
+
+    #[test]
+    fn executables_found_as_files_open_through_the_shell() {
+        let mut entry = Entry {
+            label: "Example.EXE".into(),
+            kind: Kind::App,
+            path: r"C:\Downloads\Example.EXE".into(),
+        };
+        assert!(starts_directly(&entry));
+        entry.kind = Kind::File;
+        assert!(!starts_directly(&entry));
+        entry.kind = Kind::Folder;
+        assert!(!starts_directly(&entry));
+        entry.kind = Kind::App;
+        entry.path = r"C:\Menu\Example.lnk".into();
+        assert!(!starts_directly(&entry));
     }
 
     #[test]
