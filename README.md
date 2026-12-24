@@ -43,8 +43,8 @@ Setup installs for your account. For a portable session, open ShellWiz.exe from 
 1. Launch **ShellWiz** with Explorer running. ShellWiz hides each Windows taskbar after its replacement is ready. The Wiz taskbar follows **Settings → Personalization → Taskbar → Taskbar behaviors → Show my taskbar on all displays**. Your open apps, Alt+Tab, notifications and native snap layouts stay available.
 2. Tap either **Windows key** to open Wiz Start and type to search. Tap again to close it. Clicking Start or pressing **Ctrl+Alt+Space** also works. Press Enter to open a result or Ctrl+Enter to pin it. Drag pins into the order you want.
 3. Type to filter Start. Click **Apps**, **Windows**, **Places** or **Files**, or use Ctrl+Tab and Ctrl+Shift+Tab to change categories. Files appears when indexed search is available and enabled. Escape clears a search, backs out of All apps and then closes Start.
-4. Right-click Start or empty taskbar space to open **ShellWiz Settings**. Choose Tiles, Spark or Wiz, and left or center alignment. The wallpaper and desktop widget settings apply to the optional separate desktop.
-5. Choose **Exit ShellWiz** from Settings or the chevron on any bar to restore the regular taskbars. Apps stay open. The optional **Preview separate desktop** action lives under **Windows shell**.
+4. Right-click Start or empty taskbar space to open **Settings**. Choose Tiles, Spark or Wiz, and left or center alignment. The wallpaper and desktop widget settings apply to the optional separate desktop.
+5. Choose **Exit taskbar** from Settings or the chevron on any bar to restore the regular taskbars. Apps stay open. The optional **Preview separate desktop** action lives under **Windows shell**.
 
 Click Start on any display to search there. The Windows key and KeyWiz shortcuts open panels on the primary display. Each bar lists all open apps. Pins and personalization follow you across displays. Connecting a display or changing the Windows taskbar setting updates the bars automatically. One ShellWiz process draws each additional bar.
 
@@ -62,7 +62,7 @@ Click Start on any display to search there. The Windows key and KeyWiz shortcuts
 
 #### Themes and settings
 
-Right-click Start or press **Ctrl+Alt+I** with the default KeyWiz shortcuts. ShellWiz Settings has its own resizable window and taskbar entry. Switch apps or open another taskbar panel without losing your place. Close the window to leave the shell running. Search settings with **Ctrl+F**, use the arrow keys to browse results, and clear the search to see all pages. The [DesignWiz gallery](https://github.com/BatchRouter/DesignWiz) demonstrates the shared controls.
+Right-click Start or press **Ctrl+Alt+I** with the default KeyWiz shortcuts. Settings has its own resizable window and taskbar entry. Switch apps or open another taskbar panel without losing your place. Close the window to leave the shell running. Search settings with **Ctrl+F**, use the arrow keys to browse results, and clear the search to see all pages. The [DesignWiz gallery](https://github.com/BatchRouter/DesignWiz) demonstrates the shared controls.
 
 - **Themes** offers Sky, Teal, Mint, Moss, Gold, Amber, Coral and Rose. The first regular launch chooses Sky if this account has no saved preference. Selecting a palette immediately updates ShellWiz. Compatible Wiz apps check for changes about once a second. Choose **Use each app’s original colors** to return to product colors across launches.
 - **Taskbar** controls the Start icon, alignment, search box and pinned apps. **Clock** controls date visibility and time format. **Desktop** controls the independent desktop wallpaper and widgets. **Shortcuts** opens KeyWiz and provides SearchWiz and snap options where available.
@@ -117,7 +117,7 @@ Open **KeyWiz.exe**, or choose **KeyWiz** from Desktop shortcuts. Use **Ctrl+F**
 | Action | Default shortcut |
 | --- | --- |
 | Wiz Start | Ctrl+Alt+Space, with W or J as fallback |
-| FileWiz, Show desktop, ShellWiz Settings | Ctrl+Alt+F, D, I respectively |
+| FileWiz, Show desktop, Settings | Ctrl+Alt+F, D, I respectively |
 | Notifications, Task Manager, KeyWiz | Ctrl+Alt+N, T, K respectively |
 | Snap layouts | Ctrl+Alt+Z |
 | Snap left or right | Ctrl+Alt+Shift+Left or Right |
@@ -173,7 +173,7 @@ On the current desktop, Explorer remains the shell. Its taskbar windows are hidd
 
 This is experimental. The standalone controller is tested on a disposable Windows desktop. A real account sign-in remains untested. Keep a second working administrator account. Use a separate local test account on a supported Windows edition such as Windows 11 Pro. Setup never changes sign-in or startup.
 
-1. In the **test account**, install with ShellWizSetup.exe. Open ShellWiz, then **ShellWiz Settings → Windows shell**. Choose **Copy installed path**. The app checks the Setup record and installed executable first. Keep the quoted path intact. Do not use a portable folder or a path belonging to another account.
+1. In the **test account**, install with ShellWizSetup.exe. Open ShellWiz, then **Settings → Windows shell**. Choose **Copy installed path**. The app checks the Setup record and installed executable first. Keep the quoted path intact. Do not use a portable folder or a path belonging to another account.
 2. As an administrator open `mmc.exe`. Choose **File → Add/Remove Snap-in → Group Policy Object Editor → Add → Browse → Users**. Select **only the test account** and finish. Avoid the computer-wide policy. If another custom interface is managed, leave it in place.
 3. Under **User Configuration → Administrative Templates → System**, open [Custom User Interface](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-winlogon#customshell). Choose **Enabled** and paste the copied executable path. The default launch starts the standalone shell when the desktop has no shell. Wait for user policy to apply and **Refresh status** in the test account before signing out and in.
 4. **Return to Windows** or **Ctrl+Alt+F11** exits the standalone shell and attempts to start Explorer for this session. On a blank desktop press **Ctrl+Alt+Del → Task Manager → Run new task** and run `explorer.exe`.

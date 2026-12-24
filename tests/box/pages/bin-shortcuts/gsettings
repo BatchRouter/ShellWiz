@@ -1,0 +1,6 @@
+#!/bin/bash
+# Refuses writes of the key named in $T/shortcuts.refuse, to see a change fail.
+if [ "$1" = set ] && [ -s "$T/shortcuts.refuse" ] && [ "$3" = "$(cat $T/shortcuts.refuse)" ]; then
+  echo "refused set $2 $3" >> $CALLS; exit 1
+fi
+exec /usr/bin/gsettings "$@"

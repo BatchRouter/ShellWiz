@@ -11,7 +11,7 @@ Status: preview. It runs on Linux Mint 22.3 (X11). There is no release yet.
 | Taskbar on your current desktop | Run `shellwiz` | The taskbar, Start and Settings on an X11 desktop. On Cinnamon it takes the place of the bottom panel and the Super key |
 | ShellWiz session | Choose **ShellWiz** on the login screen | The whole desktop: wallpaper, taskbar, Start, tray, notifications and FileWiz |
 
-On Cinnamon the panel and its menu key come back when you exit ShellWiz, also after a crash. No Cinnamon setting is changed. Other desktops keep their panel, so move it away from the bottom edge first.
+On Cinnamon the panel and its menu key come back when you exit, also after a crash. The desktop layer shows your wallpaper, icons and widgets. Turn it off under **Settings → Desktop**, and the desktop from before returns. Other desktops keep their panel, so move it away from the bottom edge first.
 
 Your usual desktop stays on the login screen, so you can always go back to it.
 
@@ -39,49 +39,54 @@ scripts/live.sh
 
 This starts ShellWiz on your current desktop and watches `src`, `assets` and the Cargo files. When you save a change, it builds in the background and replaces the running version. The first build takes several minutes. Open apps keep running. An open Settings window opens again after an update, and other open panels close.
 
-If a change does not build, the running version stays and a notification shows the first error. If the new version stops within three seconds, the last working one comes back. **Exit ShellWiz** or Ctrl+C ends live mode and brings the Cinnamon panel back.
+If a change does not build, the running version stays and a notification shows the first error. If the new version stops within three seconds, the last working one comes back. **Exit taskbar** or Ctrl+C ends live mode and brings the Cinnamon panel back.
 
 Live mode only watches this repository. The shared header, the file browser and KeyWiz are separate repositories, so a change there needs a new pinned version first.
 
+## Settings
+
+Settings covers the system, so nobody needs the settings of the desktop underneath. Open a page directly with `shellwiz --settings <page>`, for example `shellwiz --settings sound`.
+
+| Group | Pages |
+| --- | --- |
+| Connections | Network, Bluetooth, VPN & proxy, Firewall |
+| Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers |
+| Look | Themes, Fonts, Desktop, Taskbar, Icons |
+| Apps and windows | Apps, Notifications, Windows & workspaces, Shortcuts |
+| People and privacy | Accounts, Lock screen, Sign-in screen, Privacy |
+| System | Language & region, Date & time, Accessibility, Power & sleep, Updates, Storage, Backup, About this PC |
+
+**More tools** still opens the system's own window for app sources, drivers, disks, restoring a snapshot, color profiles, drawing tablets, Thunderbolt and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
+
+Pages that need administrator rights ask through the system's own password window. A refused password changes nothing, and each page shows the real value after a change.
+
 ## The same header everywhere
 
-Settings, FileWiz and KeyWiz draw their own window header from `wiz-ui`, so it is the same on Windows, Linux and macOS and follows the Wiz theme.
+Settings, FileWiz and KeyWiz draw their own header from `wiz-ui`, so it is the same on Windows, Linux and macOS.
 
-Other Linux apps get a matching GTK theme inside the ShellWiz session. It takes the colors of the chosen Wiz theme when you sign in. Other desktops keep their own theme. On Windows and macOS, other apps keep the headers their system gives them.
+Other Linux apps get an ordinary GTK theme with the same height, colors and buttons. It follows the chosen Wiz theme. Turn it off under **Settings → Themes**, and the theme from before returns. The theme cannot place the app icon and the name on the left. That needs a window manager of our own, which is in the roadmap. Browsers and other apps with their own bar keep it.
+
+On Windows and macOS, other apps keep the header their system gives them.
+
+## Test without touching your desktop
+
+`tests/box/run.sh <case>` opens the desktop on a private screen with made-up devices, clicks through it and saves pictures. See [tests/box](../tests/box/README.md).
 
 ## What is missing on Linux
 
 - Tray icons of older apps that use XEmbed
 - The network icon shows neither the signal strength nor a cable
-- The default sound output cannot be changed in the mixer
-- Do not disturb is off again after sign-in
 - FileWiz has no progress for long copies and no view of the Trash
 - Light themes. Every Wiz theme is dark today
+- Dragging files out of the desktop into other apps
 
-Lock, Sleep, Restart and Shut down call the system services, but they have not been tried on a real sign-in yet. Neither have several displays, NVIDIA cards, docks or waking from sleep.
+Lock, sleep, restart and shut down have not been tried on a real sign-in. The same goes for changes on real printers, firewalls, backups and accounts, several displays, NVIDIA cards, docks and waking from sleep. The settings pages were tested with made-up services in the test box.
 
 ## Plan
 
-### 1. Settings as the control panel
+The [roadmap](roadmap.md) lists every feature with the test that proves it is done. These notes explain the parts that differ most between the systems.
 
-Settings already has pages for themes, the taskbar, sound, network, display, mouse, keyboard, accessibility, power and storage. The goal is that people never need the old system settings for normal tasks. One page looks the same on every system, and hides what a system cannot do.
-
-| Page to add | Windows | Linux | macOS |
-| --- | --- | --- | --- |
-| Bluetooth | Bluetooth API | BlueZ | IOBluetooth, limited |
-| Apps: defaults, startup, uninstall | Registry and package API | XDG files, `apt`, Flatpak | Login items; the rest opens System Settings |
-| Notifications | Windows settings | ShellWiz's own | Opens System Settings |
-| Date, time, language and region | Windows settings API | `timedated`, `localed` | Opens System Settings |
-| Users and sign-in, security keys | Opens Windows Settings | AccountsService, PAM | Opens System Settings |
-| Updates | Windows Update API | PackageKit, `fwupd` | Opens System Settings |
-| Printers | Print spooler | CUPS | CUPS |
-| VPN and proxy | Windows networking | NetworkManager | Opens System Settings |
-| Firewall and privacy | Opens Windows Security | `ufw` or `firewalld`, portals | Opens System Settings |
-| Backup | File History | Timeshift, Déjà Dup | Opens Time Machine |
-
-Start with Bluetooth, apps, notifications and date and time. They matter daily and need no administrator rights in most cases. Changes that do need them go through the system's own password prompt.
-
-### 2. Lock screen and security keys
+### Lock screen and security keys
 
 What a shell may replace differs a lot.
 
@@ -104,14 +109,19 @@ Rules for security keys:
 - Setup tests the new sign-in while the old one still works, and can undo it.
 - Fingerprint readers use the same page, through `fprintd`.
 
-### 3. Wayland
+### Wayland and our own window manager
 
-X11 comes first because Muffin on Mint runs there today. Next is a session on [labwc](https://labwc.github.io/), an existing window manager for Wayland, for Ubuntu 26.04, Mint 27, Fedora and Arch. Tests with a small prototype showed that reserving the taskbar's space, listing windows, minimizing and snapping work there. The library ShellWiz uses for windows cannot create a Wayland taskbar yet, so this needs a small window host of its own. Everything above it stays shared.
+X11 comes first because Muffin on Mint runs there today. The next session needs a window manager that draws our header for every app that leaves its bar to the system. Two bases are possible:
 
-### 4. macOS
+- [Smithay](https://github.com/Smithay/smithay), a Rust library for window managers. The header can come from the same code as in our apps, and old X11 apps run through Xwayland. It is the larger job.
+- [labwc](https://labwc.github.io/), an existing window manager. Its themes set the height, the buttons and the side of the name, but the bar stays its own drawing.
+
+Item H-05 in the roadmap tries both before the choice.
+
+### macOS
 
 macOS can have the taskbar, Start and Settings, but not a full desktop. Apple does not let another program replace the Dock, the sign-in screen or window management. Users must allow Accessibility access, and Screen Recording for window titles. It needs work on a real Mac.
 
-### 5. Packages
+### Packages
 
 The `.deb` is the main package on Linux, because an entry on the login screen needs an installed file. The ExeWiz file starts the taskbar on the current desktop without installing, and can carry the Windows build in the same file later. An `.rpm` and an Arch package follow with the Wayland session.

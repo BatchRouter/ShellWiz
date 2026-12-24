@@ -1,0 +1,3 @@
+#!/bin/bash
+if [ "$1" = remote-ls ]; then [ "$2" = --system ] && printf 'Photo Editor\torg.example.Photos\t3.2\tapp/org.example.Photos/x86_64/stable\nChat\torg.example.Chat\t1.9\tapp/org.example.Chat/x86_64/stable\n'; exit 0; fi
+echo "flatpak $*" >> "$CALLS"; sleep 1

@@ -1,0 +1,3 @@
+#!/bin/bash
+D=$(dirname "$(dirname "$(readlink -f "$0")")")
+echo "zenity" >> "$CALLS"; printf '[Interface]\n' > "$D/office.conf"; echo "$D/office.conf"

@@ -1,0 +1,4 @@
+#!/bin/bash
+echo "apt-get $*" >> "$CALLS"
+[ "$1" = -s ] && printf 'Inst linux-modules-nvidia-550-generic (6.8 distro [amd64])\nRemv nvidia-driver-470 [470.256]\nInst nvidia-driver-550 (550.120 distro [amd64])\n'
+exit 0

@@ -1,0 +1,10 @@
+#!/bin/bash
+# The real gsettings on the box's own settings. A case can make it refuse or lack
+# something: a line "schema key" in test/refuse, a schema name in test/missing.
+T=${CALLS%/*}
+if [[ $1 == set ]]; then
+    echo "gsettings $*" >> "$CALLS"
+    if grep -qxF "$2 $3" "$T/refuse" 2>/dev/null; then echo "The key is not writable" >&2; exit 1; fi
+fi
+if [[ $1 == list-keys ]] && grep -qxF "$2" "$T/missing" 2>/dev/null; then echo "No such schema" >&2; exit 1; fi
+exec /usr/bin/gsettings "$@"
