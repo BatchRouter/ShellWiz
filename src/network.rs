@@ -16,6 +16,7 @@ use native::{
 };
 
 const READ_INTERVAL: Duration = Duration::from_secs(15);
+const SOON_INTERVAL: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 pub struct Network {
@@ -24,6 +25,11 @@ pub struct Network {
     pending: Option<Pending>,
     last_read: Option<Instant>,
     message: Option<String>,
+    /// A company network the person wants to sign in to.
+    #[cfg(target_os = "linux")]
+    wanted: Option<Vec<u8>>,
+    /// Quick reads left after the radios changed, while they come up.
+    soon: u8,
     confirm: Option<(InterfaceId, NetworkKey)>,
     #[cfg(target_os = "linux")]
     password: native::PasswordField,
@@ -44,6 +50,32 @@ impl Network {
         }
     }
 
+    /// The name of the company network whose "Sign in" was pressed.
+    #[cfg(target_os = "linux")]
+    pub fn wanted_company(&mut self) -> Option<Vec<u8>> {
+        self.wanted.take()
+    }
+
+    /// Reads again at once, because a radio was switched.
+    #[cfg(target_os = "linux")]
+    pub fn radios_changed(&mut self) {
+        // A running action reads the list itself when it is done.
+        if self.pending.as_ref().is_none_or(|pending| pending.quiet) {
+            self.pending = None;
+            self.last_read = None;
+            self.confirm = None;
+        }
+        self.soon = 4;
+    }
+
+    fn interval(&self) -> Duration {
+        if self.soon > 0 {
+            SOON_INTERVAL
+        } else {
+            READ_INTERVAL
+        }
+    }
+
     pub fn show(&mut self, ui: &mut Ui) {
         // Listing networks on Linux raises no consent prompt, so just do it.
         self.discover |= cfg!(target_os = "linux");
@@ -52,8 +84,9 @@ impl Network {
             && self.confirm.is_none()
             && self
                 .last_read
-                .is_none_or(|last| last.elapsed() >= READ_INTERVAL)
+                .is_none_or(|last| last.elapsed() >= self.interval())
         {
+            self.soon = self.soon.saturating_sub(1);
             self.start(ui, self.status_request(false));
         }
         if let Some(last) = self.last_read
@@ -61,7 +94,7 @@ impl Network {
             && self.confirm.is_none()
         {
             ui.ctx()
-                .request_repaint_after(READ_INTERVAL.saturating_sub(last.elapsed()));
+                .request_repaint_after(self.interval().saturating_sub(last.elapsed()));
         }
 
         if let Some(action) = self.draw(ui) {
@@ -71,6 +104,13 @@ impl Network {
     }
     fn draw(&self, ui: &mut Ui) -> Option<UiAction> {
         let p = wiz_ui::palette(ui.ctx());
+        // The settings page on Linux already scrolls, and has a form of its own
+        // for what other systems do in their window.
+        let flows = cfg!(target_os = "linux")
+            && ui
+                .stack()
+                .iter()
+                .any(|level| level.kind() == Some(egui::UiKind::ScrollArea));
         let mut action = None;
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -82,16 +122,18 @@ impl Network {
             {
                 action = Some(UiAction::Request(self.status_request(true)));
             }
-            if ui
-                .add(Button::quiet(
-                    Icon::Settings,
-                    if cfg!(windows) {
-                        "Windows network settings"
-                    } else {
-                        "Network settings"
-                    },
-                ))
-                .clicked()
+            // Inside the settings page this would only open itself.
+            if !flows
+                && ui
+                    .add(Button::quiet(
+                        Icon::Settings,
+                        if cfg!(windows) {
+                            "Windows network settings"
+                        } else {
+                            "Network settings"
+                        },
+                    ))
+                    .clicked()
             {
                 action = Some(UiAction::Open(Page::Network));
             }
@@ -108,22 +150,27 @@ impl Network {
         }
         ui.add_space(6.0);
 
-        egui::ScrollArea::vertical()
-            .id_salt("network-content")
-            .auto_shrink([false, false])
-            .max_height(ui.available_height())
-            .show(ui, |ui| {
-                if let Some(snapshot) = &self.snapshot
-                    && let Some(next) = self.content(ui, snapshot)
-                {
-                    action = Some(next);
-                }
-            });
+        let mut content = |ui: &mut Ui| {
+            if let Some(snapshot) = &self.snapshot
+                && let Some(next) = self.content(ui, snapshot, flows)
+            {
+                action = Some(next);
+            }
+        };
+        if flows {
+            content(ui);
+        } else {
+            egui::ScrollArea::vertical()
+                .id_salt("network-content")
+                .auto_shrink([false, false])
+                .max_height(ui.available_height())
+                .show(ui, content);
+        }
 
         action
     }
 
-    fn content(&self, ui: &mut Ui, snapshot: &Snapshot) -> Option<UiAction> {
+    fn content(&self, ui: &mut Ui, snapshot: &Snapshot, flows: bool) -> Option<UiAction> {
         let p = wiz_ui::palette(ui.ctx());
         heading(ui, "Adapters");
         let mut action = None;
@@ -189,13 +236,13 @@ impl Network {
             }
             Ok(interfaces) => {
                 for interface in interfaces {
-                    if let Some(next) = self.wifi_section(ui, interface) {
+                    if let Some(next) = self.wifi_section(ui, interface, flows) {
                         action = Some(next);
                     }
                 }
             }
             Err(error) => {
-                if let Some(next) = wifi_error(ui, *error) {
+                if let Some(next) = wifi_error(ui, *error, flows) {
                     action = Some(next);
                 }
             }
@@ -203,7 +250,7 @@ impl Network {
         action
     }
 
-    fn wifi_section(&self, ui: &mut Ui, interface: &Wifi) -> Option<UiAction> {
+    fn wifi_section(&self, ui: &mut Ui, interface: &Wifi, flows: bool) -> Option<UiAction> {
         let p = wiz_ui::palette(ui.ctx());
         ui.push_id(interface.id, |ui| {
             ui.label(secondary(
@@ -225,7 +272,7 @@ impl Network {
                             },
                             p.muted,
                         ));
-                        action = wifi_error(ui, error);
+                        action = wifi_error(ui, error, flows);
                     }
                     for row in networks {
                         let confirmation = self
@@ -241,6 +288,7 @@ impl Network {
                                     interface.id,
                                     confirmation,
                                     enabled,
+                                    flows,
                                     #[cfg(target_os = "linux")]
                                     &self.password,
                                 )
@@ -251,7 +299,7 @@ impl Network {
                         }
                     }
                 }
-                Err(error) => action = wifi_error(ui, *error),
+                Err(error) => action = wifi_error(ui, *error, flows),
             }
             action
         })
@@ -277,6 +325,8 @@ impl Network {
             }
             UiAction::Confirm(interface, key) => self.confirm = Some((interface, key)),
             UiAction::Cancel => self.confirm = None,
+            #[cfg(target_os = "linux")]
+            UiAction::SignIn(ssid) => self.wanted = Some(ssid),
             UiAction::Copy(details) => {
                 ui.ctx().copy_text(details);
                 self.message = Some("Adapter details copied.".into());
@@ -378,6 +428,8 @@ enum UiAction {
     Request(Request),
     Confirm(InterfaceId, NetworkKey),
     Cancel,
+    #[cfg(target_os = "linux")]
+    SignIn(Vec<u8>),
     Copy(String),
     Open(Page),
 }
@@ -511,6 +563,7 @@ fn wifi_card(
     interface: InterfaceId,
     confirmation: bool,
     enabled: bool,
+    flows: bool,
     #[cfg(target_os = "linux")] password: &native::PasswordField,
 ) -> Option<UiAction> {
     let p = wiz_ui::palette(ui.ctx());
@@ -570,6 +623,19 @@ fn wifi_card(
                         .add_enabled(enabled, Button::secondary(Icon::Link, "Connect"))
                         .clicked()
                         .then(|| UiAction::Confirm(interface, row.key.clone())),
+                    // In the settings page our own form takes the place of the
+                    // system's window.
+                    #[cfg(target_os = "linux")]
+                    WifiAction::WindowsSettings if flows => match row.company_ssid() {
+                        Some(ssid) => ui
+                            .add_enabled(enabled, Button::secondary(Icon::Link, "Sign in…"))
+                            .clicked()
+                            .then(|| UiAction::SignIn(ssid.to_vec())),
+                        None => {
+                            ui.label(secondary("Old security, not supported", p.muted));
+                            None
+                        }
+                    },
                     WifiAction::WindowsSettings => ui
                         .add(Button::quiet(
                             Icon::Open,
@@ -627,21 +693,22 @@ fn wifi_card(
     })
 }
 
-fn wifi_error(ui: &mut Ui, error: WifiError) -> Option<UiAction> {
+fn wifi_error(ui: &mut Ui, error: WifiError, flows: bool) -> Option<UiAction> {
     let p = wiz_ui::palette(ui.ctx());
     card(ui, |ui| {
         ui.label(secondary(error.message(), p.muted));
         ui.horizontal_wrapped(|ui| {
-            let windows = ui
-                .add(Button::quiet(
-                    Icon::Settings,
-                    if cfg!(windows) {
-                        "Open Windows Wi-Fi"
-                    } else {
-                        "Open Wi-Fi settings"
-                    },
-                ))
-                .clicked();
+            let windows = !flows
+                && ui
+                    .add(Button::quiet(
+                        Icon::Settings,
+                        if cfg!(windows) {
+                            "Open Windows Wi-Fi"
+                        } else {
+                            "Open Wi-Fi settings"
+                        },
+                    ))
+                    .clicked();
             let location = cfg!(windows)
                 && error == WifiError::AccessDenied
                 && ui

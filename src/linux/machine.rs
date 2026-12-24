@@ -1,4 +1,4 @@
-//! System pages that open in the desktop's own settings, and the About page's facts.
+//! Tools that open in their own window, and the About page's facts.
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
@@ -21,41 +21,26 @@ macro_rules! pages {
     };
 }
 
+/// Our own pages cover the settings of Cinnamon. These are tools beside them.
 const CINNAMON: &[Page] = pages! {
-    "Devices" {
-        "Bluetooth" "bluetooth" [["blueman-manager"], ["blueberry"]]
-        "Printers" "printers" [["system-config-printer"]]
-        "Sound" "sound" [["cinnamon-settings", "sound"]]
-        "Display" "display" [["cinnamon-settings", "display"]]
-        "Mouse & touchpad" "mouse" [["cinnamon-settings", "mouse"]]
-        "Keyboard" "keyboard" [["cinnamon-settings", "keyboard"]]
-    }
-    "Network" {
-        "Network" "network" [["cinnamon-settings", "network"]]
-        "Connections" "connections" [["nm-connection-editor"]]
-        "Firewall" "firewall" [["gufw"]]
-    }
-    "Apps & notifications" {
-        "Software" "apps" [["mintinstall"], ["gnome-software"]]
-        "Updates" "updates" [["mintupdate"]]
-        "Default apps" "defaultapps" [["cinnamon-settings", "default"]]
-        "Startup apps" "startupapps" [["cinnamon-settings", "startup"]]
-        "Notifications" "notifications" [["cinnamon-settings", "notifications"]]
-    }
-    "Personalization & region" {
-        "Background" "background" [["cinnamon-settings", "backgrounds"]]
-        "Themes" "themes" [["cinnamon-settings", "themes"]]
-        "Date & time" "dateandtime" [["cinnamon-settings", "calendar"]]
-        "Languages" "languages" [["mintlocale"]]
-    }
-    "Accounts & protection" {
-        "Your account" "account" [["cinnamon-settings", "user"]]
-        "Users & groups" "users" [["cinnamon-settings-users"]]
-        "Lock screen" "lockscreen" [["cinnamon-settings", "screensaver"]]
-        "Privacy" "privacy" [["cinnamon-settings", "privacy"]]
+    "Apps" {
+        "App store" "apps" [["mintinstall"], ["gnome-software"]]
+        "App sources" "sources" [["pkexec", "mintsources"]]
         "Drivers" "drivers" [["mintdrivers"], ["cinnamon-driver-manager"]]
-        "Backup" "backup" [["mintbackup"], ["timeshift-launcher"]]
-        "Disk usage" "storagesense" [["baobab"], ["gnome-disks"]]
+    }
+    "Disks" {
+        "Disks" "disks" [["gnome-disks"]]
+        "Disk usage" "storagesense" [["baobab"]]
+        "Restore a snapshot" "restore" [["timeshift-launcher"]]
+    }
+    "Devices" {
+        "Color profiles" "color" [["cinnamon-settings", "color"]]
+        "Drawing tablet" "tablet" [["cinnamon-settings", "wacom"]]
+        "Thunderbolt" "thunderbolt" [["cinnamon-settings", "thunderbolt"]]
+    }
+    "Accounts" {
+        "Online accounts" "online" [["gnome-online-accounts-gtk"]]
+        "Sign-in screen" "greeter" [["pkexec", "lightdm-settings"]]
     }
 };
 
@@ -133,8 +118,10 @@ fn table(desktop: Desktop) -> &'static [Page] {
 /// The file that proves a settings program has the page it is asked for.
 fn page_file(command: &[&str]) -> Option<String> {
     match command {
-        // The network page comes from the control center, not a Python module.
-        ["cinnamon-settings", "network"] => None,
+        // These two come from the control center and are no Python modules.
+        ["cinnamon-settings", panel @ ("color" | "wacom")] => {
+            Some(format!("applications/cinnamon-{panel}-panel.desktop"))
+        }
         ["cinnamon-settings", module] => {
             Some(format!("cinnamon/cinnamon-settings/modules/cs_{module}.py"))
         }
@@ -150,7 +137,11 @@ fn page_file(command: &[&str]) -> Option<String> {
 
 fn installed(command: &[&str], programs: &[PathBuf], data: &[PathBuf]) -> bool {
     let found = |folders: &[PathBuf], name: &str| folders.iter().any(|f| f.join(name).is_file());
-    found(programs, command[0]) && page_file(command).is_none_or(|file| found(data, &file))
+    let program = match command {
+        ["pkexec", program, ..] => program,
+        _ => command[0],
+    };
+    found(programs, program) && page_file(command).is_none_or(|file| found(data, &file))
 }
 
 fn folders(variable: &str, fallback: &str) -> Vec<PathBuf> {
@@ -444,12 +435,17 @@ mod tests {
             assert_eq!(ids.len(), pages.len());
             let mut groups = pages.iter().map(|page| page.group).collect::<Vec<_>>();
             groups.dedup();
-            assert_eq!(groups.len(), 5);
+            let unique = groups.iter().collect::<std::collections::HashSet<_>>();
+            assert_eq!(groups.len(), unique.len());
         }
         assert!(table(Desktop::Other).is_empty());
         assert_eq!(
-            page_file(&["cinnamon-settings", "sound"]).as_deref(),
-            Some("cinnamon/cinnamon-settings/modules/cs_sound.py")
+            page_file(&["cinnamon-settings", "thunderbolt"]).as_deref(),
+            Some("cinnamon/cinnamon-settings/modules/cs_thunderbolt.py")
+        );
+        assert_eq!(
+            page_file(&["cinnamon-settings", "color"]).as_deref(),
+            Some("applications/cinnamon-color-panel.desktop")
         );
         assert_eq!(page_file(&["gufw"]), None);
     }

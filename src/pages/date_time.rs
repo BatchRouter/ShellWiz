@@ -26,6 +26,14 @@ pub struct DateTime {
 }
 
 impl DateTime {
+    /// Other apps and the lock screen follow the clock of the taskbar.
+    pub fn use_12_hours(&self, on: bool) {
+        // A click in a test must not change the desktop it runs on.
+        if !cfg!(test) {
+            std::thread::spawn(move || native::use_12_hours(on));
+        }
+    }
+
     pub fn show(&mut self, ui: &mut Ui) {
         if let Some((status, zones)) = self.read.finished() {
             self.status = Some(status);

@@ -52,9 +52,6 @@ const TIMEOUTS: &[(u32, &str)] = &[
     (18_000, "5 hours"),
     (0, "Never"),
 ];
-#[cfg(target_os = "linux")]
-pub(super) const WITHOUT_PERFORMANCE: &[(u32, &str)] =
-    &[(0, "Best power efficiency"), (1, "Balanced")];
 const POWER_MODES: &[(u32, &str)] = &[
     (0, "Best power efficiency"),
     (1, "Balanced"),
@@ -93,7 +90,7 @@ impl Spec {
             Backend::Timeout(..) if value.is_multiple_of(60) => format!("{} minutes", value / 60),
             Backend::Timeout(..) => format!("{value} seconds"),
             Backend::Mode(..) => "Custom power mode".into(),
-            Backend::Windows(..) => format!("{} value {value}", shellwiz::OS),
+            Backend::Windows(..) => format!("Windows value {value}"),
         }
     }
 }
@@ -134,78 +131,6 @@ impl Group {
 }
 
 pub(super) fn settings(section: Section, has_battery: bool) -> Vec<Group> {
-    #[cfg_attr(windows, allow(unused_mut))]
-    let mut groups = windows_settings(section, has_battery);
-    #[cfg(target_os = "linux")]
-    linux(&mut groups);
-    groups
-}
-
-/// Linux desktops keep some of these in other units, and have a few of their own.
-#[cfg(target_os = "linux")]
-fn linux(groups: &mut [Group]) {
-    use Editor::{Choices, Slider};
-    use Preference::*;
-
-    const DIRECTION: &[(u32, &str)] = &[(0, "Standard"), (1, "Natural")];
-    let gnome = crate::control::desktop() == crate::control::Desktop::Gnome;
-    for group in groups {
-        for spec in &mut group.settings {
-            match spec.backend {
-                Backend::Windows(PointerSpeed) => {
-                    spec.detail = "How far the mouse pointer travels. 10 is the standard speed.";
-                    spec.editor = Slider(0, 20, "");
-                }
-                Backend::Windows(RepeatDelay) => spec.editor = Slider(100, 2000, " ms"),
-                Backend::Windows(RepeatRate) => {
-                    spec.title = "Repeat interval";
-                    spec.detail = "Time between repeats of a held key. Lower values repeat faster.";
-                    spec.editor = Slider(10, 500, " ms");
-                }
-                Backend::Windows(Animations) => {
-                    spec.detail = "Allow animations in apps that follow the desktop setting.";
-                }
-                Backend::Windows(FontSmoothing) => {
-                    spec.detail = "Soften text edges in apps that follow the desktop setting.";
-                }
-                Backend::Windows(NotificationTime) => {
-                    spec.detail = "How long notifications stay visible.";
-                    spec.editor = Slider(1, 60, " s");
-                }
-                Backend::Timeout(_, Timeout::Screen) if gnome => {
-                    spec.detail = "Idle time before the screen turns off, on any power source.";
-                }
-                Backend::Timeout(_, Timeout::Sleep) => {
-                    spec.detail = "Time before the computer sleeps when it is idle.";
-                }
-                Backend::Mode(_) => {
-                    spec.detail = "One mode for the whole computer, plugged in or not.";
-                }
-                _ => {}
-            }
-        }
-        match group.title {
-            "Scrolling" => group.settings.push(Spec::windows(
-                "Scroll direction",
-                "Natural reverses the wheel, as on a touchscreen.",
-                Choices(DIRECTION),
-                NaturalScroll,
-            )),
-            "Text and motion" => group.settings.insert(
-                0,
-                Spec::windows(
-                    "Text cursor blinking",
-                    "Blink the insertion cursor in text fields.",
-                    Choices(OFF_ON),
-                    CursorBlink,
-                ),
-            ),
-            _ => {}
-        }
-    }
-}
-
-fn windows_settings(section: Section, has_battery: bool) -> Vec<Group> {
     use Editor::{Choices, Slider, Wheel};
     use Preference::*;
 

@@ -5,20 +5,15 @@ use zbus::zvariant::{OwnedValue, Value};
 use crate::control::{self, Desktop, Properties};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Source {
+pub enum Source {
     PluggedIn,
     Battery,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Timeout {
+pub enum Timeout {
     Screen,
     Sleep,
-}
-
-/// Linux has no power plans to keep track of.
-pub(super) struct Plan {
-    pub(super) name: Option<String>,
 }
 
 /// Where a desktop keeps one timer, in seconds.
@@ -68,55 +63,30 @@ fn timer(desktop: Desktop, source: Source, timeout: Timeout) -> Option<Timer> {
     }
 }
 
-pub(super) fn has_timeout(source: Source, timeout: Timeout) -> bool {
-    timer(control::desktop(), source, timeout)
-        .is_some_and(|timer| control::has_key(timer.schema, timer.key))
+/// Seconds until it happens. Zero is never.
+pub fn read_timer(source: Source, timeout: Timeout) -> Result<u32, String> {
+    let timer = timer(control::desktop(), source, timeout)
+        .ok_or("This desktop does not have this timer.")?;
+    if let Some(action) = timer.action
+        && control::get(timer.schema, action)? == "nothing"
+    {
+        return Ok(0);
+    }
+    seconds(&control::get(timer.schema, timer.key)?)
 }
 
-impl Plan {
-    pub(super) fn read() -> Result<Self, String> {
-        Ok(Self { name: None })
+pub fn set_timer(source: Source, timeout: Timeout, seconds: u32) -> Result<(), String> {
+    let timer = timer(control::desktop(), source, timeout)
+        .ok_or("This desktop does not have this timer.")?;
+    control::set(timer.schema, timer.key, &seconds.to_string())?;
+    // A timer set to do nothing would otherwise stay off.
+    if let Some(action) = timer.action
+        && seconds != 0
+        && control::get(timer.schema, action)? == "nothing"
+    {
+        control::set(timer.schema, action, "suspend")?;
     }
-
-    pub(super) fn require_active(&self) -> Result<(), String> {
-        Ok(())
-    }
-
-    pub(super) fn read_timeout(&self, source: Source, timeout: Timeout) -> Result<u32, String> {
-        let timer = timer(control::desktop(), source, timeout)
-            .ok_or("This desktop does not have this timer.")?;
-        if let Some(action) = timer.action
-            && control::get(timer.schema, action)? == "nothing"
-        {
-            return Ok(0);
-        }
-        seconds(&control::get(timer.schema, timer.key)?)
-    }
-
-    pub(super) fn set_timeout(
-        &self,
-        source: Source,
-        timeout: Timeout,
-        before: u32,
-        after: u32,
-    ) -> Result<(), String> {
-        if self.read_timeout(source, timeout)? != before {
-            return Err(
-                "This setting changed while you were editing. Reload and try again.".into(),
-            );
-        }
-        let timer = timer(control::desktop(), source, timeout)
-            .ok_or("This desktop does not have this timer.")?;
-        control::set(timer.schema, timer.key, &after.to_string())?;
-        // A timer set to do nothing would otherwise stay off.
-        if let Some(action) = timer.action
-            && after != 0
-            && control::get(timer.schema, action)? == "nothing"
-        {
-            control::set(timer.schema, action, "suspend")?;
-        }
-        Ok(())
-    }
+    Ok(())
 }
 
 /// Zero and negative values both mean never.
@@ -126,13 +96,6 @@ fn seconds(value: &str) -> Result<u32, String> {
         .map(|seconds| u32::try_from(seconds.max(0)).unwrap_or(u32::MAX))
         .map_err(|_| "The desktop returned an unexpected timer value.".into())
 }
-
-pub(super) fn has_battery() -> bool {
-    control::battery().is_some()
-}
-
-/// The shared modes, in their order.
-const PROFILES: [&str; 3] = ["power-saver", "balanced", "performance"];
 
 /// The daemon's names, newest first.
 const DAEMONS: [(&str, &str); 2] = [
@@ -187,32 +150,23 @@ fn offered_profiles(properties: &Properties) -> Vec<String> {
         .collect()
 }
 
-/// One mode covers the whole computer, so it is shown once.
-pub(super) fn has_mode(source: Source) -> bool {
-    source == Source::PluggedIn && daemon().is_ok()
+pub fn has_performance() -> bool {
+    offers("performance")
 }
 
-pub(super) fn has_performance() -> bool {
-    daemon().is_ok_and(|daemon| daemon.offered.iter().any(|name| name == PROFILES[2]))
+fn offers(profile: &str) -> bool {
+    daemon().is_ok_and(|daemon| daemon.offered.iter().any(|name| name == profile))
 }
 
-fn mode_index(profile: &str) -> u32 {
-    PROFILES
-        .iter()
-        .position(|name| *name == profile)
-        .unwrap_or(PROFILES.len()) as u32
+pub fn read_mode() -> Result<String, String> {
+    Ok(daemon()?.active)
 }
 
-pub(super) fn read_mode(_source: Source) -> Result<u32, String> {
-    Ok(mode_index(&daemon()?.active))
-}
-
-pub(super) fn write_mode(_source: Source, value: u32) -> Result<(), String> {
+pub fn write_mode(profile: &str) -> Result<(), String> {
     let daemon = daemon()?;
-    let profile = *PROFILES
-        .get(value as usize)
-        .filter(|profile| daemon.offered.iter().any(|name| name == **profile))
-        .ok_or("This computer does not offer that power mode.")?;
+    if !offers(profile) {
+        return Err("This computer does not offer that power mode.".into());
+    }
     control::system_bus()
         .and_then(|bus| {
             bus.call_method(
@@ -225,6 +179,37 @@ pub(super) fn write_mode(_source: Source, value: u32) -> Result<(), String> {
         })
         .map(drop)
         .map_err(|error| format!("The power mode was not changed. {error}"))
+}
+
+/// Whether the system can do something, by the name of its question, such as
+/// `CanHibernate`.
+pub fn allows(question: &str) -> bool {
+    const LOGIN: &str = "org.freedesktop.login1";
+    control::system_bus()
+        .and_then(|bus| {
+            bus.call_method(
+                Some(LOGIN),
+                "/org/freedesktop/login1",
+                Some("org.freedesktop.login1.Manager"),
+                question,
+                &(),
+            )?
+            .body()
+            .deserialize::<String>()
+        })
+        .is_ok_and(|answer| matches!(answer.as_str(), "yes" | "challenge"))
+}
+
+/// Whether this is a computer that closes.
+pub fn lid() -> bool {
+    const POWER: &str = "org.freedesktop.UPower";
+    control::system_bus()
+        .and_then(|bus| control::properties(&bus, POWER, "/org/freedesktop/UPower", POWER))
+        .is_ok_and(|found| {
+            found
+                .get("LidIsPresent")
+                .is_some_and(|lid| lid.downcast_ref::<bool>().unwrap_or(false))
+        })
 }
 
 #[cfg(test)]
@@ -251,12 +236,9 @@ mod tests {
     }
 
     #[test]
-    fn timer_values_and_modes_map_to_the_shared_ones() {
+    fn timers_below_zero_mean_never() {
         assert_eq!(seconds("900"), Ok(900));
         assert_eq!(seconds("-1"), Ok(0));
         assert!(seconds("soon").is_err());
-        assert_eq!(mode_index("power-saver"), 0);
-        assert_eq!(mode_index("performance"), 2);
-        assert_eq!(mode_index("something-new"), 3);
     }
 }

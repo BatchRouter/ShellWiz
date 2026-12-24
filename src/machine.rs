@@ -30,9 +30,9 @@ pub struct Machine {
 
 const TILES: &[(&str, &str, &str, &str)] = &[
     ("taskbar", "Taskbar", "Start, pins and search", "widgets"),
-    ("themes", "Themes", "Shared Wiz colors", "paint"),
+    ("themes", "Themes", "Colors, icons and animations", "paint"),
     ("network", "Network", "Wi-Fi and Ethernet", "wifi"),
-    ("sound", "Audio mixer", "Outputs and app volume", "speaker"),
+    ("sound", "Sound", "Devices and app volume", "speaker"),
     (
         "display",
         "Display",
@@ -289,11 +289,11 @@ impl Machine {
 
     fn handoffs(&mut self, ui: &mut Ui) {
         ui.label(if external().is_empty() {
-            "This desktop has no settings program."
+            "No other tools were found."
         } else if cfg!(windows) {
             "These controls still open in Windows Settings."
         } else {
-            "These controls open in your desktop's settings."
+            "These open in a window of their own."
         });
         for (group, links) in external() {
             settings_card(ui, group, None, |ui| {

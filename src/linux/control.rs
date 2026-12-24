@@ -165,6 +165,80 @@ pub fn text(value: &str) -> String {
     quoted
 }
 
+/// The text inside the quotes that `gsettings` prints around a string.
+pub fn unquote(printed: &str) -> Option<String> {
+    let printed = printed.trim_end_matches('\n');
+    let quote = printed.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+    let inside = printed.strip_prefix(quote)?.strip_suffix(quote)?;
+    let mut out = String::new();
+    let mut chars = inside.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        out.push(match chars.next()? {
+            'n' => '\n',
+            't' => '\t',
+            'r' => '\r',
+            'u' => code(&mut chars, 4)?,
+            'U' => code(&mut chars, 8)?,
+            other => other,
+        });
+    }
+    Some(out)
+}
+
+fn code(chars: &mut std::str::Chars<'_>, digits: usize) -> Option<char> {
+    let hex: String = chars.take(digits).collect();
+    char::from_u32(u32::from_str_radix(&hex, 16).ok()?)
+}
+
+/// The strings of a list as `gsettings` prints it, such as `['a', 'b']`.
+pub fn strings(printed: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = printed;
+    while let Some(start) = rest.find(['\'', '"']) {
+        rest = &rest[start..];
+        let quote = rest.as_bytes()[0];
+        let mut escaped = false;
+        let end = rest.bytes().skip(1).position(|byte| {
+            let end = byte == quote && !escaped;
+            escaped = byte == b'\\' && !escaped;
+            end
+        });
+        let Some(end) = end else { break };
+        let (text, after) = rest.split_at(end + 2);
+        found.extend(unquote(text));
+        rest = after;
+    }
+    found
+}
+
+/// A list of strings as `gsettings set` wants it.
+pub fn list(items: &[String]) -> String {
+    if items.is_empty() {
+        // An empty list does not say what it is a list of.
+        return "@as []".into();
+    }
+    let items: Vec<_> = items.iter().map(|item| text(item)).collect();
+    format!("[{}]", items.join(", "))
+}
+
+/// Everything in one schema and the ones below it, as `gsettings` prints it:
+/// `schema key` and the value.
+pub fn all(schema: &str) -> HashMap<String, String> {
+    gsettings(&["list-recursively", schema])
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let (schema, rest) = line.split_once(' ')?;
+            let (key, value) = rest.split_once(' ')?;
+            Some((format!("{schema} {key}"), value.to_owned()))
+        })
+        .collect()
+}
+
 pub fn set(schema: &str, key: &str, value: &str) -> Result<(), String> {
     gsettings(&["set", schema, key, value]).map(drop)
 }
@@ -251,6 +325,25 @@ fn collect(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<
         }
         String::from_utf8_lossy(&bytes).into_owned()
     })
+}
+
+/// Writes a whole file or nothing, so a full disk cannot leave half of one. A
+/// link stays, and the file it points at is written.
+pub fn save_file(path: &Path, text: &str) -> std::io::Result<()> {
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let mut draft = real.clone().into_os_string();
+    draft.push(".new");
+    let draft = PathBuf::from(draft);
+    let written = std::fs::write(&draft, text)
+        .and_then(|()| match std::fs::metadata(&real) {
+            Ok(old) => std::fs::set_permissions(&draft, old.permissions()),
+            Err(_) => Ok(()),
+        })
+        .and_then(|()| std::fs::rename(&draft, &real));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&draft);
+    }
+    written
 }
 
 /// Lets the person choose a file. `None` when they cancel. `patterns` are
@@ -553,5 +646,20 @@ mod tests {
                 charge: Charge::OnBattery
             })
         );
+    }
+
+    #[test]
+    fn a_file_is_saved_whole_and_a_link_stays() {
+        let folder = std::env::temp_dir().join(format!("save-file-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (file, link) = (folder.join("a"), folder.join("b"));
+        std::fs::write(&file, "old").unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        save_file(&link, "new").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2);
+        assert!(save_file(&folder.join("none/c"), "x").is_err());
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

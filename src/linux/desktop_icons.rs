@@ -444,28 +444,18 @@ pub fn eject(drive: &Path) -> Result<(), String> {
 }
 
 pub fn open_terminal(folder: &Path) -> Result<(), String> {
-    let path = Environment::current().path;
-    let program = ["x-terminal-emulator", "gnome-terminal", "xterm"]
-        .iter()
-        .find_map(|name| desktop_entry::find_program(name, &path))
-        .ok_or("No terminal was found.")?;
-    let mut terminal = Command::new(program);
+    let program =
+        catalog::terminal(&Environment::current().path).ok_or("No terminal was found.")?;
+    let mut terminal = Command::new(&program[0]);
     terminal.current_dir(folder);
     catalog::detach(terminal)
 }
 
 /// Apps that open this type of file, the usual one first.
 pub fn apps_for(mime: &str) -> Vec<Entry> {
-    let output = Command::new("gio")
-        .args(["mime", mime])
-        .env("LC_ALL", "C.UTF-8")
-        .stdin(Stdio::null())
-        .output();
-    let Ok(output) = output else {
-        return Vec::new();
-    };
     let index = desktop_entry::index();
-    parse_apps(&String::from_utf8_lossy(&output.stdout))
+    catalog::apps_for_type(mime)
+        .1
         .iter()
         .filter_map(|id| index.by_id(id))
         .map(|app| Entry {
@@ -474,23 +464,6 @@ pub fn apps_for(mime: &str) -> Vec<Entry> {
             kind: Kind::App,
         })
         .collect()
-}
-
-fn parse_apps(text: &str) -> Vec<String> {
-    let mut apps: Vec<String> = Vec::new();
-    for line in text.lines() {
-        let id = if line.starts_with(char::is_whitespace) {
-            line.trim()
-        } else if let Some((_, id)) = line.rsplit_once(": ") {
-            id.trim()
-        } else {
-            continue;
-        };
-        if id.ends_with(".desktop") && !apps.iter().any(|known| known == id) {
-            apps.push(id.to_owned());
-        }
-    }
-    apps
 }
 
 pub fn open_with(app: &Path, file: &Path) -> Result<(), String> {
@@ -555,7 +528,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn types_and_apps_are_read_from_gio() {
+    fn types_are_read_from_gio() {
         let text = "uri: file:///a/b%20c.md\nlocal path: /a/b c.md\nunix mount: / ext4\nattributes:\n  standard::content-type: text/markdown\nuri: file:///a/d\nlocal path: /a/d\nattributes:\n  standard::content-type: inode/directory\n";
         assert_eq!(
             parse_mimes(text),
@@ -564,9 +537,6 @@ mod tests {
                 ("/a/d".into(), "inode/directory".into())
             ]
         );
-        let text = "Default application for “text/plain”: org.x.editor.desktop\nRegistered applications:\n\tzed.desktop\n\torg.x.editor.desktop\nNo recommended applications\n";
-        assert_eq!(parse_apps(text), ["org.x.editor.desktop", "zed.desktop"]);
-        assert!(parse_apps("No default applications for “a/b”\n").is_empty());
     }
 
     #[test]

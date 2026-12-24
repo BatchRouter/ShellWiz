@@ -330,8 +330,12 @@ fn launch_line(desktop: &DesktopEntry, path: &[PathBuf]) -> Result<Vec<String>, 
     Ok(line)
 }
 
-/// The command that runs another command in a terminal window.
-fn terminal(path: &[PathBuf]) -> Option<Vec<String>> {
+/// Where Cinnamon and its relatives keep the terminal that was chosen.
+pub const TERMINAL: &str = "org.cinnamon.desktop.default-applications.terminal";
+
+/// The command that runs another command in a terminal window. The program
+/// alone opens an empty one.
+pub fn terminal(path: &[PathBuf]) -> Option<Vec<String>> {
     let known: [(&str, &[&str]); 9] = [
         ("xdg-terminal-exec", &[]),
         ("x-terminal-emulator", &["-e"]),
@@ -343,12 +347,67 @@ fn terminal(path: &[PathBuf]) -> Option<Vec<String>> {
         ("alacritty", &["-e"]),
         ("xterm", &["-e"]),
     ];
-    known.iter().find_map(|(program, arguments)| {
+    let line = |program: &str, arguments: &[&str]| {
         let program = find_program(program, path)?;
         let mut line = vec![program.to_string_lossy().into_owned()];
         line.extend(arguments.iter().map(|a| a.to_string()));
         Some(line)
-    })
+    };
+    let chosen = setting(TERMINAL, "exec").and_then(|program| {
+        line(
+            &program,
+            &[&setting(TERMINAL, "exec-arg").unwrap_or_default()],
+        )
+    });
+    chosen
+        .map(|mut line| {
+            line.retain(|part| !part.is_empty());
+            line
+        })
+        .or_else(|| {
+            known
+                .iter()
+                .find_map(|(program, arguments)| line(program, arguments))
+        })
+}
+
+/// A text from the desktop's settings. `None` when it is empty or not there.
+fn setting(schema: &str, key: &str) -> Option<String> {
+    let mut command = Command::new("gsettings");
+    command.args(["get", schema, key]);
+    let output = run(command, Duration::from_secs(1), 4096, || false).ok()?;
+    let text = String::from_utf8(output.stdout).ok()?;
+    let text = text.trim().trim_matches('\'');
+    (output.code == Some(0) && !text.is_empty()).then(|| text.to_owned())
+}
+
+/// Launchers that open this type of file, the usual one first, and whether
+/// there is a usual one.
+pub fn apps_for_type(mime: &str) -> (bool, Vec<String>) {
+    let mut command = Command::new("gio");
+    command.args(["mime", mime]).env("LC_ALL", "C.UTF-8");
+    run(command, Duration::from_secs(5), 256 * 1024, || false)
+        .map(|output| parse_apps(&String::from_utf8_lossy(&output.stdout)))
+        .unwrap_or_default()
+}
+
+fn parse_apps(text: &str) -> (bool, Vec<String>) {
+    let mut apps: Vec<String> = Vec::new();
+    let mut usual = false;
+    for line in text.lines() {
+        let id = if line.starts_with(char::is_whitespace) {
+            line.trim()
+        } else if let Some((_, id)) = line.rsplit_once(": ") {
+            usual |= apps.is_empty();
+            id.trim()
+        } else {
+            continue;
+        };
+        if id.ends_with(".desktop") && !apps.iter().any(|known| known == id) {
+            apps.push(id.to_owned());
+        }
+    }
+    (usual && !apps.is_empty(), apps)
 }
 
 /// Starts a program that keeps running when ShellWiz stops. The returned
@@ -739,5 +798,18 @@ mod tests {
         assert!(!is_noise(b"/h/Documents/cache notes.txt"));
         assert_eq!(locate_pattern("report"), "report");
         assert_eq!(locate_pattern("a[1]"), r"*a\[1\]*");
+    }
+
+    #[test]
+    fn apps_for_a_type_are_read_with_the_usual_one_first() {
+        let text = "Default application for “text/plain”: b.desktop\nRegistered applications:\n\ta.desktop\n\tb.desktop\nNo recommended applications\n";
+        let ids = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(parse_apps(text), (true, ids(&["b.desktop", "a.desktop"])));
+        let text = "No default applications for “a/b”\nRegistered applications:\n\ta.desktop\n";
+        assert_eq!(parse_apps(text), (false, ids(&["a.desktop"])));
+        assert_eq!(
+            parse_apps("No default applications for “a/b”\n"),
+            (false, vec![])
+        );
     }
 }

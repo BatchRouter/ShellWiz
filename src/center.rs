@@ -1,5 +1,5 @@
 //! Pieces shared by the pages of the control panel.
-use eframe::egui::{self, Align, Label, Layout, RichText, Ui, vec2};
+use eframe::egui::{self, Align, Label, Layout, RichText, Sense, Ui, vec2};
 use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
     thread,
@@ -68,6 +68,12 @@ pub fn row<R>(ui: &mut Ui, name: &str, detail: &str, controls: impl FnOnce(&mut 
         },
     )
     .inner
+}
+
+/// A switch for the end of a `row`, which already says what it is for.
+pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) {
+    let (rect, _) = ui.allocate_exact_size(vec2(56., CONTROL_HEIGHT), Sense::hover());
+    wiz_ui::switch_at(ui, rect, value, label);
 }
 
 pub fn muted(ui: &mut Ui, text: &str) {

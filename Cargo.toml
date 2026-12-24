@@ -14,9 +14,9 @@ default-run = "shellwiz"
 [dependencies]
 wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "012f27d4b07d74f66b9180c3fa627867ffd4e2fe", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "af56426c8a4693bf8074cbaf37a0f2ab349f52ae" }
-keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "29ec4570d176237afb4cd2bdf01dac9e5cd1f084" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "09b045d9c7784a86a20470340dffbdde0db802b2" }
+wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "22a884f64ac59c32e2dff30401a7e4b1ea915349" }
+keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "7288a48988a2c305a3ad7a61e2b6a8dce1df00a7" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "f9cf9c69e372a2b81b00610bdd73c420e2a0aa0f" }
 raw-window-handle = "0.6"
 serde = {version = "1", features = ["derive"]}
 serde_json = "1"
@@ -44,6 +44,7 @@ libc = "0.2"
 resvg = { version = "0.47", default-features = false }
 x11rb = { version = "0.13", features = ["composite", "randr", "shape", "xinput"] }
 zbus = "5"
+xkeysym = "0.2"
 
 [build-dependencies]
 winresource = "0.1.34"

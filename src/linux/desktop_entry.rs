@@ -79,7 +79,7 @@ fn locales(locale: &str) -> Vec<String> {
 }
 
 /// The string escapes every value may use.
-fn unescape(value: &str) -> String {
+pub fn unescape(value: &str) -> String {
     let mut text = String::with_capacity(value.len());
     let mut chars = value.chars();
     while let Some(c) = chars.next() {
@@ -100,9 +100,8 @@ fn unescape(value: &str) -> String {
     text
 }
 
-/// `None` for anything that is not a usable application, including entries
-/// that are deleted (`Hidden`) or not installed (`TryExec`).
-pub fn parse(text: &str, id: &str, path: &Path, env: &Environment) -> Option<DesktopEntry> {
+/// The values of the main group, as they are written.
+pub fn keys(text: &str) -> HashMap<&str, &str> {
     let mut keys = HashMap::new();
     let mut in_group = false;
     for line in text.lines() {
@@ -120,6 +119,13 @@ pub fn parse(text: &str, id: &str, path: &Path, env: &Environment) -> Option<Des
             keys.entry(key.trim_end()).or_insert(value.trim_start());
         }
     }
+    keys
+}
+
+/// `None` for anything that is not a usable application, including entries
+/// that are deleted (`Hidden`) or not installed (`TryExec`).
+pub fn parse(text: &str, id: &str, path: &Path, env: &Environment) -> Option<DesktopEntry> {
+    let keys = keys(text);
     let raw = |key: &str| keys.get(key).copied().unwrap_or_default();
     let value = |key: &str| unescape(raw(key));
     let yes = |key: &str| raw(key) == "true";

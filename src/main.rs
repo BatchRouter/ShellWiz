@@ -39,6 +39,7 @@ mod snap_pref;
 #[cfg(target_os = "linux")]
 #[path = "linux/sound.rs"]
 mod sound;
+#[cfg(not(target_os = "linux"))]
 mod system_controls;
 use shellwiz::{catalog, files, log};
 mod desktop;
@@ -54,10 +55,16 @@ mod native;
 #[cfg(windows)]
 mod package_icon;
 #[cfg(target_os = "linux")]
+#[path = "linux/packages.rs"]
+mod packages;
+#[cfg(target_os = "linux")]
 mod pages;
 #[cfg(target_os = "linux")]
 #[path = "linux/panel_guard.rs"]
 mod panel_guard;
+#[cfg(target_os = "linux")]
+#[path = "linux/power.rs"]
+mod power;
 #[cfg(not(windows))]
 mod power_menu;
 mod rainbow;

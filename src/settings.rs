@@ -2,7 +2,6 @@
 //! independent of the clipped, transient taskbar panels.
 use crate::{
     Action, App, Mode, Model, Panel, art, desktop, mixer::Mixer, native, network::Network,
-    system_controls::SystemControls,
 };
 use eframe::egui::{self, Align2, Context, Rect, Ui, ViewportCommand, ViewportId, pos2, vec2};
 use wiz_ui::{Icon, Product, fonts, icons};
@@ -24,7 +23,8 @@ pub struct Center {
 pub struct Views {
     mixer: Option<Mixer>,
     network: Option<Network>,
-    pub system: SystemControls,
+    #[cfg(not(target_os = "linux"))]
+    pub system: crate::system_controls::SystemControls,
     pub machine: crate::machine::Machine,
     #[cfg(target_os = "linux")]
     pub pages: crate::pages::Pages,
@@ -45,6 +45,17 @@ impl Views {
             self.network.get_or_insert_default().show(ui);
         } else {
             self.mixer.get_or_insert_default().show(ui);
+        }
+    }
+    /// The company network the list was asked to sign in to.
+    #[cfg(target_os = "linux")]
+    pub fn wanted_company(&mut self) -> Option<Vec<u8>> {
+        self.network.as_mut()?.wanted_company()
+    }
+    #[cfg(target_os = "linux")]
+    pub fn radios_changed(&mut self) {
+        if let Some(network) = &mut self.network {
+            network.radios_changed();
         }
     }
 }

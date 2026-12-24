@@ -17,6 +17,9 @@ use std::time::{Duration, Instant};
 
 /// The server's value for 100%.
 const FULL: u64 = 0x10000;
+/// The most that can be chosen where the desktop allows more than 100%.
+const BOOSTED: u8 = 150;
+const SETTINGS: (&str, &str) = ("org.cinnamon.desktop.sound", "allow-amplified-volume");
 const TIME_LIMIT: Duration = Duration::from_secs(3);
 /// How old a reading may get when there is nothing to report changes.
 const UNWATCHED_AGE: Duration = Duration::from_secs(2);
@@ -50,14 +53,13 @@ impl Volume {
         self.channels.iter().copied().max().unwrap_or(0).into()
     }
 
-    /// Outputs boosted above 100% show as 100%.
     pub(crate) fn percent(&self) -> u8 {
-        ((self.loudest() * 100 + FULL / 2) / FULL).min(100) as u8
+        ((self.loudest() * 100 + FULL / 2) / FULL).min(BOOSTED.into()) as u8
     }
 
     /// Scales every channel so the loudest reaches `percent`, keeping balance.
     fn scaled(&self, percent: u8) -> Vec<String> {
-        let target = (u64::from(percent.min(100)) * FULL + 50) / 100;
+        let target = (u64::from(percent.min(BOOSTED)) * FULL + 50) / 100;
         let loudest = self.loudest();
         self.channels
             .iter()
@@ -130,6 +132,7 @@ struct Reading {
     at: Instant,
 }
 
+static LIMIT: AtomicU8 = AtomicU8::new(100);
 static CHANGES: AtomicU64 = AtomicU64::new(0);
 static WATCHING: AtomicBool = AtomicBool::new(false);
 static PROBLEM: AtomicU8 = AtomicU8::new(0);
@@ -143,9 +146,21 @@ pub(crate) fn problem() -> Option<&'static str> {
         .map(Problem::text)
 }
 
+/// How far the volume can be turned up. Never waits.
+pub(crate) fn limit() -> u8 {
+    LIMIT.load(Ordering::Relaxed)
+}
+
+/// Follows the choice to allow more than 100%.
+pub(crate) fn boost(allowed: bool) {
+    LIMIT.store(if allowed { BOOSTED } else { 100 }, Ordering::Relaxed);
+}
+
 pub(crate) fn read() -> Result<Arc<State>, Problem> {
     static WATCHER: Once = Once::new();
     WATCHER.call_once(|| {
+        let (schema, key) = SETTINGS;
+        boost(crate::control::get(schema, key).is_ok_and(|value| value == "true"));
         let _ = std::thread::Builder::new()
             .name("shellwiz-sound-events".into())
             .spawn(watch);
@@ -469,7 +484,7 @@ Sink #9
         assert_eq!(sinks.len(), 2, "an output without a volume is skipped");
         assert_eq!((sinks[0].index, sinks[0].label.as_str()), (4, "Kõlarid"));
         assert_eq!(sinks[0].volume.channels, [91750, 45875]);
-        assert_eq!(sinks[0].volume.percent(), 100);
+        assert_eq!(sinks[0].volume.percent(), 140);
         assert!(!sinks[0].volume.muted);
         assert_eq!(sinks[1].label, "mono");
         assert_eq!(sinks[1].volume.percent(), 50);
@@ -485,7 +500,7 @@ Sink #9
         };
         assert_eq!(volume(&[60000, 30000]).scaled(50), ["32768", "16384"]);
         assert_eq!(volume(&[0, 0]).scaled(100), ["65536", "65536"]);
-        for percent in 0..=100 {
+        for percent in 0..=BOOSTED {
             let written = volume(&[40000]).scaled(percent)[0].parse().unwrap();
             assert_eq!(volume(&[written]).percent(), percent);
         }

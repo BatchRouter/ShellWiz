@@ -83,7 +83,7 @@ impl Tray {
                 && let Some(audio) = self.worker(ui.ctx()).update_volume(|volume| {
                     i32::from(volume)
                         .saturating_add(steps.saturating_mul(VOLUME_WHEEL_STEP))
-                        .clamp(0, 100) as u8
+                        .clamp(0, crate::mixer::loudest(volume).into()) as u8
                 })
             {
                 status.audio = Some(audio);
@@ -233,6 +233,7 @@ impl Tray {
         speaker_icon(ui.painter(), mute.center(), 20.0, status.audio);
 
         let mut volume = status.audio.map_or(0, |audio| audio.volume);
+        let loudest = crate::mixer::loudest(volume);
         let track = at(left + 54.0, top + 146.0, right - left - 73.0, 28.0);
         let response = ui
             .scope_builder(UiBuilder::new().max_rect(track), |ui| {
@@ -241,7 +242,7 @@ impl Tray {
                 ui.visuals_mut().selection.bg_fill = colors().accent;
                 ui.add_enabled(
                     status.audio.is_some(),
-                    Slider::new(&mut volume, 0..=100)
+                    Slider::new(&mut volume, 0..=loudest)
                         .show_value(false)
                         .trailing_fill(true)
                         .smart_aim(false),

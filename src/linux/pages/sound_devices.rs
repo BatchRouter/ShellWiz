@@ -283,6 +283,7 @@ pub fn set_output_level(name: &str, percent: u32) -> Result<(), String> {
 pub fn set_amplify(on: bool, speaker: &str) -> Result<(), String> {
     control::set(SCHEMA, AMPLIFY, if on { "true" } else { "false" })
         .map_err(|_| FAILED.to_owned())?;
+    crate::sound::boost(on);
     // Nobody expects it to stay louder than the limit they just chose.
     if !on && output(speaker)?.percent() > 100 {
         set_output_level(speaker, 100)?;

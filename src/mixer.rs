@@ -424,6 +424,16 @@ fn output_picker(ui: &mut Ui, view: &OutputView, snapshot: &Snapshot) -> Option<
     choice.filter(|choice| choice != view)
 }
 
+/// The end of a volume slider that now shows `volume`. A level from somewhere
+/// else can be above the limit, and must not be lowered by only showing it.
+pub fn loudest(volume: u8) -> u8 {
+    #[cfg(target_os = "linux")]
+    let limit = crate::sound::limit();
+    #[cfg(not(target_os = "linux"))]
+    let limit = 100;
+    limit.max(volume)
+}
+
 fn volume_card(
     ui: &mut Ui,
     target: Target,
@@ -464,7 +474,7 @@ fn volume_card(
                         .max(0.0);
                     ui.visuals_mut().selection.bg_fill = palette.accent;
                     ui.add(
-                        egui::Slider::new(&mut volume, 0..=100)
+                        egui::Slider::new(&mut volume, 0..=loudest(level.volume))
                             .show_value(false)
                             .trailing_fill(true)
                             .smart_aim(false),

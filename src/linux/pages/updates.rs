@@ -3,7 +3,13 @@
 //!
 //! What runs is kept in a static, so closing the page never stops it and
 //! opening the page again shows it.
-use crate::control;
+use crate::{
+    control,
+    packages::{
+        Change, ChangeKind, Event, Failure, NO_FILTER, ONLY_TRUSTED, PATH, SERVICE, SIMULATE,
+        WAITING_FOR_LOCK, change, install_with, parts, tool_failure, transaction,
+    },
+};
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
@@ -12,23 +18,8 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use zbus::{
-    Message,
-    blocking::{Connection, MessageIterator, fdo::DBusProxy},
-    message::Type,
-    zvariant::{OwnedObjectPath, OwnedValue},
-};
 
-const SERVICE: &str = "org.freedesktop.PackageKit";
-const PATH: &str = "/org/freedesktop/PackageKit";
-const TRANSACTION: &str = "org.freedesktop.PackageKit.Transaction";
-
-/// PackageKit's flags are bit sets of its enum values.
-const ONLY_TRUSTED: u64 = 1 << 1;
-const SIMULATE: u64 = 1 << 2;
-const NO_FILTER: u64 = 1 << 1;
 const REFRESH_ROLE: u32 = 13;
-const WAITING_FOR_LOCK: u32 = 30;
 
 const APT_GET: &str = "/usr/bin/apt-get";
 const MINT: &str = "com.linuxmint.updates";
@@ -40,8 +31,6 @@ const AUTOMATION: &str = "/usr/bin/mintupdate-automation";
 const AUTOMATIC_ON: &str = "/usr/bin/mintupdate-automation upgrade enable && exec /usr/bin/mintupdate-automation blacklist enable";
 const HISTORY: &str = "/var/log/apt/history.log";
 const SOURCES: &str = "/usr/bin/mintsources";
-/// An install is never cut short.
-const INSTALL_LIMIT: Duration = Duration::from_secs(12 * 3600);
 const READ_LIMIT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,36 +52,6 @@ pub struct Listing {
     /// The person chose to skip these in the update manager.
     pub ignored: Vec<Update>,
     pub checked: Option<Duration>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChangeKind {
-    Install,
-    Remove,
-    Update,
-    Downgrade,
-    Other,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Change {
-    pub kind: ChangeKind,
-    pub name: String,
-    pub version: String,
-    pub arch: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Failure {
-    /// Another program holds the package lock.
-    Busy,
-    Other(String),
-}
-
-impl From<String> for Failure {
-    fn from(text: String) -> Self {
-        Self::Other(text)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -339,33 +298,6 @@ fn extras(changes: &[Change], listing: &Listing) -> Result<Vec<Change>, Failure>
     Ok(extras)
 }
 
-/// One line of a simulated run. `None` for steps that change nothing.
-fn change(info: u32, id: &str) -> Option<Change> {
-    let kind = match info {
-        11 => ChangeKind::Update,
-        12 => ChangeKind::Install,
-        13 | 15 | 27 => ChangeKind::Remove,
-        20 => ChangeKind::Downgrade,
-        // Downloading, cleaning up, finished, preparing, decompressing.
-        10 | 14 | 18 | 21 | 22 => return None,
-        _ => ChangeKind::Other,
-    };
-    let (name, version, arch) = parts(id);
-    Some(Change {
-        kind,
-        name,
-        version,
-        arch,
-    })
-}
-
-/// A package id is `name;version;arch;source`.
-fn parts(id: &str) -> (String, String, String) {
-    let mut parts = id.split(';').map(str::to_owned);
-    let mut next = || parts.next().unwrap_or_default();
-    (next(), next(), next())
-}
-
 fn restart(kind: u32) -> Option<Restart> {
     match kind {
         3 | 5 => Some(Restart::Session),
@@ -455,16 +387,6 @@ fn matches(pattern: &[u8], text: &[u8]) -> bool {
     }
 }
 
-/// The strings of a list as `gsettings` prints it, such as `['a', 'b']`.
-fn strings(printed: &str) -> Vec<String> {
-    printed
-        .split(['\'', '"'])
-        .skip(1)
-        .step_by(2)
-        .map(str::to_owned)
-        .collect()
-}
-
 /// Both places the update manager keeps what to skip.
 fn ignore_list() -> Vec<String> {
     let mut list = skipped().unwrap_or_default();
@@ -481,7 +403,7 @@ fn skipped() -> Option<Vec<String>> {
     }
     control::get(MINT, SKIPPED)
         .ok()
-        .map(|value| strings(&value))
+        .map(|value| control::strings(&value))
 }
 
 fn file_entries(text: &str) -> impl Iterator<Item = String> {
@@ -544,222 +466,6 @@ fn since_refresh() -> Option<Duration> {
         .deserialize()
         .ok()?;
     (seconds != u32::MAX).then(|| Duration::from_secs(seconds.into()))
-}
-
-enum Event {
-    Package(u32, String, String),
-    /// The package being worked on.
-    Item(String),
-    Status(u32),
-    Percentage(u32),
-    Restart(u32),
-}
-
-/// Runs one PackageKit transaction and reports its signals until it ends.
-fn transaction<B>(method: &str, body: &B, mut on: impl FnMut(Event)) -> Result<(), Failure>
-where
-    B: serde::Serialize + zbus::zvariant::DynamicType,
-{
-    let lost = || Failure::Other("The update service stopped answering.".into());
-    let absent = |_| Failure::Other("This system has no update service this page can use.".into());
-    let bus = control::asking_bus().map_err(absent)?;
-    let path: OwnedObjectPath = bus
-        .call_method(Some(SERVICE), PATH, Some(SERVICE), "CreateTransaction", &())
-        .and_then(|reply| reply.body().deserialize())
-        .map_err(absent)?;
-    let messages = listen(&bus, path.as_str()).map_err(|_| lost())?;
-    // Lets the system ask for a password, and keeps summaries readable.
-    let locale = std::env::var("LANG").unwrap_or_else(|_| "en_US.UTF-8".into());
-    let hints = [
-        "interactive=true".to_owned(),
-        "background=false".to_owned(),
-        format!("locale={locale}"),
-    ];
-    let call = Message::method_call(path.as_str(), method)
-        .and_then(|call| call.destination(SERVICE))
-        .and_then(|call| call.interface(TRANSACTION))
-        .and_then(|call| call.build(body))
-        .map_err(|_| lost())?;
-    let serial = call.primary_header().serial_num();
-    bus.call_method(
-        Some(SERVICE),
-        path.as_str(),
-        Some(TRANSACTION),
-        "SetHints",
-        &(&hints[..],),
-    )
-    .map_err(|_| lost())?;
-    // The reply arrives among the signals, so nothing waits with a full queue.
-    bus.send(&call).map_err(|_| lost())?;
-
-    let mut error = None;
-    for message in messages {
-        let message = message.map_err(|_| lost())?;
-        let header = message.header();
-        if header.message_type() == Type::Error && header.reply_serial() == Some(serial) {
-            return Err(refused(&zbus::Error::from(message.clone())));
-        }
-        if header.message_type() != Type::Signal {
-            continue;
-        }
-        let member = header.member().map_or("", |m| m.as_str());
-        let body = message.body();
-        if member == "NameOwnerChanged" {
-            if let Ok((name, old, _)) = body.deserialize::<(String, String, String)>()
-                && name == SERVICE
-                && !old.is_empty()
-            {
-                return Err(lost());
-            }
-            continue;
-        }
-        if header.path().is_none_or(|p| p.as_str() != path.as_str()) {
-            continue;
-        }
-        match member {
-            "Package" => {
-                if let Ok((info, id, summary)) = body.deserialize::<(u32, String, String)>() {
-                    on(Event::Package(info & 0xffff, id, summary));
-                }
-            }
-            "ItemProgress" => {
-                if let Ok((id, _, _)) = body.deserialize::<(String, u32, u32)>() {
-                    on(Event::Item(id));
-                }
-            }
-            "PropertiesChanged" => {
-                type Changed = (String, HashMap<String, OwnedValue>, Vec<String>);
-                if let Ok((_, values, _)) = body.deserialize::<Changed>() {
-                    let number = |name: &str| values.get(name)?.downcast_ref::<u32>().ok();
-                    if let Some(status) = number("Status") {
-                        on(Event::Status(status));
-                    }
-                    if let Some(percent) = number("Percentage") {
-                        on(Event::Percentage(percent));
-                    }
-                }
-            }
-            "RequireRestart" => {
-                if let Ok((kind, _)) = body.deserialize::<(u32, String)>() {
-                    on(Event::Restart(kind));
-                }
-            }
-            "ErrorCode" => {
-                if let Ok((code, details)) = body.deserialize::<(u32, String)>() {
-                    error = Some(reason(code, &details));
-                }
-            }
-            "EulaRequired" | "MediaChangeRequired" | "RepoSignatureRequired" => {
-                error = Some(Failure::Other(
-                    "An update needs an answer this page cannot give. Use the update manager."
-                        .into(),
-                ));
-            }
-            "Finished" => {
-                let (exit, _): (u32, u32) = body.deserialize().map_err(|_| lost())?;
-                return match exit {
-                    1 => Ok(()),
-                    // Needs untrusted packages, which are never installed.
-                    8 => Err(Failure::Other(
-                        "An update is not signed by its source, so it was not installed.".into(),
-                    )),
-                    _ => {
-                        Err(error
-                            .unwrap_or_else(|| Failure::Other("The work did not finish.".into())))
-                    }
-                };
-            }
-            "Destroy" => return Err(error.unwrap_or_else(lost)),
-            _ => {}
-        }
-    }
-    Err(lost())
-}
-
-/// Subscribes before the work is asked for, so no signal is missed.
-fn listen(bus: &Connection, path: &str) -> zbus::Result<MessageIterator> {
-    let daemon = DBusProxy::new(bus)?;
-    let rules = [
-        format!("type='signal',path='{path}'"),
-        format!(
-            "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{SERVICE}'"
-        ),
-    ];
-    for rule in &rules {
-        daemon.add_match_rule(rule.as_str().try_into()?)?;
-    }
-    Ok(MessageIterator::from(bus))
-}
-
-fn reason(code: u32, details: &str) -> Failure {
-    let text = match code {
-        // Could not get the lock, or needs it.
-        26 | 67 => return Failure::Busy,
-        2 => "There is no network connection.",
-        5 | 30 | 31 => "A software source could not be verified, so nothing was installed from it.",
-        46 => "There is not enough free space.",
-        48 => "Nothing changed, because the system did not get permission.",
-        _ => details
-            .lines()
-            .find(|line| !line.trim().is_empty())
-            .unwrap_or("The update service gave no reason."),
-    };
-    Failure::Other(text.to_owned())
-}
-
-fn refused(error: &zbus::Error) -> Failure {
-    Failure::Other(match error {
-        zbus::Error::MethodError(name, _, _) if name.contains("RefusedByPolicy") => {
-            "Nothing changed, because the system did not get permission.".to_owned()
-        }
-        error => control::refused(error),
-    })
-}
-
-/// Runs a tool that installs. Its output goes nowhere that can close, so the
-/// install survives this program.
-fn install_with(program: &str, arguments: &[&str]) -> Result<(), Failure> {
-    // The person's own folder where there is one, and never a file already there.
-    let folder = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, Into::into);
-    let errors = folder.join(format!("install-{}.log", std::process::id()));
-    let _ = std::fs::remove_file(&errors);
-    let log = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&errors)
-        .map_err(|error| Failure::Other(format!("Could not start. {error}")))?;
-    let status = Command::new(program)
-        .args(arguments)
-        .env("LC_ALL", "C.UTF-8")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(log)
-        .status();
-    let text = std::fs::read_to_string(&errors).unwrap_or_default();
-    let _ = std::fs::remove_file(&errors);
-    let status = status.map_err(|error| Failure::Other(format!("Could not start. {error}")))?;
-    if status.success() {
-        return Ok(());
-    }
-    if program == "pkexec" && matches!(status.code(), Some(126 | 127)) {
-        return Err(Failure::Other(
-            "Nothing changed, because the system did not get permission.".into(),
-        ));
-    }
-    Err(tool_failure(&text))
-}
-
-fn tool_failure(errors: &str) -> Failure {
-    if errors.contains("Could not get lock") || errors.contains("Unable to acquire the dpkg") {
-        return Failure::Busy;
-    }
-    let line = errors
-        .lines()
-        .rev()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or("It gave no reason.");
-    Failure::Other(line.trim_start_matches("E: ").to_owned())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1289,6 +995,7 @@ fn parse_history(log: &str) -> Vec<Past> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packages::reason;
 
     fn found(info: u32, name: &str) -> (u32, String, String) {
         (info, format!("{name};2.0;amd64;main"), "About it".into())
@@ -1305,7 +1012,7 @@ mod tests {
                 found(6, "libfoo1"),
                 found(5, "app"),
             ],
-            &strings("['fo*', 'zed=1.0']"),
+            &control::strings("['fo*', 'zed=1.0']"),
             &sources,
         )
     }
@@ -1323,14 +1030,14 @@ mod tests {
 
     #[test]
     fn ignore_patterns_follow_the_update_manager() {
-        let list = strings("['linux-*', 'vim=9.1', 'lib[a-c]?']");
+        let list = control::strings("['linux-*', 'vim=9.1', 'lib[a-c]?']");
         assert!(is_ignored(&list, "linux-meta", "1"));
         assert!(is_ignored(&list, "vim", "9.1"));
         assert!(!is_ignored(&list, "vim", "9.2"));
         assert!(is_ignored(&list, "libb2", "1"));
         assert!(!is_ignored(&list, "libd2", "1"));
         assert!(!is_ignored(&list, "linux", "1"));
-        assert_eq!(strings("@as []"), Vec::<String>::new());
+        assert_eq!(control::strings("@as []"), Vec::<String>::new());
     }
 
     #[test]

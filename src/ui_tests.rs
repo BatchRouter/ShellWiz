@@ -841,11 +841,17 @@ fn theme_settings_change_the_shell_and_reset_without_persisting_a_test_profile()
 #[test]
 fn settings_search_reaches_shortcut_controls_and_recovers_from_an_empty_result() {
     let mut settings = Personalization::new();
+    // Linux lists the desktop's shortcuts itself and has no KeyWiz card there.
+    let control = if cfg!(not(target_os = "linux")) {
+        "Open KeyWiz"
+    } else {
+        "SearchWiz file results"
+    };
     settings.click("Search settings");
     let output = settings.frame([Event::Text("hotkey".into())]);
-    assert!(find_button_bounds(&output, "Open KeyWiz").is_some());
+    assert!(find_button_bounds(&output, control).is_some());
     let empty = settings.frame([Event::Text("xyz".into())]);
-    assert!(find_button_bounds(&empty, "Open KeyWiz").is_none());
+    assert!(find_button_bounds(&empty, control).is_none());
     settings.click("Clear search");
     settings.open("Themes");
     assert!(find_button_bounds(&settings.frame([]), "Sky").is_some());

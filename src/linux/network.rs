@@ -208,6 +208,11 @@ impl Nearby {
             Security::Enterprise => "Enterprise",
         }
     }
+    /// The name of a new network that asks for a company sign-in.
+    pub fn company_ssid(&self) -> Option<&[u8]> {
+        (self.action() == WifiAction::WindowsSettings && self.key.security == Security::Enterprise)
+            .then_some(self.key.ssid.as_slice())
+    }
     pub fn is_saved(&self) -> bool {
         !self.key.profile.is_empty()
     }
@@ -229,7 +234,7 @@ impl WifiError {
     pub fn message(self) -> String {
         match self {
             Self::AccessDenied => "You do not have permission to change the network.",
-            Self::RadioOff => "Wi-Fi is turned off. Turn it on in network settings.",
+            Self::RadioOff => "Wi-Fi is turned off.",
             Self::ServiceUnavailable => "NetworkManager is not running.",
             Self::Failed => "NetworkManager could not read or change Wi-Fi.",
         }
@@ -1051,37 +1056,18 @@ pub(super) enum Page {
     Location,
 }
 
-/// The running desktop's network page, then NetworkManager's own editor.
-fn settings_commands(desktop: &str, page: Page) -> Vec<&'static [&'static str]> {
-    let has = |name: &str| desktop.split(':').any(|d| d.eq_ignore_ascii_case(name));
-    let mut commands: Vec<&[&str]> = Vec::new();
-    if has("X-Cinnamon") || has("Cinnamon") {
-        commands.push(&["cinnamon-settings", "network"]);
-    } else if has("GNOME") || has("Unity") {
-        commands.push(match page {
-            Page::Wifi => &["gnome-control-center", "wifi"],
-            _ => &["gnome-control-center", "network"],
-        });
-    } else if has("KDE") {
-        commands.push(&["systemsettings", "kcm_networkmanagement"]);
-        commands.push(&["systemsettings5", "kcm_networkmanagement"]);
-    }
-    commands.push(&["nm-connection-editor"]);
-    commands
-}
-
-pub(super) fn open_settings(page: Page) -> bool {
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    settings_commands(&desktop, page)
-        .into_iter()
-        .any(|command| {
-            let Ok(mut child) = Command::new(command[0]).args(&command[1..]).spawn() else {
-                return false;
-            };
-            // Collect the exit status so no dead process is left behind.
-            thread::spawn(move || child.wait());
-            true
-        })
+/// Our own network page, in the settings window.
+pub(super) fn open_settings(_page: Page) -> bool {
+    let Ok(mut child) = std::env::current_exe().and_then(|program| {
+        Command::new(program)
+            .args(["--settings", "network"])
+            .spawn()
+    }) else {
+        return false;
+    };
+    // Collect the exit status so no dead process is left behind.
+    thread::spawn(move || child.wait());
+    true
 }
 
 #[cfg(test)]
@@ -1258,14 +1244,5 @@ mod tests {
                 nearby.map(|rows| rows.iter().filter(|row| row.connected).count()),
             );
         }
-    }
-
-    #[test]
-    fn settings_follow_the_desktop_and_fall_back_to_the_editor() {
-        let first = |desktop| settings_commands(desktop, Page::Wifi)[0];
-        assert_eq!(first("X-Cinnamon"), ["cinnamon-settings", "network"]);
-        assert_eq!(first("ubuntu:GNOME"), ["gnome-control-center", "wifi"]);
-        assert_eq!(first("KDE"), ["systemsettings", "kcm_networkmanagement"]);
-        assert_eq!(first(""), ["nm-connection-editor"]);
     }
 }

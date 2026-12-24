@@ -296,14 +296,9 @@ fn read_proxy() -> Result<Proxy, String> {
             _ => Mode::None,
         },
         servers,
-        exceptions: strings(&read(PROXY, "ignore-hosts")?).join(", "),
+        exceptions: control::strings(&read(PROXY, "ignore-hosts")?).join(", "),
         address: read(PROXY, "autoconfig-url")?,
     })
-}
-
-/// The strings of a list as `gsettings` prints it.
-fn strings(printed: &str) -> Vec<&str> {
-    printed.split(['\'', '"']).skip(1).step_by(2).collect()
 }
 
 fn valid_host(host: &str) -> bool {
@@ -514,6 +509,6 @@ mod tests {
         // Servers left empty are cleared.
         assert!(writes.contains(&(SOCKS, "port", "0".to_owned())));
         assert_eq!(super::writes(&Proxy::default()).len(), 1);
-        assert_eq!(strings("['a', 'b']"), ["a", "b"]);
+        assert_eq!(control::strings("['a', 'b']"), ["a", "b"]);
     }
 }

@@ -2,11 +2,12 @@
 #[path = "../linux/pages/updates.rs"]
 mod native;
 
-use crate::center::{self, Job};
-use eframe::egui::{ComboBox, ProgressBar, Ui};
-use native::{
-    Activity, Change, ChangeKind, Failure, Listing, Place, Restart, State, Target, Update,
+use crate::{
+    center::{self, Job},
+    packages::{Change, ChangeKind, Failure},
 };
+use eframe::egui::{ComboBox, ProgressBar, Ui};
+use native::{Activity, Listing, Place, Restart, State, Target, Update};
 use std::time::Duration;
 use wiz_ui::{Button, Icon, settings::settings_card};
 

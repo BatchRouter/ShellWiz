@@ -1056,7 +1056,7 @@ dependencies = [
 [[package]]
 name = "filewiz"
 version = "0.1.4"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=09b045d9c7784a86a20470340dffbdde0db802b2#09b045d9c7784a86a20470340dffbdde0db802b2"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=f9cf9c69e372a2b81b00610bdd73c420e2a0aa0f#f9cf9c69e372a2b81b00610bdd73c420e2a0aa0f"
 dependencies = [
  "eframe",
  "image",
@@ -1593,7 +1593,7 @@ dependencies = [
 [[package]]
 name = "keywiz"
 version = "0.1.3"
-source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=29ec4570d176237afb4cd2bdf01dac9e5cd1f084#29ec4570d176237afb4cd2bdf01dac9e5cd1f084"
+source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=7288a48988a2c305a3ad7a61e2b6a8dce1df00a7#7288a48988a2c305a3ad7a61e2b6a8dce1df00a7"
 dependencies = [
  "eframe",
  "png",
@@ -2699,6 +2699,7 @@ dependencies = [
  "wiz-icons",
  "wiz-ui",
  "x11rb",
+ "xkeysym",
  "zbus",
  "zip",
 ]
@@ -3917,7 +3918,7 @@ dependencies = [
 [[package]]
 name = "wiz-ui"
 version = "0.3.0"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=af56426c8a4693bf8074cbaf37a0f2ab349f52ae#af56426c8a4693bf8074cbaf37a0f2ab349f52ae"
+source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=22a884f64ac59c32e2dff30401a7e4b1ea915349#22a884f64ac59c32e2dff30401a7e4b1ea915349"
 dependencies = [
  "egui",
  "png",

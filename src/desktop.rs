@@ -911,6 +911,7 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
     let mut active = "";
     let height = body.height();
     wiz_ui::settings::grouped_settings_view(&mut page, &mut state, GROUPS, |ui, id| {
+        #[cfg(not(target_os = "linux"))]
         use crate::system_controls::Section;
         use wiz_ui::settings::settings_card;
         active = GROUPS
@@ -920,13 +921,28 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
             .map_or("", |page| page.id);
         match id {
             "home" => go = crate::machine::home(ui),
-            "sound" | "network" => {
+            "network" => {
+                #[cfg(target_os = "linux")]
+                {
+                    views.pages.connections.switches(ui);
+                    if views.pages.connections.take_radios_changed() {
+                        views.radios_changed();
+                    }
+                }
+                views.show(ui, id);
+                #[cfg(target_os = "linux")]
+                {
+                    if let Some(ssid) = views.wanted_company() {
+                        views.pages.connections.join_company(ui, ssid);
+                    }
+                    views.pages.connections.show(ui);
+                }
+            }
+            "sound" => {
                 #[cfg(target_os = "linux")]
                 let height = {
                     let top = ui.next_widget_position().y;
-                    if id == "sound" {
-                        views.pages.sound_devices.show(ui);
-                    }
+                    views.pages.sound_devices.show(ui);
                     height - (ui.next_widget_position().y - top)
                 };
                 let area = Rect::from_min_size(
@@ -935,25 +951,55 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                 );
                 views.show(&mut crate::region(ui, area, id), id);
                 ui.advance_cursor_after_rect(area);
+                #[cfg(target_os = "linux")]
+                views.pages.options.show(ui, active);
             }
+            #[cfg(target_os = "linux")]
+            "mouse" | "access" => views.pages.options.show(ui, active),
+            #[cfg(not(target_os = "linux"))]
             "mouse" => views.system.show(ui, Section::Mouse),
             "keyboard" => {
                 #[cfg(target_os = "linux")]
-                views.pages.layouts.show(ui);
+                {
+                    views.pages.layouts.show(ui);
+                    views.pages.options.show(ui, active);
+                }
+                #[cfg(not(target_os = "linux"))]
                 views.system.show(ui, Section::Keyboard);
             }
+            #[cfg(not(target_os = "linux"))]
             "access" => views.system.show(ui, Section::Accessibility),
+            #[cfg(not(target_os = "linux"))]
             "power" => views.system.show(ui, Section::Power),
-            "display" | "storage" | "about" | "windows" => views.machine.show(ui, id),
+            "display" => {
+                #[cfg(target_os = "linux")]
+                views.pages.monitors.show(ui);
+                // The older page is for desktops without the display service.
+                #[cfg(target_os = "linux")]
+                let older = !views.pages.monitors.available();
+                #[cfg(not(target_os = "linux"))]
+                let older = true;
+                if older {
+                    views.machine.show(ui, id);
+                }
+                #[cfg(target_os = "linux")]
+                views.pages.options.show(ui, active);
+            }
+            "storage" | "about" | "windows" => views.machine.show(ui, id),
             "themes" => {
                 themes(ui, m);
                 #[cfg(target_os = "linux")]
-                views.pages.look.show(ui);
+                {
+                    views.pages.look.show(ui);
+                    views.pages.options.show(ui, active);
+                }
             }
             "shell" => {
                 if crate::replacement::settings(ui, m) {
                     action = Some(Action::Session);
                 }
+                #[cfg(target_os = "linux")]
+                views.pages.options.show(ui, active);
             }
             "taskbar" => {
                 settings_card(ui, "Start button", None, |ui| {
@@ -1057,15 +1103,24 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                     "Time format",
                     Some("Choose how the taskbar and desktop display the time."),
                     |ui| {
+                        #[cfg(target_os = "linux")]
+                        let before = m.appearance.clock_12h;
                         switch_row(ui, "Show date", &mut m.appearance.show_date);
                         ui.horizontal_wrapped(|ui| {
                             wiz_ui::radio_value(ui, &mut m.appearance.clock_12h, true, "12 hours");
                             wiz_ui::radio_value(ui, &mut m.appearance.clock_12h, false, "24 hours");
                         });
+                        #[cfg(target_os = "linux")]
+                        if before != m.appearance.clock_12h {
+                            views.pages.date_time.use_12_hours(m.appearance.clock_12h);
+                        }
                     },
                 );
                 #[cfg(target_os = "linux")]
-                views.pages.date_time.show(ui);
+                {
+                    views.pages.date_time.show(ui);
+                    views.pages.options.show(ui, active);
+                }
             }
             "desktop" => {
                 #[cfg(target_os = "linux")]
@@ -1094,6 +1149,9 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                 }
             }
             "shortcuts" => {
+                #[cfg(target_os = "linux")]
+                views.pages.shortcuts.show(ui);
+                #[cfg(not(target_os = "linux"))]
                 settings_card(
                     ui,
                     "Keyboard shortcuts",
@@ -1126,7 +1184,7 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
                 }
             }
             #[cfg(target_os = "linux")]
-            _ => views.pages.show(ui, id),
+            _ => views.pages.show(ui, active),
             #[cfg(not(target_os = "linux"))]
             _ => {}
         }
@@ -1251,7 +1309,9 @@ const GROUPS: &[(&str, &[SettingsPage<'static>])] = &[
             SettingsPage {
                 id: "display",
                 title: "Display",
-                keywords: &["screen monitors resolution refresh scaling layout"],
+                keywords: &[
+                    "screen monitors resolution refresh scaling layout night light warm brightness rotate mirror projector",
+                ],
             },
             SettingsPage {
                 id: "sound",
@@ -1262,8 +1322,20 @@ const GROUPS: &[(&str, &[SettingsPage<'static>])] = &[
             },
             SettingsPage {
                 id: "mouse",
-                title: "Mouse",
-                keywords: &["pointer speed cursor wheel scroll buttons primary left right"],
+                title: if cfg!(windows) {
+                    "Mouse"
+                } else {
+                    "Mouse & touchpad"
+                },
+                keywords: &[
+                    "pointer speed cursor wheel scroll buttons primary left right touchpad tap click",
+                ],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "gestures",
+                title: "Gestures",
+                keywords: &["touchpad touchscreen fingers swipe pinch tap"],
             },
             SettingsPage {
                 id: "keyboard",
@@ -1289,6 +1361,12 @@ const GROUPS: &[(&str, &[SettingsPage<'static>])] = &[
                 keywords: &[
                     "colors colours palette appearance accent animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold",
                 ],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "fonts",
+                title: "Fonts",
+                keywords: &["text size scaling letters smoothing hinting monospace"],
             },
             SettingsPage {
                 id: "desktop",
@@ -1330,6 +1408,14 @@ const GROUPS: &[(&str, &[SettingsPage<'static>])] = &[
                 title: "Notifications",
                 keywords: &["do not disturb pop-ups banners alerts messages sounds"],
             },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "multitasking",
+                title: "Windows & workspaces",
+                keywords: &[
+                    "title bar buttons snap tiling focus alt tab switcher corners hot effects animations placement",
+                ],
+            },
             SettingsPage {
                 id: "shortcuts",
                 title: "Shortcuts",
@@ -1353,6 +1439,18 @@ const GROUPS: &[(&str, &[SettingsPage<'static>])] = &[
                 id: "lock",
                 title: "Lock screen",
                 keywords: &["screen saver password privacy timeout away"],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "greeter",
+                title: "Sign-in screen",
+                keywords: &["login greeter background user list automatic"],
+            },
+            #[cfg(target_os = "linux")]
+            SettingsPage {
+                id: "privacy",
+                title: "Privacy",
+                keywords: &["recent files history forget internet check"],
             },
             #[cfg(target_os = "linux")]
             SettingsPage {
@@ -1382,7 +1480,9 @@ const GROUPS: &[(&str, &[SettingsPage<'static>])] = &[
             SettingsPage {
                 id: "power",
                 title: "Power & sleep",
-                keywords: &["screen off battery timeout energy idle plugged in monitor plan"],
+                keywords: &[
+                    "screen off battery timeout energy idle plugged in monitor plan lid button hibernate shut down dim",
+                ],
             },
             #[cfg(target_os = "linux")]
             SettingsPage {
@@ -1417,8 +1517,13 @@ const GROUPS: &[(&str, &[SettingsPage<'static>])] = &[
                 title: if cfg!(windows) {
                     "Windows settings"
                 } else {
-                    "System settings"
+                    "More tools"
                 },
+                #[cfg(not(windows))]
+                keywords: &[
+                    "app store software sources drivers disks usage snapshot color profile tablet thunderbolt online accounts",
+                ],
+                #[cfg(windows)]
                 keywords: &[
                     "advanced bluetooth devices printers audio microphone sound input apps default startup notifications privacy security update account time language region vpn proxy wifi hotspot backup",
                 ],

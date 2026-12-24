@@ -51,23 +51,13 @@ fn a_concurrent_change_requires_review_and_failed_writes_keep_the_draft() {
     );
     assert_eq!(row.windows, Ok(11));
     assert_eq!(row.draft, Some(12));
-    assert!(
-        row.error
-            .as_ref()
-            .unwrap()
-            .contains(wording("changed in Windows", "changed elsewhere"))
-    );
+    assert!(row.error.as_ref().unwrap().contains("changed in Windows"));
     row.apply(|| Ok(11), |_, _| Err("Denied".into()));
     assert_eq!(row.draft, Some(12));
     assert!(row.error.as_ref().unwrap().contains("Denied"));
     row.apply(|| Ok(11), |_, _| Ok(()));
     assert_eq!(row.draft, Some(12));
-    assert!(
-        row.error
-            .as_ref()
-            .unwrap()
-            .contains(wording("Windows reports 11", "The system reports 11"))
-    );
+    assert!(row.error.as_ref().unwrap().contains("Windows reports 11"));
 }
 
 #[test]

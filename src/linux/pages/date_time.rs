@@ -54,6 +54,17 @@ fn change(call: impl FnOnce(&Proxy<'static>) -> zbus::Result<()>) -> Result<(), 
         .map_err(|error| control::refused(&error))
 }
 
+pub fn use_12_hours(on: bool) {
+    let (cinnamon, others) = if on {
+        ("false", "'12h'")
+    } else {
+        ("true", "'24h'")
+    };
+    // A desktop without one of these has nothing to follow.
+    let _ = control::set("org.cinnamon.desktop.interface", "clock-use-24h", cinnamon);
+    let _ = control::set("org.gnome.desktop.interface", "clock-format", others);
+}
+
 pub fn set_automatic(on: bool) -> Result<(), String> {
     change(|clock| clock.call("SetNTP", &(on, true)))
 }
