@@ -25,8 +25,9 @@ impl Controller {
             } else {
                 Status::Preview
             },
-            // One taskbar looks after the panels of all displays.
-            main: active && mode == Mode::Current,
+            // One taskbar looks after the panels of all displays. In live
+            // mode, scripts/live.sh keeps them hidden across updates.
+            main: active && mode == Mode::Current && !crate::has("--live"),
             guard: None,
         }
     }

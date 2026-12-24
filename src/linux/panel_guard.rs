@@ -57,6 +57,11 @@ impl Drop for Guard {
 
 /// The guard process.
 pub fn run() -> Result<(), String> {
+    // Ctrl+C or a stopped service reaches this process as well. It has to
+    // outlive ShellWiz to bring the panels back.
+    for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+        unsafe { libc::signal(signal, libc::SIG_IGN) };
+    }
     let cinnamon = Connection::session()
         .and_then(|bus| Proxy::new(&bus, "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon"))
         .map_err(|error| format!("Cinnamon: {error}"))?;

@@ -31,6 +31,18 @@ Remove it with `sudo apt remove shellwiz`.
 
 To try only the taskbar without installing, run `packaging/linux/ewz.sh target/release/shellwiz package` with [ExeWiz](https://batchrouter.github.io/ExeWiz/) installed and open the file it makes.
 
+## Change the code while you use it
+
+```bash
+scripts/live.sh
+```
+
+This starts ShellWiz on your current desktop and watches `src`, `assets` and the Cargo files. When you save a change, it builds in the background and replaces the running version. The first build takes several minutes. Open apps keep running. An open Settings window opens again after an update, and other open panels close.
+
+If a change does not build, the running version stays and a notification shows the first error. If the new version stops within three seconds, the last working one comes back. **Exit ShellWiz** or Ctrl+C ends live mode and brings the Cinnamon panel back.
+
+Live mode only watches this repository. The shared header, the file browser and KeyWiz are separate repositories, so a change there needs a new pinned version first.
+
 ## The same header everywhere
 
 Settings, FileWiz and KeyWiz draw their own window header from `wiz-ui`, so it is the same on Windows, Linux and macOS and follows the Wiz theme.
