@@ -239,18 +239,14 @@ impl Bluetooth {
     }
 
     fn more_options(&mut self, ui: &mut Ui, state: &State, act: &mut Option<Act>) {
-        let icon = if self.more {
-            Icon::ChevronDown
-        } else {
-            Icon::ChevronRight
-        };
-        if ui.add(Button::quiet(icon, "More options")).clicked() {
+        let pressed = center::more(ui, self.more, |ui| self.this_computer(ui, state, act));
+        if pressed {
             self.more = !self.more;
             self.name = None;
         }
-        if !self.more {
-            return;
-        }
+    }
+
+    fn this_computer(&mut self, ui: &mut Ui, state: &State, act: &mut Option<Act>) {
         let adapter = &state.adapter;
         settings_card(ui, "This computer", None, |ui| {
             let mut visible = adapter.visible;

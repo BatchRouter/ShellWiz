@@ -12,8 +12,9 @@ decoration {
 headerbar, .titlebar, .titlebar:backdrop, headerbar:backdrop,
 headerbar.default-decoration, .default-decoration.titlebar:not(headerbar),
 headerbar.default-decoration:backdrop, .default-decoration.titlebar:not(headerbar):backdrop {
-  min-height: 51px;
-  padding: 0 10px 0 16px;
+  /* The first row belongs to the outline of our own windows. */
+  min-height: 50px;
+  padding: 1px 10px 0 16px;
   border: none;
   border-bottom: 1px solid @wiz_line;
   border-radius: 0;

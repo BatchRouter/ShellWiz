@@ -98,7 +98,7 @@ const MARKS: [(&str, &str); 4] = [
     ("close", "M2 2L12 12M12 2L2 12"),
 ];
 
-fn mark_file(mark: &str, hovered: bool, scale: u32) -> String {
+fn mark_file(mark: &str, hovered: bool, scale: u8) -> String {
     let state = if hovered { "-hover" } else { "" };
     format!("{mark}{state}@{scale}.svg")
 }
@@ -112,11 +112,19 @@ fn marks(palette: &Palette) -> Vec<(String, String)> {
                 (true, "close") => Color32::WHITE,
                 (true, _) => palette.text,
             };
-            let size = 14 * scale;
+            // Upright and level lines sit in the middle of a pixel, as in `wiz-ui`,
+            // or they would be blurred over two.
+            let half = 0.5 / f32::from(scale);
+            let (x, y) = match mark {
+                "minimize" => (0., half),
+                "close" => (0., 0.),
+                _ => (half, half),
+            };
+            let size = 16 * scale;
             files.push((
                 mark_file(mark, hovered, scale),
                 format!(
-                    r#"<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 14 14"><path d="{path}" fill="none" stroke="{}" stroke-width="1.2"/></svg>"#,
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="-1 -1 16 16"><path d="{path}" transform="translate({x} {y})" fill="none" stroke="{}" stroke-width="1.2"/></svg>"#,
                     hex(color)
                 ),
             ));

@@ -7,7 +7,7 @@ use eframe::egui::{self, Ui, vec2};
 use native::{Device, More, State};
 use std::ops::RangeInclusive;
 use std::time::{Duration, Instant};
-use wiz_ui::{Button, CONTROL_HEIGHT, Icon, settings::settings_card};
+use wiz_ui::{Button, CONTROL_HEIGHT, Icon, motion, settings::settings_card};
 
 const READ_INTERVAL: Duration = Duration::from_millis(1500);
 const LABEL_WIDTH: f32 = 96.;
@@ -160,30 +160,29 @@ impl SoundDevices {
     }
 
     fn more_options(&mut self, ui: &mut Ui, state: &State, act: &mut Option<Act>) {
-        let icon = if self.more {
-            Icon::ChevronDown
-        } else {
-            Icon::ChevronRight
-        };
-        if ui.add(Button::quiet(icon, "More options")).clicked() {
+        let button = center::more_button(ui, self.more);
+        if button.clicked() {
             self.more = !self.more;
             // Read the extra choices at once.
             self.last_read = None;
         }
-        let Some(more) = state.more.as_ref().filter(|_| self.more) else {
-            return;
-        };
-        self.speakers(ui, more, act);
-        for card in &more.cards {
-            ui.push_id(&card.device.name, |ui| {
-                if more.cards.len() > 1 {
-                    center::muted(ui, &card.device.label);
-                }
-                if let Some(profile) = picker(ui, "Profile", &card.profiles, &card.active) {
-                    *act = Some(Act::Profile(card.device.name.clone(), profile));
-                }
-            });
-        }
+        let more = state.more.as_ref();
+        motion::height(ui, button.id, self.more && more.is_some(), |ui| {
+            let Some(more) = more else {
+                return;
+            };
+            self.speakers(ui, more, act);
+            for card in &more.cards {
+                ui.push_id(&card.device.name, |ui| {
+                    if more.cards.len() > 1 {
+                        center::muted(ui, &card.device.label);
+                    }
+                    if let Some(profile) = picker(ui, "Profile", &card.profiles, &card.active) {
+                        *act = Some(Act::Profile(card.device.name.clone(), profile));
+                    }
+                });
+            }
+        });
     }
 
     fn speakers(&mut self, ui: &mut Ui, more: &More, act: &mut Option<Act>) {

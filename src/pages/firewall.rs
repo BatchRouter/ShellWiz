@@ -75,16 +75,8 @@ impl Firewall {
             self.main_card(ui, on, incoming);
             self.add_card(ui);
             self.rules_card(ui);
-            let label = if self.more {
-                "Fewer options"
-            } else {
-                "More options"
-            };
-            if ui.add(Button::secondary(Icon::More, label)).clicked() {
+            if center::more(ui, self.more, |ui| self.more_card(ui, outgoing, logging)) {
                 self.more = !self.more;
-            }
-            if self.more {
-                self.more_card(ui, outgoing, logging);
             }
         });
     }

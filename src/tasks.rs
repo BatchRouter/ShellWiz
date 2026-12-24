@@ -1,6 +1,8 @@
+mod changes;
 pub(crate) mod ops;
 pub use crate::window::Task;
 pub(crate) use crate::window::icon_texture;
+pub use changes::Changes;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsString, c_void};

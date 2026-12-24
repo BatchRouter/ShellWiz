@@ -379,43 +379,37 @@ impl Apps {
             if media.never {
                 return;
             }
-            let label = if self.more_media {
-                "Fewer options"
-            } else {
-                "More options"
-            };
-            if ui.add(Button::secondary(Icon::More, label)).clicked() {
-                self.more_media = !self.more_media;
-            }
-            if !self.more_media {
-                return;
-            }
-            for content in &media.contents {
-                let mut action = content.action.clone();
-                center::row(ui, content.name, "", |ui| {
-                    ComboBox::from_id_salt(content.kind)
-                        .width(210.)
-                        .selected_text(label_of(&content.action))
-                        .show_ui(ui, |ui| {
-                            let apps = content.apps.iter().cloned().map(Action::App);
-                            for one in [Action::Ask, Action::Nothing, Action::Folder]
-                                .into_iter()
-                                .chain(apps)
-                            {
-                                let label = label_of(&one).to_owned();
-                                ui.selectable_value(&mut action, one, label);
+            let pressed = center::more(ui, self.more_media, |ui| {
+                for content in &media.contents {
+                    let mut action = content.action.clone();
+                    center::row(ui, content.name, "", |ui| {
+                        ComboBox::from_id_salt(content.kind)
+                            .width(210.)
+                            .selected_text(label_of(&content.action))
+                            .show_ui(ui, |ui| {
+                                let apps = content.apps.iter().cloned().map(Action::App);
+                                for one in [Action::Ask, Action::Nothing, Action::Folder]
+                                    .into_iter()
+                                    .chain(apps)
+                                {
+                                    let label = label_of(&one).to_owned();
+                                    ui.selectable_value(&mut action, one, label);
+                                }
+                            });
+                    });
+                    if action != content.action && !self.change.busy() {
+                        let kind = content.kind;
+                        for one in self.media_now.iter_mut().flat_map(|m| &mut m.contents) {
+                            if one.kind == kind {
+                                one.action = action.clone();
                             }
-                        });
-                });
-                if action != content.action && !self.change.busy() {
-                    let kind = content.kind;
-                    for one in self.media_now.iter_mut().flat_map(|m| &mut m.contents) {
-                        if one.kind == kind {
-                            one.action = action.clone();
                         }
+                        self.save(ui, Place::Media, move || native::set_content(kind, &action));
                     }
-                    self.save(ui, Place::Media, move || native::set_content(kind, &action));
                 }
+            });
+            if pressed {
+                self.more_media = !self.more_media;
             }
         });
     }

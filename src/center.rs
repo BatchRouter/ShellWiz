@@ -1,10 +1,10 @@
 //! Pieces shared by the pages of the control panel.
-use eframe::egui::{self, Align, Label, Layout, RichText, Sense, Ui, vec2};
+use eframe::egui::{self, Align, Label, Layout, Response, RichText, Sense, Ui, vec2};
 use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
     thread,
 };
-use wiz_ui::{CONTROL_HEIGHT, fonts, palette};
+use wiz_ui::{Button, CONTROL_HEIGHT, Icon, fonts, motion, palette};
 
 /// Work that must not hold up the window, such as a question to a system
 /// service or a change that waits for a password.
@@ -82,6 +82,24 @@ pub fn muted(ui: &mut Ui, text: &str) {
 
 pub fn warning(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).color(ui.visuals().warn_fg_color));
+}
+
+/// Rarely needed things behind a button. The rest of the page moves along when
+/// they come and go. Returns whether the button was pressed.
+pub fn more(ui: &mut Ui, open: bool, contents: impl FnOnce(&mut Ui)) -> bool {
+    let button = more_button(ui, open);
+    motion::height(ui, button.id, open, contents);
+    button.clicked()
+}
+
+/// Only the button of `more`, for things that have to be read first.
+pub fn more_button(ui: &mut Ui, open: bool) -> Response {
+    let (icon, label) = if open {
+        (Icon::ChevronDown, "Fewer options")
+    } else {
+        (Icon::ChevronRight, "More options")
+    };
+    ui.add(Button::quiet(icon, label))
 }
 
 /// Shown while something takes a moment.

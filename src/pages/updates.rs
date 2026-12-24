@@ -68,16 +68,8 @@ impl Updates {
         }
         ui.add_enabled_ui(!self.saving.busy(), |ui| {
             self.automatic_card(ui, &options);
-            let label = if self.more {
-                "Fewer options"
-            } else {
-                "More options"
-            };
-            if ui.add(Button::secondary(Icon::More, label)).clicked() {
+            if center::more(ui, self.more, |ui| self.more_cards(ui, &options)) {
                 self.more = !self.more;
-            }
-            if self.more {
-                self.more_cards(ui, &options);
             }
         });
     }

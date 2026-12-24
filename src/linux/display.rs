@@ -11,6 +11,10 @@ use x11rb::rust_connection::RustConnection;
 use super::Resolution;
 use super::{Mode, Resolution as Size};
 
+#[path = "display/edid.rs"]
+mod edid;
+use edid::*;
+
 /// Room for the active outputs of one computer, so a mode stays `Copy`.
 const CRTCS: usize = 16;
 
@@ -259,53 +263,6 @@ fn state_of(mode: &randr::ModeInfo, rotation: u16) -> ModeState {
         },
         rotation,
     }
-}
-
-/// The monitor name from its EDID, or an empty string.
-fn monitor_name(edid: &[u8]) -> String {
-    // Four 18-byte descriptors follow the 54-byte base block.
-    let Some(descriptors) = edid.get(54..126) else {
-        return String::new();
-    };
-    let text = |tag: u8| {
-        descriptors
-            .as_chunks::<18>()
-            .0
-            .iter()
-            .find(|block| block[..3] == [0, 0, 0] && block[3] == tag)
-            .map(|block| {
-                block[5..]
-                    .iter()
-                    .take_while(|&&byte| byte != b'\n' && byte != 0)
-                    .filter(|byte| byte.is_ascii_graphic() || **byte == b' ')
-                    .map(|&byte| char::from(byte))
-                    .collect::<String>()
-                    .trim()
-                    .to_owned()
-            })
-    };
-    text(0xFC).unwrap_or_default()
-}
-
-fn friendly_name(device: &str, edid: &[u8]) -> String {
-    let built_in = ["eDP", "LVDS", "DSI"]
-        .iter()
-        .any(|prefix| device.starts_with(prefix));
-    if built_in {
-        "Built-in display".into()
-    } else {
-        monitor_name(edid)
-    }
-}
-
-fn edid(server: &Server, output: randr::Output) -> Vec<u8> {
-    server
-        .connection
-        .randr_get_output_property(output, server.edid, AtomEnum::ANY, 0, 64, false, false)
-        .ok()
-        .and_then(|cookie| cookie.reply().ok())
-        .map(|reply| reply.data)
-        .unwrap_or_default()
 }
 
 pub(super) fn snapshot() -> Result<Vec<Screen>, String> {
@@ -699,62 +656,5 @@ fn apply(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn placement(crtc: u32, x: i16, y: i16, width: u16, height: u16) -> Placement {
-        Placement {
-            crtc,
-            x,
-            y,
-            width,
-            height,
-        }
-    }
-
-    #[test]
-    fn neighbors_stay_adjacent_and_others_stay_put() {
-        let layout = [
-            placement(1, 0, 0, 1920, 1080),
-            placement(2, 1920, 0, 1280, 1024),
-            placement(3, 0, 1080, 1920, 1080),
-        ];
-        let smaller = rearrange(&layout, 1, 1280, 720);
-        assert_eq!(smaller[0], placement(1, 0, 0, 1280, 720));
-        assert_eq!(smaller[1], placement(2, 1280, 0, 1280, 1024));
-        assert_eq!(smaller[2], placement(3, 0, 720, 1920, 1080));
-        assert_eq!(extent(&smaller), (2560, 1800));
-        assert_eq!(rearrange(&layout, 9, 800, 600), layout);
-    }
-
-    #[test]
-    fn refresh_rate_follows_the_timing() {
-        let mode = randr::ModeInfo {
-            id: 1,
-            width: 1920,
-            height: 1080,
-            dot_clock: 148_500_000,
-            hsync_start: 0,
-            hsync_end: 0,
-            htotal: 2200,
-            hskew: 0,
-            vsync_start: 0,
-            vsync_end: 0,
-            vtotal: 1125,
-            name_len: 0,
-            mode_flags: randr::ModeFlag::default(),
-        };
-        assert_eq!(hz(&mode), 60);
-        let turned = state_of(&mode, randr::Rotation::ROTATE90.into());
-        assert_eq!(turned.mode.resolution.width, 1080);
-    }
-
-    #[test]
-    fn external_monitors_are_named_from_their_edid() {
-        let mut edid = vec![0_u8; 128];
-        edid[72..90].copy_from_slice(b"\0\0\0\xfc\0Test Panel\n  ");
-        assert_eq!(friendly_name("HDMI-1", &edid), "Test Panel");
-        assert_eq!(friendly_name("eDP-1", &edid), "Built-in display");
-        assert_eq!(friendly_name("DP-2", &[]), "");
-    }
-}
+#[path = "display/tests.rs"]
+mod tests;

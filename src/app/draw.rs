@@ -1,0 +1,451 @@
+//! One frame: what has arrived is taken in, then everything is drawn.
+use super::*;
+
+impl App {
+    fn desktop_area(&mut self, ui: &mut Ui, area: Rect) -> Option<Action> {
+        #[cfg(target_os = "linux")]
+        if self.mode.background() {
+            native::follow_desktop_look(ui.ctx());
+        }
+        let d = self.desktop.as_mut()?;
+        d.prepare(
+            ui.ctx(),
+            self.model.theme,
+            self.mode.background() && self.model.appearance.own_picture,
+        );
+        #[cfg(target_os = "linux")]
+        if self.mode.background() && !d.ready() {
+            return None;
+        }
+        let mut surface = area;
+        if self.mode.background() {
+            let v = native::virtual_screen();
+            let pri = native::primary();
+            let px = ui.ctx().pixels_per_point();
+            let origin = area.min + vec2(-v.left as f32, -v.top as f32) / px;
+            surface = Rect::from_min_size(origin, vec2(pri.right as f32, pri.bottom as f32) / px);
+            if !d.paint_picture(ui, area, (v.left, v.top)) {
+                d.paint(ui, area);
+                d.paint(ui, surface);
+            }
+            surface.max.y -= BAR_H * native::dpi() / px;
+        } else {
+            d.paint(ui, area)
+        }
+        let mut layer = region(ui, surface, "wall");
+        let showing = self.model.panel != Panel::Closed;
+        if showing {
+            layer.disable()
+        }
+        #[cfg(target_os = "linux")]
+        if self.mode.background() {
+            // Widgets are on top of the empty part, which takes clicks as well.
+            let icons = d
+                .icons
+                .show(&mut layer, surface, &self.model, self.host.handle);
+            return d.widgets(&mut layer, surface, &self.model).or(icons);
+        }
+        let result = d.ui(&mut layer, surface, &self.model, self.mode.background());
+        if !showing { result } else { None }
+    }
+}
+
+impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        // The taskbar window is taller than the bar. Windows clips it to a
+        // region and other systems blend the empty part with the desktop.
+        if cfg!(not(windows)) && (self.mode.floating() || self.mode.background()) {
+            [0.; 4]
+        } else {
+            egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
+        }
+    }
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+}
+
+impl App {
+    /// Draws the open panel.
+    fn pane(&mut self, pane: &mut Ui) -> Option<Action> {
+        match self.model.panel {
+            Panel::Closed => None,
+            Panel::Start => {
+                let action = self.ui.menu(pane, &self.model.view());
+                self.model.query(self.ui.file_query());
+                action
+            }
+            Panel::Previews => {
+                let destination = if self.capture { 0 } else { self.host.handle };
+                self.previews
+                    .as_mut()
+                    .map_or(Some(Action::Dismiss), |gallery| {
+                        gallery.show(pane, &self.model.view(), destination)
+                    })
+            }
+            Panel::TaskMenu => self
+                .app_menu
+                .as_mut()
+                .map_or(Some(Action::Dismiss), |menu| {
+                    menu.show(pane, &self.model.view())
+                }),
+            Panel::Windows => self
+                .window_picker
+                .as_mut()
+                .map_or(Some(Action::Dismiss), |picker| {
+                    picker.show(pane, &self.model.view())
+                }),
+            Panel::TrayApps => self.tray_apps.show(
+                pane,
+                self.model.shared,
+                self.capture,
+                self.model.appearance.sunset_icons,
+            ),
+            Panel::Shortcuts => {
+                let mut view = self.model.view();
+                // Render the shared bar's complete shortcuts in the capture harness.
+                if self.capture {
+                    view.shared = true;
+                }
+                desktop::shortcuts(pane, &view)
+            }
+            Panel::Notifications => {
+                self.model.notifications.show(pane);
+                None
+            }
+            Panel::Quick => self.tray.quick(pane),
+            Panel::Network | Panel::Mixer => {
+                self.settings.flyout(pane, self.model.panel, self.capture)
+            }
+            Panel::Calendar => {
+                self.tray.calendar(pane);
+                None
+            }
+            _ => desktop::options(pane, &mut self.model),
+        }
+    }
+
+    fn draw(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let r = ui.max_rect();
+        if self.win_key.as_mut().is_some_and(win_key::Listener::exited) {
+            self.win_key = None;
+            self.model
+                .message("Windows is handling Start. Use the Wiz Start shortcut.");
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(bars) = &mut self.bars {
+            bars.desktop = self.model.appearance.own_desktop
+                && self.mode == Mode::Current
+                && !self.verify
+                && desktop::can_replace();
+        }
+        if self
+            .bars
+            .as_mut()
+            .is_some_and(|bars| !bars.poll(&mut self.host))
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        self.host
+            .check(self.mode.floating(), self.mode.background());
+        motion::follow(&ctx, self.verify || self.capture);
+        let prepare_sample = self.capture && !self.model.loaded;
+        self.model.poll(&ctx, self.host.handle);
+        if prepare_sample && self.model.loaded {
+            // Show both Wiz product marks and Windows art on the six visible fixture pins.
+            let sample = [
+                "SearchWiz",
+                "Notepad",
+                "Calculator",
+                "FileWiz",
+                "Task Manager",
+                "Windows Terminal",
+            ];
+            self.model.pins.sort_by_key(|entry| {
+                sample
+                    .iter()
+                    .position(|label| *label == entry.label)
+                    .unwrap_or(sample.len())
+            });
+        }
+        if let Err(message) = self.show_desktop.poll() {
+            self.model.message(message);
+        }
+        if self.show_desktop.is_pending() {
+            ctx.request_repaint_after(Duration::from_millis(32));
+        }
+        if let Some(bindings) = &mut self.bindings {
+            if let Some(e) = bindings.poll() {
+                self.model.message(e);
+            }
+            if self.model.hotkey != bindings.start {
+                self.model.hotkey.clone_from(&bindings.start);
+            }
+            if self.mode == Mode::Keys
+                && (current::Instance::bar_running() || !bindings.background_enabled())
+            {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+        }
+        if (self.bindings.is_some() || self.mode == Mode::Secondary)
+            && let Some(e) = self.snap.update(&ctx, self.host.session)
+        {
+            self.model.message(e);
+        }
+        if self.bindings.is_some()
+            && let Some(key) = bindings::pending()
+        {
+            self.shortcut(key, &ctx);
+        }
+        while let Ok((serial, result)) = self.launch_rx.try_recv() {
+            match result {
+                Ok(Some(child)) if self.verify => self.check.launched(child),
+                Err(message) => {
+                    self.model.message(message);
+                    // A slow launch can fail after the user has switched apps.
+                    // Keep the notice without pulling them back into Start.
+                    if serial == self.action_serial
+                        && !self.mode.background()
+                        && self.model.panel == Panel::Closed
+                        && tasks::foreground() == self.host.handle
+                    {
+                        self.panel(Panel::Start);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if self.capture {
+            self.model.tasks.clear();
+            if matches!(
+                self.model.panel,
+                Panel::Windows | Panel::Previews | Panel::TaskMenu
+            ) {
+                for (i, title) in ["Projects", "Downloads", "Vacation photos"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    self.model.tasks.push(tasks::Task {
+                        id: (i + 1) as isize,
+                        pid: 0,
+                        title: title.into(),
+                        app: "FileWiz".into(),
+                        package: None,
+                        sunset_id: None,
+                        icon: None,
+                        minimized: i == 1,
+                    });
+                }
+                self.model.active = 1;
+            }
+        }
+        if self.mode == Mode::Current && native::win_start_requested() {
+            self.action(Action::Toggle, &ctx);
+        }
+        match native::toggle_requested() {
+            code if matches!(self.mode, Mode::Current | Mode::Shell)
+                && code == bars::EXIT as i32 =>
+            {
+                self.action(Action::Exit, &ctx)
+            }
+            code if matches!(self.mode, Mode::Current | Mode::Shell)
+                && code == bars::SHOW_DESKTOP as i32 =>
+            {
+                self.action(Action::MinimizeAll, &ctx)
+            }
+            31 if self.mode == Mode::Shell => self.action(Action::Notifications, &ctx),
+            32 if self.mode == Mode::Shell => self.action(Action::SnapLayouts, &ctx),
+            33 if self.mode == Mode::Shell => self.snap_window(snap::Command::Left),
+            34 if self.mode == Mode::Shell => self.snap_window(snap::Command::Right),
+            35 if self.mode == Mode::Shell => self.snap_window(snap::Command::Maximize),
+            36 if self.mode == Mode::Shell => self.snap_window(snap::Command::Restore),
+            1 => self.action(Action::Toggle, &ctx),
+            2 => self.open_settings(&ctx, None),
+            9 => self.open_settings(&ctx, Some("network")),
+            10 => self.open_settings(&ctx, Some("sound")),
+            3 if self.mode == Mode::Shell => {
+                if let Some(home) = self.model.places.first().cloned() {
+                    self.action(Action::Launch(home), &ctx)
+                }
+            }
+            4 if self.mode == Mode::Shell => self.action(Action::MinimizeAll, &ctx),
+            6 if self.mode == Mode::Shell => self.open_settings(&ctx, None),
+            #[cfg(target_os = "linux")]
+            code if desktop::page_of_code(code as usize).is_some() => {
+                self.open_settings(&ctx, desktop::page_of_code(code as usize));
+            }
+            t @ 0x100..=0x17f if self.mode.background() => {
+                self.model.theme = self.model.appearance.apply_wallpaper_message(t as usize);
+            }
+            _ => {}
+        }
+        if self.model.shared
+            && !self.capture
+            && let Err(e) = self.current.poll(
+                &mut self.host,
+                &ctx,
+                self.mode == Mode::Keys,
+                self.model.panel == Panel::Closed,
+                self.replacement.active(),
+            )
+        {
+            self.model.message(e);
+            self.panel(Panel::Start);
+        }
+        if !self.mode.background()
+            && self.model.panel != Panel::Confirm
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma))
+        {
+            self.open_settings(&ctx, None);
+        }
+        // Preview is an ordinary window. Shell and taskbar modes keep their native layout.
+        if self.mode == Mode::Preview {
+            let response = wiz_ui::Header::new(wiz_ui::Product::ShellWiz).show_inside(ui, |bar| {
+                bar.leading(|ui| ui.label("Desktop preview"));
+                bar.trailing(|ui| {
+                    ui.add(wiz_ui::Button::icon(
+                        wiz_ui::icons::Icon::Settings,
+                        "Settings (Ctrl+,)",
+                    ))
+                })
+            });
+            if response.clicked() {
+                self.open_settings(&ctx, None);
+            }
+        }
+        let (bar, popup) = self.panel_layout(r);
+        let showing = self.model.panel != Panel::Closed;
+        if showing && !self.capture && !self.verify {
+            let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+                && !(self.model.panel == Panel::Start && self.ui.back_from_search());
+            let outside = ctx.input(|i| {
+                i.pointer.any_pressed()
+                    && i.pointer
+                        .interact_pos()
+                        .is_some_and(|p| !popup.contains(p) && !bar.contains(p))
+            });
+            let focused = ctx.input(|i| i.focused);
+            if focused {
+                self.unfocused_start = None;
+            }
+            let lost = self.model.panel != Panel::Previews
+                && !focused
+                && self.opened.elapsed() > Duration::from_millis(320)
+                && self.unfocused_start.is_none_or(|origin| {
+                    tasks::foreground() != origin || self.opened.elapsed() > Duration::from_secs(8)
+                });
+            if escape || outside || lost {
+                self.panel(Panel::Closed)
+            }
+        }
+        let mut action = None;
+        if self.mode.floating() {
+            if self.host.session {
+                let active = tasks::foreground();
+                let app = self
+                    .model
+                    .tasks
+                    .iter()
+                    .any(|task| task.id == active && !task.minimized)
+                    .then_some(active);
+                self.host
+                    .yield_to_app(self.model.panel, app, ctx.pixels_per_point());
+            }
+        } else {
+            let area = if self.mode.background() {
+                r
+            } else {
+                Rect::from_min_max(
+                    pos2(r.min.x, r.min.y + wiz_ui::header::HEIGHT),
+                    bar.right_top(),
+                )
+            };
+            action = self.desktop_area(ui, area);
+        }
+        if !self.mode.background() {
+            let mut strip = region(ui, bar, "taskbar");
+            self.tray
+                .set_live_volume_wheel(self.mode.overlay() && !self.verify && !self.capture);
+            action = self
+                .ui
+                .bar(
+                    &mut strip,
+                    &self.model.view(),
+                    &mut self.tray,
+                    self.window_picker.as_mut(),
+                )
+                .or(action);
+            let entered = wiz_ui::motion::enter(&ctx, "panel", self.model.panel as u8);
+            if self.model.panel != Panel::Closed {
+                if !self.mode.floating() {
+                    ui.painter().rect_filled(
+                        popup.expand(3.),
+                        15,
+                        egui::Color32::from_black_alpha(30),
+                    );
+                }
+                let mut pane = region(ui, popup, "popup");
+                let chosen = motion::panel(&mut pane, popup, entered, |pane| self.pane(pane));
+                action = chosen.or(action);
+            }
+        }
+        #[cfg(target_os = "linux")]
+        let banner = (!self.mode.background())
+            .then(|| notices::banners(&ctx, Rect::from_min_max(r.min, bar.right_top())))
+            .flatten();
+        if self.mode.floating() {
+            let extra = native::tooltip_bounds(&ctx);
+            #[cfg(target_os = "linux")]
+            let extra = extra.into_iter().chain(banner);
+            self.host
+                .shape(self.model.panel, popup, ctx.pixels_per_point(), extra);
+            self.replacement.sync(
+                &self.host,
+                self.model.appearance.replace_taskbar,
+                self.current.handing_off(),
+            );
+            self.model.shell_mode = self.replacement.status;
+        }
+        if let Some(a) = action {
+            self.action(a, &ctx)
+        } else if self.mode.floating() || self.mode == Mode::Preview {
+            self.preview_hover(&ctx, bar, popup);
+        }
+        if self.settings.open
+            && let Some(a) = self.settings.window(&ctx, &mut self.model)
+        {
+            self.action(a, &ctx);
+        }
+        if self.mode.session() || cfg!(target_os = "linux") {
+            self.handle_background(&ctx)
+        }
+        #[cfg(windows)]
+        if self.verify && self.mode == Mode::Current {
+            self.probe_attach(&ctx, bar, popup);
+        }
+        if (self.verify && self.mode == Mode::Shell) || self.capture {
+            self.probe(&ctx, bar, popup)
+        }
+        #[cfg(windows)]
+        if self.mode == Mode::Shell && self.ready && has("--timed") {
+            self.demo(&ctx)
+        }
+        ctx.request_repaint_after(Duration::from_millis(if self.mode.background() {
+            // Widgets are slow, and changes in the settings wake the desktop.
+            if cfg!(target_os = "linux") && self.started.elapsed().as_secs() > 15 {
+                2000
+            } else {
+                700
+            }
+        } else if self.capture || self.verify {
+            70
+        } else if self.model.panel != Panel::Closed {
+            100
+        } else {
+            210
+        }));
+    }
+}

@@ -152,17 +152,12 @@ impl State {
                     return;
                 }
                 let open = self.more.contains(title);
-                let (icon, label) = if open {
-                    (Icon::Up, "Fewer options")
-                } else {
-                    (Icon::ChevronDown, "More options")
-                };
-                if open {
+                let pressed = center::more(ui, open, |ui| {
                     for row in &more {
                         self.waiting.extend(self.edit.row(ui, page, row, fonts));
                     }
-                }
-                if ui.add(Button::quiet(icon, label)).clicked() && !self.more.remove(title) {
+                });
+                if pressed && !self.more.remove(title) {
                     self.more.insert(title);
                 }
             });

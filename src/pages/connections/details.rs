@@ -231,10 +231,11 @@ impl Connections {
 
 /// Rare settings, closed unless something in them is wrong.
 fn more(ui: &mut Ui, id: &str, wrong: bool, add: impl FnOnce(&mut Ui)) {
-    egui::CollapsingHeader::new("More options")
-        .id_salt(id)
-        .open(wrong.then_some(true))
-        .show(ui, add);
+    let id = ui.id().with(("more", id));
+    let open = wrong || ui.data(|data| data.get_temp(id).unwrap_or(false));
+    if center::more(ui, open, add) {
+        ui.data_mut(|data| data.insert_temp(id, !open));
+    }
 }
 
 fn general(ui: &mut Ui, loaded: &mut Loaded) {

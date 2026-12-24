@@ -111,21 +111,11 @@ impl Language {
                     "Changes show the next time you sign in."
                 },
             );
-            let label = if self.more {
-                "Fewer options"
-            } else {
-                "More options"
-            };
-            if ui.add(Button::quiet(Icon::ChevronDown, label)).clicked() {
+            let times = &mut choice.times;
+            if center::more(ui, self.more, |ui| {
+                choose(ui, "Dates and time only", &status.locales, times);
+            }) {
                 self.more = !self.more;
-            }
-            if self.more {
-                choose(
-                    ui,
-                    "Dates and time only",
-                    &status.locales,
-                    &mut choice.times,
-                );
             }
             if choice != status.mine {
                 *change = Some(Change::Mine(choice));

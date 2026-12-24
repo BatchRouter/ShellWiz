@@ -1,0 +1,352 @@
+//! The calendar and its dates.
+use super::*;
+pub(super) const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+impl Tray {
+    pub fn calendar(&mut self, ui: &mut Ui) {
+        let now = shellwiz::native::local_time();
+        let today = Date {
+            month: Month {
+                year: now.year,
+                month: now.month.clamp(1, 12),
+            },
+            day: now.day,
+        };
+        let mut selected = self.calendar_selection.unwrap_or(today);
+        let grid_focus = ui.make_persistent_id("tray_calendar_grid");
+        let grid_focused = ui.ctx().memory_mut(|memory| {
+            memory.set_focus_lock_filter(
+                grid_focus,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            );
+            memory.has_focus(grid_focus)
+        });
+        ui.ctx().input_mut(|input| {
+            if input.consume_key(Modifiers::NONE, Key::Home) {
+                selected = today;
+            } else if grid_focused {
+                for (key, days) in [
+                    (Key::ArrowLeft, -1),
+                    (Key::ArrowRight, 1),
+                    (Key::ArrowUp, -7),
+                    (Key::ArrowDown, 7),
+                ] {
+                    if input.consume_key(Modifiers::NONE, key) {
+                        selected = selected.shift_days(days);
+                    }
+                }
+                if input.consume_key(Modifiers::NONE, Key::PageUp) {
+                    selected = selected.shift_month(-1);
+                }
+                if input.consume_key(Modifiers::NONE, Key::PageDown) {
+                    selected = selected.shift_month(1);
+                }
+            }
+        });
+        let surface = ui.max_rect();
+        let left = surface.left() + 18.0;
+        let right = surface.right() - 18.0;
+        let top = surface.top();
+        let footer = surface.bottom() - 42.0;
+        draw_surface(ui.painter(), surface, footer);
+
+        let time = format!("{:02}:{:02}", now.hour, now.minute);
+        let date = format!(
+            "{}, {} {}",
+            [
+                "Sunday",
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday"
+            ][usize::from(now.weekday)],
+            now.day,
+            today.month.name()
+        );
+        text(
+            ui.painter(),
+            pos2(left, top + 30.0),
+            Align2::LEFT_CENTER,
+            time,
+            27.0,
+            fonts::LABEL,
+            colors().text,
+        );
+        text(
+            ui.painter(),
+            pos2(left, top + 62.0),
+            Align2::LEFT_CENTER,
+            date,
+            14.0,
+            fonts::REGULAR,
+            colors().muted,
+        );
+        ui.painter().hline(
+            surface.shrink(1.0).x_range(),
+            top + 82.0,
+            Stroke::new(1.0_f32, colors().line),
+        );
+
+        let previous = at(right - 69.0, top + 94.0, 32.0, 30.0);
+        let next = at(right - 32.0, top + 94.0, 32.0, 30.0);
+        let jump = at(right - 74.0, footer + 6.0, 74.0, 29.0);
+        if button(ui, previous, "tray_calendar_previous", "Previous month").clicked() {
+            selected = selected.shift_month(-1);
+        }
+        if button(ui, next, "tray_calendar_next", "Next month").clicked() {
+            selected = selected.shift_month(1);
+        }
+        if button(ui, jump, "tray_calendar_today", "Return to today (Home)").clicked() {
+            selected = today;
+        }
+        chevron(ui.painter(), previous.center(), -1.0);
+        chevron(ui.painter(), next.center(), 1.0);
+        let month = selected.month;
+        text(
+            ui.painter(),
+            pos2(left, top + 109.0),
+            Align2::LEFT_CENTER,
+            format!("{} {}", month.name(), month.year),
+            15.0,
+            fonts::LABEL,
+            colors().text,
+        );
+
+        let cell_width = (right - left) / 7.0;
+        for (index, label) in WEEKDAYS.iter().enumerate() {
+            let x = left + (index as f32 + 0.5) * cell_width;
+            text(
+                ui.painter(),
+                pos2(x, top + 144.0),
+                Align2::CENTER_CENTER,
+                *label,
+                11.5,
+                fonts::LABEL,
+                colors().muted,
+            );
+        }
+        let leading = month.first_weekday() as i32;
+        let days = i32::from(month.days());
+        let previous_days = i32::from(month.shift(-1).days());
+        let mut selected_day = selected;
+        for index in 0..42 {
+            let x = left + ((index % 7) as f32 + 0.5) * cell_width;
+            let y = top + 172.0 + (index / 7) as f32 * 31.0;
+            let center = pos2(x, y);
+            let day = index + 1 - leading;
+            let (number, color) = if day < 1 {
+                (day + previous_days, colors().muted)
+            } else if day > days {
+                (day - days, colors().muted)
+            } else {
+                let date = Date {
+                    month,
+                    day: day as u16,
+                };
+                let active = date == selected;
+                let is_today = date == today;
+                let cell = Rect::from_center_size(center, vec2(cell_width - 4.0, 28.0));
+                let (id, sense) = if active {
+                    (grid_focus, Sense::click())
+                } else {
+                    (grid_focus.with(day), Sense::CLICK)
+                };
+                let response = ui.interact(cell, id, sense);
+                let mut label = date.label();
+                if is_today {
+                    label.push_str(" · Today");
+                }
+                response.widget_info(|| {
+                    WidgetInfo::selected(WidgetType::SelectableLabel, true, active, &label)
+                });
+                if response.clicked() {
+                    selected_day = date;
+                    ui.ctx()
+                        .memory_mut(|memory| memory.request_focus(grid_focus));
+                }
+                if active {
+                    ui.painter().circle_filled(center, 13.0, colors().accent);
+                } else if is_today {
+                    ui.painter()
+                        .circle_stroke(center, 13.0, Stroke::new(1.0_f32, colors().accent));
+                } else if response.hovered() {
+                    ui.painter().rect_filled(cell, 6.0, colors().hover);
+                }
+                if response.has_focus() {
+                    ui.painter().rect_stroke(
+                        cell,
+                        6.0,
+                        Stroke::new(1.0_f32, colors().accent),
+                        StrokeKind::Inside,
+                    );
+                }
+                if active {
+                    label.push_str("\nArrow keys move by day or week · Page Up/Down changes month · Home returns to today");
+                }
+                response.on_hover_text(label);
+                (day, if active { colors().ink } else { colors().text })
+            };
+            text(
+                ui.painter(),
+                center,
+                Align2::CENTER_CENTER,
+                number.to_string(),
+                12.5,
+                fonts::REGULAR,
+                color,
+            );
+        }
+        self.calendar_selection = (selected_day != today).then_some(selected_day);
+        if selected_day != today {
+            text(
+                ui.painter(),
+                pos2(left, footer + 21.0),
+                Align2::LEFT_CENTER,
+                selected_day.label(),
+                12.5,
+                fonts::REGULAR,
+                colors().muted,
+            );
+        }
+        text(
+            ui.painter(),
+            jump.center(),
+            Align2::CENTER_CENTER,
+            "Today",
+            12.5,
+            fonts::LABEL,
+            if selected_day == today {
+                colors().muted
+            } else {
+                colors().accent
+            },
+        );
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Month {
+    pub year: i32,
+    pub month: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Date {
+    pub(super) month: Month,
+    pub(super) day: u16,
+}
+
+impl Date {
+    pub(super) fn shift_month(self, direction: i32) -> Self {
+        let month = self.month.shift(direction);
+        Self {
+            month,
+            day: self.day.min(month.days()),
+        }
+    }
+
+    pub(super) fn shift_days(self, offset: i32) -> Self {
+        debug_assert!((-7..=7).contains(&offset));
+        let day = i32::from(self.day) + offset;
+        let days = i32::from(self.month.days());
+        if day < 1 {
+            let month = self.month.shift(-1);
+            let day = if month == self.month {
+                1
+            } else {
+                i32::from(month.days()) + day
+            };
+            Self {
+                month,
+                day: day as u16,
+            }
+        } else if day > days {
+            let month = self.month.shift(1);
+            let day = if month == self.month {
+                days
+            } else {
+                day - days
+            };
+            Self {
+                month,
+                day: day as u16,
+            }
+        } else {
+            Self {
+                day: day as u16,
+                ..self
+            }
+        }
+    }
+
+    pub(super) fn label(self) -> String {
+        let weekday = (self.month.first_weekday() + usize::from(self.day - 1)) % 7;
+        format!(
+            "{}, {} {} {}",
+            WEEKDAYS[weekday],
+            self.day,
+            self.month.name(),
+            self.month.year
+        )
+    }
+}
+
+impl Month {
+    pub fn name(self) -> &'static str {
+        MONTHS[usize::from(self.month - 1)]
+    }
+
+    pub(super) fn shift(self, direction: i32) -> Self {
+        let index =
+            (self.year * 12 + i32::from(self.month) - 1 + direction).clamp(12, 9999 * 12 + 11);
+        Self {
+            year: index / 12,
+            month: (index % 12 + 1) as u16,
+        }
+    }
+
+    pub fn days(self) -> u16 {
+        match self.month {
+            4 | 6 | 9 | 11 => 30,
+            2 if self.year % 4 == 0 && (self.year % 100 != 0 || self.year % 400 == 0) => 29,
+            2 => 28,
+            _ => 31,
+        }
+    }
+
+    pub fn first_weekday(self) -> usize {
+        let years = self.year - 1;
+        let before_year = 365 * years + years / 4 - years / 100 + years / 400;
+        let before_month: i32 = (1..self.month)
+            .map(|month| {
+                i32::from(
+                    Self {
+                        year: self.year,
+                        month,
+                    }
+                    .days(),
+                )
+            })
+            .sum();
+        ((before_year + before_month) % 7) as usize
+    }
+}

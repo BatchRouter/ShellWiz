@@ -1,9 +1,12 @@
 //! Open windows for the taskbar.
+#[path = "changes.rs"]
+mod changes;
 #[path = "ops.rs"]
 pub(crate) mod ops;
 use crate::window::RETAINED_ICON_EDGE;
 pub use crate::window::Task;
 use crate::wm;
+pub use changes::Changes;
 use eframe::egui::ColorImage;
 use shellwiz::catalog::{self, desktop_entry, icon_theme};
 use std::cell::RefCell;

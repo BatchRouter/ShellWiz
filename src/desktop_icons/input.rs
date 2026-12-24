@@ -1,0 +1,235 @@
+//! The pointer, the keys and files dragged in.
+
+use super::*;
+
+impl Icons {
+    /// The empty part of the desktop.
+    pub(super) fn ground(
+        &mut self,
+        ui: &mut Ui,
+        ground: &Response,
+        grid: &Grid,
+        places: &[Cell],
+        acts: &mut Vec<Act>,
+    ) {
+        if ground.clicked() || ground.secondary_clicked() || ground.drag_started() {
+            if !ui.input(|input| input.modifiers.command) {
+                self.selected.clear();
+            }
+            self.finish_rename(ui);
+        }
+        if ground.drag_started() {
+            self.band = ui.input(|input| input.pointer.press_origin());
+        }
+        if let Some(from) = self.band {
+            if let Some(to) = ground.interact_pointer_pos().filter(|_| ground.dragged()) {
+                let band = Rect::from_two_pos(from, to);
+                let accent = colors().accent;
+                ui.painter().rect(
+                    band,
+                    3,
+                    accent.gamma_multiply(0.18),
+                    Stroke::new(1.0_f32, accent.gamma_multiply(0.8)),
+                    StrokeKind::Inside,
+                );
+                self.selected = self
+                    .items
+                    .iter()
+                    .zip(places)
+                    .filter(|(_, place)| grid.rect(**place).shrink(14.).intersects(band))
+                    .map(|(item, _)| item.key())
+                    .collect();
+            } else {
+                self.band = None;
+            }
+        }
+        ground.context_menu(|ui| {
+            let mut pick = |ui: &mut Ui, label: &str, act: Act| {
+                if ui.button(label).clicked() {
+                    acts.push(act);
+                    ui.close();
+                }
+            };
+            let folder = native::folder();
+            if let Some(folder) = folder {
+                pick(ui, "New folder", Act::NewFolder);
+                pick(ui, "New text file", Act::NewFile);
+                pick(ui, "Paste", Act::Paste(folder.clone()));
+                ui.separator();
+                pick(
+                    ui,
+                    "Open as a folder",
+                    Act::Go(Action::Launch(Entry {
+                        label: "Desktop".into(),
+                        path: folder,
+                        kind: Kind::Folder,
+                    })),
+                );
+                pick(ui, "Open a terminal here", Act::Terminal);
+            }
+            pick(ui, "Arrange the icons", Act::Arrange);
+            ui.separator();
+            let page = Action::SettingsPage("desktop");
+            pick(ui, "Background and widgets", Act::Go(page));
+            pick(ui, "Settings", Act::Go(Action::Settings));
+        });
+    }
+
+    /// Shows what is being dragged and puts it down at the end.
+    pub(super) fn drop_items(
+        &mut self,
+        ui: &Ui,
+        grid: &Grid,
+        places: &[Cell],
+        pointer: Option<Pos2>,
+        sunset: bool,
+    ) {
+        let (Some(from), Some(at)) = (self.drag, pointer) else {
+            return;
+        };
+        let offset = at - from;
+        let layer = egui::LayerId::new(egui::Order::Tooltip, ui.id().with("dragged"));
+        let painter = ui.ctx().layer_painter(layer);
+        for (item, &place) in self.items.iter().zip(places) {
+            if self.selected.contains(&item.key()) {
+                let rect = grid.rect(place).shrink(4.).translate(offset);
+                self.draw(&painter, item, rect, sunset, 0.85, true);
+            }
+        }
+        if ui.input(|input| input.pointer.any_down()) {
+            return;
+        }
+        self.drag = None;
+        let target = self.items.iter().zip(places).find(|(item, place)| {
+            !self.selected.contains(&item.key())
+                && accepts(item)
+                && grid.rect(**place).shrink(4.).contains(at)
+        });
+        if let Some((target, _)) = target {
+            let operation = if target.origin == Origin::Trash {
+                Operation::Recycle {
+                    paths: self.chosen(),
+                }
+            } else {
+                Operation::Transfer {
+                    paths: self.chosen(),
+                    destination: target.entry.path.clone(),
+                    cut: true,
+                }
+            };
+            if !self.chosen().is_empty() {
+                self.start(ui, 0, operation, None);
+            }
+            return;
+        }
+        let moved: Vec<_> = self
+            .items
+            .iter()
+            .zip(places)
+            .filter(|(item, _)| self.selected.contains(&item.key()))
+            .map(|(item, place)| (item.key(), *place))
+            .collect();
+        let still: HashSet<_> = self
+            .items
+            .iter()
+            .zip(places)
+            .filter(|(item, _)| !self.selected.contains(&item.key()))
+            .map(|(_, place)| *place)
+            .collect();
+        for (key, cell) in shift(&moved, still, offset, grid) {
+            self.cells.insert(key, cell);
+        }
+        self.save();
+    }
+
+    pub(super) fn keys(&mut self, ui: &Ui, grid: &Grid, places: &[Cell], acts: &mut Vec<Act>) {
+        let free = ui.input(|input| input.focused)
+            && ui.memory(|memory| memory.focused().is_none())
+            && self.question.is_none()
+            && self.properties.is_none()
+            && !egui::Popup::is_any_open(ui.ctx());
+        if !free {
+            return;
+        }
+        let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
+        let single = self
+            .items
+            .iter()
+            .find(|item| self.selected.len() == 1 && self.selected.contains(&item.key()))
+            .cloned();
+        if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::A)) {
+            self.selected = self.items.iter().map(Item::key).collect();
+        }
+        if pressed(Key::Escape) {
+            self.selected.clear();
+        }
+        if pressed(Key::Delete) {
+            acts.push(Act::Trash);
+        }
+        if pressed(Key::Enter) {
+            acts.extend(single.clone().map(Act::Open));
+        }
+        if pressed(Key::F2) {
+            acts.extend(single.clone().map(Act::Rename));
+        }
+        for event in ui.input(|input| input.events.clone()) {
+            match event {
+                Event::Copy => acts.push(Act::Copy(false)),
+                Event::Cut => acts.push(Act::Copy(true)),
+                Event::Paste(_) => acts.extend(native::folder().map(Act::Paste)),
+                _ => {}
+            }
+        }
+        let step = [
+            (Key::ArrowUp, vec2(0., -1.)),
+            (Key::ArrowDown, vec2(0., 1.)),
+            (Key::ArrowLeft, vec2(-1., 0.)),
+            (Key::ArrowRight, vec2(1., 0.)),
+        ]
+        .into_iter()
+        .find(|(key, _)| pressed(*key))
+        .map(|(_, step)| step);
+        if let Some(step) = step {
+            let from = self
+                .items
+                .iter()
+                .zip(places)
+                .find(|(item, _)| self.selected.contains(&item.key()))
+                .map(|(_, place)| grid.rect(*place).center());
+            if let Some(next) = nearest(from, step, places, grid) {
+                self.selected = HashSet::from([self.items[next].key()]);
+            }
+        }
+    }
+
+    /// Files from another window are copied, so nothing disappears there.
+    pub(super) fn dropped_files(&mut self, ui: &Ui, area: Rect, window: isize) {
+        let (dropped, hovering) = ui.input(|input| {
+            let paths: Vec<_> = input
+                .raw
+                .dropped_files
+                .iter()
+                .filter_map(|file| file.path.clone())
+                .collect();
+            (paths, !input.raw.hovered_files.is_empty())
+        });
+        if hovering {
+            let line = Stroke::new(3.0_f32, colors().accent);
+            ui.painter()
+                .rect_stroke(area.shrink(4.), 10, line, StrokeKind::Inside);
+        }
+        if let Some(destination) = native::folder().filter(|_| !dropped.is_empty()) {
+            let operation = Operation::Transfer {
+                paths: dropped,
+                destination,
+                cut: false,
+            };
+            self.start(ui, window, operation, None);
+        }
+    }
+}
+
+/// Whether files can be put into this item.
+pub(super) fn accepts(item: &Item) -> bool {
+    item.entry.kind == Kind::Folder
+}

@@ -5,3 +5,7 @@ ShellWiz uses the CoreWiz UI library, FileWiz, KeyWiz and the Wiz Sunset
 artwork and identity catalog from DesignWiz.
 https://github.com/BatchRouter/DesignWiz
 Dependency notices and font licenses accompany the distribution in notices/.
+
+Some parts are adapted from WinRust, Copyright (c) 2026 Lemxy, used under the
+Apache License 2.0. Each of these files names its source at the top.
+https://github.com/HuhDept/WinRust

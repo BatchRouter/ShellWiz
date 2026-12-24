@@ -260,15 +260,7 @@ impl Form {
     }
 
     fn more(&mut self, ui: &mut Ui, card: usize, rare: impl FnOnce(&mut Self, &mut Ui)) {
-        if self.more[card] {
-            rare(self, ui);
-        }
-        let (icon, label) = if self.more[card] {
-            (Icon::Up, "Fewer options")
-        } else {
-            (Icon::ChevronDown, "More options")
-        };
-        if ui.add(Button::quiet(icon, label)).clicked() {
+        if center::more(ui, self.more[card], |ui| rare(self, ui)) {
             self.more[card] = !self.more[card];
         }
     }

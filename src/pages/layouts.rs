@@ -230,48 +230,42 @@ impl Layouts {
         if self.switched {
             center::muted(ui, "Sign out and in again for the new keys to work.");
         }
-        let label = if self.more {
-            "Fewer options"
-        } else {
-            "More options"
-        };
-        if ui.add(Button::quiet(Icon::ChevronDown, label)).clicked() {
-            self.more = !self.more;
-            self.group = None;
-        }
-        if !self.more {
-            return;
-        }
-        if let Some(per_window) = status.per_window {
-            let mut on = per_window;
-            crate::desktop::switch_row(ui, "Each window keeps its own layout", &mut on);
-            if on != per_window {
-                *change = Some(Change::PerWindow(on));
+        let pressed = center::more(ui, self.more, |ui| {
+            if let Some(per_window) = status.per_window {
+                let mut on = per_window;
+                crate::desktop::switch_row(ui, "Each window keeps its own layout", &mut on);
+                if on != per_window {
+                    *change = Some(Change::PerWindow(on));
+                }
             }
-        }
-        if status.preview {
-            for source in status.sources.iter().filter(|s| s.kind == "xkb") {
-                let name = name_of(&self.names, source);
-                ui.push_id(&source.id, |ui| {
-                    center::row(ui, &name, "", |ui| {
-                        if ui
-                            .add(Button::secondary(Icon::Search, "Show keys"))
-                            .clicked()
-                        {
-                            self.error = native::show_keys(&source.id).err();
-                        }
+            if status.preview {
+                for source in status.sources.iter().filter(|s| s.kind == "xkb") {
+                    let name = name_of(&self.names, source);
+                    ui.push_id(&source.id, |ui| {
+                        center::row(ui, &name, "", |ui| {
+                            if ui
+                                .add(Button::secondary(Icon::Search, "Show keys"))
+                                .clicked()
+                            {
+                                self.error = native::show_keys(&source.id).err();
+                            }
+                        });
                     });
+                }
+            }
+            for group in &self.names.groups {
+                ui.push_id(&group.code, |ui| {
+                    if group.one_only {
+                        one_of(ui, group, &status.options, change);
+                    } else {
+                        several(ui, group, &status.options, &mut self.group, change);
+                    }
                 });
             }
-        }
-        for group in &self.names.groups {
-            ui.push_id(&group.code, |ui| {
-                if group.one_only {
-                    one_of(ui, group, &status.options, change);
-                } else {
-                    several(ui, group, &status.options, &mut self.group, change);
-                }
-            });
+        });
+        if pressed {
+            self.more = !self.more;
+            self.group = None;
         }
     }
 }

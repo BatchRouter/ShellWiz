@@ -232,13 +232,18 @@ impl Server {
             .map(|part| String::from_utf8_lossy(part).into_owned());
         let instance = names.next().unwrap_or_default();
         let app_id = names.next().unwrap_or_else(|| instance.clone());
+        let icon = self.icon(id);
+        // A window that closes meanwhile answers only some of the questions.
+        if !self.exists(id) {
+            return None;
+        }
         Some(Window {
             id,
             pid: self.pid(id),
             title: String::from_utf8_lossy(&title).into_owned(),
             app_id,
             instance,
-            icon: self.icon(id),
+            icon,
             minimized: states.contains(&self.atoms._NET_WM_STATE_HIDDEN),
             maximized: states.contains(&self.atoms._NET_WM_STATE_MAXIMIZED_VERT)
                 && states.contains(&self.atoms._NET_WM_STATE_MAXIMIZED_HORZ),

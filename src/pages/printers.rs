@@ -6,7 +6,7 @@ use crate::center::{self, Job};
 use eframe::egui::{self, Ui};
 use native::{Choice, Found, Printer, State, Status, Waiting};
 use std::time::{Duration, Instant};
-use wiz_ui::{Button, Icon, settings::settings_card};
+use wiz_ui::{Button, Icon, motion, settings::settings_card};
 
 const READ_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -168,22 +168,25 @@ impl Printers {
                 self.removing = Some(name.clone());
             }
             let open = self.open.as_ref() == Some(name);
-            let icon = if open {
-                Icon::ChevronDown
-            } else {
-                Icon::ChevronRight
-            };
-            if ui.add(Button::quiet(icon, "More options")).clicked() {
+            if center::more_button(ui, open).clicked() {
                 *act = Some(Act::Options(name.clone()));
             }
         });
-        if self.open.as_ref() == Some(name) {
-            match &self.choices {
+        let open = self.open.as_ref() == Some(name);
+        let choices = self.choices.as_ref().filter(|_| open);
+        if open && choices.is_none() {
+            center::waiting(ui, "Reading the options");
+        }
+        motion::height(
+            ui,
+            ("options", name),
+            choices.is_some(),
+            |ui| match choices {
                 Some(Ok(choices)) => option_rows(ui, name, choices, act),
                 Some(Err(error)) => center::warning(ui, error),
-                None => center::waiting(ui, "Reading the options"),
-            }
-        }
+                None => {}
+            },
+        );
     }
 
     fn confirm_remove(&mut self, ui: &mut Ui, printer: &Printer, act: &mut Option<Act>) {

@@ -161,57 +161,55 @@ impl LockScreen {
             return;
         }
         settings_card(ui, "Look of the locked screen", None, |ui| {
-            let label = if self.more {
-                "Fewer options"
-            } else {
-                "More options"
-            };
-            if ui.add(Button::quiet(Icon::ChevronDown, label)).clicked() {
-                self.more = !self.more;
-            }
-            if !self.more {
-                return;
-            }
-            switch(ui, status, Switch::Clock, "Show the clock", change);
-            switch(ui, status, Switch::AlbumArt, "Show album pictures", change);
-            switch(
-                ui,
-                status,
-                Switch::InfoPanel,
-                "Show notification and battery panel",
-                change,
-            );
-            switch(
-                ui,
-                status,
-                Switch::Floating,
-                "Let the clock and pictures move around",
-                change,
-            );
-            switch(
-                ui,
-                status,
-                Switch::Shortcuts,
-                "Allow keyboard shortcuts",
-                change,
-            );
-            switch(
-                ui,
-                status,
-                Switch::OwnFormats,
-                "Choose how time and date look",
-                change,
-            );
-            let own = status.switches.contains(&(Switch::OwnFormats, true));
-            for (which, value) in &status.looks {
-                match which {
-                    Text::TimeFormat if own => format(ui, "Time", *which, value, &TIMES, change),
-                    Text::DateFormat if own => format(ui, "Date", *which, value, &DATES, change),
-                    Text::TimeFont => size(ui, "Clock text size", *which, value, change),
-                    Text::DateFont => size(ui, "Date text size", *which, value, change),
-                    Text::MessageFont => size(ui, "Message text size", *which, value, change),
-                    _ => {}
+            let pressed = center::more(ui, self.more, |ui| {
+                switch(ui, status, Switch::Clock, "Show the clock", change);
+                switch(ui, status, Switch::AlbumArt, "Show album pictures", change);
+                switch(
+                    ui,
+                    status,
+                    Switch::InfoPanel,
+                    "Show notification and battery panel",
+                    change,
+                );
+                switch(
+                    ui,
+                    status,
+                    Switch::Floating,
+                    "Let the clock and pictures move around",
+                    change,
+                );
+                switch(
+                    ui,
+                    status,
+                    Switch::Shortcuts,
+                    "Allow keyboard shortcuts",
+                    change,
+                );
+                switch(
+                    ui,
+                    status,
+                    Switch::OwnFormats,
+                    "Choose how time and date look",
+                    change,
+                );
+                let own = status.switches.contains(&(Switch::OwnFormats, true));
+                for (which, value) in &status.looks {
+                    match which {
+                        Text::TimeFormat if own => {
+                            format(ui, "Time", *which, value, &TIMES, change)
+                        }
+                        Text::DateFormat if own => {
+                            format(ui, "Date", *which, value, &DATES, change)
+                        }
+                        Text::TimeFont => size(ui, "Clock text size", *which, value, change),
+                        Text::DateFont => size(ui, "Date text size", *which, value, change),
+                        Text::MessageFont => size(ui, "Message text size", *which, value, change),
+                        _ => {}
+                    }
                 }
+            });
+            if pressed {
+                self.more = !self.more;
             }
         });
     }

@@ -238,7 +238,8 @@ fn current_theme() -> String {
     let answer = |program: &str, arguments: &[&str]| {
         let mut command = Command::new(program);
         command.args(arguments);
-        let output = super::run(command, Duration::from_secs(1), 4096, || false).ok()?;
+        // The answer is kept for the whole session, so a busy sign-in may take its time.
+        let output = super::run(command, Duration::from_secs(10), 4096, || false).ok()?;
         let text = String::from_utf8(output.stdout).ok()?;
         let name = text.trim().trim_matches('\'').to_owned();
         (output.code == Some(0) && !name.is_empty()).then_some(name)

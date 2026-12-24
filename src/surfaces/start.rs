@@ -1,0 +1,384 @@
+//! The Start menu: its frame, footer and notes.
+use super::*;
+
+impl Surfaces {
+    pub fn menu(&mut self, ui: &mut Ui, data: &View<'_>) -> Option<Action> {
+        let surface = ui.max_rect();
+        let inset = if surface.width() < 400.0 { 14.0 } else { 27.0 };
+        let left = surface.left() + inset;
+        let right = surface.right() - inset;
+        let top = surface.top();
+        let footer_top = surface.bottom() - 55.0;
+        let painter = ui.painter();
+        painter.rect_filled(surface, 12.0, colors().panel);
+        painter.rect_filled(
+            Rect::from_min_max(pos2(surface.left(), footer_top), surface.right_bottom()),
+            egui::CornerRadius {
+                nw: 0,
+                ne: 0,
+                sw: 12,
+                se: 12,
+            },
+            colors().bg,
+        );
+        painter.rect_stroke(
+            surface,
+            12.0,
+            Stroke::new(1.0_f32, colors().line),
+            StrokeKind::Inside,
+        );
+        painter.hline(
+            surface.shrink(1.0).x_range(),
+            footer_top,
+            Stroke::new(1.0_f32, colors().line),
+        );
+        let search = at(left, top + 20.0, right - left, 43.0);
+        let keys = self.search(ui, data, search);
+        let query_present = !self.query.trim().is_empty();
+        if !query_present {
+            self.scope = Scope::All;
+            let (label, icon) = if self.all_apps {
+                ("Back", Icon::Back)
+            } else {
+                ("All apps", Icon::List)
+            };
+            let rect = at(right - 89.0, top + 77.0, 89.0, 28.0);
+            if labeled_control(ui, rect, "all_apps", label, icon, true).clicked() {
+                self.all_apps = !self.all_apps;
+                self.selected = None;
+                self.focus_search = true;
+                self.reset_scroll = true;
+            }
+            if !self.all_apps && data.pins.len() > 1 && right - left >= 350.0 {
+                text(
+                    ui.painter(),
+                    pos2(rect.left() - 12.0, rect.center().y),
+                    Align2::RIGHT_CENTER,
+                    "Drag pins to reorder",
+                    11.0,
+                    fonts::REGULAR,
+                    colors().muted,
+                );
+            }
+        }
+        let heading = if query_present {
+            "Search results"
+        } else if self.all_apps {
+            "All apps"
+        } else {
+            "Pinned"
+        };
+        if query_present {
+            if self
+                .scope
+                .show(ui, at(left, top + 76., right - left, 30.), data.file_search)
+            {
+                self.selected = None;
+                self.focus_search = true;
+                self.reset_scroll = true;
+                ui.ctx().request_repaint();
+            }
+        } else {
+            text(
+                ui.painter(),
+                pos2(left + 2.0, top + 91.0),
+                Align2::LEFT_CENTER,
+                heading,
+                15.0,
+                fonts::HEADING,
+                colors().text,
+            );
+        }
+        let query = self.query.trim();
+        let answer = (self.scope == Scope::All)
+            .then(|| crate::calculator::answer(query))
+            .flatten();
+        let mut groups = menu_groups(data, self.all_apps, query, !keys.changed, self.scope);
+        if let Some(answer) = &answer {
+            let items = vec![MenuItem::Answer(answer)];
+            groups.insert(
+                0,
+                Group {
+                    label: "Result",
+                    layout: GroupLayout::Rows,
+                    items,
+                },
+            );
+        }
+        let searchable = self.all_apps || !query.is_empty();
+        let searching = self.scope.includes(Scope::Files)
+            && data.file_search
+            && query.chars().count() >= 2
+            && (data.searching || keys.changed);
+        let count = groups.iter().map(|group| group.items.len()).sum::<usize>();
+        self.selected = move_selection(self.selected, count, keys.move_by, searchable);
+        let selected = self.selected;
+        let mut action = selected
+            .filter(|_| keys.launch || keys.pin)
+            .and_then(|index| {
+                groups
+                    .iter()
+                    .flat_map(|group| group.items.iter())
+                    .nth(index)
+                    .and_then(|item| item.action(keys.pin))
+            });
+
+        let mut body_bottom = footer_top - 9.0;
+        if let Some(status) = data.status {
+            body_bottom -= 36.0;
+            let status_rect = at(left, body_bottom + 5.0, right - left, 30.0);
+            panel(
+                ui.painter(),
+                status_rect,
+                6.0,
+                Color32::from_rgb(44, 35, 29),
+                Color32::from_rgb(99, 73, 52),
+            );
+            icon(
+                ui.painter(),
+                pos2(left + 16.0, status_rect.center().y),
+                16.0,
+                Icon::Warning,
+                Color32::from_rgb(255, 195, 139),
+            );
+            clipped_text(
+                ui.painter(),
+                at(
+                    left + 31.0,
+                    status_rect.top(),
+                    status_rect.width() - 41.0,
+                    30.0,
+                ),
+                status,
+                12.0,
+                fonts::REGULAR,
+                colors().text,
+                Align::Min,
+            );
+        }
+
+        let body = Rect::from_min_max(pos2(left, top + 115.0), pos2(right, body_bottom));
+        if body.height() > 0.0 {
+            let reset_scroll = std::mem::take(&mut self.reset_scroll);
+            let result = ui
+                .scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+                    ui.set_clip_rect(ui.clip_rect().intersect(body));
+                    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                    ui.spacing_mut().scroll = egui::style::ScrollStyle::thin();
+                    let mut scroll = egui::ScrollArea::vertical()
+                        .id_salt("launcher_content")
+                        .max_height(body.height())
+                        .auto_shrink([false, false]);
+                    if reset_scroll {
+                        scroll = scroll.vertical_scroll_offset(0.0);
+                    }
+                    scroll
+                        .show(ui, |ui| {
+                            let mut action = None;
+                            let mut base_index = 0;
+                            if groups.is_empty() {
+                                empty_results(ui, searching, query, self.scope);
+                            }
+                            for group in &groups {
+                                if let Some(a) = draw_group(
+                                    ui,
+                                    group,
+                                    data,
+                                    selected,
+                                    base_index,
+                                    keys.move_by != 0,
+                                    heading,
+                                ) {
+                                    action = Some(a);
+                                }
+                                base_index += group.items.len();
+                            }
+                            if searching && count > 0 {
+                                body_note(ui, "Searching indexed files…");
+                            }
+                            action
+                        })
+                        .inner
+                })
+                .inner;
+            action = result.or(action);
+        }
+
+        let footer = at(left, footer_top + 10.0, right - left, 34.0);
+        let action = footer_controls(ui, footer, data).or(action);
+        if matches!(action, Some(Action::Pin(_))) {
+            self.focus_search = true;
+            ui.ctx().request_repaint();
+        }
+        action
+    }
+}
+
+fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
+    let painter = ui.painter();
+    crate::sunset::paint(
+        painter,
+        square(rect.left_center() + vec2(13.0, 0.0), 25.0),
+        "user-accounts",
+    );
+    let name = if data.session {
+        "Separate desktop"
+    } else {
+        shellwiz::person()
+    };
+    text(
+        painter,
+        rect.left_center() + vec2(33.0, 0.0),
+        Align2::LEFT_CENTER,
+        name,
+        12.5,
+        fonts::LABEL,
+        colors().text,
+    );
+    let exit = at(rect.right() - 30.0, rect.top(), 30.0, rect.height());
+    // Without a taskbar underneath, signing out in the power menu is the way out.
+    let closable = !crate::desktop::own_session();
+    let settings = if closable {
+        at(exit.left() - 36.0, rect.top(), 30.0, rect.height())
+    } else {
+        exit
+    };
+    let label = if data.session {
+        "Leave separate desktop"
+    } else {
+        "Exit taskbar"
+    };
+    if closable && icon_control(ui, exit, "menu_exit", label, Icon::Close, colors().muted).clicked()
+    {
+        return Some(Action::Exit);
+    }
+    if icon_control(
+        ui,
+        settings,
+        "menu_settings",
+        "Settings",
+        Icon::Settings,
+        colors().muted,
+    )
+    .clicked()
+    {
+        return Some(Action::Settings);
+    }
+    #[cfg(not(windows))]
+    if let Some(action) = crate::power_menu::button(
+        ui,
+        at(settings.left() - 92.0, rect.top(), 86.0, rect.height()),
+    ) {
+        return Some(action);
+    }
+    if cfg!(windows) && !data.session {
+        let show_label = rect.width() >= 340.0;
+        let width = if show_label { 153.0 } else { 30.0 };
+        let session = at(
+            settings.left() - width - 6.0,
+            rect.top(),
+            width,
+            rect.height(),
+        );
+        let response = if show_label {
+            labeled_control(
+                ui,
+                session,
+                "session",
+                "Separate desktop…",
+                Icon::Application,
+                false,
+            )
+            .on_hover_text("Open a separate desktop")
+        } else {
+            icon_control(
+                ui,
+                session,
+                "session",
+                "Open a separate desktop",
+                Icon::Application,
+                colors().muted,
+            )
+        };
+        if response.clicked() {
+            return Some(Action::Session);
+        }
+    }
+    None
+}
+
+fn empty_results(ui: &mut Ui, searching: bool, query: &str, scope: Scope) {
+    let (message, detail, symbol) = if query.is_empty() {
+        (
+            "No items to show",
+            "Use search to find open windows and folders.",
+            Icon::Grid,
+        )
+    } else if searching {
+        ("Searching indexed files…", "", Icon::Search)
+    } else if scope == Scope::Files && query.chars().count() < 2 {
+        (
+            "Type at least two characters",
+            "Search files and folders by name.",
+            Icon::Search,
+        )
+    } else if scope != Scope::All {
+        (
+            "No matches in this category",
+            "Choose All to search everywhere.",
+            Icon::Search,
+        )
+    } else {
+        (
+            "No matches",
+            "Try another app, window or folder name.",
+            Icon::Search,
+        )
+    };
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 128.0), Sense::hover());
+    let center = rect.center().x;
+    let painter = ui.painter();
+    let chip = square(pos2(center, rect.top() + 33.0), 39.0);
+    panel(painter, chip, RADIUS, colors().surface, colors().line);
+    icon(painter, chip.center(), 21.0, symbol, colors().accent);
+    text(
+        painter,
+        pos2(center, rect.top() + 72.0),
+        Align2::CENTER_CENTER,
+        message,
+        15.0,
+        fonts::HEADING,
+        colors().text,
+    );
+    if !detail.is_empty() {
+        clipped_text(
+            painter,
+            at(rect.left(), rect.top() + 86.0, rect.width(), 20.0),
+            detail,
+            12.0,
+            fonts::REGULAR,
+            colors().muted,
+            Align::Center,
+        );
+    }
+}
+
+pub(super) fn body_note(ui: &mut Ui, label: &str) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+    icon(
+        ui.painter(),
+        pos2(rect.left() + 8.0, rect.center().y),
+        15.0,
+        Icon::Search,
+        colors().accent,
+    );
+    text(
+        ui.painter(),
+        rect.left_center() + vec2(21.0, 0.0),
+        Align2::LEFT_CENTER,
+        label,
+        12.0,
+        fonts::REGULAR,
+        colors().muted,
+    );
+}
