@@ -460,34 +460,55 @@ pub struct Model {
 pub const DEFAULT_BAR_PINS: usize = 6;
 
 fn default_pins(apps: &[Entry]) -> Vec<Entry> {
-    let mut pins = Vec::new();
-    for label in [
-        "SearchWiz",
-        "SpaceWiz",
-        "ZipWiz",
-        "FileWiz",
-        "KeyWiz",
-        "CopyWiz",
-        "File Explorer",
-        "Notepad",
-        "Calculator",
-        "Google Chrome",
-        "Paint",
-        "Visual Studio Code",
-        "Task Manager",
-        "Windows Terminal",
-        "Settings",
-        "Microsoft Edge",
-        "Terminal",
-        "Windows PowerShell",
-        "Photos",
-        "Clock",
-        "Snipping Tool",
-    ] {
-        if let Some(e) = apps.iter().find(|e| e.label.eq_ignore_ascii_case(label)) {
-            pins.push(e.clone());
+    let mut pins: Vec<Entry> = Vec::new();
+    let named = |pins: &mut Vec<Entry>, labels: &[&str]| {
+        for label in labels {
+            if let Some(e) = apps.iter().find(|e| e.label.eq_ignore_ascii_case(label))
+                && !pins.contains(e)
+            {
+                pins.push(e.clone());
+            }
+        }
+    };
+    named(
+        &mut pins,
+        &[
+            "SearchWiz",
+            "SpaceWiz",
+            "ZipWiz",
+            "FileWiz",
+            "KeyWiz",
+            "CopyWiz",
+        ],
+    );
+    // Linux names its browser, file manager and editor differently on each
+    // desktop, so ask which ones this computer uses.
+    #[cfg(target_os = "linux")]
+    for app in catalog::default_apps(apps) {
+        if !pins.contains(&app) {
+            pins.push(app);
         }
     }
+    named(
+        &mut pins,
+        &[
+            "File Explorer",
+            "Notepad",
+            "Calculator",
+            "Google Chrome",
+            "Paint",
+            "Visual Studio Code",
+            "Task Manager",
+            "Windows Terminal",
+            "Settings",
+            "Microsoft Edge",
+            "Terminal",
+            "Windows PowerShell",
+            "Photos",
+            "Clock",
+            "Snipping Tool",
+        ],
+    );
     // Places already has a permanent row. Keep manually pinned folders, but
     // don't duplicate it in the default grid for new profiles.
     pins.truncate(12);
