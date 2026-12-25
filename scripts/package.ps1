@@ -35,7 +35,7 @@ $archiveInputs = @(
     $guidePath
     (Join-Path $projectRoot 'LICENSE')
     (Join-Path $projectRoot 'NOTICE')
-    (Join-Path $projectRoot 'notices')
+    (Join-Path $distDirectory 'notices')
 )
 Compress-Archive -LiteralPath $archiveInputs -DestinationPath $archivePath -Force
 
