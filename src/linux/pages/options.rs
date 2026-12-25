@@ -109,6 +109,12 @@ const TIMER: &str = "timer";
 const MODE: &str = "mode";
 const INTERNET: &str = "internet";
 
+/// The cards of a page, whether or not this computer has them.
+#[cfg(test)]
+pub fn cards(id: &str) -> &'static [Card] {
+    tables::cards(id)
+}
+
 pub fn has(id: &str) -> bool {
     !tables::cards(id).is_empty()
 }
@@ -190,7 +196,8 @@ fn name(schema: &str, key: &str) -> String {
 }
 
 impl Row {
-    fn schema(&self) -> String {
+    /// Where this desktop keeps it. Empty when it does not.
+    pub fn schema(&self) -> String {
         if matches!(self.schema, TIMER | MODE | INTERNET) {
             return self.schema.to_owned();
         }
@@ -204,6 +211,19 @@ impl Row {
 }
 
 impl Page {
+    /// The same page with other values, such as the ones it came with.
+    pub fn with_values(&self, values: HashMap<String, String>) -> Page {
+        Page {
+            values,
+            ..self.clone()
+        }
+    }
+
+    /// The value of any key of a row, without its type and quotes.
+    pub fn text_of(&self, row: &Row, key: &str) -> Option<String> {
+        self.printed(row, key).map(plain)
+    }
+
     fn printed(&self, row: &Row, key: &str) -> Option<&str> {
         self.values
             .get(&name(&row.schema(), key))

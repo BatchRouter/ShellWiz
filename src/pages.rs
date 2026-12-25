@@ -13,11 +13,15 @@ mod apps;
 mod backup;
 #[cfg(target_os = "linux")]
 mod bluetooth;
+#[cfg(target_os = "linux")]
+mod changes;
 mod date;
 mod desktop;
 #[cfg(target_os = "linux")]
 mod disks;
 mod display;
+#[cfg(target_os = "linux")]
+mod file_kinds;
 #[cfg(target_os = "linux")]
 mod firewall;
 #[cfg(target_os = "linux")]
@@ -336,6 +340,8 @@ pages! {
         #[cfg(target_os = "linux")]
         apps,
         #[cfg(target_os = "linux")]
+        file_kinds,
+        #[cfg(target_os = "linux")]
         notifications,
         #[cfg(target_os = "linux")]
         multitasking,
@@ -364,6 +370,8 @@ pages! {
         disks,
         #[cfg(target_os = "linux")]
         backup,
+        #[cfg(target_os = "linux")]
+        changes,
         shell,
         more_tools,
         about,
