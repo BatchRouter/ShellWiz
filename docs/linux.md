@@ -61,6 +61,8 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 
 Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets and extensions stay in Start.
 
+With nothing typed, Start shows the pinned apps and, below them, apps of the last seven days and the files used last. This can be switched off, and the list stays without files when the system keeps none. Dropping one pinned app on the middle of another makes a folder, and the right-click menu does the same with the keyboard. A right click on a result can keep it at the top or leave its folder out; both are listed with a way back under **Settings → Privacy**. Start can be compact, normal or cover the screen, chosen on the **Taskbar** page.
+
 **More tools** still opens the system's own window for app sources, drivers, disks, restoring a snapshot and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
 
 Pages that need administrator rights ask through the system's own password window. A refused password changes nothing, and each page shows the real value after a change.

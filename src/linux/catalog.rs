@@ -11,7 +11,7 @@ use open_files::{launch_line, run_entry};
 mod file_search;
 pub use file_search::{file_search_available, search_files, search_files_outside};
 #[cfg(test)]
-use file_search::{is_noise, locate_pattern, locate_results, parse_search_results};
+use file_search::{is_noise, locate_pattern, parse_search_results};
 
 #[path = "catalog/recent.rs"]
 mod recent;

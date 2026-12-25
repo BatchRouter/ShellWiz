@@ -15,7 +15,8 @@ with '"start_size":"Full","launcher":"Middle"'
 open; away; picture 12-launcher-keeps-its-size; close
 with '"start_size":"Normal"'
 "$BIN" --settings taskbar; "$XT" sleep 2 still
-"$XT" move 1000 500 sleep .3 scroll down 8 sleep 1; picture 13-settings
-"$XT" scroll down 8 sleep 1; picture 14-settings-further
+python3 -I "$T/scroll.py" 1000 500 6; picture 13-settings
+python3 -I "$T/scroll.py" 1000 500 6; picture 14-settings-further
+python3 -I "$T/scroll.py" 1000 500 6; picture 15-settings-further
 kill $app 2>/dev/null
 grep -i panic "$T/shell.log"

@@ -1,11 +1,10 @@
 //! What was decided about search results, each with a way back.
 use crate::{
-    center,
     learned::rules::{self, Change},
     mark,
 };
-use eframe::egui::{Id, Rect, Ui, pos2};
-use wiz_ui::{Button, Icon, settings::settings_card};
+use eframe::egui::{Id, Rect, RichText, Ui, pos2};
+use wiz_ui::{Button, Icon, palette, settings::settings_card};
 
 /// Start may have changed the file since it was last read.
 const AGAIN: f64 = 2.0;
@@ -45,10 +44,12 @@ fn list(ui: &mut Ui, title: &'static str, none: &str, button: &str, rows: Vec<(S
     let top = ui.next_widget_position();
     settings_card(ui, title, None, |ui| {
         if rows.is_empty() {
-            center::muted(ui, none);
+            let muted = palette(ui.ctx()).muted;
+            ui.label(RichText::new(none).color(muted));
         }
         if let Some(Some(error)) = ui.data(|data| data.get_temp::<Option<String>>(failed())) {
-            center::warning(ui, &error);
+            let warn = ui.visuals().warn_fg_color;
+            ui.label(RichText::new(error).color(warn));
         }
         for (number, (name, undo)) in rows.into_iter().enumerate() {
             ui.push_id(number, |ui| {

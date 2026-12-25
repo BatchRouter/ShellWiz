@@ -93,11 +93,7 @@ pub(super) fn is_noise(path: &[u8]) -> bool {
 }
 
 /// The person's own files first, the ones near the top before deep ones.
-pub(super) fn locate_results(
-    output: &[u8],
-    home: Option<&Path>,
-    left_out: &[PathBuf],
-) -> Vec<Entry> {
+fn locate_results(output: &[u8], home: Option<&Path>, left_out: &[PathBuf]) -> Vec<Entry> {
     let mut paths: Vec<_> = output
         .split(|&byte| byte == 0)
         .filter(|path| path.starts_with(b"/") && !is_noise(path))
