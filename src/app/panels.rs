@@ -25,6 +25,12 @@ impl App {
         {
             return (bar, picker.rect(bar, bounds, &self.model.view()));
         }
+        if self.model.panel == Panel::Quick {
+            let mut popup = popup;
+            let room = bar.top() - bounds.top() - 20.;
+            popup.min.y = popup.max.y - self.tray.quick_height().min(room);
+            return (bar, popup);
+        }
         (bar, popup)
     }
 
@@ -53,6 +59,9 @@ impl App {
                     self.return_focus = Some((origin, native::owner(origin)));
                 }
             }
+        }
+        if new != Panel::Quick {
+            self.tray.quick_closed();
         }
         if new != Panel::Windows {
             self.window_picker = None;
