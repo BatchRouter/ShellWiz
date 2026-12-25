@@ -407,6 +407,11 @@ pub enum Role {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "do")]
 pub enum Ask {
+    /// Shows only this window until it is asked to stop, or the one who asks
+    /// is gone. Nothing about the windows themselves changes.
+    Peek {
+        id: Option<u64>,
+    },
     Activate {
         id: u64,
     },

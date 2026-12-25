@@ -375,6 +375,9 @@ pub struct Host {
     bar: (f32, Option<bool>),
     /// The last place that our own window manager was told.
     dressed: Option<[i32; 4]>,
+    /// The lower edge of all displays together, from which the desktop measures
+    /// the room of the bar.
+    edge: i32,
 }
 
 impl Host {
@@ -404,6 +407,7 @@ impl Host {
             room: crate::PANEL_ROOM,
             bar: (crate::bar_h(), None),
             dressed: None,
+            edge: 0,
         };
         host.clear_background();
         host.reposition();
@@ -437,8 +441,11 @@ impl Host {
             .as_ref()
             .is_none_or(|old| old.bounds != display.bounds);
         self.display = Some(display);
-        let moved = self.floating
-            && ours::get().is_none()
+        let theirs = self.floating && ours::get().is_none();
+        let edge = if theirs { virtual_screen().bottom } else { 0 };
+        let changed = changed || self.edge != edge;
+        self.edge = edge;
+        let moved = theirs
             && x11::server().is_some_and(|server| {
                 server
                     .geometry(self.handle)

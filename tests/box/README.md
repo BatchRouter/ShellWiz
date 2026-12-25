@@ -40,6 +40,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_icons_*.sh` | The desktop icons: size, order and stacks, the Trash, easing after a drop, and dragging into other apps |
 | `pages/raw_window_sets.sh` | Saves two open windows as a set, moves one and closes the other, and opens the set again. Then an app that always opens in its own place, going from one header menu to the next, and a question over the window that asks it |
 | `pages/raw_window_sets_x11.sh` | The same sets and rules on a desktop with a window manager of its own |
+| `pages/raw_peek.sh` | Rests on previews in our own session and films the other windows fading, also for a minimized window and without animations |
+| `pages/raw_displays.sh` | A taskbar on each of two displays made with RandR, the windows each one shows, and a display that goes and comes back. Run with `SIZE=1920x1080` |
 | `compare.sh` | Runs cases with an old and a new program and fails when a picture differs |
 | `compare.py` | Compares two pictures, two folders, or areas of one picture |
 | `ignore.txt` | Areas that may differ, such as the clock |

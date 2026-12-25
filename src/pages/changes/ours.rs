@@ -86,6 +86,11 @@ pub const OWN: &[Own] = &[
         .names(&[("Open", "Open a new window"), ("Close", "Close the window")]),
     own("scroll_windows", "taskbar", "Scroll on an app"),
     own("icon_counts", "taskbar", "Counts and progress on app icons"),
+    own("peek", "taskbar", "Peek at windows"),
+    own("bar_own_windows", "taskbar", "Show windows on").names(&[
+        ("false", "Every bar"),
+        ("true", "Only the bar of their display"),
+    ]),
     own("meter_processor", "taskbar", "Processor meter"),
     own("meter_memory", "taskbar", "Memory meter"),
     own("meter_graphics", "taskbar", "Graphics meter"),

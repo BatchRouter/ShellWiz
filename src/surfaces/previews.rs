@@ -1,4 +1,7 @@
-use std::collections::{HashMap, hash_map::Entry};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    time::Instant,
+};
 
 use eframe::egui::{Align, Rect, Ui, pos2, vec2};
 use wiz_ui::{Icon, fonts};
@@ -14,6 +17,8 @@ use crate::{
     tasks::ops::Op,
 };
 
+#[path = "peek.rs"]
+mod peek;
 #[cfg_attr(target_os = "linux", path = "../linux/thumbnail.rs")]
 mod thumbnail;
 pub(super) use thumbnail::Thumbnail;
@@ -40,6 +45,7 @@ pub(crate) struct Previews {
     thumbnails: HashMap<WindowId, Thumbnail>,
     /// Asked only while the previews of an app with a player are open.
     players: Players,
+    peek: peek::Peek,
 }
 
 impl Previews {
@@ -51,6 +57,7 @@ impl Previews {
             destination: 0,
             thumbnails: HashMap::new(),
             players: Players::default(),
+            peek: Default::default(),
         }
     }
 
@@ -148,6 +155,8 @@ impl Previews {
         let width = (cards.width() - (columns - 1) as f32 * GAP).max(0.0) / columns as f32;
         let left = cards.center().x - row_width(visible.len(), width) * 0.5;
         let mut action = None;
+        let pointer = ui.input(|input| input.pointer.hover_pos());
+        let mut over = None;
         for (index, task) in visible.iter().enumerate() {
             let rect = at(
                 left + index as f32 * (width + GAP),
@@ -155,6 +164,11 @@ impl Previews {
                 width,
                 cards.height(),
             );
+            // Cards touch here, so the peek goes straight to the next one.
+            let reach = rect.expand2(vec2(GAP * 0.5, 0.0));
+            if pointer.is_some_and(|at| reach.contains(at) && ui.clip_rect().contains(at)) {
+                over = Some(task.id);
+            }
             let thumb = thumbnail_area(rect);
             let live = self.show_thumbnail(ui, task, thumb, client_size);
             let choice = window_card(ui, rect, thumb, task, data, live);
@@ -167,6 +181,14 @@ impl Previews {
                 )),
                 None => None,
             });
+        }
+        if matches!(action, Some(Action::WindowOp(Op::Activate, ..))) {
+            self.peek.hand_over();
+        } else if let Some(wait) = self
+            .peek
+            .over(Instant::now(), over.filter(|_| data.appearance.peek))
+        {
+            ui.ctx().request_repaint_after(wait);
         }
         action
     }
@@ -336,8 +358,7 @@ pub(super) fn window_card(
     };
     let painter = ui.painter();
     let palette = colors();
-    let card =
-        control(ui, rect, ("preview_activate", task.id, task.pid), &label).on_hover_text(label);
+    let card = control(ui, rect, ("preview_activate", task.id, task.pid), &label);
     row_background(painter, rect, &card, active, true);
 
     let header = TITLE_HEIGHT.min(rect.height());
@@ -362,7 +383,7 @@ pub(super) fn window_card(
             data,
         );
     }
-    clipped_text(
+    let cut = clipped_text(
         painter,
         at(left, rect.top(), close.left() - left - 3.0, header),
         title,
@@ -371,6 +392,8 @@ pub(super) fn window_card(
         palette.text,
         Align::Min,
     );
+    // It covers the taskbar, so it only shows when it says more than the card.
+    let card = if cut { card.on_hover_text(label) } else { card };
     let close = icon_control(
         ui,
         close,

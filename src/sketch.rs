@@ -4,6 +4,8 @@
 mod icons;
 #[cfg(target_os = "linux")]
 mod scenes;
+#[cfg(target_os = "linux")]
+mod taskbar;
 
 use crate::{
     art, desktop,
@@ -45,6 +47,12 @@ pub enum Part {
     /// Size, order and stacks of the desktop icons.
     #[cfg(target_os = "linux")]
     Icons,
+    /// Only one window shows.
+    #[cfg(target_os = "linux")]
+    Peek,
+    /// The taskbars of two displays.
+    #[cfg(target_os = "linux")]
+    Displays,
 }
 
 /// The size of the drawing before it is scaled to its place.
@@ -453,7 +461,7 @@ impl Part {
             Self::Files | Self::Shortcuts => (1.4, vec2(0.0, 0.0)),
             Self::Load | Self::Storage | Self::Calendar => (1.4, vec2(1.0, 1.0)),
             #[cfg(target_os = "linux")]
-            Self::Icons => (1.0, Vec2::ZERO),
+            Self::Icons | Self::Peek | Self::Displays => (1.0, Vec2::ZERO),
         }
     }
 }
@@ -472,9 +480,11 @@ pub fn paint(painter: &Painter, place: Rect, look: &Appearance, part: Part) {
     };
     pen.background();
     #[cfg(target_os = "linux")]
-    if part == Part::Icons {
-        pen.icons(look);
-        return;
+    match part {
+        Part::Icons => return pen.icons(look),
+        Part::Peek => return pen.peek(look),
+        Part::Displays => return pen.displays(look),
+        _ => {}
     }
     // A close look at the bar, or what is open, has no room for the rest.
     if closer < 1.5 && part != Part::Apps {

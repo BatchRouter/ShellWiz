@@ -50,6 +50,7 @@ use crate::{
     messages::Role,
     monitors::Monitor,
     motion::Motion,
+    peek::Peek,
     pointers::Pointers,
     protocols::{Locked, Protocols},
     screen::Screen,
@@ -108,6 +109,8 @@ pub struct State {
     pub pictures: Vec<capture::Pending>,
     pub next_file: u64,
     pub link: Link,
+    /// The only window that shows for now.
+    pub peek: Option<Peek>,
     /// The Super key that is held down with nothing else, and since when.
     pub tapped: Option<(u32, u32)>,
     /// The workspace on the screens, counted from 0.
@@ -192,6 +195,7 @@ impl State {
             pictures: Vec::new(),
             next_file: 0,
             link: Link::default(),
+            peek: None,
             tapped: None,
             workspace: 0,
             workspaces: 1,

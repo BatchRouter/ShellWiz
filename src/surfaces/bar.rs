@@ -29,6 +29,8 @@ impl Surfaces {
         self.hovered_group = None;
         crate::bar_size::choose(data.appearance.bar_size);
         let measures = data.appearance.bar_size.measures();
+        #[cfg(target_os = "linux")]
+        crate::bars::follow_windows(data.appearance.bar_own_windows);
         let apps = bar_apps(data);
         let asked = self.asked_by_number(ui.ctx(), &apps, data.active);
         let (surface, gone) = self.slid(ui, data);
