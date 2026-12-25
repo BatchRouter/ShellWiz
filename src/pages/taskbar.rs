@@ -20,7 +20,7 @@ mod start;
 pub const PAGE: super::Page = super::Page {
     id: "taskbar",
     title: "Taskbar",
-    words: "start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close height battery percent time left compact normal large size hide automatically cover maximized group combine names super number badge count progress unread meters cpu processor memory graphics gpu network",
+    words: "peek preview window displays monitors screens every bar start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close height battery percent time left compact normal large size hide automatically cover maximized group combine names super number badge count progress unread meters cpu processor memory graphics gpu network",
     rows: &[
         "Open apps from",
         "Start button",
@@ -48,6 +48,10 @@ pub const PAGE: super::Page = super::Page {
         "Middle click",
         "Scroll on an app",
         "Counts and progress on app icons",
+        #[cfg(target_os = "linux")]
+        "Peek at windows",
+        #[cfg(target_os = "linux")]
+        "Show windows on",
     ],
     show,
 };
@@ -101,6 +105,8 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     #[cfg(not(windows))]
     hide_bar(ui, look);
     grouping(ui, look);
+    #[cfg(target_os = "linux")]
+    displays(ui, look);
     settings_card(ui, "Taskbar search", None, |ui| {
         let now = *look;
         let styles = [
@@ -146,6 +152,8 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         switch_row(ui, "Changes its windows", &mut m.appearance.scroll_windows);
         let counts = &mut m.appearance.icon_counts;
         switch_row(ui, "Counts and progress on app icons", counts);
+        #[cfg(target_os = "linux")]
+        peek(ui, &mut m.appearance);
     });
 }
 
@@ -237,6 +245,48 @@ fn grouping(ui: &mut Ui, look: &mut Appearance) {
         });
         crate::mark::show(ui, "", "Group windows", answer.rect);
     });
+}
+
+#[cfg(target_os = "linux")]
+fn displays(ui: &mut Ui, look: &mut Appearance) {
+    let hint = "With a taskbar on each display.";
+    settings_card(ui, "Show windows on", Some(hint), |ui| {
+        let now = *look;
+        let ways = [
+            (false, "Every bar"),
+            (true, "Only the bar of their display"),
+        ];
+        let answer = pictures(ui, "Show windows on", &mut look.bar_own_windows, &ways, {
+            |painter, place, &bar_own_windows| {
+                let shown = Appearance {
+                    bar_own_windows,
+                    ..now
+                };
+                sketch::paint(painter, place, &shown, Part::Displays);
+            }
+        });
+        crate::mark::show(ui, "", "Show windows on", answer.rect);
+    });
+}
+
+#[cfg(target_os = "linux")]
+fn peek(ui: &mut Ui, look: &mut Appearance) {
+    // Only our own window manager can fade the windows of other apps.
+    let can = crate::wm::ours::get().is_some();
+    let top = ui.next_widget_position();
+    ui.add_enabled_ui(can, |ui| {
+        sketch::switch_row(ui, "Peek at windows", look, Part::Peek, |look| {
+            &mut look.peek
+        });
+    });
+    let hint = if can {
+        "Rest the pointer on a preview to see only that window."
+    } else {
+        "Peeking is not available on this desktop."
+    };
+    ui.label(RichText::new(hint).color(colors().muted));
+    let place = Rect::from_min_max(top, pos2(ui.max_rect().right(), ui.min_rect().bottom()));
+    crate::mark::show(ui, "", "Peek at windows", place);
 }
 
 fn opened_with(hotkey: &str) -> String {

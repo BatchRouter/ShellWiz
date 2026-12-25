@@ -67,6 +67,13 @@ impl Drop for Link {
     }
 }
 
+impl Link {
+    /// Whether this program still listens.
+    pub fn has(&self, pid: u32) -> bool {
+        self.partners.iter().any(|partner| partner.pid == pid)
+    }
+}
+
 pub fn bounds(area: Area) -> Bounds {
     [
         area.loc.x,
@@ -312,10 +319,17 @@ impl State {
         let of = |state: &Self, id| state.windows.iter().position(|managed| managed.id == id);
         match ask {
             Ask::Activate { id } => {
+                // A window that is peeked at is in its place already, so it
+                // must not come out of its button.
+                let peeked = self.peek.take().is_some_and(|peek| peek.id == id);
                 if let Some(index) = of(self, id) {
                     self.choose(index);
                 }
+                if let Some(index) = of(self, id).filter(|_| peeked) {
+                    self.windows[index].motion = None;
+                }
             }
+            Ask::Peek { id } => self.peek_at(id, pid),
             Ask::Minimize { id } => {
                 if let Some(index) = of(self, id) {
                     self.minimize(index);

@@ -48,6 +48,7 @@ mod messages;
 mod monitors;
 #[cfg(target_os = "linux")]
 mod motion;
+mod peek;
 #[cfg(target_os = "linux")]
 mod places;
 #[cfg(target_os = "linux")]

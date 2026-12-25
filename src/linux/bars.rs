@@ -11,6 +11,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "bar_windows.rs"]
+mod windows;
+pub use windows::{follow as follow_windows, shows};
+
 const REFRESH: Duration = Duration::from_secs(1);
 const RETRY: Duration = Duration::from_secs(8);
 pub const EXIT: usize = 7;
@@ -60,6 +64,7 @@ impl Bars {
         let device = helper
             .then(|| std::env::args().nth(2).ok_or("Missing display name"))
             .transpose()?;
+        windows::bar_is_on(device.clone());
         let bars = Self {
             device,
             children: Vec::new(),
@@ -84,6 +89,14 @@ impl Bars {
                 None => display.primary,
             })
             .cloned()
+    }
+
+    /// The desktop can be turned off in the settings, and a taskbar whose
+    /// display is gone must not stay, also when it does not leave by itself.
+    fn stop_unwanted(&mut self, wanted: &[Vec<String>]) {
+        self.children
+            .extract_if(.., |helper| !wanted.contains(&helper.arguments))
+            .for_each(Helper::stop);
     }
 
     /// Sends an action to the primary taskbar. False when this is that one.
@@ -126,12 +139,7 @@ impl Bars {
             false
         });
         let wanted = helpers(&displays, session::own() || self.desktop);
-        // The desktop can be turned off in the settings.
-        self.children
-            .extract_if(.., |helper| {
-                helper.arguments == [BACKDROP] && !wanted.contains(&helper.arguments)
-            })
-            .for_each(Helper::stop);
+        self.stop_unwanted(&wanted);
         for arguments in wanted {
             if self
                 .children
@@ -228,6 +236,27 @@ mod tests {
         assert!(folder.join("desktop-done").exists());
         assert!(!folder.join("bar-done").exists());
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_display_that_goes_leaves_no_process() {
+        let helper = |name: &str| Helper {
+            arguments: vec!["--display-bar".into(), name.into()],
+            process: Command::new("sleep").arg("60").spawn().unwrap(),
+        };
+        let mut bars = Bars {
+            device: None,
+            children: vec![helper("HDMI-1"), helper("DP-1")],
+            retry: Vec::new(),
+            next: Instant::now(),
+            desktop: false,
+        };
+        let gone = bars.children[1].process.id() as i32;
+        bars.stop_unwanted(&[vec!["--display-bar".into(), "HDMI-1".into()]]);
+        assert_eq!(bars.children.len(), 1);
+        assert_eq!(bars.children[0].arguments[1], "HDMI-1");
+        // SAFETY: signal 0 only asks whether the process is there.
+        assert_eq!(unsafe { libc::kill(gone, 0) }, -1);
     }
 
     #[test]

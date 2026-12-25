@@ -129,6 +129,10 @@ options! {
         icon_sort: IconSort = IconSort::ByHand,
         /// Files of one kind share one desktop icon.
         icon_stacks: bool = false,
+        /// Resting on a preview shows only that window.
+        peek: bool = true,
+        /// A taskbar shows only the windows of its own display.
+        bar_own_windows: bool = false,
     }
 }
 

@@ -101,7 +101,7 @@ pub fn get() -> &'static dyn WindowManager {
 }
 
 /// The screen under the middle of a window, or the closest one.
-fn nearest(screens: &[Bounds], [left, top, right, bottom]: Bounds) -> Option<Bounds> {
+pub(crate) fn nearest(screens: &[Bounds], [left, top, right, bottom]: Bounds) -> Option<Bounds> {
     let (x, y) = ((left + right) / 2, (top + bottom) / 2);
     screens.iter().copied().min_by_key(|&[l, t, r, b]| {
         let (dx, dy) = (x - x.clamp(l, r - 1), y - y.clamp(t, b - 1));

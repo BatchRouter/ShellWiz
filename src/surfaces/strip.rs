@@ -72,6 +72,10 @@ pub(super) fn bar_apps<'a>(data: &View<'a>) -> Vec<BarApp<'a>> {
         }
     }
     for task in data.tasks {
+        #[cfg(target_os = "linux")]
+        if !crate::bars::shows(task.id) {
+            continue;
+        }
         let key = app_key(&task.app);
         let existing = if key.is_empty() || key == "application" {
             None
