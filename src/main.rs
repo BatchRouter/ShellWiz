@@ -626,6 +626,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 tray_apps: Default::default(),
                 settings: Default::default(),
                 started: Instant::now(),
+                frames: app::frames::Frames::new(),
                 ready: false,
                 backdrop_pid,
                 backdrop: 0,

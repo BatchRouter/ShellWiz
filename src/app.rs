@@ -6,6 +6,7 @@ use eframe::egui::Align;
 mod actions;
 mod background;
 mod draw;
+pub(crate) mod frames;
 #[cfg(target_os = "linux")]
 pub(crate) mod glance;
 mod launch;
@@ -57,6 +58,7 @@ pub(crate) struct App {
     pub(crate) popped_up: bool,
     pub(crate) hover: hover::Hover,
     pub(crate) started: Instant,
+    pub(crate) frames: frames::Frames,
     pub(crate) ready: bool,
     pub(crate) backdrop_pid: u32,
     pub(crate) backdrop: isize,
