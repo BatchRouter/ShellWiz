@@ -116,7 +116,7 @@ fn speed(tool: Tool, url: &str) -> Option<f64> {
             let arguments = ["-q", "-T", "3", "-t", "1", "-O", "-", url];
             let printed = control::run("wget", &arguments, LIMIT).ok()?;
             let seconds = started.elapsed().as_secs_f64().max(0.001);
-            (!printed.is_empty()).then(|| printed.len() as f64 / seconds)
+            (!printed.is_empty()).then_some(printed.len() as f64 / seconds)
         }
     }
 }
