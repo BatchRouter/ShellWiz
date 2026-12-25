@@ -40,7 +40,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
-| G-14 | Started. Taskbar, desktop icons, widgets and the date have them |
+| G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
 
