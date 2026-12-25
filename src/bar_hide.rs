@@ -89,14 +89,14 @@ pub fn drawn(visible: f32, frees: bool) {
 }
 
 /// How much of the bar is on the screen, in points.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 pub fn visible() -> f32 {
     VISIBLE.get().unwrap_or_else(crate::bar_h)
 }
 
 /// Nothing until the bar was drawn once, so that no room is taken and given
 /// back right at the start.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 pub fn frees_space() -> Option<bool> {
     FREES.get()
 }

@@ -135,6 +135,13 @@ mod tests {
     use super::*;
     use crate::surfaces::tests::{named, view};
 
+    fn data<'a>(pins: &'a [Entry], tasks: &'a [Task]) -> View<'a> {
+        View {
+            pins,
+            ..view(&[], tasks, Appearance::default())
+        }
+    }
+
     fn task(id: isize, app: &str) -> Task {
         Task {
             id,
@@ -153,7 +160,7 @@ mod tests {
         let tasks: Vec<_> = (1..=windows as isize)
             .map(|id| task(id, "Editor"))
             .collect();
-        let data = view(&pins, &tasks, Appearance::default());
+        let data = data(&pins, &tasks);
         buttons(&bar_apps(&data), grouping, room, 42.0).1
     }
 
@@ -183,7 +190,7 @@ mod tests {
     fn numbers_count_apps_and_show_one_window_after_the_other() {
         let pins = [named("Editor"), named("Mail")];
         let tasks = [task(1, "Editor"), task(2, "Editor"), task(3, "Paint")];
-        let data = view(&pins, &tasks, Appearance::default());
+        let data = data(&pins, &tasks);
         let apps = bar_apps(&data);
         let (mut all, widths) = buttons(&apps, Grouping::Never, 900.0, 42.0);
         number(&mut all);
