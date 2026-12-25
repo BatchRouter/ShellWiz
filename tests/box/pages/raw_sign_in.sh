@@ -25,7 +25,7 @@ grep -q "^DISPLAY=" "$T/windows.log" || { echo "NOT OK: no window manager"; cat 
 "$XT" key Tab key Tab key Tab sleep .5; picture 7-tab
 "$XT" key Tab sleep .5; picture 8-tab-again
 "$XT" move $((right - 60)) $((bottom - 41)) sleep .5; picture 9-mouse
-"$XT" key Escape type "abc 123" sleep .5; picture 10-right
+"$XT" type "abc 123" sleep .5; picture 10-right
 "$XT" key Return
 for _ in $(seq 50); do kill -0 $session 2>/dev/null || break; sleep .1; done
 if kill -0 $session 2>/dev/null; then echo "NOT OK: it still runs"; else
