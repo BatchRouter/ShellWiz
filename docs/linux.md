@@ -97,7 +97,7 @@ Each window is a process of its own, started with `--shot`. So is the one that k
 
 Type to filter. Up, Down and Enter choose an entry, which puts it on the clipboard, Ctrl+P pins it, Delete removes it and Escape leaves. It does not paste into the app for you. Pinned entries are saved in `clipboard-pins` in the settings folder, which only your account can read. Everything else stays in memory.
 
-Left out are passwords that the app marks as secret, files copied in a file manager, texts above 1 MB, pictures above 8 MB and what is copied while the screen is locked. In the session with our own window manager, copies from Wayland apps are only seen while an X11 app has the keyboard.
+Left out are passwords that the app marks as secret, files copied in a file manager, texts above 1 MB, pictures above 8 MB and what is copied while the screen is locked. In the session with our own window manager, only copies from X11 apps are seen. What Wayland apps copy, ours included, does not reach the list yet. A chosen entry can be pasted into both kinds.
 
 ## The same header everywhere
 
