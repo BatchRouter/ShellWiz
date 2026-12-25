@@ -41,6 +41,8 @@ pub struct Details {
     loaded: Option<Result<Loaded, String>>,
     picking: Job<(File, Result<Option<String>, String>)>,
     pick_error: Option<String>,
+    /// Going on without a CA certificate waits for an answer.
+    asked: bool,
     fresh: bool,
 }
 
@@ -57,6 +59,7 @@ impl Details {
             loaded: None,
             picking: Job::default(),
             pick_error: None,
+            asked: false,
             fresh: true,
         }
     }
@@ -80,6 +83,7 @@ impl Details {
             })),
             picking: Job::default(),
             pick_error: None,
+            asked: false,
             fresh: true,
         }
     }
@@ -177,6 +181,9 @@ impl Connections {
                         }
                     }
                     self.status(ui, Place::Details);
+                    let trusts_any = loaded.new.security.trusts_any();
+                    details.asked &= trusts_any;
+                    let mut go = false;
                     ui.horizontal(|ui| {
                         let changed = loaded.new != loaded.old;
                         let button = if joining {
@@ -184,40 +191,65 @@ impl Connections {
                         } else {
                             Button::primary(Icon::Check, "Save")
                         };
-                        if ui.add_enabled(!busy && changed, button).clicked() {
+                        let free = !busy && changed && !details.asked;
+                        if ui.add_enabled(free, button).clicked() {
                             loaded.problems = check(&loaded.new, &loaded.old, loaded.kind);
-                            if !loaded.problems.is_empty() {
-                                // The marked fields say what to correct.
-                            } else if let Some(draft) = &details.draft {
-                                let settings = native::profile::company(
-                                    &draft.ssid,
-                                    draft.hidden,
-                                    &loaded.old,
-                                    &loaded.new,
-                                );
-                                let left = draft.left.clone();
-                                if let Some(card) = &data.card {
-                                    let device = card.device.clone();
-                                    self.run(ui, Place::Details, move || {
-                                        let nm = native::changing()?;
-                                        Ok(match nm.join(settings, left.as_deref(), &device) {
-                                            Ok(()) => Done::Joined,
-                                            Err((error, left)) => Done::SignInFailed(error, left),
-                                        })
-                                    });
-                                }
-                            } else {
-                                let (old, new) = (loaded.old.clone(), loaded.new.clone());
-                                let profile = details.profile.clone();
-                                let link = details.link.clone();
-                                self.run(ui, Place::Details, move || {
-                                    native::save(&profile, &old, &new)
-                                        .map(|()| Done::Saved { profile, link })
-                                });
-                            }
+                            // The marked fields say what to correct.
+                            details.asked = trusts_any && loaded.problems.is_empty();
+                            go = !trusts_any;
                         }
                         close = ui.add(Button::quiet(Icon::Back, "Cancel")).clicked();
                     });
+                    if details.asked {
+                        center::warning(
+                            ui,
+                            "Go on without a CA certificate? Only do this if the people who run the network say that it needs none.",
+                        );
+                        ui.horizontal(|ui| {
+                            let anyway = if joining {
+                                "Connect anyway"
+                            } else {
+                                "Save anyway"
+                            };
+                            if ui.add(Button::primary(Icon::Check, anyway)).clicked() {
+                                loaded.problems = check(&loaded.new, &loaded.old, loaded.kind);
+                                details.asked = false;
+                                go = true;
+                            }
+                            if ui.add(Button::quiet(Icon::Back, "Go back")).clicked() {
+                                details.asked = false;
+                            }
+                        });
+                    }
+                    if go && loaded.problems.is_empty() {
+                        if let Some(draft) = &details.draft {
+                            let settings = native::profile::company(
+                                &draft.ssid,
+                                draft.hidden,
+                                &loaded.old,
+                                &loaded.new,
+                            );
+                            let left = draft.left.clone();
+                            if let Some(card) = &data.card {
+                                let device = card.device.clone();
+                                self.run(ui, Place::Details, move || {
+                                    let nm = native::changing()?;
+                                    Ok(match nm.join(settings, left.as_deref(), &device) {
+                                        Ok(()) => Done::Joined,
+                                        Err((error, left)) => Done::SignInFailed(error, left),
+                                    })
+                                });
+                            }
+                        } else {
+                            let (old, new) = (loaded.old.clone(), loaded.new.clone());
+                            let profile = details.profile.clone();
+                            let link = details.link.clone();
+                            self.run(ui, Place::Details, move || {
+                                native::save(&profile, &old, &new)
+                                    .map(|()| Done::Saved { profile, link })
+                            });
+                        }
+                    }
                 }
             }
         });
@@ -588,6 +620,12 @@ fn company(
     if form.eap != "pwd" {
         file(ui, Field::Ca, "CA certificate", &mut form.ca, File::Ca);
     }
+    if form.trusts_any() {
+        center::warning(
+            ui,
+            "Without a CA certificate this computer cannot tell the real network from a fake one, and a fake one can get your password.",
+        );
+    }
     if form.eap == "tls" {
         file(
             ui,
@@ -633,4 +671,99 @@ fn tunnel_fields(ui: &mut Ui, problems: &Problems, form: &mut native::profile::S
             .collect();
         choice(ui, "inner", &mut form.inner, &choices);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
+
+    /// Draws the form and returns where this button is.
+    fn draw(
+        page: &mut Connections,
+        ctx: &egui::Context,
+        events: Vec<Event>,
+        label: &str,
+    ) -> Option<Pos2> {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900., 1200.))),
+            events,
+            ..RawInput::default()
+        };
+        // Without a card, nothing is asked of the real network service.
+        let data = Snapshot {
+            wifi: None,
+            airplane: native::Airplane {
+                radio: native::Radio {
+                    on: false,
+                    locked: false,
+                },
+                all: false,
+            },
+            saved: Vec::new(),
+            card: None,
+            hotspot: None,
+            editor: false,
+        };
+        let output = ctx.run_ui(input, |ui| page.details_card(ui, &data));
+        let update = output.platform_output.accesskit_update?;
+        let bounds = update.nodes.iter().find_map(|(_, node)| {
+            (node.label() == Some(label) && !node.is_disabled())
+                .then(|| node.bounds())
+                .flatten()
+        })?;
+        Some(pos2(
+            (bounds.x0 + bounds.x1) as f32 / 2.,
+            (bounds.y0 + bounds.y1) as f32 / 2.,
+        ))
+    }
+
+    fn click(page: &mut Connections, ctx: &egui::Context, label: &str) {
+        let pos = draw(page, ctx, Vec::new(), label).unwrap_or_else(|| panic!("no {label}"));
+        draw(page, ctx, vec![Event::PointerMoved(pos)], label);
+        for pressed in [true, false] {
+            let event = Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            draw(page, ctx, vec![event], label);
+        }
+    }
+
+    #[test]
+    fn a_network_that_cannot_prove_itself_needs_a_second_yes() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut details = Details::join(b"campus", false);
+        let Some(Ok(loaded)) = &mut details.loaded else {
+            unreachable!()
+        };
+        loaded.new.security.identity = "person".into();
+        loaded.new.security.password = "typed".into();
+        let mut page = Connections {
+            details: Some(details),
+            ..Default::default()
+        };
+        let asked = |page: &Connections| page.details.as_ref().unwrap().asked;
+        assert!(draw(&mut page, &ctx, Vec::new(), "Connect anyway").is_none());
+        click(&mut page, &ctx, "Connect");
+        assert!(asked(&page));
+        // The first button does not count as the answer.
+        assert!(draw(&mut page, &ctx, Vec::new(), "Connect").is_none());
+        click(&mut page, &ctx, "Go back");
+        assert!(!asked(&page) && page.details.is_some());
+        click(&mut page, &ctx, "Connect");
+        click(&mut page, &ctx, "Connect anyway");
+        assert!(!asked(&page));
+
+        // With a certificate there is nothing to ask.
+        let Some(Ok(loaded)) = &mut page.details.as_mut().unwrap().loaded else {
+            unreachable!()
+        };
+        loaded.new.security.ca = "/etc/ssl/campus.pem".into();
+        click(&mut page, &ctx, "Connect");
+        assert!(!asked(&page));
+    }
 }

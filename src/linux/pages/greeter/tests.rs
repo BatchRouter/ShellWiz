@@ -192,8 +192,13 @@ impl Drop for Folder {
     }
 }
 
-fn shell(arguments: &[&str]) -> Result<String, String> {
-    control::run("/bin/sh", arguments, Duration::from_secs(10))
+fn shell(arguments: &[&str], pictures: &[u8]) -> Result<String, String> {
+    control::run_with(
+        "/bin/sh",
+        arguments,
+        Some(pictures),
+        Duration::from_secs(10),
+    )
 }
 
 fn status_of(root: &Path) -> Status {
@@ -233,7 +238,7 @@ fn saving_writes_only_what_changed_and_keeps_the_rest() {
 
     // Nothing differs, so nothing runs and no file appears.
     let same = changes(&[("draw-grid", "true")]);
-    save_with(root, &status_of(root), &same, |_| panic!("no run")).unwrap();
+    save_with(root, &status_of(root), &same, |_, _| panic!("no run")).unwrap();
     assert!(!greeter.exists() && !seat.exists());
 
     let hide = changes(&[("greeter-hide-users", "true"), ("autologin-user", "ann")]);
@@ -301,7 +306,58 @@ fn a_private_picture_is_copied_and_others_are_refused() {
     let text = private.join("notes.jpg");
     fs::write(&text, "not a picture").unwrap();
     let choose = changes(&[("logo", text.to_str().unwrap())]);
-    assert!(save_with(root, &status_of(root), &choose, |_| panic!("no run")).is_err());
+    assert!(save_with(root, &status_of(root), &choose, |_, _| panic!("no run")).is_err());
+}
+
+#[test]
+fn only_what_was_checked_is_copied() {
+    let system = Folder::new("checked");
+    let root = &system.0;
+    let private = root.join("private");
+    fs::create_dir_all(&private).unwrap();
+    fs::set_permissions(&private, fs::Permissions::from_mode(0o700)).unwrap();
+    let other = private.join("other");
+    fs::write(&other, "not a picture").unwrap();
+    // More than is read at once, so the second one must start at its place.
+    let mut large = b"\x89PNG\r\n\x1a\n".to_vec();
+    large.resize(1_500_001, b'x');
+    let pictures = [
+        ("background", large),
+        ("logo", b"\x89PNG\r\n\x1a\n small".to_vec()),
+    ];
+    let mut choose = Values::new();
+    for (key, bytes) in &pictures {
+        let file = private.join(key);
+        fs::write(&file, bytes).unwrap();
+        choose.insert(key, file.to_str().unwrap().to_owned());
+    }
+    // The files change while the person types the password.
+    save_with(root, &status_of(root), &choose, |arguments, input| {
+        for (key, _) in &pictures {
+            fs::remove_file(private.join(key)).unwrap();
+            std::os::unix::fs::symlink(&other, private.join(key)).unwrap();
+        }
+        shell(arguments, input)
+    })
+    .unwrap();
+    let stored = status_of(root).files.greeter;
+    for (key, bytes) in &pictures {
+        let copy = under(root, get(&stored, "Greeter", key).unwrap());
+        assert!(fs::read(copy).unwrap() == *bytes, "{key}");
+    }
+    assert_eq!(names_in(&under(root, COPIES)).len(), 2);
+
+    // Half a picture leaves everything as it was.
+    fs::remove_file(private.join("logo")).unwrap();
+    fs::write(private.join("logo"), b"\x89PNG\r\n\x1a\n new").unwrap();
+    let logo = private.join("logo");
+    let choose = changes(&[("logo", logo.to_str().unwrap())]);
+    let result = save_with(root, &status_of(root), &choose, |arguments, input| {
+        shell(arguments, &input[1..])
+    });
+    assert!(result.unwrap_err().contains("did not arrive whole"));
+    assert_eq!(status_of(root).files.greeter, stored);
+    assert_eq!(names_in(&under(root, COPIES)).len(), 2);
 }
 
 #[test]

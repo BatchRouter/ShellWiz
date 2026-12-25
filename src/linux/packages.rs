@@ -16,6 +16,7 @@ pub const SERVICE: &str = "org.freedesktop.PackageKit";
 pub const PATH: &str = "/org/freedesktop/PackageKit";
 pub const INSTALLED: u64 = 1 << 2;
 const TRANSACTION: &str = "org.freedesktop.PackageKit.Transaction";
+const BUS: &str = "org.freedesktop.DBus";
 
 /// PackageKit's flags are bit sets of its enum values.
 pub const ONLY_TRUSTED: u64 = 1 << 1;
@@ -89,19 +90,37 @@ pub enum Event {
     Restart(u32),
 }
 
+fn absent(_: zbus::Error) -> Failure {
+    Failure::Other("This system has no update service this page can use.".into())
+}
+
 /// Runs one PackageKit transaction and reports its signals until it ends.
-pub fn transaction<B>(method: &str, body: &B, mut on: impl FnMut(Event)) -> Result<(), Failure>
+pub fn transaction<B>(method: &str, body: &B, on: impl FnMut(Event)) -> Result<(), Failure>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
+    let bus = control::asking_bus().map_err(absent)?;
+    transaction_on(&bus, method, body, on)
+}
+
+fn transaction_on<B>(
+    bus: &Connection,
+    method: &str,
+    body: &B,
+    mut on: impl FnMut(Event),
+) -> Result<(), Failure>
 where
     B: serde::Serialize + zbus::zvariant::DynamicType,
 {
     let lost = || Failure::Other("The update service stopped answering.".into());
-    let absent = |_| Failure::Other("This system has no update service this page can use.".into());
-    let bus = control::asking_bus().map_err(absent)?;
-    let path: OwnedObjectPath = bus
+    let reply = bus
         .call_method(Some(SERVICE), PATH, Some(SERVICE), "CreateTransaction", &())
-        .and_then(|reply| reply.body().deserialize())
         .map_err(absent)?;
-    let messages = listen(&bus, path.as_str()).map_err(|_| lost())?;
+    let path: OwnedObjectPath = reply.body().deserialize().map_err(absent)?;
+    // The bus itself says who answered, and only that one reports on the work.
+    let header = reply.header();
+    let service = header.sender().map(|name| name.as_str()).ok_or_else(lost)?;
+    let messages = listen(bus, path.as_str(), service).map_err(|_| lost())?;
     // Lets the system ask for a password, and keeps summaries readable.
     let locale = std::env::var("LANG").unwrap_or_else(|_| "en_US.UTF-8".into());
     let hints = [
@@ -137,8 +156,13 @@ where
             continue;
         }
         let member = header.member().map_or("", |m| m.as_str());
+        let sender = header.sender().map_or("", |name| name.as_str());
         let body = message.body();
-        if member == "NameOwnerChanged" {
+        // Any program may send signals that look like these.
+        if sender != service && sender != BUS {
+            continue;
+        }
+        if member == "NameOwnerChanged" && sender == BUS {
             if let Ok((name, old, _)) = body.deserialize::<(String, String, String)>()
                 && name == SERVICE
                 && !old.is_empty()
@@ -211,13 +235,11 @@ where
 }
 
 /// Subscribes before the work is asked for, so no signal is missed.
-fn listen(bus: &Connection, path: &str) -> zbus::Result<MessageIterator> {
+fn listen(bus: &Connection, path: &str, service: &str) -> zbus::Result<MessageIterator> {
     let daemon = DBusProxy::new(bus)?;
     let rules = [
-        format!("type='signal',path='{path}'"),
-        format!(
-            "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{SERVICE}'"
-        ),
+        format!("type='signal',sender='{service}',path='{path}'"),
+        format!("type='signal',sender='{BUS}',member='NameOwnerChanged',arg0='{SERVICE}'"),
     ];
     for rule in &rules {
         daemon.add_match_rule(rule.as_str().try_into()?)?;
@@ -294,4 +316,102 @@ pub fn tool_failure(errors: &str) -> Failure {
         .find(|line| !line.is_empty())
         .unwrap_or("It gave no reason.");
     Failure::Other(line.trim_start_matches("E: ").to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        io::{BufRead, BufReader},
+        process::Child,
+        sync::mpsc::{Receiver, Sender, channel},
+    };
+    use zbus::blocking::connection::Builder;
+
+    const WORK: &str = "/1_abc";
+
+    struct Daemon(Child);
+    impl Drop for Daemon {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    struct Service;
+    #[zbus::interface(name = "org.freedesktop.PackageKit")]
+    impl Service {
+        fn create_transaction(&self) -> OwnedObjectPath {
+            OwnedObjectPath::try_from(WORK).unwrap()
+        }
+    }
+
+    struct Work(Sender<()>);
+    #[zbus::interface(name = "org.freedesktop.PackageKit.Transaction")]
+    impl Work {
+        fn set_hints(&self, _hints: Vec<String>) {}
+        fn update_packages(&self) {
+            let _ = self.0.send(());
+        }
+    }
+
+    #[test]
+    fn only_the_service_itself_reports_on_the_work() {
+        let Ok(mut child) = Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address"])
+            .stdout(Stdio::piped())
+            .spawn()
+        else {
+            return; // Nothing to make a private bus with.
+        };
+        let output = child.stdout.take().unwrap();
+        let _daemon = Daemon(child);
+        let mut address = String::new();
+        BufReader::new(output).read_line(&mut address).unwrap();
+        let connect = || Builder::address(address.trim()).unwrap();
+
+        let (sender, asked): (_, Receiver<()>) = channel();
+        let service = connect()
+            .name(SERVICE)
+            .and_then(|bus| bus.serve_at(PATH, Service))
+            .and_then(|bus| bus.serve_at(WORK, Work(sender)))
+            .and_then(Builder::build)
+            .unwrap();
+        let (person, other) = (connect().build().unwrap(), connect().build().unwrap());
+        // Straight to the page, so no match rule can keep it away.
+        let page = person.unique_name().unwrap().to_string();
+        std::thread::spawn(move || {
+            asked.recv().unwrap();
+            let package = |bus: &Connection, to: Option<&str>, name: &str| {
+                let body = (12_u32, format!("{name};1;all;x"), "");
+                bus.emit_signal(to, WORK, TRANSACTION, "Package", &body)
+                    .unwrap();
+            };
+            let gone = (SERVICE, ":1.0", "");
+            package(&other, Some(&page), "forged");
+            other
+                .emit_signal(Some(&*page), "/x", BUS, "NameOwnerChanged", &gone)
+                .unwrap();
+            other
+                .emit_signal(Some(&*page), WORK, TRANSACTION, "Finished", &(1_u32, 5_u32))
+                .unwrap();
+            // The answer proves that the bus has passed all of that on.
+            other
+                .call_method(Some(BUS), "/", Some(BUS), "GetId", &())
+                .unwrap();
+            package(&service, None, "real");
+            service
+                .emit_signal(None::<&str>, WORK, TRANSACTION, "Finished", &(2_u32, 5_u32))
+                .unwrap();
+        });
+        let mut seen = Vec::new();
+        let result = transaction_on(&person, "UpdatePackages", &(), |event| {
+            if let Event::Package(_, id, _) = event {
+                seen.push(id);
+            }
+        });
+        assert_eq!(seen, ["real;1;all;x"]);
+        let failed = Failure::Other("The work did not finish.".into());
+        assert_eq!(result, Err(failed));
+    }
 }

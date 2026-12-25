@@ -317,3 +317,29 @@ fn a_failed_sign_in_leaves_no_second_profile() {
     nm.join(settings(), path.as_deref(), "/").unwrap();
     assert_eq!((left(), world.lock().unwrap().adds), (1, 2));
 }
+
+#[test]
+fn a_company_network_without_any_certificate_is_not_trusted() {
+    let (_, mut form) = profile::company_draft(b"campus", false);
+    let security = &mut form.security;
+    for (eap, risky) in [("peap", true), ("ttls", true), ("tls", false)] {
+        security.eap = eap.into();
+        assert_eq!(security.trusts_any(), risky, "{eap}");
+    }
+    security.eap = "peap".into();
+    security.ca = "/etc/ssl/campus.pem".into();
+    assert!(!security.trusts_any());
+
+    // Another program may have chosen the certificates of the system.
+    let mut settings = wired("Desk");
+    let eap = Group::from([("eap".into(), owned(vec!["peap".to_owned()]))]);
+    settings.insert(EAP.into(), eap);
+    let risky = |settings: &Settings| {
+        let form = profile::Form::read(settings, Kind::Wired);
+        form.security.trusts_any()
+    };
+    assert!(risky(&settings));
+    let eap = settings.get_mut(EAP).unwrap();
+    eap.insert("system-ca-certs".into(), owned(true));
+    assert!(!risky(&settings));
+}
