@@ -114,11 +114,21 @@ fn store(path: &Path, learned: &Learned) -> io::Result<()> {
     let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(folder)?;
     let new = path.with_extension(format!("{}.tmp", std::process::id()));
-    let done = fs::write(&new, serde_json::to_vec(learned)?).and_then(|()| fs::rename(&new, path));
+    let done = write(&new, &serde_json::to_vec(learned)?).and_then(|()| fs::rename(&new, path));
     if done.is_err() {
         let _ = fs::remove_file(new);
     }
     done
+}
+
+/// Only its owner can read what was typed.
+fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(bytes)
 }
 
 fn remember(learned: Learned) {
@@ -234,6 +244,12 @@ mod tests {
         learned.add("a", "b", 5);
         store(&path, &learned).expect("saved");
         assert_eq!(load(&path).known("a", 5), [("b".to_owned(), 1.0)]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).expect("file").permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
         fs::write(&path, "not json").expect("written");
         assert!(load(&path).0.is_empty());
         fs::remove_dir_all(folder).expect("removed");

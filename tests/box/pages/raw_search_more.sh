@@ -67,10 +67,21 @@ open "empty trash"; picture 08-trash
 open "kill chatter"; picture 10-kill
 "$XT" key Return sleep .8; picture 11-kill-question
 "$XT" key Return sleep .5; echo "after Enter alone: $(pgrep -c -f 'chatterbox|stubborn')"
-"$XT" key Down key Return sleep 4.5; picture 12-still-running
+"$XT" key Down key Return sleep 1.5; echo "after asking the first: $(pgrep -c -f 'chatterbox|stubborn')"
+open "kill chatter"; "$XT" key Return sleep .8 key Down key Return sleep 4.5; picture 12-still-running
 "$XT" key Down key Return sleep 1.5; echo "after ending: $(pgrep -c -f 'chatterbox|stubborn')"
 open "kill shellwiz"; picture 13-kill-shell
 close
+
+# Two programs with one name are two. A click elsewhere closes the menu, and
+# the question is gone when it opens again.
+chatterbox 301 &
+chatterbox 302 &
+open "kill chatter"; picture 13a-two-of-one-name
+"$XT" key Down key Return sleep .8 click 1430 300 sleep 1 key Super_L sleep 1; picture 13b-no-old-question
+close
+echo "still there: $(pgrep -c -f 'chatterbox 30[12]')"
+pkill -f 'chatterbox 30[12]'
 
 "$BIN" --settings privacy; "$XT" sleep 3 still; picture 14-privacy
 counted=$XDG_CONFIG_HOME/ShellWiz/search-learned.json

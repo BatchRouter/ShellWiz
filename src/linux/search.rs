@@ -134,6 +134,20 @@ fn stat(folder: &Path) -> Option<(char, u32, String)> {
     Some((state, parent, fields.nth(17)?.to_owned()))
 }
 
+/// A command line in one row. The system puts a zero after every part.
+fn words(line: &[u8]) -> String {
+    let text = String::from_utf8_lossy(line);
+    let parts: Vec<_> = text.split('\0').filter(|part| !part.is_empty()).collect();
+    let flat = |character: char| {
+        if character.is_control() {
+            ' '
+        } else {
+            character
+        }
+    };
+    parts.join(" ").chars().map(flat).take(200).collect()
+}
+
 fn facts(pid: u32) -> Option<Facts> {
     let folder = PathBuf::from(format!("/proc/{pid}"));
     let user = fs::metadata(&folder).ok()?.uid();
@@ -146,11 +160,13 @@ fn facts(pid: u32) -> Option<Facts> {
         .chain(file)
         .filter(|name| !name.is_empty())
         .collect();
+    let line = fs::read(folder.join("cmdline")).unwrap_or_default();
     (state != 'Z').then_some(Facts {
         pid,
         parent,
         user,
         names,
+        line: words(&line),
         started,
     })
 }
@@ -212,6 +228,14 @@ mod tests {
         assert_eq!(
             start(&line, false),
             Err("There is no program called “no-such-program-here”.".into())
+        );
+    }
+
+    #[test]
+    fn a_command_line_is_one_row() {
+        assert_eq!(
+            words(b"python3\0my server.py\0\0a\nb\0"),
+            "python3 my server.py a b"
         );
     }
 

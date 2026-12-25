@@ -1,14 +1,11 @@
 //! What the search shows besides what it finds, and the work it starts itself.
-//! It is kept until the menu closes.
+//! It belongs to the menu, so a question never outlives it.
 use super::super::*;
 use super::extra::{Do, Extra};
 use super::programs::{self, Program};
 use super::{command_line, native, quick};
 use eframe::egui::Context;
-use std::sync::{
-    Arc, Mutex, MutexGuard, PoisonError,
-    mpsc::{self, Receiver, TryRecvError},
-};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 /// What takes the place of the results.
 #[derive(Clone, Default)]
@@ -72,11 +69,10 @@ fn away<T: Send + 'static>(
 }
 
 #[derive(Default)]
-struct State {
-    pass: u64,
+pub(in crate::surfaces) struct State {
+    begun: bool,
     /// What the view and the sentence belong to.
     query: String,
-    scope: Scope,
     view: Shows,
     said: Option<String>,
     doing: Option<Receiver<Outcome>>,
@@ -85,15 +81,11 @@ struct State {
     programs: Fetch<Vec<Program>>,
 }
 
-type Shared = Arc<Mutex<State>>;
-
-fn shared(ctx: &Context) -> Shared {
-    let id = Id::new("search state");
-    ctx.data_mut(|data| data.get_temp_mut_or_default::<Shared>(id).clone())
-}
-
-fn lock(state: &Shared) -> MutexGuard<'_, State> {
-    state.lock().unwrap_or_else(PoisonError::into_inner)
+impl State {
+    /// From a question or the actions back to the results.
+    pub fn back(&mut self) -> bool {
+        !matches!(std::mem::take(&mut self.view), Shows::Results)
+    }
 }
 
 /// What is listed besides the usual results.
@@ -113,22 +105,9 @@ impl Surfaces {
         ctx: &Context,
         data: &crate::View<'_>,
     ) -> Option<Action> {
-        let state = shared(ctx);
-        let mut state = lock(&state);
-        let pass = ctx.cumulative_pass_nr();
-        if state.pass == 0 || pass > state.pass + 1 {
-            *state = State::default();
+        let state = &mut self.work;
+        if !std::mem::replace(&mut state.begun, true) {
             crate::learned::refresh(data.appearance.learn_from_use, ctx);
-        }
-        state.pass = pass;
-        // Escape empties the field from outside. While other rows are shown
-        // that means: back to the results.
-        if !matches!(state.view, Shows::Results) && self.query.is_empty() && !state.query.is_empty()
-        {
-            state.view = Shows::Results;
-            self.query.clone_from(&state.query);
-            self.scope = state.scope;
-            self.selected = None;
         }
         match state.doing.as_ref()?.try_recv() {
             Err(TryRecvError::Empty) => return None,
@@ -147,15 +126,13 @@ impl Surfaces {
     /// The rows of the search itself for what is typed now.
     pub(in crate::surfaces) fn found(&mut self, ctx: &Context, data: &crate::View<'_>) -> Found {
         let query = self.query.trim().to_owned();
-        let state = shared(ctx);
-        let mut state = lock(&state);
+        let state = &mut self.work;
         if state.query != self.query {
             state.query.clone_from(&self.query);
             state.view = Shows::Results;
             state.said = None;
             state.doing = None;
         }
-        state.scope = self.scope;
         let mut found = Found::default();
         if let Some(said) = &state.said {
             let row = Extra::note(Icon::Warning, said.clone(), "");
@@ -223,7 +200,7 @@ impl Surfaces {
     }
 
     fn show_view(&mut self, ctx: &Context, view: Shows) {
-        lock(&shared(ctx)).view = view;
+        self.work.view = view;
         self.selected = None;
         self.reset_scroll = true;
         self.focus_search = true;
@@ -238,7 +215,7 @@ impl Surfaces {
         does: Do,
     ) -> Option<Action> {
         // One thing at a time, so that nothing starts twice.
-        if lock(&shared(ctx)).doing.is_some() {
+        if self.work.doing.is_some() {
             return None;
         }
         let work: Box<dyn FnOnce() -> Outcome + Send> = match does {
@@ -276,8 +253,7 @@ impl Surfaces {
                 Err(said) => Box::new(move || Outcome::Failed(said)),
             },
         };
-        let receiver = away(ctx, work);
-        lock(&shared(ctx)).doing = Some(receiver);
+        self.work.doing = Some(away(ctx, work));
         None
     }
 }

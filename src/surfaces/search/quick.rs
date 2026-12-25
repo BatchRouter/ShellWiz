@@ -56,7 +56,13 @@ pub(super) fn trash(count: usize) -> Extra {
 pub(super) fn ask_trash(count: usize) -> Vec<Extra> {
     let title = format!("Delete {} for good", things(count));
     vec![
-        Extra::new(Icon::Trash, title, "This cannot be undone", Do::EmptyTrash).picked(),
+        Extra::new(
+            Icon::Trash,
+            title,
+            "The Trash of every drive is emptied. This cannot be undone.",
+            Do::EmptyTrash,
+        )
+        .picked(),
         Extra::new(Icon::Back, "Keep them", "", Do::Back).picked(),
     ]
 }

@@ -75,6 +75,7 @@ pub struct Surfaces {
     focus_search: bool,
     reset_scroll: bool,
     moves: moves::Moves,
+    work: search::State,
     /// Whether the taskbar is off the screen.
     hider: crate::bar_hide::Hider,
     /// What the launcher needs for all it shows. It stays between openings.
@@ -92,6 +93,7 @@ impl Default for Surfaces {
             focus_search: true,
             reset_scroll: true,
             moves: moves::Moves::default(),
+            work: Default::default(),
             hider: Default::default(),
             launcher_height: 420.0,
         }
@@ -123,6 +125,12 @@ impl Surfaces {
     }
 
     pub fn back_from_search(&mut self) -> bool {
+        if self.work.back() {
+            self.selected = None;
+            self.focus_search = true;
+            self.reset_scroll = true;
+            return true;
+        }
         if !self.query.is_empty() {
             self.query.clear();
         } else if self.all_apps {

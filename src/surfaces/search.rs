@@ -16,6 +16,7 @@ mod marks;
 mod state;
 pub(super) use marks::{drawn, glide};
 use marks::{mark, mark_id};
+pub(super) use state::State;
 mod rank;
 pub(super) use rank::{MatchRank, SearchQuery};
 mod sources;

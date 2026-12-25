@@ -4,7 +4,7 @@ use super::extra::{Do, Extra};
 use super::state::Shows;
 
 /// Parts of the system that are never offered, by their whole name.
-const PARTS: [&str; 22] = [
+const PARTS: [&str; 33] = [
     "init",
     "x",
     "xorg",
@@ -16,6 +16,17 @@ const PARTS: [&str; 22] = [
     "marco",
     "nm-applet",
     "nemo-desktop",
+    "sway",
+    "labwc",
+    "weston",
+    "wayfire",
+    "hyprland",
+    "niri",
+    "openbox",
+    "i3",
+    "ssh-agent",
+    "gpg-agent",
+    "kded5",
     "explorer",
     "dwm",
     "winlogon",
@@ -29,7 +40,7 @@ const PARTS: [&str; 22] = [
     "audiodg",
 ];
 /// And those known by how their name begins.
-const FAMILIES: [&str; 31] = [
+const FAMILIES: [&str; 38] = [
     "shellwiz",
     "wiz-windows",
     "wiz-lock",
@@ -47,6 +58,13 @@ const FAMILIES: [&str; 31] = [
     "mate-session",
     "lxsession",
     "plasma",
+    "startplasma",
+    "gdm-",
+    "lxqt-",
+    "budgie-",
+    "cosmic-",
+    "ibus-",
+    "fcitx",
     "kwin",
     "ksmserver",
     "pipewire",
@@ -74,6 +92,8 @@ pub(in crate::surfaces) struct Facts {
     pub user: u32,
     /// Its own name and that of its file.
     pub names: Vec<String>,
+    /// What it was started with.
+    pub line: String,
     /// Tells it from a later one with the same number.
     pub started: String,
 }
@@ -89,6 +109,8 @@ pub(in crate::surfaces) struct Me {
 pub(in crate::surfaces) struct Program {
     pub name: String,
     pub processes: Vec<(u32, String)>,
+    /// What the first of them was started with.
+    pub line: String,
     /// The windows that close with it.
     pub windows: Vec<String>,
     /// Names its windows go by.
@@ -131,7 +153,8 @@ pub(in crate::surfaces) fn above(all: &[Facts], pid: u32) -> Vec<u32> {
 }
 
 #[cfg(any(target_os = "linux", test))]
-/// The programs that may be ended, with the processes of one name together.
+/// The programs that may be ended. What a program started under its own name
+/// belongs to it. Two that only share a name, such as two scripts, do not.
 /// `windows` has the process, app and title of every open window.
 pub(in crate::surfaces) fn offered(
     all: &[Facts],
@@ -139,33 +162,59 @@ pub(in crate::surfaces) fn offered(
     windows: &[(u32, String, String)],
 ) -> Vec<Program> {
     let above = above(all, me.pid);
-    let mut programs: Vec<Program> = Vec::new();
-    for facts in all {
-        if never_offered(facts, me, &above) {
-            continue;
+    let of = |pid| all.iter().find(|facts| facts.pid == pid);
+    // What another user's process started, such as the sign-in screen, holds a
+    // session. The first process also takes in programs left on their own.
+    let holds_a_session = |facts: &Facts| {
+        facts.parent > 1 && of(facts.parent).is_some_and(|parent| parent.user != facts.user)
+    };
+    let mine: Vec<_> = all
+        .iter()
+        .filter(|facts| !never_offered(facts, me, &above) && !holds_a_session(facts))
+        .collect();
+    // The topmost process with the same name.
+    let first = |facts: &Facts| {
+        let mut first = facts.pid;
+        // Never more steps than processes, even if the answers do not fit.
+        for _ in 0..mine.len() {
+            let up = mine
+                .iter()
+                .find(|other| other.pid == first)
+                .and_then(|now| mine.iter().find(|other| other.pid == now.parent))
+                .filter(|parent| parent.names[0] == facts.names[0]);
+            match up {
+                Some(parent) => first = parent.pid,
+                None => break,
+            }
         }
-        // The system cuts its own name of a process at 15 characters.
-        let name = facts
-            .names
-            .iter()
-            .skip(1)
-            .find(|file| facts.names[0].len() >= 15 && file.starts_with(&facts.names[0]))
-            .unwrap_or(&facts.names[0]);
-        let at = match programs.iter().position(|program| &program.name == name) {
+        first
+    };
+    let mut programs: Vec<(u32, Program)> = Vec::new();
+    for facts in &mine {
+        let first = first(facts);
+        let at = match programs.iter().position(|(pid, _)| *pid == first) {
             Some(at) => at,
             None => {
-                programs.push(Program::named(name));
+                // The system cuts its own name of a process at 15 characters.
+                let short = &facts.names[0];
+                let whole = |file: &&String| short.len() >= 15 && file.starts_with(short.as_str());
+                let name = facts.names.iter().skip(1).find(whole).unwrap_or(short);
+                let mut program = Program::named(name);
+                program.line = of(first)
+                    .map(|facts| facts.line.clone())
+                    .unwrap_or_default();
+                programs.push((first, program));
                 programs.len() - 1
             }
         };
-        let program = &mut programs[at];
+        let program = &mut programs[at].1;
         program.processes.push((facts.pid, facts.started.clone()));
         for (_, app, title) in windows.iter().filter(|window| window.0 == facts.pid) {
             program.apps.push(app.clone());
             program.windows.push(title.clone());
         }
     }
-    programs
+    programs.into_iter().map(|(_, program)| program).collect()
 }
 
 impl Program {
@@ -173,6 +222,7 @@ impl Program {
         Self {
             name: name.to_owned(),
             processes: Vec::new(),
+            line: String::new(),
             windows: Vec::new(),
             apps: Vec::new(),
             #[cfg(not(target_os = "linux"))]
@@ -189,10 +239,8 @@ impl Program {
     /// What goes away with it.
     pub(in crate::surfaces) fn closes(&self) -> String {
         match self.windows.len() {
-            0 => match self.processes.len() {
-                0 | 1 => "Runs without a window".to_owned(),
-                count => format!("{count} processes without a window"),
-            },
+            0 if self.line.is_empty() => "Runs without a window".to_owned(),
+            0 => format!("Runs without a window: {}", self.line),
             1 => format!("Closes the window “{}”", self.windows[0]),
             count => format!("Closes {count} windows: {}", self.windows.join(", ")),
         }
@@ -249,6 +297,7 @@ mod tests {
             parent,
             user,
             names: vec![name.to_owned()],
+            line: format!("{name} --number {pid}"),
             started: "1".into(),
         }
     }
@@ -276,6 +325,9 @@ mod tests {
             "xdg-desktop-portal-gtk",
             "Explorer.EXE",
             "csrss.exe",
+            "gdm-x-session",
+            "startplasma-x11",
+            "sway",
         ] {
             assert!(never_offered(&mine(name), &ME, &[]), "{name}");
         }
@@ -309,6 +361,39 @@ mod tests {
         assert_eq!(programs[0].processes.len(), 2);
         assert_eq!(programs[0].closes(), "Closes the window “notes”");
         assert!(programs[0].matches("editor") && !programs[1].matches("editor"));
+    }
+
+    #[test]
+    fn programs_that_only_share_a_name_are_ended_one_by_one() {
+        let all = [
+            process(1, 0, 0, "systemd"),
+            process(50, 1, 1000, "shellwiz"),
+            process(60, 1, 1000, "python3"),
+            process(61, 60, 1000, "python3"),
+            process(62, 61, 1000, "python3"),
+            process(70, 1, 1000, "python3"),
+        ];
+        let programs = offered(&all, &ME, &[]);
+        let sizes: Vec<_> = programs.iter().map(|one| one.processes.len()).collect();
+        assert_eq!(sizes, [3, 1]);
+        assert_eq!(
+            programs[1].closes(),
+            "Runs without a window: python3 --number 70"
+        );
+    }
+
+    #[test]
+    fn what_holds_the_session_is_not_offered() {
+        let all = [
+            process(1, 0, 0, "systemd"),
+            process(50, 1, 1000, "shellwiz"),
+            process(80, 1, 0, "some-sign-in"),
+            process(81, 80, 1000, "some-session"),
+            process(82, 81, 1000, "xed"),
+        ];
+        let programs = offered(&all, &ME, &[]);
+        assert_eq!(programs.len(), 1);
+        assert_eq!(programs[0].name, "xed");
     }
 
     #[test]
