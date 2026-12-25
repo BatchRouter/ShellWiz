@@ -32,6 +32,8 @@ const FIRST: Duration = Duration::from_secs(3);
 #[derive(Default)]
 struct Latest {
     desk: Desk,
+    /// The window that was dragged into a part of the screen last.
+    snapped: Option<(isize, layouts::Command)>,
     /// The menu of a window that was asked for last.
     menu: Option<Menu>,
     /// The last picture that was asked for.
@@ -139,6 +141,10 @@ impl Ours {
                     self.news().menu = Some(Menu { id, at, layouts });
                     crate::native::wake();
                 }
+                Ok(News::Snapped { id, part }) => {
+                    self.news().snapped = Some((id as isize, part));
+                    crate::native::wake();
+                }
                 Ok(News::Super) => PRESSED.get().into_iter().for_each(|hear| hear(None)),
                 Ok(News::Desk(desk)) => {
                     let mut news = self.news();
@@ -210,6 +216,10 @@ impl Ours {
             .iter()
             .find(|window| window.id as isize == id);
         found.cloned().ok_or_else(|| GONE.into())
+    }
+
+    pub fn next_snapped(&self) -> Option<(isize, layouts::Command)> {
+        self.news().snapped.take()
     }
 
     pub fn next_menu(&self) -> Option<Menu> {

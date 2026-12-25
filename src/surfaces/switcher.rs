@@ -15,7 +15,11 @@ use super::{
     previews::{Choice, Thumbnail, WindowId, thumbnail_area, window_card},
     text,
 };
-use crate::{native, tasks::ops::Op};
+use crate::{
+    layouts::{self, Command},
+    native,
+    tasks::ops::Op,
+};
 
 /// The name of the window it is drawn in. The window manager finds it by that.
 pub(crate) const TITLE: &str = "Open windows";
@@ -50,6 +54,8 @@ enum Kind {
     Quick,
     /// Until something is chosen.
     Overview,
+    /// Offers the other windows for the free side of the screen.
+    Beside(Command),
 }
 
 /// What the switcher needs to know about a window.
@@ -78,6 +84,8 @@ pub(crate) enum Wish {
     Workspaces(usize),
     Move(isize, usize),
     Search(String),
+    /// Puts a window into a part of the screen.
+    Place(isize, Command),
 }
 
 pub(crate) struct Switcher {
@@ -89,6 +97,8 @@ pub(crate) struct Switcher {
     columns: usize,
     thumbnails: HashMap<WindowId, Thumbnail>,
     place: Option<Rect>,
+    /// Whether it had the keyboard already.
+    focused: bool,
     done: bool,
 }
 
@@ -136,8 +146,36 @@ impl Switcher {
             columns: 1,
             thumbnails: HashMap::new(),
             place: None,
+            focused: false,
             done: false,
         })
+    }
+
+    /// The other windows for the rest of the screen, after `placed` got its
+    /// part of it. Nothing when that leaves no side free, or without others.
+    pub fn beside(
+        placed: isize,
+        part: Command,
+        mut items: Vec<Item>,
+        spaces: Workspaces,
+    ) -> Option<Self> {
+        let side = layouts::rest(part)?;
+        items.retain(|item| item.id != placed && item.workspace.is_none_or(|on| on == spaces.now));
+        let mut new = Self::new(Step::Next, items, 0, spaces)?;
+        new.kind = Kind::Beside(side);
+        Some(new)
+    }
+
+    /// Whether it uses the keyboard itself, and ends when that goes elsewhere.
+    pub fn takes_keys(&self) -> bool {
+        self.kind != Kind::Quick
+    }
+
+    /// Ends the offer for the free side when the person goes on with something
+    /// else, which takes the keyboard away.
+    pub fn watch_focus(&mut self, focused: bool) {
+        self.done |= matches!(self.kind, Kind::Beside(_)) && self.focused && !focused;
+        self.focused |= focused;
     }
 
     pub fn finished(&self) -> bool {
@@ -150,7 +188,7 @@ impl Switcher {
 
     /// Nothing is shown at first, so that a quick change does not flicker.
     pub fn visible(&self) -> bool {
-        self.overview() || self.since.elapsed() >= PATIENCE
+        self.takes_keys() || self.since.elapsed() >= PATIENCE
     }
 
     pub fn step(&mut self, step: Step) -> Option<Wish> {
@@ -184,7 +222,14 @@ impl Switcher {
 
     fn chosen(&self, op: Op) -> Option<Wish> {
         let item = self.items.get(self.at)?;
-        Some(Wish::Window(op, item.id, item.pid))
+        Some(self.wish(op, item))
+    }
+
+    fn wish(&self, op: Op, item: &Item) -> Wish {
+        match self.kind {
+            Kind::Beside(side) if op == Op::Activate => Wish::Place(item.id, side),
+            _ => Wish::Window(op, item.id, item.pid),
+        }
     }
 
     fn forget(&mut self, index: usize) {
@@ -217,8 +262,15 @@ impl Switcher {
 
     /// The part of the screen it needs. `screen` is all that is free.
     pub fn rect(&self, screen: Rect) -> Rect {
-        if self.overview() {
-            return screen;
+        match self.kind {
+            Kind::Overview => return screen,
+            Kind::Beside(side) => {
+                let corners = [screen.min.x, screen.min.y, screen.max.x, screen.max.y];
+                let area = layouts::zone(side, corners.map(|side| side.round() as i32));
+                let [left, top, right, bottom] = area.unwrap_or_default().map(|side| side as f32);
+                return Rect::from_min_max(pos2(left, top), pos2(right, bottom)).shrink(6.0);
+            }
+            Kind::Quick => {}
         }
         let room = screen.size() * vec2(0.86, 0.82) - Vec2::splat(2.0 * INSET);
         let (columns, card) = grid(self.items.len(), room);
@@ -239,7 +291,8 @@ impl Switcher {
         if !self.overview() {
             let palette = colors();
             panel(ui.painter(), area, 12.0, palette.panel, palette.line);
-            return self.cards(ui, area.shrink(INSET), data);
+            let keys = self.takes_keys().then(|| self.keys(ui)).flatten();
+            return keys.or(self.cards(ui, area.shrink(INSET), data));
         }
         ui.painter()
             .rect_filled(area, 0.0, colors().bg.gamma_multiply(0.86));
@@ -291,7 +344,7 @@ impl Switcher {
             });
             texts.collect()
         });
-        (!typed.trim().is_empty()).then(|| {
+        (self.overview() && !typed.trim().is_empty()).then(|| {
             self.done = true;
             Wish::Search(typed)
         })
@@ -343,7 +396,7 @@ impl Switcher {
                 }
                 Some(Choice::Window(op)) => {
                     self.done = true;
-                    wish = Some(Wish::Window(op, item.id, item.pid));
+                    wish = Some(self.wish(op, &item));
                 }
                 Some(Choice::Menu) | None => {}
             }
@@ -513,6 +566,20 @@ mod tests {
         assert_eq!(activated(switcher.step(Step::Done)), 3);
         switcher.follow(&[], ONE);
         assert!(switcher.finished());
+    }
+
+    #[test]
+    fn the_free_side_gets_one_of_the_others() {
+        let all = || items(&["a", "b", "c"]);
+        let mut switcher = Switcher::beside(1, Command::WideLeft, all(), ONE).unwrap();
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 700.0));
+        assert_eq!(switcher.rect(screen).left(), 806.0);
+        assert!(switcher.visible() && switcher.takes_keys());
+        switcher.step(Step::Next);
+        let wish = switcher.step(Step::Done);
+        assert_eq!(wish, Some(Wish::Place(3, Command::RightThird)));
+        assert!(Switcher::beside(1, Command::TopLeft, all(), ONE).is_none());
+        assert!(Switcher::beside(1, Command::Left, items(&["a"]), ONE).is_none());
     }
 
     #[test]

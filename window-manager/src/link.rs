@@ -180,6 +180,12 @@ impl State {
         self.tell_shell(&News::Menu { id, at, layouts });
     }
 
+    /// A person dropped a window into a part of the screen.
+    pub fn tell_snapped(&mut self, index: usize, part: crate::layouts::Command) {
+        let id = self.windows[index].id;
+        self.tell_shell(&News::Snapped { id, part });
+    }
+
     pub fn has_shell(&self) -> bool {
         self.link
             .partners

@@ -70,6 +70,8 @@ options! {
         desktop_files: bool = true,
         /// The person's own picture instead of a Wiz wallpaper.
         own_picture: bool = true,
+        /// Offers the other windows for the free side of the screen.
+        snap_assist: bool = true,
     }
 }
 

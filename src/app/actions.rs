@@ -197,6 +197,12 @@ impl App {
         if let Err(e) = self.snap.command(command) {
             self.model.message(e);
             self.panel(Panel::Start);
+            return;
+        }
+        // Windows does this itself.
+        #[cfg(target_os = "linux")]
+        if let Ok(id) = self.snap.target() {
+            self.offer_beside(id, command);
         }
     }
 

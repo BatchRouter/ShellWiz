@@ -110,10 +110,11 @@ impl WindowMenu {
         if !self.short {
             let lines = tiles().count().div_ceil(COLUMNS) as f32;
             let mut top = corner.y + lines * (TILE.y + GAP) - GAP;
-            let mut divide = |top: &mut f32| {
+            let painter = ui.painter().clone();
+            let divide = |top: &mut f32| {
                 let line = area.shrink(INSET).x_range();
                 let pen = Stroke::new(1.0_f32, palette.line);
-                ui.painter().hline(line, *top + DIVIDER / 2.0, pen);
+                painter.hline(line, *top + DIVIDER / 2.0, pen);
                 *top += DIVIDER;
             };
             divide(&mut top);
@@ -121,10 +122,7 @@ impl WindowMenu {
                 if matches!(does, Wish::Window(Op::Close)) {
                     wish = wish.or(self.solid(ui, corner.x, top, state, &mut ids));
                     top += ROW;
-                    let line = area.shrink(INSET).x_range();
-                    let pen = Stroke::new(1.0_f32, palette.line);
-                    ui.painter().hline(line, top + DIVIDER / 2.0, pen);
-                    top += DIVIDER;
+                    divide(&mut top);
                 }
                 let row = at(corner.x, top, area.width() - 2.0 * INSET, ROW);
                 let response = control(ui, row, ("window-menu", &label), &label);

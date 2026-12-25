@@ -31,6 +31,9 @@ fn workspaces() -> Workspaces {
 impl App {
     /// Takes in the keys that were pressed since the last frame.
     pub(super) fn switch_windows(&mut self, ctx: &egui::Context) {
+        if let Some((id, part)) = ours::get().and_then(ours::Ours::next_snapped) {
+            self.offer_beside(id, part);
+        }
         while let Some(step) = ours::next_step() {
             self.switch_step(ctx, step);
         }
@@ -53,6 +56,13 @@ impl App {
         }
         if let Some(wish) = wish {
             self.grant(ctx, wish);
+        }
+    }
+
+    /// Offers the other windows for the side that `id` leaves free.
+    pub(super) fn offer_beside(&mut self, id: isize, part: snap::Command) {
+        if self.model.appearance.snap_assist && self.switcher.is_none() {
+            self.switcher = Switcher::beside(id, part, items(), workspaces());
         }
     }
 
@@ -88,7 +98,7 @@ impl App {
             .with_resizable(false)
             .with_taskbar(false)
             .with_always_on_top()
-            .with_active(switcher.overview())
+            .with_active(switcher.takes_keys())
             .with_position(place.min)
             .with_inner_size(place.size());
         if switcher.moved_to(place) {
@@ -99,7 +109,10 @@ impl App {
         ctx.show_viewport_immediate(id, builder, |ui, _| {
             let area = ui.max_rect();
             let mut pane = region(ui, area, "switcher");
-            switcher.show(&mut pane, &view, spaces)
+            let wish = switcher.show(&mut pane, &view, spaces);
+            let focused = ui.input(|input| input.viewport().focused) == Some(true);
+            switcher.watch_focus(focused);
+            wish
         })
     }
 
@@ -113,6 +126,9 @@ impl App {
             Wish::Workspace(number) => windows.show_workspace(number),
             Wish::Workspaces(count) => windows.set_workspaces(count),
             Wish::Move(id, number) => windows.move_to(id, Some(number)),
+            Wish::Place(id, part) => windows
+                .snap(id, part)
+                .and_then(|()| windows.apply(tasks::ops::Op::Activate, id)),
             Wish::Search(text) => {
                 self.panel(Panel::Start);
                 self.ui.search_for(text);

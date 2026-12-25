@@ -570,6 +570,7 @@ impl State {
             // Restored, the window is where the drag began.
             self.windows[index].before = Some(drag.start);
             self.put_into(index, hint.part);
+            self.tell_snapped(index, hint.part);
         }
         // The app hears that the resizing is over, with the size it has now.
         for managed in &mut self.windows {

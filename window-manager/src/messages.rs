@@ -78,6 +78,11 @@ pub enum News {
     Switch {
         step: Step,
     },
+    /// A window was dragged into this part of the screen.
+    Snapped {
+        id: u64,
+        part: crate::layouts::Command,
+    },
     /// The menu of a window is wanted at this place of the desktop, or only the
     /// layouts, for a pointer that rests on the maximize button.
     Menu {
