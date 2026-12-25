@@ -208,6 +208,81 @@ pub struct Keyboard {
     pub num: bool,
 }
 
+/// What people are used to do with windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Habits {
+    pub choosing: Choosing,
+    /// The window that the pointer picks also comes to the front.
+    pub raise: bool,
+    pub double: OnHeader,
+    pub middle: OnHeader,
+    pub right: OnHeader,
+    pub drag_with: DragWith,
+}
+
+impl Default for Habits {
+    fn default() -> Self {
+        Self {
+            choosing: Choosing::Click,
+            raise: false,
+            double: OnHeader::Size,
+            middle: OnHeader::Nothing,
+            right: OnHeader::Menu,
+            drag_with: DragWith::Nothing,
+        }
+    }
+}
+
+/// Which window gets the keyboard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Choosing {
+    /// The one that is clicked.
+    #[default]
+    Click,
+    /// The one under the pointer. Over the desktop it stays the same.
+    Pointer,
+    /// The one under the pointer, or none.
+    Always,
+}
+
+/// What a click on a header does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnHeader {
+    Nothing,
+    /// Maximizes the window, or gives it its size back.
+    Size,
+    Wide,
+    Tall,
+    Minimize,
+    /// Puts it behind the others.
+    Behind,
+    Menu,
+}
+
+/// The key that lets a window be dragged from anywhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DragWith {
+    Nothing,
+    Super,
+    Alt,
+    Ctrl,
+}
+
+/// Where new windows open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Opening {
+    /// In the middle, each one a step further.
+    #[default]
+    Middle,
+    /// Where they cover the least of the others.
+    Room,
+    Pointer,
+}
+
 /// How the keyboard types.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Typing {
@@ -441,6 +516,10 @@ pub enum Ask {
         snap: bool,
         stick: i32,
     },
+    Opening {
+        at: Opening,
+    },
+    Habits(Habits),
     Typing(Typing),
     Mouse(Pointing),
     Touchpad(Pad),
@@ -491,6 +570,8 @@ mod tests {
         for ask in [
             Ask::Touchpad(Pad::default()),
             Ask::Typing(Typing::default()),
+            Ask::Habits(Habits::default()),
+            Ask::Opening { at: Opening::Room },
         ] {
             let text = serde_json::to_string(&ask).unwrap();
             assert_eq!(serde_json::from_str::<Ask>(&text).unwrap(), ask);

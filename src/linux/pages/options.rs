@@ -5,7 +5,9 @@ mod tables;
 use crate::{
     control::{self, Desktop},
     power::{self, Source, Timeout},
+    session,
     sketch::Scene,
+    wm::ours,
 };
 use std::{collections::HashMap, path::Path, time::Duration};
 
@@ -126,6 +128,7 @@ pub fn read(id: &str) -> Page {
         .iter()
         .filter(|card| (card.only)())
         .collect();
+    let own = session::own() && ours::get().is_some();
     let mut values = HashMap::new();
     let mut seen = Vec::new();
     let rows = cards
@@ -156,11 +159,12 @@ pub fn read(id: &str) -> Page {
     let mut page = Page {
         cards: Vec::new(),
         values,
-        missing: missing(),
+        missing: missing(own),
     };
     for card in cards {
         let shown = |rows: &'static [Row]| {
             rows.iter()
+                .filter(|row| !own || tables::works_here(id, row))
                 .filter(|row| row.schema.is_empty() || page.printed(row, row.key).is_some())
                 .copied()
                 .collect::<Vec<_>>()
@@ -403,8 +407,15 @@ fn mode() -> Option<String> {
 }
 
 /// What the system says it cannot do, so no choice leads nowhere.
-fn missing() -> Vec<&'static str> {
+/// Values that cannot be chosen on this computer.
+fn missing(own: bool) -> Vec<&'static str> {
     let mut missing = Vec::new();
+    if own {
+        missing.push("toggle-shade");
+    }
+    if control::desktop() == Desktop::Gnome {
+        missing.extend(["toggle-above", "toggle-stuck"]);
+    }
     if !power::allows("CanHibernate") {
         missing.push("hibernate");
     }

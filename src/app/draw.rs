@@ -180,6 +180,9 @@ impl App {
         #[cfg(target_os = "linux")]
         {
             session::use_own_lock(self.model.appearance.own_lock);
+            if self.mode == Mode::Current && session::own() {
+                input_settings::use_windows(&self.model.appearance);
+            }
             lock_news::follow(&self.model.appearance);
         }
         let prepare_sample = self.capture && !self.model.loaded;

@@ -45,6 +45,8 @@ pub struct Drag {
     start: Area,
     /// Without edges, the window moves.
     edges: Edges,
+    /// Letting go of it ends the drag.
+    pub button: MouseButton,
 }
 
 /// Keys that no app gets.
@@ -105,11 +107,13 @@ impl State {
             InputEvent::PointerMotion { event } => {
                 let at = layout::within(&self.areas(), self.pointer + event.delta());
                 self.pointer_to(at, Event::time_msec(&event));
+                self.pick();
             }
             InputEvent::PointerMotionAbsolute { event } => {
                 let area = self.whole(self.monitor_at(self.pointer));
                 let at = event.position_transformed(area.size) + area.loc.to_f64();
                 self.pointer_to(at, Event::time_msec(&event));
+                self.pick();
             }
             InputEvent::PointerButton { event } => self.button::<B>(&event),
             InputEvent::PointerAxis { event } => self.wheel::<B>(&event),
@@ -435,13 +439,12 @@ impl State {
     fn button<B: InputBackend>(&mut self, event: &B::PointerButtonEvent) {
         let pressed = event.state() == ButtonState::Pressed;
         let left = event.button() == Some(MouseButton::Left);
-        if !pressed && left {
+        if !pressed {
             // A header hears of the release wherever the pointer is by now.
-            let held = self
-                .windows
-                .iter_mut()
-                .any(|managed| managed.frame.release());
-            if let Some(drag) = self.drag.take() {
+            let mut windows = self.windows.iter_mut();
+            let held = left && windows.any(|managed| managed.frame.release());
+            let ends = |drag: &mut Drag| event.button() == Some(drag.button);
+            if let Some(drag) = self.drag.take_if(ends) {
                 self.end_drag(drag);
                 return;
             }
@@ -451,6 +454,8 @@ impl State {
         }
         let under = self.under(self.pointer);
         if pressed {
+            // Super was held for the click, not to open Start.
+            self.tapped = None;
             match &under {
                 Under::Surface(_, _, Some(Focus::Window(window)))
                 | Under::Header(window)
@@ -461,7 +466,10 @@ impl State {
                         self.ask_alive(index);
                     }
                     let role = index.map(|index| self.windows[index].role);
-                    if matches!(role, Some(Role::App | Role::Panel)) && !self.is_active(window) {
+                    let ready = index.is_none_or(|index| self.in_front(index));
+                    if matches!(role, Some(Role::App | Role::Panel))
+                        && !(ready && self.is_active(window))
+                    {
                         self.activate(Some(window.clone()));
                     }
                 }
@@ -470,19 +478,14 @@ impl State {
                 Under::Nothing => self.set_focus(None),
             }
         }
+        if pressed && self.drag_from_anywhere(&under, event.button()) {
+            return;
+        }
         match &under {
             // While a menu is open or a button is down, the apps hear everything.
             _ if self.button_down() => {}
-            Under::Header(window) if left && pressed => {
-                if let Some(index) = self.find(window) {
-                    self.windows[index].frame.press();
-                }
-                return;
-            }
-            Under::Header(window) if pressed && event.button() == Some(MouseButton::Right) => {
-                if let Some(index) = self.find(window) {
-                    self.tell_menu(index, false);
-                }
+            Under::Header(window) if pressed => {
+                self.press_header(window, event.button(), Event::time_msec(event));
                 return;
             }
             Under::Edge(window, edges) if left && pressed => {
@@ -575,6 +578,7 @@ impl State {
             from: self.pointer,
             start,
             edges: Edges::default(),
+            button: MouseButton::Left,
         });
         self.set_cursor(CursorImageStatus::Named(CursorIcon::Default));
     }
@@ -596,6 +600,7 @@ impl State {
             from: self.pointer,
             start,
             edges,
+            button: MouseButton::Left,
         });
         self.set_cursor(CursorImageStatus::Named(edge_cursor(edges)));
     }

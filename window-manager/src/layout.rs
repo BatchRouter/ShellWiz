@@ -250,6 +250,96 @@ pub fn open_at(free: Area, size: Size<i32, Logical>, others: usize) -> Point<i32
         .into()
 }
 
+/// Where a new window opens with its middle at the pointer.
+pub fn open_around(
+    free: Area,
+    size: Size<i32, Logical>,
+    at: Point<f64, Logical>,
+) -> Point<i32, Logical> {
+    let whole = outer(Area::new((0, 0).into(), size)).size;
+    let along = |start: i32, room: i32, need: i32, at: f64| {
+        let last = start + (room - need).max(0);
+        (at.round() as i32 - need / 2).clamp(start, last)
+    };
+    (
+        along(free.loc.x, free.size.w, whole.w, at.x) + LINE,
+        along(free.loc.y, free.size.h, whole.h, at.y) + HEADER,
+    )
+        .into()
+}
+
+/// Where a new window covers the least of the others, as close to the middle
+/// as that goes. The others are with their headers.
+pub fn open_with_room(
+    free: Area,
+    size: Size<i32, Logical>,
+    others: &[Area],
+) -> Point<i32, Logical> {
+    let whole = outer(Area::new((0, 0).into(), size)).size;
+    // Beside another window, at an edge or in the middle: one of these is best.
+    let spots = |start: i32, room: i32, need: i32, sides: &dyn Fn(&Area) -> (i32, i32)| {
+        let last = start + (room - need).max(0);
+        let mut all = vec![(start + last) / 2, start, last];
+        for (from, to) in others.iter().map(sides) {
+            all.extend(
+                [from - need, to]
+                    .into_iter()
+                    .filter(|at| (start..=last).contains(at)),
+            );
+        }
+        all
+    };
+    let across = spots(free.loc.x, free.size.w, whole.w, &|area| {
+        (area.loc.x, area.loc.x + area.size.w)
+    });
+    let down = spots(free.loc.y, free.size.h, whole.h, &|area| {
+        (area.loc.y, area.loc.y + area.size.h)
+    });
+    let covered = |spot: Area| -> i64 {
+        let both = others.iter().filter_map(|other| other.intersection(spot));
+        both.map(|both| i64::from(both.size.w) * i64::from(both.size.h))
+            .sum()
+    };
+    let (middle_x, middle_y) = (across[0], down[0]);
+    let places = across
+        .iter()
+        .flat_map(|x| down.iter().map(move |y| (*x, *y)));
+    let best = places.min_by_key(|&(x, y)| {
+        let away = i64::from((x - middle_x).abs()) + i64::from((y - middle_y).abs());
+        (covered(Area::new((x, y).into(), whole)), away)
+    });
+    let (x, y) = best.unwrap_or((middle_x, middle_y));
+    (x + LINE, y + HEADER).into()
+}
+
+/// The same place, as wide or as high as there is room.
+pub fn along(own: Area, free: Area, wide: bool) -> Area {
+    if wide {
+        Area::new(
+            (free.loc.x, own.loc.y).into(),
+            (free.size.w, own.size.h).into(),
+        )
+    } else {
+        Area::new(
+            (own.loc.x, free.loc.y).into(),
+            (own.size.w, free.size.h).into(),
+        )
+    }
+}
+
+/// The corner of a window that is closest to the pointer.
+pub fn closest_corner(area: Area, at: Point<f64, Logical>) -> Edges {
+    let middle = area.to_f64();
+    let left = at.x < middle.loc.x + middle.size.w / 2.0;
+    let top = at.y < middle.loc.y + middle.size.h / 2.0;
+    Edges {
+        left,
+        right: !left,
+        top,
+        bottom: !top,
+    }
+}
+
 /// Keeps enough of the header on the screen to take hold of it again.
 pub fn keep_in_reach(window: Area, free: Area) -> Point<i32, Logical> {
     let grip = 80.min(window.size.w);
@@ -345,6 +435,42 @@ mod tests {
             resize(start, edges("r"), (0, 0).into(), odd).size,
             (700, 700).into()
         );
+    }
+
+    #[test]
+    fn a_new_window_finds_the_free_place() {
+        let free = Area::new((0, 0).into(), (1000, 800).into());
+        let size = (398, 200).into();
+        let at = |others: &[Area]| open_with_room(free, size, others);
+        // Alone, it is in the middle.
+        assert_eq!(at(&[]).x, 300 + LINE);
+        // Beside a window on the left half, and as close to it as possible.
+        let half = Area::new((0, 0).into(), (500, 800).into());
+        assert_eq!(at(&[half]).x, 500 + LINE);
+        // Without any room, not right on top of the one that is there.
+        let large = Area::new((0, 0).into(), (1000, 800).into());
+        let first = at(&[large]);
+        let second = outer(Area::new(first, size));
+        assert_ne!(at(&[large, second]), first);
+        // Larger than the screen, its header can still be reached.
+        let at = open_with_room(free, (2000, 2000).into(), &[]);
+        assert_eq!((at.x, at.y), (LINE, HEADER));
+    }
+
+    #[test]
+    fn a_new_window_opens_around_the_pointer_and_stays_inside() {
+        let free = Area::new((0, 0).into(), (1000, 800).into());
+        let at = |x: f64, y: f64| open_around(free, (398, 200).into(), (x, y).into());
+        assert_eq!(at(500.0, 400.0).x, 300 + LINE);
+        assert_eq!(at(2.0, 2.0), (LINE, HEADER).into());
+        assert_eq!(at(999.0, 400.0).x, 600 + LINE);
+    }
+
+    #[test]
+    fn the_corner_that_is_dragged_is_the_closest_one() {
+        let area = Area::new((100, 100).into(), (400, 200).into());
+        let corner = closest_corner(area, (450.0, 120.0).into());
+        assert!(corner.right && corner.top && !corner.left && !corner.bottom);
     }
 
     #[test]

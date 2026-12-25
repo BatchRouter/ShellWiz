@@ -27,11 +27,11 @@ mod actions;
 mod loading;
 use loading::{Event, default_pins, stored_defaults};
 mod options;
-#[cfg(target_os = "linux")]
-pub use options::LockNotes;
 pub use options::{
     Appearance, BarSize, BatteryText, Grouping, HideBar, Launcher, SearchStyle, StartMark,
 };
+#[cfg(target_os = "linux")]
+pub use options::{LockNotes, NewWindows};
 mod preferences;
 use preferences::{DesktopSettings, PinEdit, PreferenceEdits, Preferences, StoredPin, config_path};
 

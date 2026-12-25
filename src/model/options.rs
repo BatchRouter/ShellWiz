@@ -87,6 +87,11 @@ options! {
         group_windows: Grouping = Grouping::Always,
         /// Offers the other windows for the free side of the screen.
         snap_assist: bool = true,
+        /// The edges of the screen give a dragged window a part of it.
+        snap_edges: bool = true,
+        /// So close to another window, a dragged one sticks to it.
+        stick_within: u8 = 10,
+        new_windows: NewWindows = NewWindows::Middle,
         /// A small bar says what a key changed, such as the volume.
         key_bar: bool = true,
         /// Locks with our own lock screen, where our window manager runs.
@@ -115,6 +120,16 @@ options! {
         /// Keeps the bytes of each network and day.
         count_data: bool = true,
     }
+}
+
+/// Where a new window opens.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum NewWindows {
+    #[default]
+    Middle,
+    /// Where it covers the least of the others.
+    Room,
+    Pointer,
 }
 
 /// What the Win key opens.

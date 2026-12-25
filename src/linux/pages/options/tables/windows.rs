@@ -34,6 +34,23 @@ pub(super) const SHELL: &[Card] = &[card(
     ],
 )];
 
+/// What our own window manager does of this. The edges of the screen and where
+/// windows open are options of ours.
+const OWN_WINDOWS: &[&str] = &[
+    "mouse-button-modifier",
+    "action-double-click-titlebar",
+    "action-middle-click-titlebar",
+    "action-right-click-titlebar",
+    "focus-mode",
+    "auto-raise",
+    "num-workspaces",
+];
+
+/// Whether a row makes a difference in our own session.
+pub fn works_here(page: &str, row: &Row) -> bool {
+    page != "multitasking" || OWN_WINDOWS.contains(&row.key)
+}
+
 pub(super) const SOUND_PAGE: &[Card] = &[card(
     "Sounds for",
     &[
