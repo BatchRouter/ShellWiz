@@ -10,7 +10,7 @@ use smithay::{
     },
     input::{
         Seat, SeatHandler, SeatState,
-        keyboard::{KeyboardTarget, KeysymHandle, ModifiersState},
+        keyboard::{KeyboardTarget, KeysymHandle, LedState, ModifiersState},
         pointer::{self, CursorImageStatus},
     },
     reexports::{
@@ -29,8 +29,8 @@ use smithay::{
     wayland::{
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, get_parent,
-            is_sync_subsurface, with_states,
+            BufferAssignment, CompositorClientState, CompositorHandler, CompositorState,
+            SurfaceAttributes, get_parent, is_sync_subsurface, with_states,
         },
         output::OutputHandler,
         seat::WaylandFocus,
@@ -205,6 +205,10 @@ impl SeatHandler for State {
         set_primary_focus(&self.display, seat, client);
     }
 
+    fn led_state_changed(&mut self, _: &Seat<Self>, lights: LedState) {
+        self.show_locks(lights);
+    }
+
     fn cursor_image(&mut self, _: &Seat<Self>, image: CursorImageStatus) {
         self.set_cursor(image);
     }
@@ -225,6 +229,13 @@ impl CompositorHandler for State {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
+        let emptied = with_states(surface, |states| {
+            let mut now = states.cached_state.get::<SurfaceAttributes>();
+            matches!(now.current().buffer, Some(BufferAssignment::Removed))
+        });
+        if emptied {
+            self.surface_leaves(surface);
+        }
         on_commit_buffer_handler::<Self>(surface);
         if !is_sync_subsurface(surface) {
             let mut root = surface.clone();
@@ -245,9 +256,28 @@ impl CompositorHandler for State {
         self.layer_committed(surface);
         self.dirty = true;
     }
+
+    fn destroyed(&mut self, surface: &WlSurface) {
+        self.surface_leaves(surface);
+    }
 }
 
 impl State {
+    /// An app that hides its window, closes it or ends takes the picture along.
+    fn surface_leaves(&mut self, surface: &WlSurface) {
+        if let Some(index) = self
+            .find_surface(surface)
+            .filter(|index| self.windows[*index].placed)
+        {
+            self.farewell(index);
+            self.windows[index].placed = false;
+            if self.is_active(&self.windows[index].window) {
+                self.focus_next();
+            }
+            self.dirty = true;
+        }
+    }
+
     fn committed(&mut self, index: usize) {
         let managed = &mut self.windows[index];
         managed.window.on_commit();
@@ -390,12 +420,7 @@ impl XdgShellHandler for State {
 
     fn toplevel_destroyed(&mut self, toplevel: ToplevelSurface) {
         if let Some(index) = self.of_toplevel(&toplevel) {
-            let mut managed = self.windows.remove(index);
-            managed.unlist();
-            if self.is_active(&managed.window) {
-                self.focus_next();
-            }
-            self.dirty = true;
+            self.remove(index);
         }
     }
 

@@ -64,6 +64,9 @@ mod desktop_icons;
 mod desktop_picture;
 mod display_controls;
 #[cfg(target_os = "linux")]
+#[path = "linux/input_settings.rs"]
+mod input_settings;
+#[cfg(target_os = "linux")]
 #[path = "linux/lock_news.rs"]
 mod lock_news;
 mod model;
