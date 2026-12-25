@@ -293,3 +293,32 @@ fn only_local_files_are_named() {
     assert_eq!(file_path("/a%20b.png"), Some("/a b.png".into()));
     assert_eq!(file_path("otherhost/x.png"), None);
 }
+
+#[test]
+fn others_hear_only_what_came_after_and_may_pop_up() {
+    let mut inbox = Inbox::default();
+    let from = |app: &str, order, urgency| Note {
+        app: app.into(),
+        order,
+        urgency,
+        ..shown(false)
+    };
+    for note in [from("Old", 3, 1), from("Mail", 5, 1), from("Alarm", 6, 2)] {
+        push(&mut inbox, note, 0);
+    }
+    let apps = |inbox: &Inbox, order| -> Vec<String> {
+        let notes = arrived(inbox, order, NOON).into_iter();
+        notes.map(|note| note.app).collect()
+    };
+    assert_eq!(apps(&inbox, 4), ["Alarm", "Mail"]);
+    assert!(apps(&inbox, 6).is_empty());
+    // A pop-up that has gone is still news, and quiet mode keeps it back.
+    for note in &mut inbox.notes {
+        note.banner = None;
+    }
+    assert_eq!(apps(&inbox, 4), ["Alarm", "Mail"]);
+    inbox.quiet.on = true;
+    assert_eq!(apps(&inbox, 4), ["Alarm"]);
+    inbox.quiet.always_show("Mail", true);
+    assert_eq!(apps(&inbox, 4), ["Alarm", "Mail"]);
+}

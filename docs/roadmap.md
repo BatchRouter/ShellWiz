@@ -83,7 +83,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-15 | Done on Linux. The power mode, the colors and the switch for animations are not listed yet |
 | C-16 | Done on Linux. Own commands and sound files are left out |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
-| L-02 | Partly. The lock screen shows the clock and a blurred copy of the background, which can be turned off. The player and notifications are missing |
+| L-02 | Done in our own window manager with a made-up player and made-up apps. The text of a message is hidden until it is allowed |
 | L-03 | Built, and tested on a small virtual computer. The package of LoginWiz sets it up and brings back the old screen when ours fails. Off until someone outside has reviewed it |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
