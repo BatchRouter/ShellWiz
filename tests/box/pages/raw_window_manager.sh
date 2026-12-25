@@ -20,6 +20,7 @@ picture 2-old-app
 inner env GDK_BACKEND=wayland gnome-calculator >"$T/calculator.log" 2>&1 &
 sleep 3
 picture 3-own-header
+"$XT" focus
 [ -f "$T/window_manager_steps.sh" ] && source "$T/window_manager_steps.sh"
 echo "--- window manager"
 cat "$T/windows.log"
