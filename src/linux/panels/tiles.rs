@@ -1,6 +1,7 @@
 //! The switches of the quick panel, asked from the services of the system.
 use super::{Kind, Read, State};
 use crate::control::{self, Desktop, Properties};
+use crate::panels::MODES;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::thread;
@@ -360,12 +361,6 @@ fn set_backlight(on: bool) -> Result<(), String> {
 fn lit(last: i32, most: i32) -> i32 {
     if last > 0 { last.min(most) } else { most }
 }
-
-const MODES: [(&str, &str); 3] = [
-    ("power-saver", "Power saver"),
-    ("balanced", "Balanced"),
-    ("performance", "Performance"),
-];
 
 fn profile_of(label: &str) -> Option<&'static str> {
     MODES

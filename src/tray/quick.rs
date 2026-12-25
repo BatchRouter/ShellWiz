@@ -17,6 +17,7 @@ impl Tray {
     pub fn quick_closed(&mut self) {
         self.tiles.set_open(false);
         self.players.set_open(false);
+        self.batteries.set_open(false);
     }
 
     pub fn quick(&mut self, ui: &mut Ui) -> Option<Action> {
@@ -24,6 +25,8 @@ impl Tray {
         self.tiles.set_open(true);
         self.players.start(ui.ctx());
         self.players.set_open(true);
+        self.batteries.start(ui.ctx());
+        self.batteries.set_open(true);
         self.worker(ui.ctx());
         let Some(worker) = &self.worker else {
             return None;
@@ -39,35 +42,21 @@ impl Tray {
             ui.painter(),
             pos2(left, top + 23.0),
             Align2::LEFT_CENTER,
-            "Quick settings",
+            if self.batteries.viewing {
+                "Battery"
+            } else {
+                "Quick settings"
+            },
             17.0,
             fonts::LABEL,
             colors().text,
         );
-        let battery_right = edit_button(ui, &mut self.tiles, right);
-        if let Some(battery) = status.battery {
-            let badge = at(battery_right - 66.0, top + 11.0, 66.0, 24.0);
-            ui.painter().rect_filled(badge, 7.0, colors().surface);
-            battery_icon(
-                ui.painter(),
-                badge.left_center() + vec2(15.0, 0.0),
-                17.0,
-                battery,
-            );
-            text(
-                ui.painter(),
-                badge.right_center() - vec2(8.0, 0.0),
-                Align2::RIGHT_CENTER,
-                battery
-                    .percent
-                    .map_or_else(|| "—".to_owned(), |value| format!("{value}%")),
-                12.0,
-                fonts::LABEL,
-                colors().text,
-            );
-            ui.interact(badge, ui.make_persistent_id("tray_battery"), Sense::hover())
-                .on_hover_text(battery.detail());
-        }
+        let right_end = if self.batteries.viewing {
+            back_button(ui, &mut self.batteries, right)
+        } else {
+            edit_button(ui, &mut self.tiles, right)
+        };
+        badge(ui, &mut self.batteries, status.battery, right_end);
 
         let area = Rect::from_min_max(
             pos2(surface.left(), top + HEADER),
@@ -83,6 +72,10 @@ impl Tray {
                 .auto_shrink(false)
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
+                    if self.batteries.viewing {
+                        self.batteries.show(ui);
+                        return;
+                    }
                     let origin = ui.cursor().min;
                     let cards = Rect::from_min_size(origin, vec2(inside.width(), CARDS));
                     ui.allocate_rect(cards, Sense::hover());
@@ -171,6 +164,73 @@ fn edit_button(ui: &mut Ui, tiles: &mut Tiles, right: f32) -> f32 {
         colors().accent,
     );
     right - 70.0
+}
+
+fn back_button(ui: &mut Ui, batteries: &mut Batteries, right: f32) -> f32 {
+    let top = ui.max_rect().top();
+    let rect = at(right - 62.0, top + 8.0, 62.0, 30.0);
+    if button(ui, rect, "tray_battery_back", "Back").clicked() {
+        batteries.viewing = false;
+        ui.ctx().request_repaint();
+    }
+    text(
+        ui.painter(),
+        rect.center(),
+        Align2::CENTER_CENTER,
+        "Back",
+        12.5,
+        fonts::LABEL,
+        colors().accent,
+    );
+    right - 70.0
+}
+
+/// The computer's charge, or a sign that other things have a battery. It opens
+/// the battery view where there is more to show.
+fn badge(ui: &mut Ui, batteries: &mut Batteries, own: Option<Battery>, right: f32) {
+    let more = batteries.any();
+    if own.is_none() && !more {
+        return;
+    }
+    let top = ui.max_rect().top();
+    let rect = at(right - 66.0, top + 11.0, 66.0, 24.0);
+    let sense = if more { Sense::click() } else { Sense::hover() };
+    let response = ui.interact(rect, ui.make_persistent_id("tray_battery"), sense);
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, more, "Battery"));
+    let lit = more && (response.hovered() || response.has_focus());
+    let fill = if lit {
+        colors().active
+    } else {
+        colors().surface
+    };
+    ui.painter().rect_filled(rect, 7.0, fill);
+    let shown = own.unwrap_or(Battery {
+        percent: None,
+        power: BatteryPower::Unknown,
+    });
+    battery_icon(
+        ui.painter(),
+        rect.left_center() + vec2(15.0, 0.0),
+        17.0,
+        shown,
+    );
+    let label = own
+        .and_then(|battery| battery.percent)
+        .map_or_else(|| "—".to_owned(), |value| format!("{value}%"));
+    text(
+        ui.painter(),
+        rect.right_center() - vec2(8.0, 0.0),
+        Align2::RIGHT_CENTER,
+        label,
+        12.0,
+        fonts::LABEL,
+        colors().text,
+    );
+    if response.clicked() {
+        batteries.viewing = !batteries.viewing;
+        ui.ctx().request_repaint();
+    }
+    response.on_hover_text(own.map_or_else(|| "Batteries".to_owned(), Battery::detail));
 }
 
 /// The network and the volume, in a place as high as `CARDS`.

@@ -1,6 +1,6 @@
 //! Which speaker and which microphone the computer uses.
 
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui::{RichText, Ui};
 use wiz_ui::{Dropdown, fonts};
 
 #[cfg_attr(target_os = "linux", path = "../linux/panels/devices.rs")]
@@ -114,7 +114,7 @@ pub(super) fn show(ui: &mut Ui, devices: &Devices, choices: &Choices) -> Option<
         ui.label(RichText::new(notice).small().color(color));
     }
     if chosen.is_some() {
-        ui.ctx().request_repaint_after(egui::Duration::ZERO);
+        ui.ctx().request_repaint();
     }
     chosen
 }
