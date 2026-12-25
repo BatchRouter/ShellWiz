@@ -8,7 +8,16 @@ mkdir -p "$T/bin-signs"
 export PATH=$T/bin-signs:$PATH
 cat >"$T/bin-signs/pw-dump" <<'END'
 #!/bin/sh
-cat "$T/recording" 2>/dev/null || echo '[]'
+# Tells everything once, and with --monitor what comes later as well.
+echo "pw-dump $*" >>"$CALLS"
+said=
+while :; do
+    now=$(cat "$T/recording")
+    [ "$now" = "$said" ] || printf '%s\n' "$now"
+    said=$now
+    [ "$1" = --monitor ] || exit 0
+    sleep .2
+done
 END
 cat >"$T/bin-signs/pactl" <<'END'
 #!/bin/sh
@@ -43,12 +52,20 @@ desktop
 "$XT" click 1095 875 sleep 1; picture 7-uses
 "$XT" click 1180 668 sleep 1.5; picture 8-muted
 "$XT" key Escape sleep .5
-rm "$T/recording"; "$XT" sleep 3; picture 9-nothing
+# The links are gone, and nothing asks for them.
+echo '[{"id":30,"info":null},{"id":31,"info":null},{"id":32,"info":null}]' >"$T/recording"
+"$XT" sleep 1; picture 9-nothing
+listening() { pgrep -f "$T/bin-signs/pw-dump" | wc -l; }
+echo "listening: $(listening)"
 # The switches are on the page of the taskbar.
 "$BIN" --settings taskbar; sleep 1.5
 eval "$(xwininfo -name Settings 2>/dev/null |
     awk '/Absolute upper-left X/{print "WX="$NF} /Absolute upper-left Y/{print "WY="$NF}')"
 "$XT" move $((WX + 600)) $((WY + 400)) wheel 40 sleep 1 wheel -3 sleep 1; picture 10-page
-"$XT" click $((WX + 947)) $((WY + 605)) sleep 2; picture 11-turned-off
+"$XT" click $((WX + 947)) $((WY + 605)) sleep 1; picture 11-turned-off
+"$XT" click $((WX + 947)) $((WY + 645)) sleep 1
+echo "listening after it was turned off: $(listening)"
+"$XT" click $((WX + 947)) $((WY + 645)) sleep 1
+echo "and turned on again: $(listening)"
 echo "calls:"; cat "$CALLS"
 grep -i panic "$T/shell.log"

@@ -12,6 +12,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use wiz_ui::fonts;
 
 mod drives;
+mod recorders;
 mod system;
 mod used;
 

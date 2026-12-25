@@ -1,8 +1,8 @@
 //! Reads drives and recorders away from the screen, and changes them.
-use super::{State, drives, state, used};
+use super::{State, drives, recorders, state, used};
 use crate::control;
 use crate::pages::disks::shared::{self, What};
-use crate::pages::permissions::shared::{Kind, uses};
+use crate::pages::permissions::shared::{Kind, Use};
 use eframe::egui::Context;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
@@ -13,8 +13,6 @@ const SOURCE: &str = "@DEFAULT_SOURCE@";
 const PACTL_TIME: Duration = Duration::from_secs(3);
 
 static DRIVES_ON: AtomicBool = AtomicBool::new(false);
-static USES_ON: AtomicBool = AtomicBool::new(false);
-static USES_RUNNING: AtomicBool = AtomicBool::new(false);
 static WAKE: OnceLock<Sender<()>> = OnceLock::new();
 
 /// Reads the drives again.
@@ -90,30 +88,18 @@ fn keep(ctx: &Context, change: impl FnOnce(&mut State)) {
     }
 }
 
-/// Asks every two seconds who records. Nothing runs while the sign is off.
+/// Follows who records. Nothing runs while the sign is off.
 pub fn recorders(ctx: &Context, on: bool) {
-    USES_ON.store(on, Ordering::Release);
-    if !on {
-        state().uses.clear();
-        return;
-    }
-    if USES_RUNNING.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    let ctx = ctx.clone();
-    std::thread::spawn(move || {
-        while USES_ON.load(Ordering::Acquire) {
-            let found = uses().unwrap_or_default();
+    recorders::follow(on, || {
+        let ctx = ctx.clone();
+        move |found: Vec<Use>| {
+            // Changes of the microphone itself come this way as well.
             let silent = found.iter().any(|used| used.kind == Kind::Microphone) && muted();
-            if USES_ON.load(Ordering::Acquire) {
-                keep(&ctx, |state| {
-                    state.uses = found;
-                    state.muted = silent;
-                });
-            }
-            std::thread::sleep(Duration::from_secs(2));
+            keep(&ctx, |state| {
+                state.uses = found;
+                state.muted = silent;
+            });
         }
-        USES_RUNNING.store(false, Ordering::Release);
     });
 }
 

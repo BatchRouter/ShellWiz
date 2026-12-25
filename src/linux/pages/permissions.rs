@@ -131,7 +131,8 @@ pub fn change(app: &str, kind: Kind, on: bool) -> Result<(), String> {
 /// `None` when nothing can say who records.
 pub fn uses() -> Option<Vec<Use>> {
     let dump = control::run("pw-dump", &[], Duration::from_secs(3)).ok()?;
-    recording(&dump)
+    let objects: Vec<Json> = serde_json::from_str(&dump).ok()?;
+    Some(recording(&objects.iter().collect::<Vec<_>>()))
 }
 
 /// Whether a picture source is the screen rather than a camera.
@@ -146,14 +147,12 @@ fn casts(source: &Json) -> bool {
 
 /// Streams that take their sound or picture from a microphone or camera. Those
 /// that listen to what is played, such as a volume meter, do not count.
-fn recording(dump: &str) -> Option<Vec<Use>> {
-    let objects: Vec<Json> = serde_json::from_str(dump).ok()?;
+pub fn recording(objects: &[&Json]) -> Vec<Use> {
     let id = |object: &Json| object.get("id").and_then(Json::as_u64);
     let of = |kind: &str| {
         let kind = format!("PipeWire:Interface:{kind}");
-        objects
-            .iter()
-            .filter(move |object| object["type"].as_str() == Some(&kind))
+        let all = objects.iter().copied();
+        all.filter(move |object| object["type"].as_str() == Some(&kind))
     };
     let clients: HashMap<u64, &Json> = of("Client")
         .filter_map(|client| Some((id(client)?, &client["info"]["props"])))
@@ -206,7 +205,7 @@ fn recording(dump: &str) -> Option<Vec<Use>> {
             found.push(used);
         }
     }
-    Some(found)
+    found
 }
 
 #[cfg(test)]
@@ -236,7 +235,8 @@ mod tests {
 
     #[test]
     fn who_records_is_found() {
-        let found = recording(DUMP).unwrap();
+        let objects: Vec<Json> = serde_json::from_str(DUMP).unwrap();
+        let found = recording(&objects.iter().collect::<Vec<_>>());
         let found: Vec<_> = found
             .iter()
             .map(|u| (u.kind, u.name.as_str(), u.app.as_str()))
@@ -249,7 +249,6 @@ mod tests {
                 (Kind::Screen, "Caller", ""),
             ]
         );
-        assert_eq!(recording("[{\"id\":"), None);
-        assert_eq!(recording("[]"), Some(Vec::new()));
+        assert_eq!(recording(&[]), Vec::new());
     }
 }

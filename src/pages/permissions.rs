@@ -7,7 +7,7 @@ mod native;
 /// What the tray's sign for things in use asks as well.
 pub(crate) mod shared {
     pub use super::model::{Kind, Use};
-    pub use super::native::uses;
+    pub use super::native::recording;
 }
 
 use super::Shown;
