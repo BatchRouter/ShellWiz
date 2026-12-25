@@ -15,9 +15,31 @@ const TIMESHIFT: &str = "/usr/bin/timeshift";
 const CONFIG: &str = "/etc/timeshift/timeshift.json";
 /// A first snapshot copies the whole system.
 const LIMIT: Duration = Duration::from_secs(12 * 3600);
-/// A change and the new list, under one password. The script is fixed and takes
+
+/// A script that can end with the list. The program calls it a failure when
+/// there are no snapshots.
+macro_rules! listing {
+    ($script:literal) => {
+        concat!(
+            r#"
+export LC_ALL=C
+list() {
+    printed=$("$tool" --list --scripted)
+    code=$?
+    printf '%s\n' "$printed"
+    case $printed in *"No snapshots found"*) return 0 ;; esac
+    return $code
+}
+"#,
+            $script
+        )
+    };
+}
+
+const LIST: &str = listing!("tool=$1; list");
+/// A change and the new list, under one password. The scripts are fixed and take
 /// what varies as separate arguments.
-const CHANGE: &str = r#"tool=$1; shift; "$tool" "$@" || exit; exec "$tool" --list --scripted"#;
+const CHANGE: &str = listing!(r#"tool=$1; shift; "$tool" "$@" || exit; list"#);
 
 /// Snapshots that are saved by themselves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -226,7 +248,9 @@ fn plain_reason(error: &str) -> String {
 pub fn list() {
     start(
         "Reading the snapshots. It may ask for your password.",
-        vec![program(), "--list".into(), "--scripted".into()],
+        ["/bin/sh", "-c", LIST, "backup", &program()]
+            .map(String::from)
+            .into(),
     );
 }
 
@@ -271,7 +295,8 @@ pub fn delete(name: &str) {
 /// `$1` is the program and `$2` its settings file. Each of the others is a level,
 /// `true` or `false`, and how many are kept. The program reads the new settings
 /// when it lists the snapshots, and sets its own timers by them.
-const SCHEDULE: &str = r#"
+const SCHEDULE: &str = listing!(
+    r#"
 tool=$1 file=$2; shift 2
 new=$(mktemp "$file.XXXXXX") && cat -- "$file" >"$new" || exit
 trap 'rm -f -- "$new"' EXIT
@@ -287,8 +312,9 @@ for one; do
     done
 done
 chmod --reference="$file" "$new" && mv -f -- "$new" "$file" || exit
-exec "$tool" --list --scripted
-"#;
+list
+"#
+);
 
 /// Keeps this from now on.
 pub fn keep(schedule: &[Regular]) {
@@ -309,6 +335,7 @@ fn argument(one: &Regular) -> String {
 /// back. `$1` is the program, `$2` the snapshot and `$3` whether to save first.
 /// The boot loader stays as it is.
 const RESTORE: &str = r#"
+export LC_ALL=C
 tool=$1 name=$2 first=$3
 "$tool" --list --scripted | grep -qwF -- "$name" || {
     echo "SAY:That snapshot is no longer there, or its drive is not connected. Nothing was changed." >&2
@@ -320,11 +347,15 @@ if [ "$first" = yes ]; then
         exit 4
     }
 fi
-# The program looks for the drive in the saved list of drives. Where that names
-# it by label, it finds none and stops, so it is told.
-root=$(findmnt -no UUID /)
-"$tool" --restore --snapshot "$name" ${root:+--target "$root"} --skip-grub --scripted --yes || {
-    echo "SAY:Going back did not finish. Some system files may already have changed." >&2
+printed=$("$tool" --restore --snapshot "$name" --skip-grub --scripted --yes) || {
+    # It names the drive before it changes anything. It stops earlier when the
+    # saved list of drives names them by label.
+    case $printed in
+    *"Backup Device"*)
+        echo "SAY:Going back did not finish. Some system files may already have changed." >&2 ;;
+    *)
+        echo "SAY:Going back could not start, so nothing was changed. Try it in Timeshift." >&2 ;;
+    esac
     exit 5
 }
 "#;
@@ -497,9 +528,7 @@ mod tests {
         let run = |name: &str, first: &str| {
             let tool = tool.to_string_lossy();
             // Run through the shell, so the file needs no right to run.
-            let script = RESTORE
-                .replace("\"$tool\"", "sh \"$tool\"")
-                .replace("findmnt -no UUID /", "echo ab-1");
+            let script = RESTORE.replace("\"$tool\"", "sh \"$tool\"");
             let arguments = ["-c", &script, "restore", &tool, name, first];
             control::run("/bin/sh", &arguments, Duration::from_secs(5))
         };
@@ -508,11 +537,20 @@ mod tests {
             std::fs::read_to_string(&calls).unwrap(),
             format!(
                 "--list --scripted\n--create --scripted --comments Before going back\n\
-                 --restore --snapshot {name} --target ab-1 --skip-grub --scripted --yes\n"
+                 --restore --snapshot {name} --skip-grub --scripted --yes\n"
             )
         );
         let gone = run("2025-01-01_00-00-00", "no").unwrap_err();
         assert!(restore_reason(&gone).starts_with("That snapshot"));
+
+        let failing = |says: &str| {
+            let text =
+                format!("[ \"$1\" = --list ] && echo '0 > {name}' && exit\n{says}\nexit 1\n");
+            std::fs::write(&tool, text).unwrap();
+            restore_reason(&run(name, "no").unwrap_err())
+        };
+        assert!(failing("").contains("nothing was changed"));
+        assert!(failing("echo 'Backup Device: /dev/sdb1'").contains("already have changed"));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
@@ -535,6 +573,21 @@ mod tests {
             }
         })
         .into()
+    }
+
+    #[test]
+    fn no_snapshots_is_no_failure() {
+        let run = |tool: &str| {
+            let script = LIST.replace("\"$tool\"", tool);
+            control::run(
+                "/bin/sh",
+                &["-c", &script, "backup", "x"],
+                Duration::from_secs(5),
+            )
+        };
+        let none = run("none() { echo 'No snapshots found'; return 1; }; none").unwrap();
+        assert_eq!(parse_list(&none), []);
+        run("broken() { echo 'The drive is full'; return 1; }; broken").unwrap_err();
     }
 
     #[test]

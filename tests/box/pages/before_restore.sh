@@ -32,7 +32,7 @@ case $1 in
     echo '0    >  2026-11-02_09-15-00  O     Before the new driver'
     echo '1    >  2026-12-01_18-40-00  D' ;;
 --create) sleep 1 ;;
---restore) sleep 5; [ ! -e /tmp/restore-root/fail ] ;;
+--restore) echo "Backup Device: /dev/sdb1"; sleep 5; [ ! -e /tmp/restore-root/fail ] ;;
 esac
 END
 cat > $R/bin/pkexec <<'END'
