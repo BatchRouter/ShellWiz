@@ -89,7 +89,7 @@ pub struct State {
     pub loose: Vec<X11Surface>,
     pub xwm: Option<X11Wm>,
     pub list: List,
-    next_id: u64,
+    pub next_id: u64,
     /// Pictures of the screen that programs wait for.
     pub pictures: Vec<capture::Pending>,
     pub next_file: u64,
@@ -548,7 +548,7 @@ impl State {
     }
 
     /// Where a minimized window goes: its button, or else the lower edge.
-    fn button_of(&self, managed: &Managed) -> Area {
+    pub fn button_of(&self, managed: &Managed) -> Area {
         managed.button.unwrap_or_else(|| {
             let screen = self.whole(self.monitor_of(managed.area));
             let size = (screen.size.w / 12, screen.size.h / 12);
