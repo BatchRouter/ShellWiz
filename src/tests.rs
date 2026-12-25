@@ -50,8 +50,10 @@ fn panels_fit_above_bar() {
             Panel::Shortcuts,
             Panel::Notifications,
         ] {
-            let (bar, popup) = layout(r, p, false);
-            let (_, aligned) = layout(r, p, true);
+            let dock = bar_edge::Dock::default();
+            let bar = dock.bar(r, 0.0);
+            let popup = layout(r, bar, dock, p, false);
+            let aligned = layout(r, bar, dock, p, true);
             assert!(r.contains_rect(aligned));
             if p == Panel::Start {
                 assert_eq!(aligned.left(), 12.);

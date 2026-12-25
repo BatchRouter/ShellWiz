@@ -1,6 +1,7 @@
 //! Signs left of the tray that are only there while they have something to say:
 //! a drive that can be pulled out, and a microphone, camera or screen in use.
 use super::{colors, draw_surface};
+use crate::bar_edge::Dock;
 use crate::model::{Action, Appearance};
 use crate::pages::disks::shared::Disks;
 use crate::pages::permissions::shared::{Kind, Use};
@@ -76,16 +77,22 @@ pub fn width(ctx: &Context, look: &Appearance) -> f32 {
     signs(&state(), look).len() as f32 * SLOT
 }
 
-/// Draws them so that the last one ends at `right`.
-pub fn show(ui: &mut Ui, look: &Appearance, right: f32, y: f32, open: bool) -> Option<Action> {
+/// Draws them so that the last one ends at `end` along the bar, with their
+/// middle at `middle` across it.
+pub fn show(ui: &mut Ui, look: &Appearance, end: f32, middle: f32, open: bool) -> Option<Action> {
+    let dock = Dock::of(look);
     let mut state = state();
     state.open = open;
     let signs = signs(&state, look);
     let mut action = None;
-    let mut x = right - signs.len() as f32 * SLOT;
+    let mut along = end - signs.len() as f32 * SLOT;
     for (at, sign) in signs.into_iter().enumerate() {
-        let rect = Rect::from_min_size(pos2(x, y - 17.), vec2(SLOT - 2., 34.));
-        x += SLOT;
+        let rect = if dock.vertical() {
+            Rect::from_min_size(pos2(middle - 17., along), vec2(34., SLOT - 2.))
+        } else {
+            Rect::from_min_size(pos2(along, middle - 17.), vec2(SLOT - 2., 34.))
+        };
+        along += SLOT;
         let (label, shown) = match sign {
             Sign::Drive => ("Drives that can be removed".to_owned(), Shown::Drives),
             Sign::Use(kind) => {
@@ -101,7 +108,7 @@ pub fn show(ui: &mut Ui, look: &Appearance, right: f32, y: f32, open: bool) -> O
             ui.painter().rect_filled(rect, 7., colors().surface);
         }
         paint(ui.painter(), rect.center(), sign, state.muted);
-        if response.on_hover_text(label).clicked() {
+        if dock.tip(response, label).clicked() {
             let other = open && state.shown != shown;
             state.shown = shown;
             state.message = None;

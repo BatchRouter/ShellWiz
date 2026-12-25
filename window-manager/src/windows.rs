@@ -18,7 +18,7 @@ use crate::{
     layout::{self, Area, Edges, Limits},
     layouts::Command,
     list::Line,
-    messages::{Manner, Role},
+    messages::{Manner, Role, Side},
     motion::{Motion, Shown},
     places::Places,
 };
@@ -46,6 +46,7 @@ pub struct Dress {
     pub role: Role,
     pub area: Option<Area>,
     pub reserve: i32,
+    pub edge: Side,
 }
 
 pub struct Managed {
@@ -82,6 +83,7 @@ pub struct Managed {
     pub pictures: Vec<(u64, Area)>,
     /// Units that a bar keeps free at its edge of the screen.
     pub reserve: i32,
+    pub edge: Side,
     /// The parts that take clicks, counted from its corner. `None` is all of it.
     pub parts: Option<Vec<Area>>,
     pub pid: u32,
@@ -122,6 +124,7 @@ impl Managed {
             button: None,
             pictures: Vec::new(),
             reserve: 0,
+            edge: Side::default(),
             parts: None,
             pid: 0,
             stuck: false,

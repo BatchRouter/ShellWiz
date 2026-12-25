@@ -16,6 +16,8 @@ const FILE: &str = "tray-order.json";
 pub(crate) struct Around {
     pub(crate) arrow: Rect,
     pub(crate) surface: Rect,
+    /// The bar is a column, and the icons stand above the arrow.
+    pub(crate) vertical: bool,
     pub(crate) open: bool,
     pub(crate) panel_closed: bool,
     pub(crate) active: isize,
@@ -231,26 +233,30 @@ impl Shelf {
     pub(crate) fn show(&mut self, ui: &Ui, around: Around) {
         let (bar, _) = self.arrange(&self.tiles);
         let lifted = self.lifted_id().map(str::to_owned);
-        let right = around.arrow.left() - 4.0;
+        let vertical = around.vertical;
+        let along = |point: Pos2| if vertical { point.y } else { point.x };
+        let end = along(around.arrow.min) - 4.0;
         let shown: Vec<usize> = bar
             .into_iter()
             .filter(|&at| Some(self.tiles[at].id.as_str()) != lifted.as_deref())
             .collect();
         let slots = shown.len() + usize::from(lifted.is_some());
-        let left = right - slots as f32 * PITCH;
-        let zone = Rect::from_min_max(
-            pos2(
-                right - (shown.len() + 1) as f32 * PITCH - 8.0,
-                around.surface.top(),
-            ),
-            pos2(right + 4.0, around.surface.bottom()),
-        );
+        let first = end - slots as f32 * PITCH;
+        let from = end - (shown.len() + 1) as f32 * PITCH - 8.0;
+        let zone = if vertical {
+            let surface = around.surface;
+            Rect::from_min_max(pos2(surface.left(), from), pos2(surface.right(), end + 4.0))
+        } else {
+            let surface = around.surface;
+            Rect::from_min_max(pos2(from, surface.top()), pos2(end + 4.0, surface.bottom()))
+        };
         self.row = Some(Row {
             zone,
-            right,
+            right: end,
             pitch: PITCH,
             others: shown.len(),
             arrow: around.arrow,
+            vertical,
         });
         let gap = match self.goal() {
             Some(Goal::Bar(at)) => Some(at),
@@ -265,14 +271,14 @@ impl Shelf {
                 Some(gap) => index + usize::from(index >= gap),
                 None => index + slots - shown.len(),
             };
-            let goal = left + slot as f32 * PITCH + PITCH * 0.5;
-            let x = motion::number(
-                ui.ctx(),
-                ("tray icon", &tile.id),
-                goal - right,
-                Speed::Large,
-            );
-            let middle = pos2(right + x, around.surface.center().y);
+            let goal = first + slot as f32 * PITCH + PITCH * 0.5;
+            let x = motion::number(ui.ctx(), ("tray icon", &tile.id), goal - end, Speed::Large);
+            let center = around.surface.center();
+            let middle = if vertical {
+                pos2(center.x, end + x)
+            } else {
+                pos2(end + x, center.y)
+            };
             let rect = Rect::from_center_size(middle, vec2(PITCH - 2.0, 32.0));
             let response = ui.interact(
                 rect,
@@ -300,7 +306,7 @@ impl Shelf {
                 } else if response.secondary_clicked() {
                     asked = tile.target.clone().map(|target| (target, true));
                 }
-                response.on_hover_text(&tile.name);
+                crate::bar_edge::chosen().tip(response, &tile.name);
             }
         }
         if let Some((at, origin, middle)) = press {

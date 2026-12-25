@@ -15,6 +15,8 @@ pub(crate) struct Row {
     pub(crate) others: usize,
     /// The arrow. What is dropped on it goes behind it.
     pub(crate) arrow: Rect,
+    /// In a column "right" is the lower end, and places go downward.
+    pub(crate) vertical: bool,
 }
 
 /// The icons behind the arrow, in the open panel.
@@ -41,7 +43,8 @@ pub(crate) fn goal(point: Pos2, row: Option<Row>, grid: Option<Grid>) -> Option<
         }
         if row.zone.contains(point) {
             let left = row.right - (row.others + 1) as f32 * row.pitch;
-            let at = ((point.x - left) / row.pitch).floor().max(0.0) as usize;
+            let along = if row.vertical { point.y } else { point.x };
+            let at = ((along - left) / row.pitch).floor().max(0.0) as usize;
             return Some(Goal::Bar(at.min(row.others)));
         }
     }
@@ -127,6 +130,7 @@ mod tests {
             pitch: 32.0,
             others: 2,
             arrow: Rect::from_min_max(pos2(204.0, 500.0), pos2(240.0, 548.0)),
+            vertical: false,
         }
     }
 
@@ -152,6 +156,18 @@ mod tests {
         assert_eq!(at(200.0, 390.0), Some(Goal::Hidden(4)));
         assert_eq!(at(700.0, 50.0), None);
         assert_eq!(goal(pos2(20.0, 120.0), Some(row()), None), None);
+    }
+
+    #[test]
+    fn a_column_counts_its_places_downward() {
+        let row = Row {
+            zone: Rect::from_min_max(pos2(0.0, 100.0), pos2(56.0, 200.0)),
+            vertical: true,
+            ..row()
+        };
+        let at = |y| goal(pos2(20.0, y), Some(row), None);
+        assert_eq!(at(105.0), Some(Goal::Bar(0)));
+        assert_eq!(at(199.0), Some(Goal::Bar(2)));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use super::*;
 use super::{
-    bar::{taskbar_clock_width, taskbar_layout, taskbar_right},
+    bar_layout::{taskbar_clock_width, taskbar_layout, taskbar_right},
     entries::elide_path,
     search::{MatchRank, MenuItem, SearchQuery, matching, menu_groups, move_selection},
 };
@@ -284,7 +284,7 @@ fn taskbar_tray_keeps_full_clock_width_and_distinct_hit_targets() {
 
         for width in [440.0, 650.0] {
             let surface = at(0.0, 0.0, width, 48.0);
-            let right = taskbar_right(surface, clock_width, 88.0);
+            let right = taskbar_right(Default::default(), surface, clock_width, 88.0);
             let controls = [
                 right.shortcuts,
                 right.status,

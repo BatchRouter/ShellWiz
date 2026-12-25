@@ -20,12 +20,16 @@ mod start;
 pub const PAGE: super::Page = super::Page {
     id: "taskbar",
     title: "Taskbar",
-    words: "peek preview window displays monitors screens every bar start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close height battery percent time left compact normal large size hide automatically cover maximized group combine names super number badge count progress unread meters cpu processor memory graphics gpu network",
+    words: "peek preview window displays monitors screens every bar start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden position edge top bottom side vertical column floating dock full width shape middle click scroll wheel windows close height battery percent time left compact normal large size hide automatically cover maximized group combine names super number badge count progress unread meters cpu processor memory graphics gpu network",
     rows: &[
         "Open apps from",
         "Start button",
         "Alignment",
         "Bar height",
+        #[cfg(not(windows))]
+        "Position",
+        #[cfg(not(windows))]
+        "Shape",
         #[cfg(not(windows))]
         "Hide the taskbar",
         "Group windows",
@@ -106,6 +110,10 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         crate::mark::show(ui, "", "Alignment", answer.rect);
     });
     bar_size(ui, look);
+    #[cfg(not(windows))]
+    position(ui, look);
+    #[cfg(not(windows))]
+    shape(ui, look);
     #[cfg(not(windows))]
     hide_bar(ui, look);
     grouping(ui, look);
@@ -211,6 +219,49 @@ fn bar_size(ui: &mut Ui, look: &mut Appearance) {
             }
         });
         crate::mark::show(ui, "", "Bar height", answer.rect);
+    });
+}
+
+#[cfg(not(windows))]
+fn position(ui: &mut Ui, look: &mut Appearance) {
+    use crate::model::BarPosition;
+    settings_card(ui, "Position", None, |ui| {
+        let now = *look;
+        let edges = [
+            (BarPosition::Bottom, "Bottom"),
+            (BarPosition::Top, "Top"),
+            (BarPosition::Left, "Left"),
+            (BarPosition::Right, "Right"),
+        ];
+        let answer = pictures(ui, "Position", &mut look.bar_position, &edges, {
+            |painter, place, &bar_position| {
+                let shown = Appearance {
+                    bar_position,
+                    ..now
+                };
+                sketch::paint(painter, place, &shown, Part::Dock);
+            }
+        });
+        crate::mark::show(ui, "", "Position", answer.rect);
+    });
+}
+
+#[cfg(not(windows))]
+fn shape(ui: &mut Ui, look: &mut Appearance) {
+    use crate::model::BarShape;
+    settings_card(ui, "Shape", None, |ui| {
+        let now = *look;
+        let shapes = [
+            (BarShape::Full, "Full width"),
+            (BarShape::Floating, "Floating"),
+        ];
+        let answer = pictures(ui, "Shape", &mut look.bar_shape, &shapes, {
+            |painter, place, &bar_shape| {
+                let shown = Appearance { bar_shape, ..now };
+                sketch::paint(painter, place, &shown, Part::Dock);
+            }
+        });
+        crate::mark::show(ui, "", "Shape", answer.rect);
     });
 }
 
