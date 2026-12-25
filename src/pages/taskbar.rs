@@ -45,6 +45,10 @@ pub const PAGE: super::Page = super::Page {
         #[cfg(target_os = "linux")]
         "Network meter",
         "Battery text",
+        #[cfg(target_os = "linux")]
+        "Sign for removable drives",
+        #[cfg(target_os = "linux")]
+        "Sign for microphone, camera and screen",
         "Middle click",
         "Scroll on an app",
         "Counts and progress on app icons",
@@ -135,6 +139,12 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     #[cfg(target_os = "linux")]
     meters(ui, look);
     battery_text(ui, look);
+    #[cfg(target_os = "linux")]
+    settings_card(ui, "Signs by the tray", None, |ui| {
+        switch_row(ui, "Sign for removable drives", &mut look.drive_sign);
+        let label = "Sign for microphone, camera and screen";
+        switch_row(ui, label, &mut look.use_sign);
+    });
     settings_card(ui, "Apps on the taskbar", None, |ui| {
         let choices = ui.horizontal_wrapped(|ui| {
             ui.label("Middle click");

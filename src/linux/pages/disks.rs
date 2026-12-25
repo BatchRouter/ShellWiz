@@ -12,6 +12,8 @@ use super::types::Disks;
 use crate::control;
 pub use act::run;
 use shellwiz::catalog::Entry;
+use std::collections::BTreeMap;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use zbus::blocking::{Connection, MessageIterator};
 
@@ -65,9 +67,16 @@ pub fn changes() -> u64 {
     CHANGES.load(Ordering::Relaxed)
 }
 
-/// Listens from the first time on, and calls `wake` after each change.
-pub fn watch(wake: impl Fn() + Send + 'static) {
+type Wake = Box<dyn Fn() + Send>;
+
+/// Listens from the first time on, and calls each listener after a change. A
+/// later one with the same name takes the place of the earlier one.
+pub fn watch(name: &'static str, wake: impl Fn() + Send + 'static) {
+    static WAKES: Mutex<BTreeMap<&str, Wake>> = Mutex::new(BTreeMap::new());
     static STARTED: std::sync::Once = std::sync::Once::new();
+    if let Ok(mut wakes) = WAKES.lock() {
+        wakes.insert(name, Box::new(wake));
+    }
     STARTED.call_once(|| {
         std::thread::spawn(move || -> zbus::Result<()> {
             let bus = Connection::system()?;
@@ -77,7 +86,9 @@ pub fn watch(wake: impl Fn() + Send + 'static) {
                 .build();
             for _ in MessageIterator::for_match_rule(rule, &bus, None)?.flatten() {
                 CHANGES.fetch_add(1, Ordering::Relaxed);
-                wake();
+                if let Ok(wakes) = WAKES.lock() {
+                    wakes.values().for_each(|wake| wake());
+                }
             }
             Ok(())
         });

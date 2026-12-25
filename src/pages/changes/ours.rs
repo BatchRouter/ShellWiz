@@ -98,6 +98,12 @@ pub const OWN: &[Own] = &[
     own("show_recent", "taskbar", "Show recent apps and files"),
     own("start_size", "taskbar", "Start size").names(&[("Full", "Full screen")]),
     own("count_data", "network", "Count data used"),
+    own("drive_sign", "taskbar", "Sign for removable drives"),
+    own(
+        "use_sign",
+        "taskbar",
+        "Sign for microphone, camera and screen",
+    ),
     own("sunset_icons", "icons", "Icon style")
         .names(&[("true", "Wiz Sunset"), ("false", "System defaults")]),
     own("show_date", "clock", "Show date"),
@@ -106,6 +112,8 @@ pub const OWN: &[Own] = &[
     own("show_weekday", "clock", "Show the weekday"),
     own("week_number", "clock", "Show the week number"),
     own("second_zone", "clock", "Second clock"),
+    own("calendar_weeks", "clock", "Week numbers in the calendar"),
+    own("calendar_cities", "clock", "Other cities in the calendar"),
     own("own_desktop", "desktop", "Show them on the desktop"),
     own("own_picture", "desktop", "Behind the icons")
         .names(&[("true", "Your picture"), ("false", "A painting")]),

@@ -358,8 +358,7 @@ pub(super) fn window_card(
     };
     let painter = ui.painter();
     let palette = colors();
-    let card =
-        control(ui, rect, ("preview_activate", task.id, task.pid), &label).on_hover_text(label);
+    let card = control(ui, rect, ("preview_activate", task.id, task.pid), &label);
     row_background(painter, rect, &card, active, true);
 
     let header = TITLE_HEIGHT.min(rect.height());
@@ -384,7 +383,7 @@ pub(super) fn window_card(
             data,
         );
     }
-    clipped_text(
+    let cut = clipped_text(
         painter,
         at(left, rect.top(), close.left() - left - 3.0, header),
         title,
@@ -393,6 +392,8 @@ pub(super) fn window_card(
         palette.text,
         Align::Min,
     );
+    // It covers the taskbar, so it only shows when it says more than the card.
+    let card = if cut { card.on_hover_text(label) } else { card };
     let close = icon_control(
         ui,
         close,

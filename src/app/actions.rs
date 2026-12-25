@@ -66,6 +66,8 @@ impl App {
             Action::TrayApps => self.toggle_panel(Panel::TrayApps),
             Action::Shortcuts => self.toggle_panel(Panel::Shortcuts),
             Action::Calendar => self.toggle_panel(Panel::Calendar),
+            #[cfg(target_os = "linux")]
+            Action::Signs => self.toggle_panel(Panel::Signs),
             Action::Toggle => self.toggle_panel(Panel::Start),
             Action::TaskMenu(key, center_x, target) => {
                 self.app_menu = Some(surfaces::AppMenu::new(key, center_x, target));

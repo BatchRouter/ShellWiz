@@ -321,7 +321,8 @@ impl State {
             Ask::Activate { id } => {
                 // A window that is peeked at is in its place already, so it
                 // must not come out of its button.
-                let peeked = self.peek.take().is_some_and(|peek| peek.id == id);
+                let peeked = self.peek.is_some_and(|peek| peek.shows(id));
+                self.end_peek();
                 if let Some(index) = of(self, id) {
                     self.choose(index);
                 }

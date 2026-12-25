@@ -556,7 +556,7 @@ impl State {
             }
             let managed = &mut windows[place];
             let (mut shown, moving) = managed.shown(now);
-            let peeked = peek.is_some_and(|peek| peek.id == managed.id);
+            let peeked = peek.is_some_and(|peek| peek.shows(managed.id));
             let faint = peek
                 .filter(|_| managed.role == Role::App)
                 .map_or(1.0, |peek| peek.faint(managed.id, now));

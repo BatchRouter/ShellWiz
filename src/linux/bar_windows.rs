@@ -1,7 +1,7 @@
 //! Which windows a taskbar leaves to the bar of another display. A thread
 //! looks, so that drawing never waits for the display server.
 use crate::{
-    displays,
+    displays::{self, Display},
     layouts::Bounds,
     native,
     wm::{self, WindowManager},
@@ -16,6 +16,8 @@ use std::{
 };
 
 const AGAIN: Duration = Duration::from_millis(300);
+/// With one display, or when every window shows, there is nothing to follow.
+const IDLE: Duration = Duration::from_secs(1);
 
 /// The display of this taskbar. None inside is the primary one.
 static BAR: OnceLock<Option<String>> = OnceLock::new();
@@ -54,22 +56,23 @@ pub fn shows(window: isize) -> bool {
 
 fn watch(bar: Option<&str>) {
     loop {
-        if ONLY_OWN.load(Ordering::Relaxed)
-            && let Some(found) = look(bar)
-        {
+        let all = match ONLY_OWN.load(Ordering::Relaxed) {
+            true => displays::all().unwrap_or_default(),
+            false => Vec::new(),
+        };
+        if let Some(found) = look(&all, bar) {
             let changed = elsewhere_now().as_ref() != Some(&found);
             if changed {
                 *elsewhere_now() = Some(found);
                 native::wake();
             }
         }
-        std::thread::sleep(AGAIN);
+        std::thread::sleep(if all.len() < 2 { IDLE } else { AGAIN });
     }
 }
 
-/// `None` when the displays cannot be read for a moment.
-fn look(bar: Option<&str>) -> Option<HashSet<isize>> {
-    let all = displays::all().ok()?;
+/// `None` when the display of the bar is not there.
+fn look(all: &[Display], bar: Option<&str>) -> Option<HashSet<isize>> {
     let own = all.iter().find(|display| match bar {
         Some(name) => display.device == name,
         None => display.primary,

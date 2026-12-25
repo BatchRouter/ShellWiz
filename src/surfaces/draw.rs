@@ -137,9 +137,9 @@ pub(super) fn clipped_text(
     weight: f32,
     color: Color32,
     align: Align,
-) {
+) -> bool {
     if rect.width() <= 0.0 {
-        return;
+        return true;
     }
     let mut job = egui::text::LayoutJob::simple_singleline(
         value.to_owned(),
@@ -150,6 +150,7 @@ pub(super) fn clipped_text(
     job.wrap.max_rows = 1;
     job.wrap.break_anywhere = true;
     let galley = painter.layout_job(job);
+    let cut = galley.elided;
     let x = if align == Align::Center {
         rect.center().x - galley.size().x * 0.5
     } else {
@@ -157,6 +158,7 @@ pub(super) fn clipped_text(
     };
     let origin = pos2(x, rect.center().y - galley.size().y * 0.5);
     painter.with_clip_rect(rect).galley(origin, galley, color);
+    cut
 }
 
 pub(super) fn panel(painter: &Painter, rect: Rect, radius: f32, fill: Color32, outline: Color32) {

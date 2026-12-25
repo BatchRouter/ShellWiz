@@ -98,6 +98,22 @@ impl World {
         self.asked = Some(wanted);
     }
 
+    /// Each city with what its clock says, for other places than the widget.
+    pub(super) fn times(
+        &mut self,
+        ctx: &Context,
+        cities: &[String],
+        twelve_hours: bool,
+    ) -> Vec<(String, String)> {
+        self.refresh(ctx, cities, twelve_hours);
+        let time = |city: &String| {
+            let found = self.times.iter().find(|time| time.city == *city);
+            let text = found.map_or_else(String::new, |time| time.text.clone());
+            (city.clone(), text)
+        };
+        cities.iter().map(time).collect()
+    }
+
     pub fn show(
         &mut self,
         ui: &mut Ui,
