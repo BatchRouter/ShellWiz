@@ -14,6 +14,8 @@ mod backup;
 #[cfg(target_os = "linux")]
 mod bluetooth;
 #[cfg(target_os = "linux")]
+mod boot;
+#[cfg(target_os = "linux")]
 mod changes;
 #[cfg(target_os = "linux")]
 mod color;
@@ -150,7 +152,7 @@ pub fn choices() -> &'static [Choice] {
 }
 
 /// Pages for a device or service that this computer may not have.
-const SOMETIMES: &[&str] = &["color", "tablet", "thunderbolt"];
+const SOMETIMES: &[&str] = &["color", "tablet", "thunderbolt", "boot"];
 
 /// Whether what a page is about is here.
 pub fn present(id: &str) -> bool {
@@ -161,6 +163,8 @@ pub fn present(id: &str) -> bool {
         "tablet" => tablet::present(),
         #[cfg(target_os = "linux")]
         "thunderbolt" => docks::present(),
+        #[cfg(target_os = "linux")]
+        "boot" => boot::present(),
         _ => true,
     }
 }
@@ -417,6 +421,8 @@ pages! {
     ],
     "System": [
         power,
+        #[cfg(target_os = "linux")]
+        boot,
         #[cfg(target_os = "linux")]
         updates,
         storage,
