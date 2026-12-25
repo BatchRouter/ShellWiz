@@ -42,6 +42,12 @@ impl StoredPin {
 pub(super) struct Preferences {
     #[serde(default)]
     pub(super) pins: Vec<StoredPin>,
+    #[serde(
+        default,
+        deserialize_with = "folders::lenient",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub(super) folders: Vec<Folder>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) taskbar_pins: Option<Vec<StoredPin>>,
     #[serde(default)]
@@ -96,6 +102,13 @@ impl Preferences {
         self.pins.iter().filter_map(StoredPin::entry).collect()
     }
 
+    /// The folders without what is no longer a pinned app.
+    pub(super) fn shown_folders(&self) -> Vec<Folder> {
+        let mut folders = self.folders.clone();
+        folders::normalize(&mut folders, &self.entries());
+        folders
+    }
+
     pub(super) fn settings(&self) -> DesktopSettings {
         DesktopSettings {
             indexed: self.indexed.unwrap_or(true),
@@ -135,6 +148,7 @@ impl Preferences {
         for edit in edits.pins {
             edit.apply(&mut latest, edits.apps);
         }
+        latest.folders = latest.shown_folders();
         let bytes = latest.store(path)?;
         Ok((latest, bytes))
     }
@@ -182,6 +196,7 @@ pub(super) enum PinEdit {
         anchor: PathBuf,
         after: bool,
     },
+    Folder(FolderEdit),
     Reset,
 }
 
@@ -226,7 +241,19 @@ impl PinEdit {
                     pins.insert(anchor_index + usize::from(*after), pin);
                 }
             }
+            Self::Folder(edit) => {
+                if let Some((path, anchor)) = folders::apply(&mut prefs.folders, edit) {
+                    let after = false;
+                    Self::Move {
+                        path,
+                        anchor,
+                        after,
+                    }
+                    .apply(prefs, apps);
+                }
+            }
             Self::Reset => {
+                prefs.folders.clear();
                 *pins = stored_defaults(apps);
                 prefs.taskbar_pins = None;
             }

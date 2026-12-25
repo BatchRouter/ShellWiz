@@ -302,3 +302,48 @@ fn a_file_that_cannot_be_read_is_kept_for_repair() {
     fs::remove_file(copy).unwrap();
     remove_preferences(&path);
 }
+
+#[test]
+fn folders_are_saved_with_the_pins_and_stay_where_they_were() {
+    use super::folders::{Folder, FolderEdit};
+    let root = temporary_profile();
+    let path = root.join("desktop.json");
+    let apps: Vec<_> = ["A", "B", "C"].map(|name| test_entry(&root, name)).into();
+    // A list of an older version has pins and nothing else.
+    let old = Preferences {
+        pins: apps.iter().map(StoredPin::from).collect(),
+        ..Preferences::default()
+    };
+    let text = String::from_utf8(old.store(&path).unwrap()).unwrap();
+    assert!(!text.contains("folders"));
+    let mut prefs: Preferences = serde_json::from_str(&text).unwrap();
+    assert!(prefs.shown_folders().is_empty());
+
+    let join = FolderEdit::Join {
+        app: apps[2].path.clone(),
+        onto: apps[0].path.clone(),
+    };
+    PinEdit::Folder(join).apply(&mut prefs, &apps);
+    prefs.store(&path).unwrap();
+    let mut read: Preferences = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let folder = Folder {
+        name: String::new(),
+        apps: vec![apps[0].path.clone(), apps[2].path.clone()],
+    };
+    assert_eq!(read.shown_folders(), [folder]);
+    assert_eq!(read.entries(), apps);
+    // The first one leaves a folder of three, and the folder does not move.
+    let join = FolderEdit::Join {
+        app: apps[1].path.clone(),
+        onto: apps[0].path.clone(),
+    };
+    PinEdit::Folder(join).apply(&mut read, &apps);
+    PinEdit::Folder(FolderEdit::TakeOut(apps[0].path.clone())).apply(&mut read, &apps);
+    let order = [apps[2].clone(), apps[0].clone(), apps[1].clone()];
+    assert_eq!(read.entries(), order);
+    // Unpinning one of the last two ends the folder.
+    PinEdit::Remove(apps[1].path.clone()).apply(&mut read, &apps);
+    assert!(read.shown_folders().is_empty());
+    fs::remove_file(&path).unwrap();
+    fs::remove_dir(&root).unwrap();
+}

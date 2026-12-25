@@ -49,11 +49,17 @@ use entries::{
 };
 mod moves;
 mod names;
+mod pins;
 mod search;
+#[cfg(target_os = "linux")]
+pub(crate) use search::forget_recent;
 mod slide;
 use search::{Group, GroupLayout, MenuItem, menu_groups, move_selection};
 mod start;
+use crate::model::StartSize;
 use start::body_note;
+use start::size;
+pub(crate) use start::size::rect as start_rect;
 mod strip;
 pub(crate) mod wheel;
 use strip::{BarApp, app_key, bar_app, bar_apps};
@@ -80,6 +86,8 @@ pub struct Surfaces {
     reset_scroll: bool,
     moves: moves::Moves,
     work: search::State,
+    /// The open folder, by one of its apps.
+    folder: Option<std::path::PathBuf>,
     /// Whether the taskbar is off the screen.
     hider: crate::bar_hide::Hider,
     /// What the launcher needs for all it shows. It stays between openings.
@@ -101,6 +109,7 @@ impl Default for Surfaces {
             reset_scroll: true,
             moves: moves::Moves::default(),
             work: Default::default(),
+            folder: None,
             hider: Default::default(),
             launcher_height: 420.0,
             shelf: Default::default(),
@@ -136,7 +145,7 @@ impl Surfaces {
     }
 
     pub fn back_from_search(&mut self) -> bool {
-        if self.work.back() {
+        if self.work.back() || self.folder.take().is_some() {
             self.selected = None;
             self.focus_search = true;
             self.reset_scroll = true;

@@ -66,10 +66,14 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-15 | Done. Linux is tested in the box, and Windows with pictures of the built program |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |
 | S-03 | Done. `>` starts a program with its arguments, also in a terminal. Nothing is given to a shell |
+| S-04 | Done on Linux. New means the menu file changed in the last seven days, so an updated app can show as New too. Windows and macOS show no list |
+| S-05 | Done on Linux. Windows and macOS build the same code and have not been looked at |
 | S-06 | Partly. Opening as administrator and uninstalling are missing |
 | S-08 | Done on Linux. Windows has lock, sleep and mute. Emptying the Trash and ending the session have to be picked |
 | S-09 | Done on Linux, with a switch under Privacy. Off on Windows, which has no Privacy page yet |
+| S-10 | Done on Linux. Touch was not tried. Windows and macOS have not been looked at |
 | S-11 | Done on Linux. On other systems `kill` finds programs with a window and asks those windows to close |
+| S-13 | Done on Linux, with the list under Privacy. Other systems have it on the Taskbar page and have not been looked at |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
 | D-01 | Done on Linux. Not tried with two displays |
 | D-02 | Partly. Notes, world clock and network are there. Weather, player, photos and tasks are missing |

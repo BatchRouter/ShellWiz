@@ -3,6 +3,7 @@
 use super::super::*;
 use super::extra::{Do, Extra};
 use super::programs::Program;
+use crate::learned::rules::{Change, Kept, Rules};
 
 /// Whether what was typed means the thing with these words. One of the typed
 /// words has to be a good part of a main word.
@@ -96,22 +97,84 @@ pub(super) fn still_running(program: &Program) -> Vec<Extra> {
     ]
 }
 
-/// What can be done with an app, file or folder.
-pub(super) fn actions(entry: &Entry, pinned: bool) -> Vec<Extra> {
+fn show_in_folder(entry: &Entry) -> Option<Extra> {
+    let folder = entry.path.parent().filter(|_| entry.path.is_absolute())?;
+    let place = Entry {
+        label: "Folder".into(),
+        path: folder.to_owned(),
+        kind: Kind::Folder,
+    };
+    Some(Extra::new(
+        Icon::Folder,
+        "Show in folder",
+        folder.display().to_string(),
+        Do::Action(Action::Launch(place)),
+    ))
+}
+
+/// What can be done with an entry under Recent.
+pub(super) fn recent_actions(entry: &Entry) -> Vec<Extra> {
     let open = Do::Open(entry.clone());
     let mut rows = vec![Extra::new(Icon::Forward, "Open", entry.label.clone(), open)];
-    let folder = entry.path.parent().filter(|_| entry.path.is_absolute());
-    if let Some(folder) = folder {
-        let place = Entry {
-            label: "Folder".into(),
-            path: folder.to_owned(),
-            kind: Kind::Folder,
-        };
+    // Where its launcher lies says nothing about an app.
+    if entry.kind != Kind::App {
+        rows.extend(show_in_folder(entry));
+    }
+    let does = Do::Forget(entry.path.clone());
+    rows.push(Extra::new(Icon::Close, "Remove from this list", "", does));
+    rows
+}
+
+/// Keeps a result at the top, or no longer.
+fn keep(action: &Action, name: &str, rules: &Rules) -> Option<Extra> {
+    let key = crate::learned::key(action)?;
+    Some(if rules.keeps(&key) {
+        let does = Do::Rule(Change::Unkeep(key));
+        Extra::new(Icon::Close, "Stop keeping at the top", "", does)
+    } else {
+        let name = name.to_owned();
+        let does = Do::Rule(Change::Keep(Kept { key, name }));
+        Extra::new(Icon::Check, "Keep at the top", "", does)
+    })
+}
+
+/// The folder that a file or folder result can leave out. The top of a drive
+/// is none, because nothing would be left.
+fn folder_of(entry: &Entry) -> Option<&std::path::Path> {
+    let folder = match entry.kind {
+        Kind::App => return None,
+        Kind::File => entry.path.parent()?,
+        Kind::Folder => &entry.path,
+    };
+    folder.parent().map(|_| folder)
+}
+
+/// What can be done with a command, a settings page or one of its options.
+pub(super) fn other(name: &str, action: &Action, rules: &Rules) -> Vec<Extra> {
+    let open = Do::Action(action.clone());
+    let mut rows = vec![Extra::new(Icon::Forward, "Open", name, open)];
+    rows.extend(keep(action, name, rules));
+    rows
+}
+
+/// What can be done with an app, file or folder.
+pub(super) fn actions(entry: &Entry, pinned: bool, rules: &Rules) -> Vec<Extra> {
+    let open = Do::Open(entry.clone());
+    let mut rows = vec![Extra::new(Icon::Forward, "Open", entry.label.clone(), open)];
+    rows.extend(show_in_folder(entry));
+    let name = match entry.kind {
+        Kind::App => entry.label.clone(),
+        _ => entry.path.display().to_string(),
+    };
+    rows.extend(keep(&Action::Launch(entry.clone()), &name, rules));
+    if let Some(folder) = folder_of(entry) {
+        let detail = folder.display().to_string();
+        let does = Do::Rule(Change::LeaveOut(folder.to_owned()));
         rows.push(Extra::new(
-            Icon::Folder,
-            "Show in folder",
-            folder.display().to_string(),
-            Do::Action(Action::Launch(place)),
+            Icon::Close,
+            "Leave out this folder",
+            detail,
+            does,
         ));
     }
     let pin = if pinned {
@@ -154,13 +217,31 @@ mod tests {
     }
 
     #[test]
+    fn a_recent_app_has_no_folder_to_show() {
+        let titles = |kind| {
+            let entry = Entry {
+                label: "x".into(),
+                path: std::env::temp_dir().join("x"),
+                kind,
+            };
+            let rows = recent_actions(&entry).into_iter();
+            rows.map(|row| row.title).collect::<Vec<_>>()
+        };
+        assert_eq!(titles(Kind::App), ["Open", "Remove from this list"]);
+        assert_eq!(
+            titles(Kind::File),
+            ["Open", "Show in folder", "Remove from this list"]
+        );
+    }
+
+    #[test]
     fn what_can_be_done_with_a_result() {
         let entry = Entry {
             label: "Notes".into(),
             path: std::env::temp_dir().join("notes.txt"),
             kind: Kind::File,
         };
-        let titles: Vec<_> = actions(&entry, true)
+        let titles: Vec<_> = actions(&entry, true, &Rules::default())
             .iter()
             .map(|r| r.title.clone())
             .collect();
@@ -169,6 +250,8 @@ mod tests {
             [
                 "Open",
                 "Show in folder",
+                "Keep at the top",
+                "Leave out this folder",
                 "Unpin from Start",
                 "Copy the path"
             ]

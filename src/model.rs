@@ -24,11 +24,14 @@ const PREFS_REFRESH: Duration = Duration::from_millis(750);
 static NEXT_PREFS_TEMP: AtomicU64 = AtomicU64::new(0);
 
 mod actions;
+pub mod folders;
+use folders::{Folder, FolderEdit};
 mod loading;
 use loading::{Event, default_pins, stored_defaults};
 mod options;
 pub use options::{
     Appearance, BarSize, BatteryText, Grouping, HideBar, Launcher, SearchStyle, StartMark,
+    StartSize,
 };
 #[cfg(target_os = "linux")]
 pub use options::{LockNotes, NewWindows};
@@ -139,6 +142,8 @@ pub struct Model {
     pub apps: Vec<Entry>,
     pub places: Vec<Entry>,
     pub pins: Vec<Entry>,
+    /// Which pinned apps Start shows together.
+    pub(crate) folders: Arc<Vec<Folder>>,
     taskbar_pins: Option<Vec<Entry>>,
     pub files: Vec<Entry>,
     pub tasks: Vec<Task>,

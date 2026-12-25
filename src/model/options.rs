@@ -117,6 +117,11 @@ options! {
         meter_memory: bool = false,
         meter_graphics: bool = false,
         meter_network: bool = false,
+        /// Apps installed lately and files used last, in Start. Off, nothing
+        /// of it is read or kept.
+        show_recent: bool = true,
+        /// How much room Start takes. The launcher has its own size.
+        start_size: StartSize = StartSize::Normal,
         /// Keeps the bytes of each network and day.
         count_data: bool = true,
     }
@@ -130,6 +135,16 @@ pub enum NewWindows {
     /// Where it covers the least of the others.
     Room,
     Pointer,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum StartSize {
+    /// Search and pinned apps only.
+    Compact,
+    #[default]
+    Normal,
+    /// Covers the display.
+    Full,
 }
 
 /// What the Win key opens.

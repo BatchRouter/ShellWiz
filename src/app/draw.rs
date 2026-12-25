@@ -173,7 +173,13 @@ impl App {
             .check(self.mode.floating(), self.mode.background());
         if self.mode.floating() {
             let middle = self.model.appearance.launcher == model::Launcher::Middle;
-            let room = if middle { f32::INFINITY } else { PANEL_ROOM };
+            // A full screen Start needs the whole height as well.
+            let full = self.model.appearance.start_size == model::StartSize::Full;
+            let room = if middle || full {
+                f32::INFINITY
+            } else {
+                PANEL_ROOM
+            };
             self.host.make_room(room);
         }
         motion::follow(&ctx, self.verify || self.capture);

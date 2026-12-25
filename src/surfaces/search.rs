@@ -8,15 +8,20 @@ pub(super) use extra::{Extra, extra_button};
 #[cfg_attr(target_os = "linux", path = "../linux/search.rs")]
 #[cfg_attr(not(target_os = "linux"), path = "search/other.rs")]
 mod native;
+mod pinned;
 mod programs;
 mod quick;
+mod recent;
+pub(super) use recent::Recent;
+#[cfg(target_os = "linux")]
+pub(crate) use recent::forget as forget_recent;
 mod results;
 pub(super) use results::results;
 mod marks;
 mod state;
 pub(super) use marks::{drawn, glide};
 use marks::{mark, mark_id};
-pub(super) use state::State;
+pub(super) use state::{FolderTile, Shows, State};
 mod rank;
 pub(super) use rank::{MatchRank, SearchQuery};
 mod sources;
@@ -25,6 +30,10 @@ pub(super) use sources::{matching, settings_and_actions};
 
 /// The heading over the body while something is searched for.
 pub(super) const RESULTS: &str = "Search results";
+/// Results that somebody keeps at the top.
+pub(super) const KEPT: &str = "Kept at the top";
+/// The apps of an open folder.
+pub(super) const IN_FOLDER: &str = "In the folder";
 
 impl Surfaces {
     /// The search box. In the launcher it is as wide as the panel, with a line
@@ -121,7 +130,13 @@ impl Surfaces {
                 .return_key(None),
         );
         let clear_at = rect.right() - if launcher { 44.0 } else { 34.0 };
-        let clear = at(clear_at, rect.center().y - 14.0, 27.0, 28.0);
+        let high = size::hit(data.appearance, 28.0);
+        let clear = at(
+            clear_at + 27.0 - high,
+            rect.center().y - high / 2.0,
+            high,
+            high,
+        );
         let cleared = !self.query.is_empty()
             && icon_control(
                 ui,
@@ -218,6 +233,10 @@ pub(super) fn move_selection(
 #[derive(Clone, Copy)]
 pub(super) enum MenuItem<'a> {
     Entry(&'a Entry),
+    /// What was installed or used lately.
+    Recent(&'a Recent),
+    /// Pinned apps that are shown together.
+    Folder(&'a FolderTile),
     Task(&'a Task),
     /// The result of a sum or a conversion.
     Answer(&'a str),
@@ -236,6 +255,8 @@ impl MenuItem<'_> {
         let id = Id::new(group);
         match self {
             Self::Entry(entry) => id.with((&entry.path, &entry.label)),
+            Self::Recent(recent) => id.with(("recent", &recent.entry.path)),
+            Self::Folder(folder) => id.with(("folder", &folder.apps[0].path)),
             Self::Task(task) => id.with(("window", task.id, task.pid)),
             Self::Answer(answer) => id.with(("answer", answer)),
             Self::Command(command) => id.with(("command", command.id)),
@@ -248,10 +269,29 @@ impl MenuItem<'_> {
         }
     }
 
+    /// What can be done with it besides opening it.
+    pub(super) fn about(self) -> Option<Shows> {
+        if let Self::Entry(entry) = self {
+            return Some(Shows::Actions(entry.clone()));
+        }
+        let name = match self {
+            Self::Command(command) => command.title.to_owned(),
+            Self::Page(page) => page.title.to_owned(),
+            Self::Choice(choice) => format!("{} · {}", choice.place.title, choice.page.title),
+            _ => return None,
+        };
+        let action = self.action(false)?;
+        crate::learned::key(&action)?;
+        Some(Shows::Other { name, action })
+    }
+
     pub(super) fn action(self, pin: bool) -> Option<Action> {
         match (self, pin) {
             (Self::Entry(entry), false) => Some(Action::Launch(entry.clone())),
             (Self::Entry(entry), true) => Some(Action::Pin(entry.clone())),
+            (Self::Folder(_), _) => None,
+            (Self::Recent(recent), false) => Some(Action::Launch(recent.entry.clone())),
+            (Self::Recent(recent), true) => Some(Action::Pin(recent.entry.clone())),
             (Self::Task(task), false) => Some(Action::Task(task.id)),
             (Self::Answer(answer), false) => Some(Action::Copy(answer.to_owned())),
             (Self::Command(command), false) => Some(command.action.clone()),

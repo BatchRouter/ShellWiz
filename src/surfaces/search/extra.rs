@@ -11,6 +11,10 @@ pub(in crate::surfaces) enum Do {
     /// Shows other rows in place of these.
     Show(Shows),
     Open(Entry),
+    /// Takes an entry off the list of recent ones.
+    Forget(std::path::PathBuf),
+    Rule(crate::learned::rules::Change),
+    Folder(crate::model::folders::FolderEdit),
     Action(Action),
     Start {
         line: Vec<String>,

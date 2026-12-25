@@ -90,6 +90,8 @@ pub const OWN: &[Own] = &[
     own("meter_memory", "taskbar", "Memory meter"),
     own("meter_graphics", "taskbar", "Graphics meter"),
     own("meter_network", "taskbar", "Network meter"),
+    own("show_recent", "taskbar", "Show recent apps and files"),
+    own("start_size", "taskbar", "Start size").names(&[("Full", "Full screen")]),
     own("count_data", "network", "Count data used"),
     own("sunset_icons", "icons", "Icon style")
         .names(&[("true", "Wiz Sunset"), ("false", "System defaults")]),
