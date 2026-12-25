@@ -53,6 +53,7 @@ pub(crate) struct App {
     pub(crate) glance_at: Option<Rect>,
     pub(crate) app_menu: Option<surfaces::AppMenu>,
     /// Whether notifications popped up in the last frame.
+    #[cfg(target_os = "linux")]
     pub(crate) popped_up: bool,
     pub(crate) hover: hover::Hover,
     pub(crate) started: Instant,

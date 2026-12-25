@@ -1,6 +1,8 @@
 //! One frame: what has arrived is taken in, then everything is drawn.
 use super::*;
-use crate::{bar_edge::Dock, model::BarPosition};
+use crate::bar_edge::Dock;
+#[cfg(target_os = "linux")]
+use crate::model::BarPosition;
 
 impl App {
     fn desktop_area(&mut self, ui: &mut Ui, area: Rect) -> Option<Action> {
@@ -179,12 +181,14 @@ impl App {
             let middle = self.model.appearance.launcher == model::Launcher::Middle;
             // A full screen Start needs the whole height as well.
             let full = self.model.appearance.start_size == model::StartSize::Full;
-            #[cfg(target_os = "linux")]
-            let dock = Dock::of(&self.model.appearance);
             // Pop-ups belong in the lower corner of the screen, which the
             // window of a bar at the top or on the left does not reach.
-            let far = matches!(dock.edge, BarPosition::Top | BarPosition::Left);
-            let full = full || notices::tall_stack() || (self.popped_up && far);
+            #[cfg(target_os = "linux")]
+            let full = {
+                let edge = Dock::of(&self.model.appearance).edge;
+                let far = matches!(edge, BarPosition::Top | BarPosition::Left);
+                full || notices::tall_stack() || (self.popped_up && far)
+            };
             let room = if middle || full {
                 f32::INFINITY
             } else {
