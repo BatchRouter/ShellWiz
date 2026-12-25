@@ -28,14 +28,7 @@ impl Icons {
         if let Some(from) = self.band {
             if let Some(to) = ground.interact_pointer_pos().filter(|_| ground.dragged()) {
                 let band = Rect::from_two_pos(from, to);
-                let accent = colors().accent;
-                ui.painter().rect(
-                    band,
-                    3,
-                    accent.gamma_multiply(0.18),
-                    Stroke::new(1.0_f32, accent.gamma_multiply(0.8)),
-                    StrokeKind::Inside,
-                );
+                self.faded = Some(band);
                 self.selected = self
                     .items
                     .iter()
@@ -71,13 +64,39 @@ impl Icons {
                 );
                 pick(ui, "Open a terminal here", Act::Terminal);
             }
-            pick(ui, "Arrange the icons", Act::Arrange);
+            if !view::kept(&self.look) {
+                pick(ui, "Arrange the icons", Act::Arrange);
+            }
             self.own_entries(ui);
+            let chosen = self.view_menu(ui);
             ui.separator();
             let page = Action::SettingsPage("desktop");
             pick(ui, "Background and widgets", Act::Go(page));
             pick(ui, "Settings", Act::Go(Action::Settings));
+            acts.extend(chosen.map(Act::Choose));
         });
+    }
+
+    /// The selection box, which leaves softly once the button is let go.
+    pub(super) fn fade_band(&mut self, ui: &Ui) {
+        let speed = wiz_ui::motion::Speed::Large;
+        let shown = wiz_ui::motion::shown(ui.ctx(), "selection box", self.band.is_some(), speed);
+        if shown <= 0. {
+            if self.band.is_none() {
+                self.faded = None;
+            }
+            return;
+        }
+        if let Some(band) = self.faded {
+            let accent = colors().accent.gamma_multiply(shown);
+            ui.painter().rect(
+                band,
+                3,
+                accent.gamma_multiply(0.18),
+                Stroke::new(1.0_f32, accent.gamma_multiply(0.8)),
+                StrokeKind::Inside,
+            );
+        }
     }
 
     /// Shows what is being dragged and puts it down at the end.
@@ -89,6 +108,12 @@ impl Icons {
         pointer: Option<Pos2>,
         sunset: bool,
     ) {
+        let out = self.out.as_ref();
+        if out.is_some_and(|out| out.released() && out.outside()) {
+            // Over another app's window the files are that app's business.
+            (self.drag, self.out) = (None, None);
+            ui.ctx().request_repaint();
+        }
         let (Some(from), Some(at)) = (self.drag, pointer) else {
             return;
         };
@@ -104,7 +129,13 @@ impl Icons {
         if ui.input(|input| input.pointer.any_down()) {
             return;
         }
+        // The release came here although another window is under the pointer.
+        let outside = self.out.take().is_some_and(|out| out.outside());
         self.drag = None;
+        ui.ctx().request_repaint();
+        if outside {
+            return;
+        }
         let target = self.items.iter().zip(places).find(|(item, place)| {
             !self.selected.contains(&item.key())
                 && accepts(item)
@@ -128,6 +159,12 @@ impl Icons {
             }
             return;
         }
+        // Kept in order, the icons go back to their places.
+        if view::kept(&self.look) {
+            self.ease_from(ui, grid, places, offset);
+            return;
+        }
+        self.ease_from(ui, grid, places, offset);
         let moved: Vec<_> = self
             .items
             .iter()
@@ -146,6 +183,18 @@ impl Icons {
             self.cells.insert(key, cell);
         }
         self.save();
+    }
+
+    /// Lets the dropped icons travel from where they were let go.
+    fn ease_from(&self, ui: &Ui, grid: &Grid, places: &[Cell], offset: Vec2) {
+        for (item, &place) in self.items.iter().zip(places) {
+            let key = item.key();
+            if self.selected.contains(&key) {
+                let dropped = grid.rect(place).shrink(4.).translate(offset);
+                let at_once = wiz_ui::motion::Speed::None;
+                wiz_ui::motion::rect(ui.ctx(), ("desktop icon", &key), dropped, at_once);
+            }
+        }
     }
 
     pub(super) fn keys(&mut self, ui: &Ui, grid: &Grid, places: &[Cell], acts: &mut Vec<Act>) {
@@ -168,6 +217,9 @@ impl Icons {
             self.selected = self.items.iter().map(Item::key).collect();
         }
         if pressed(Key::Escape) {
+            if let Some(out) = self.out.take() {
+                out.cancel();
+            }
             self.selected.clear();
         }
         if pressed(Key::Delete) {

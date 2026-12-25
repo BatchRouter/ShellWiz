@@ -111,7 +111,7 @@ On Windows and macOS, other apps keep the header their system gives them.
 - The network icon shows neither the signal strength nor a cable
 - FileWiz has no progress for long copies and no view of the Trash
 - Light themes. Every Wiz theme is dark today
-- Dragging files out of the desktop into other apps
+- Dragging files out of the desktop into other apps on Wayland. On X11 they are copied, and nothing leaves the desktop
 - Keeping KeyWiz shortcuts after ShellWiz is closed
 
 Lock, sleep, restart and shut down have not been tried on a real sign-in. The same goes for changes on real printers, firewalls, backups and accounts, several displays, NVIDIA cards, docks and waking from sleep. The settings pages were tested with made-up services in the test box.
@@ -161,6 +161,9 @@ How the parts fit:
 - `wiz-windows -- shellwiz --session` is the session. The window manager starts the shell and starts it again when it stops. Open apps stay.
 - `window-manager/src/messages.rs` lists everything the two say to each other. The shell reads the same file. The socket is in `XDG_RUNTIME_DIR`, which only the signed-in user can open.
 - **Settings → Windows & workspaces** decides what a double, middle or right click on a header does, whether the pointer picks the window, which key drags a window from anywhere (the right button changes its size), how close windows stick to each other, and where new ones open. Only choices that this window manager follows are shown.
+- **Always open like this** in the menu of a window or of an app in the taskbar keeps its place, size, display, workspace and look for the next time the app opens. **Forget how it opens** takes that back.
+- **Save the open windows as a set** in search, or **Settings → Windows & workspaces**, keeps which windows are open and where. Choosing the set in search moves the windows that are open and starts the apps that are not. Workspaces are kept on every Linux desktop that has them. See-through windows and staying on top are kept only with our own window manager.
+- A question or a dialog opens over the window it belongs to.
 - Shortcuts come from **Settings → Shortcuts**. The shell reads them and tells the window manager, which hands every press back. Special keys for volume, brightness and music work without being chosen, and a small bar shows what they changed. While the screen is locked, only those keys and the power button work. The power button asks first, unless **Settings → Power & sleep** says otherwise.
 - `wiz-windows --window 1280x800` runs it in a window, for trying a change.
 - Other shells and tools can use the usual protocols for window lists and screenshots.

@@ -3,7 +3,7 @@
 use super::{
     native,
     picture::Picture,
-    window::{self, close, pressed},
+    window::{self, HEADER, close, pressed},
 };
 use eframe::egui::{self, Color32, Key, Modifiers, Rect, pos2, vec2};
 
@@ -19,8 +19,8 @@ pub fn run(picture: Picture) -> Result<(), String> {
     let viewport = egui::ViewportBuilder::default()
         .with_title("Kept picture")
         .with_app_id(native::KEPT)
-        .with_inner_size(size * fit(size, vec2(720., 520.)))
-        .with_min_inner_size([80., 60.])
+        .with_inner_size(size * fit(size, vec2(720., 520.)) + vec2(0., HEADER))
+        .with_min_inner_size([240., 60. + HEADER])
         .with_always_on_top();
     window::open("Kept picture", viewport, false, |_| {
         Box::new(Kept {

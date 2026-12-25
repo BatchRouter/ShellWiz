@@ -14,7 +14,7 @@ gone() { ! xwininfo -name "$1" >/dev/null 2>&1; }
 "$XT" drag 100 100 520 380 hold "$T/shots-02-drag.png"; sleep 2; picture 03-editor
 read -r x y w h <<<"$(window Screenshot)"; echo "editor at $x $y $w $h"
 # Draw: a box, an arrow, the pen, text, a covered and a blurred part.
-cx=$((x + w / 2)) cy=$((y + h / 2 + 20))
+cx=$((x + w / 2)) cy=$((y + h / 2 + 46))
 "$XT" key b drag $((cx - 190)) $((cy - 110)) $((cx - 60)) $((cy - 40))
 "$XT" key a drag $((cx + 60)) $((cy - 100)) $((cx - 20)) $((cy - 20))
 "$XT" key p drag $((cx + 80)) $((cy - 40)) $((cx + 180)) $((cy - 90))
@@ -60,6 +60,10 @@ check "$(gone Screenshot && echo closed)" closed "Escape leaves the editor"
 check "$(gone Screenshot && echo closed)" closed "closed right after copying"
 python3 -I "$S/pages/clipboard.py" image/png "$T/clipboard3.png"
 check "$(python3 -I -c 'import struct,sys;print(*struct.unpack(">II",open(sys.argv[1],"rb").read()[16:24]))' "$T/clipboard3.png")" "300 237" "the clicked window was taken"
+
+# Chosen in Start, which is not in the picture.
+"$XT" key Super_L sleep 1.5 type "screenshot of the screen" sleep 1.5 key Return sleep 3; picture 22-from-start
+"$XT" key Escape sleep .5
 
 "$BIN" --do pick-color; sleep 2.5
 "$XT" move 200 150 sleep .5; picture 18-magnifier

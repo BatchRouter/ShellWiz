@@ -22,6 +22,26 @@ pub enum Command {
     Restore,
 }
 
+/// How a window opens, and where. What is not given stays as usual.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Manner {
+    /// Counted from 0.
+    pub workspace: Option<usize>,
+    /// On all workspaces.
+    pub everywhere: bool,
+    /// The plug of a display, for example "DP-1".
+    pub display: Option<String>,
+    /// Its place with the header, counted from the corner of the display.
+    pub area: Option<Bounds>,
+    pub part: Option<Command>,
+    pub maximized: bool,
+    pub minimized: bool,
+    pub on_top: bool,
+    /// In percent.
+    pub solid: Option<u8>,
+}
+
 /// The choices in the snap picker, in reading order.
 pub const OPTIONS: [(Command, &str); 13] = [
     (Command::Left, "Left half"),

@@ -13,7 +13,7 @@ use smithay::{
         calloop::{LoopHandle, RegistrationToken},
         wayland_server::{DisplayHandle, Resource, protocol::wl_surface::WlSurface},
     },
-    utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size},
+    utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER},
     wayland::{
         compositor::CompositorState,
         output::OutputManagerState,
@@ -46,6 +46,7 @@ use crate::{
     link::Link,
     list::List,
     login::Login,
+    manners::Manners,
     messages::Role,
     monitors::Monitor,
     motion::Motion,
@@ -116,6 +117,7 @@ pub struct State {
     dresses: HashMap<(u32, String), Dress>,
     pub moving: Moving,
     pub chosen: Chosen,
+    pub manners: Manners,
 
     /// Where the dragged window goes when it is let go.
     pub hint: Option<Hint>,
@@ -196,6 +198,7 @@ impl State {
             dresses: HashMap::new(),
             moving: Moving::default(),
             chosen: Chosen::default(),
+            manners: Manners::default(),
 
             hint: None,
             put_aside: Vec::new(),
@@ -241,54 +244,6 @@ impl State {
         managed.pid = self.pid_of(&managed.window);
         managed.workspace = Some(self.workspace);
         self.windows.push(managed);
-    }
-
-    /// Gives a new window its place once its size is known.
-    pub fn place(&mut self, index: usize, size: Size<i32, Logical>) {
-        self.put_on(index);
-        if self.windows[index].role != Role::App {
-            self.show_part(index, size);
-            return;
-        }
-        let free = self.free(self.monitor_at(self.pointer));
-        let large = self.windows[index].mode != Mode::Normal;
-        // A large one opens large and has no other size to return to yet.
-        let size = if large {
-            (free.size.w * 2 / 3, free.size.h * 2 / 3).into()
-        } else {
-            size
-        };
-        let area = Area::new(self.opens_at(free, size), size);
-        let managed = &mut self.windows[index];
-        managed.placed = true;
-        if !large {
-            managed.area = area;
-            if let Some(surface) = managed.window.x11_surface() {
-                let _ = surface.configure(managed.area);
-            }
-        } else {
-            managed.before = Some(area);
-            self.show_as(index, self.windows[index].mode);
-            let size = size_of(&self.windows[index]);
-            self.windows[index].drawn(size);
-        }
-        let managed = &mut self.windows[index];
-        managed.motion = Some(Motion::open(Instant::now(), managed.outer()));
-        let window = managed.window.clone();
-        self.activate(Some(window));
-        self.dirty = true;
-    }
-
-    /// Shows a bar, a panel or the desktop. The shell says where it goes.
-    fn show_part(&mut self, index: usize, size: Size<i32, Logical>) {
-        let managed = &mut self.windows[index];
-        managed.placed = true;
-        managed.drawn(size);
-        if managed.role == Role::Panel {
-            let window = managed.window.clone();
-            self.activate(Some(window));
-        }
-        self.refit();
     }
 
     /// Brings a window to the front and gives it the keyboard.
@@ -518,6 +473,10 @@ impl State {
     }
 
     /// Gives a window of the shell its role and place.
+    pub fn has_dress(&self, pid: u32, title: String) -> bool {
+        self.dresses.contains_key(&(pid, title))
+    }
+
     pub fn put_on(&mut self, index: usize) {
         let managed = &mut self.windows[index];
         let Some(dress) = self.dresses.get(&(managed.pid, managed.names().0)).copied() else {
@@ -709,10 +668,6 @@ fn tell_where(managed: &Managed, monitor: &Monitor) {
         let seen = Rectangle::new(place, monitor.area.size);
         output_update(&monitor.output, on(place, seen), popup.wl_surface());
     }
-}
-
-fn size_of(managed: &Managed) -> Size<i32, Logical> {
-    managed.window.geometry().size
 }
 
 #[derive(Default)]

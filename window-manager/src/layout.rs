@@ -250,6 +250,21 @@ pub fn open_at(free: Area, size: Size<i32, Logical>, others: usize) -> Point<i32
         .into()
 }
 
+/// The same window on this part of the screen, smaller if it has to be.
+pub fn inside(window: Area, free: Area) -> Area {
+    let size: Size<i32, Logical> = (
+        window.size.w.min(free.size.w),
+        window.size.h.min(free.size.h),
+    )
+        .into();
+    let last = free.loc + (free.size - size).to_point();
+    let at = (
+        window.loc.x.clamp(free.loc.x, last.x),
+        window.loc.y.clamp(free.loc.y, last.y),
+    );
+    Area::new(at.into(), size)
+}
+
 /// Where a new window opens with its middle at the pointer.
 pub fn open_around(
     free: Area,

@@ -4,7 +4,7 @@ use super::{
     marks::{Mark, RED, Tool},
     picture::Picture,
     save,
-    window::{self, close, pressed},
+    window::{self, HEADER, close, pressed},
 };
 use eframe::egui::{self, Color32, Key, Modifiers, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 use std::{
@@ -29,11 +29,11 @@ const TOOLS: [(Tool, Key, &str); 6] = [
 pub fn run(picture: Picture) -> Result<(), String> {
     let scale = crate::native::dpi();
     let size = vec2(picture.size[0] as f32, picture.size[1] as f32) / scale;
-    let size = (size + vec2(32., 110.)).clamp(vec2(1080., 420.), vec2(1180., 760.));
+    let size = (size + vec2(32., 110.)).clamp(vec2(1000., 420.), vec2(1180., 760.));
     let viewport = egui::ViewportBuilder::default()
         .with_title("Screenshot")
-        .with_inner_size(size)
-        .with_min_inner_size([620., 360.]);
+        .with_inner_size(size + vec2(0., HEADER))
+        .with_min_inner_size([620., 360. + HEADER]);
     window::open("Screenshot", viewport, false, |_| {
         Box::new(Editor::new(picture))
     })
@@ -206,9 +206,6 @@ impl Editor {
                 .clicked()
             {
                 self.keep(&ctx);
-            }
-            if ui.add(Button::quiet(Icon::Close, "Close")).clicked() {
-                close(&ctx);
             }
         });
         self.question(ui);

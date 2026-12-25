@@ -166,7 +166,7 @@ mod tests {
     use super::*;
 
     fn stripes() -> Picture {
-        let pixel = |n: usize| if n % 2 == 0 { 0 } else { 200 };
+        let pixel = |n: usize| if n.is_multiple_of(2) { 0 } else { 200 };
         let pixels = (0..64 * 64).flat_map(|n| [pixel(n), pixel(n), pixel(n), 255]);
         Picture::new([64, 64], pixels.collect()).unwrap()
     }

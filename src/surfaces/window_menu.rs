@@ -2,10 +2,15 @@
 use eframe::egui::{
     self, Align2, Key, Modifiers, Pos2, Rect, Stroke, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use wiz_ui::{Icon, fonts};
 
 use super::{at, clipped_text, colors, control, icon, panel, row_background};
-use crate::{layouts, snap, snap_picker, tasks::ops::Op};
+use crate::{
+    layouts, snap, snap_picker,
+    tasks::ops::Op,
+    window_sets::{FORGET, KEEP},
+};
 
 /// The name of the window it is drawn in. The window manager finds it by that.
 pub(crate) const TITLE: &str = "Window menu";
@@ -30,6 +35,9 @@ pub(crate) struct State {
     /// `None` when it is on all workspaces.
     pub workspace: Option<usize>,
     pub workspaces: usize,
+    /// Whether all windows of its app open like one of them. `None` when it has
+    /// no app of its own.
+    pub kept: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +48,8 @@ pub(crate) enum Wish {
     Solid(u8),
     /// `None` keeps it on all workspaces.
     MoveTo(Option<usize>),
+    /// New windows of its app open like it, or as usual again.
+    Keep(bool),
     Dismiss,
 }
 
@@ -53,16 +63,21 @@ pub(crate) struct WindowMenu {
     place: Option<Rect>,
     /// Whether it had the keyboard already.
     pub shown: bool,
+    /// Every menu has a window of its own. In the one of the last menu it would
+    /// look as if the keyboard had been there and gone.
+    pub window: egui::ViewportId,
 }
 
 impl WindowMenu {
     pub fn new(id: isize, from: Pos2, short: bool) -> Self {
+        static COUNT: AtomicU64 = AtomicU64::new(0);
         Self {
             id,
             from,
             short,
             place: None,
             shown: false,
+            window: egui::ViewportId::from_hash_of((TITLE, COUNT.fetch_add(1, Relaxed))),
         }
     }
 
@@ -249,6 +264,12 @@ fn rows(state: State) -> Vec<(String, Icon, Wish)> {
             rows.push((label, Icon::Grid, Wish::MoveTo(None)));
         }
     }
+    if let Some(kept) = state.kept {
+        rows.push((KEEP.to_owned(), Icon::Open, Wish::Keep(true)));
+        if kept {
+            rows.push((FORGET.to_owned(), Icon::Close, Wish::Keep(false)));
+        }
+    }
     let close = Wish::Window(Op::Close);
     rows.push(("Close".to_owned(), Icon::Close, close));
     rows
@@ -283,6 +304,7 @@ mod tests {
         solid: 100,
         workspace: Some(0),
         workspaces: 1,
+        kept: None,
     };
 
     fn names(state: State) -> Vec<String> {
@@ -308,6 +330,13 @@ mod tests {
         assert_eq!(rows[3].2, Wish::MoveTo(Some(0)));
         assert_eq!(rows[4].2, Wish::MoveTo(Some(2)));
         assert_eq!(rows[5].2, Wish::MoveTo(None));
+        let mut kept = State {
+            kept: Some(false),
+            ..STATE
+        };
+        assert!(!names(kept).iter().any(|name| name == FORGET));
+        kept.kept = Some(true);
+        assert_eq!(names(kept)[3..], [KEEP, FORGET, "Close"]);
         let everywhere = State {
             workspace: None,
             workspaces: 2,

@@ -4,6 +4,9 @@ use super::native;
 use eframe::egui;
 use std::time::Duration;
 
+/// The header with its line.
+pub const HEADER: f32 = wiz_ui::header::HEIGHT + 1.;
+
 /// Opens one window and runs it until it is closed. `covering` is for one over
 /// the whole screen.
 pub fn open(
@@ -12,6 +15,12 @@ pub fn open(
     covering: bool,
     app: impl FnOnce(&eframe::CreationContext<'_>) -> Box<dyn eframe::App>,
 ) -> Result<(), String> {
+    // Every window of ours has the same header, whatever the desktop.
+    let viewport = if covering {
+        viewport
+    } else {
+        wiz_ui::frameless(viewport).with_icon(crate::art::icon())
+    };
     let options = eframe::NativeOptions {
         viewport,
         centered: false,
@@ -31,6 +40,7 @@ pub fn open(
             Ok(Box::new(Focused {
                 window: shellwiz::native::hwnd(cc),
                 covering,
+                title,
                 frames: 0,
                 inner: app(cc),
             }))
@@ -44,6 +54,7 @@ pub fn open(
 struct Focused {
     window: isize,
     covering: bool,
+    title: &'static str,
     frames: u8,
     inner: Box<dyn eframe::App>,
 }
@@ -57,7 +68,16 @@ impl eframe::App for Focused {
             }
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
-        self.inner.ui(ui, frame);
+        if self.covering {
+            self.inner.ui(ui, frame);
+            return;
+        }
+        let mut room = ui.max_rect();
+        let header = wiz_ui::Header::new(wiz_ui::Product::ShellWiz).title(self.title);
+        header.window().show_inside(ui, |_| {});
+        room.min.y += HEADER;
+        self.inner
+            .ui(&mut crate::region(ui, room, "content"), frame);
     }
 }
 
@@ -97,7 +117,7 @@ pub fn notice(sentence: &str) {
     }
     let viewport = egui::ViewportBuilder::default()
         .with_title("Screenshot")
-        .with_inner_size([420., 130.])
+        .with_inner_size([420., 130. + HEADER])
         .with_resizable(false);
     let text = sentence.to_owned();
     if let Err(error) = open("Screenshot", viewport, false, |_| Box::new(Notice(text))) {
