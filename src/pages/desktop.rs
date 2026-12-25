@@ -79,7 +79,7 @@ fn desktop_choices(ui: &mut Ui, m: &mut Model) {
         settings_card(ui, "Icons and widgets", None, |ui| {
             switch_row(ui, "Show them on the desktop", &mut look.own_desktop);
             if !look.own_desktop {
-                ui.weak("The desktop that came with this system is in use.");
+                ui.weak("The desktop that came with this system is in use. It shows a picture, but no plain color, folder in turn or picture for each display.");
             }
         });
         if !look.own_desktop {

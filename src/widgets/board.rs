@@ -101,7 +101,9 @@ impl Board {
         model: &Model,
         disks: &[Disk],
     ) -> (Option<Action>, Vec<Rect>) {
-        native::follow(ui.ctx());
+        if self.stored.is_none() {
+            native::forget_requests();
+        }
         if native::asked() {
             self.editing = true;
         }
