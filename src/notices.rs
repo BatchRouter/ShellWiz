@@ -10,7 +10,9 @@ mod server;
 #[cfg(target_os = "linux")]
 pub use {
     cards::banners,
-    server::{Quiet, change_quiet, plain, problem, quiet_choices, serving, start},
+    server::{
+        Arrived, Quiet, change_quiet, order, plain, problem, quiet_choices, serving, since, start,
+    },
 };
 
 #[cfg(windows)]

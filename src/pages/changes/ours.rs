@@ -114,6 +114,9 @@ pub const OWN: &[Own] = &[
         "Offer the other windows for the free side",
     ),
     own(LOCK, "lock_screen", "Lock with the new lock screen"),
+    own("lock_song", "lock_screen", "Show the music that plays"),
+    own("lock_notes", "lock_screen", "Notifications while locked")
+        .names(&[("Apps", "Only the app"), ("Text", "App and text")]),
     own("learn_from_use", "privacy", "Learn from what I choose"),
     own(FILE_RESULTS, "shortcuts", "File results in search"),
 ];
