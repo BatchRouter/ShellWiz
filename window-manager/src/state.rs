@@ -9,10 +9,11 @@ use smithay::{
         calloop::LoopHandle,
         wayland_server::{DisplayHandle, Resource, protocol::wl_surface::WlSurface},
     },
-    utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Size},
+    utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size},
     wayland::{
         compositor::CompositorState,
         output::OutputManagerState,
+        seat::WaylandFocus,
         selection::{data_device::DataDeviceState, primary_selection::PrimarySelectionState},
         shell::{
             wlr_layer::WlrLayerShellState,
@@ -620,17 +621,36 @@ impl State {
         if self.windows.len() != count {
             self.focus_next();
         }
-        for (managed, monitor) in self
-            .windows
-            .iter()
-            .flat_map(|managed| self.monitors.iter().map(move |monitor| (managed, monitor)))
-        {
-            let seen = managed.visible().then_some(managed.area);
-            let here = seen.and_then(|area| area.intersection(monitor.area));
-            managed
-                .window
-                .with_surfaces(|surface, _| output_update(&monitor.output, here, surface));
+        for managed in &self.windows {
+            for monitor in &self.monitors {
+                tell_where(managed, monitor);
+            }
         }
+    }
+}
+
+/// Tells an app which of its surfaces are on this display.
+///
+/// `output_update` goes through a surface and all below it by itself. It must
+/// not be called from `Window::with_surfaces`, which holds the same locks.
+fn tell_where(managed: &Managed, monitor: &Monitor) {
+    let Some(surface) = managed.window.wl_surface() else {
+        return;
+    };
+    let on = |place: Point<i32, Logical>, seen: Rectangle<i32, Logical>| {
+        let part = seen
+            .intersection(monitor.area)
+            .filter(|_| managed.visible());
+        part.map(|part| Rectangle::new(part.loc - place, part.size))
+    };
+    let area = managed.area;
+    let place = area.loc - managed.window.geometry().loc;
+    output_update(&monitor.output, on(place, area), &surface);
+    for (popup, offset) in PopupManager::popups_for_surface(&surface) {
+        // A menu may reach out of its window, so its own surface counts.
+        let place = area.loc + offset - popup.geometry().loc;
+        let seen = Rectangle::new(place, monitor.area.size);
+        output_update(&monitor.output, on(place, seen), popup.wl_surface());
     }
 }
 

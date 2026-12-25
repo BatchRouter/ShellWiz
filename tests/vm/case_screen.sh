@@ -10,6 +10,6 @@ sleep 12
 ready app
 # Whether the system hears the mouse and the keyboard at all.
 for device in /dev/input/event*; do
-    (echo "$device heard $(timeout 12 cat "$device" | wc -c)") &
+    (echo "$device heard $(timeout 6 cat "$device" | wc -c)") &
 done
 wait %1
