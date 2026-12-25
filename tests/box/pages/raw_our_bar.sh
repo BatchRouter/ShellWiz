@@ -27,7 +27,10 @@ begin plain ""
 finish
 begin hides '"hide_bar": "Covered"'
 picture 3-free
-"$XT" dclick 640 143 sleep 1.5; picture 4-maximized
+WIZ_WINDOWS=$(sed -n 's/^WIZ_WINDOWS=//p' "$T/$log")
+export WIZ_WINDOWS
+# shellcheck disable=SC2046
+"$XT" dclick $("$S/desk.py" at Terminal header) sleep 1.5; picture 4-maximized
 "$XT" move 700 899 sleep 1; picture 5-at-the-edge
 "$XT" move 700 300 sleep 1.2; picture 6-gone-again
 "$XT" key Super_L sleep 1; picture 7-start-over-it

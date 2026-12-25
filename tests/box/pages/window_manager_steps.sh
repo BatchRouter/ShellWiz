@@ -28,9 +28,10 @@ desk list
     "$XT" dclick $(at $name header) sleep .4; desk is $name free
     "$XT" click $(at $name minimize) sleep .4; desk is $name minimized
     picture 9-minimized
+    # The calculator covers the small window, so it goes first.
+    "$XT" click $(at calc close) sleep .8; desk is calc gone
     "$XT" click $(at xeyes header) sleep .3; desk is xeyes active
     "$XT" key Alt_L+F4 sleep .5; desk is xeyes gone
-    "$XT" click $(at calc close) sleep .8; desk is calc gone
     picture 10-closed
 }
 desk list

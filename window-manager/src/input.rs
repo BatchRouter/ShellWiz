@@ -496,7 +496,7 @@ impl State {
             return;
         }
         let mut start = managed.area;
-        if managed.mode == Mode::Maximized || managed.part.is_some() {
+        if managed.mode == Mode::Maximized || managed.before.is_some() {
             // The window gets its old size back and stays under the pointer.
             let old = managed.before.unwrap_or(start);
             let part = (self.pointer.x - f64::from(start.loc.x)) / f64::from(start.size.w.max(1));
