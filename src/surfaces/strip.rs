@@ -179,7 +179,8 @@ pub(super) fn bar_app(
         return None;
     }
     let real = rect;
-    let rect = rect.translate(vec2(look.shift, 0.0));
+    let dock = Dock::of(&data.appearance);
+    let rect = rect.translate(dock.way(look.shift));
     let mut painter = ui.painter().clone();
     painter.multiply_opacity(look.shown);
     let painter = &painter;
@@ -220,7 +221,11 @@ pub(super) fn bar_app(
     }
     focus_ring(painter, rect, &response);
     let icon = data.appearance.bar_size.measures().icon;
-    let (center, named) = names::icon_place(rect, icon, app.only.is_some());
+    let (center, named) = {
+        // A column has no room for names.
+        let named = app.only.is_some() && !dock.vertical();
+        names::icon_place(rect, icon, named, dock.out())
+    };
     let held = response.is_pointer_button_down_on();
     let press = motion::number(
         ui.ctx(),
@@ -250,10 +255,10 @@ pub(super) fn bar_app(
         names::name(&lit, rect, icon, &window.title);
     }
     if let Some(part) = badge.progress {
-        badges::paint_progress(painter, rect, part);
+        badges::paint_progress(painter, rect, part, dock);
     } else if !app.windows.is_empty() {
         let multiple = app.only.is_none() && app.windows.len() > 1;
-        running_indicator(painter, rect, response.id, active, multiple);
+        running_indicator(painter, rect, response.id, active, multiple, dock);
     }
     if let Some(count) = badge.count {
         badges::paint_count(painter, square(center, icon), count);
@@ -261,7 +266,7 @@ pub(super) fn bar_app(
     if let Some(number) = app.number {
         names::badge(painter, square(center, icon), number);
     }
-    let anchor = real.intersect(ui.clip_rect()).center().x;
+    let anchor = dock.along(real.intersect(ui.clip_rect()).center());
     let target = app.only.map(|window| (window.id, window.pid));
     if moves.drag.moving() {
         return None;
@@ -302,7 +307,7 @@ pub(super) fn bar_app(
     }
     let alone = !player && (app.only.is_some() || app.windows.len() <= 1);
     let response = if data.panel == Panel::Closed && alone && !look.lifted {
-        response.on_hover_text(window.map_or(label, |task| task.title.as_str()))
+        dock.tip(response, window.map_or(label, |task| task.title.as_str()))
     } else {
         response
     };
@@ -336,7 +341,14 @@ fn middle_click(app: &BarApp<'_>, data: &View<'_>) -> Option<Action> {
     }
 }
 
-fn running_indicator(painter: &Painter, rect: Rect, id: Id, active: bool, multiple: bool) {
+fn running_indicator(
+    painter: &Painter,
+    rect: Rect,
+    id: Id,
+    active: bool,
+    multiple: bool,
+    dock: Dock,
+) {
     let width = if active {
         17.0
     } else if multiple {
@@ -352,22 +364,11 @@ fn running_indicator(painter: &Painter, rect: Rect, id: Id, active: bool, multip
     } else {
         colors().muted
     };
-    painter.rect_filled(
-        at(
-            rect.center().x - width * 0.5,
-            rect.bottom() - 3.0,
-            width,
-            2.0,
-        ),
-        1.0,
-        color,
-    );
+    let middle = dock.along(rect.center());
+    painter.rect_filled(dock.line(rect, middle, width, 1.0, 2.0), 1.0, color);
     if multiple {
-        painter.circle_filled(
-            pos2(rect.center().x + width * 0.5 + 3.5, rect.bottom() - 2.0),
-            1.0,
-            colors().accent,
-        );
+        let dot = dock.line(rect, middle + width * 0.5 + 3.5, 2.0, 1.0, 2.0);
+        painter.circle_filled(dot.center(), 1.0, colors().accent);
     }
 }
 

@@ -11,6 +11,7 @@ use super::{
     Action, BarApp, Task, View, at, bar_apps, clipped_text, colors, control, icon_control, panel,
     row_background, task_icon,
 };
+use crate::bar_edge::Dock;
 use crate::{
     native,
     panels::players::{Command, Player, Players},
@@ -88,18 +89,16 @@ impl Previews {
         });
         let player = if player { PLAYER_HEIGHT } else { 0.0 };
         let count = app.map_or(1, |app| app.windows.len());
+        let dock = Dock::of(&data.appearance);
+        let room = dock.room(bounds, bar, GAP);
         let margin = INSET.min(bounds.width() * 0.25);
-        let available = (bounds.width() - 2.0 * margin).max(0.0);
+        let available = (room.width() - 2.0 * margin).max(0.0);
         let columns = columns(available, count);
         let width = available.min(2.0 * INSET + row_width(columns, CARD_WIDTH));
-        let bottom = (bar.top() - GAP).clamp(bounds.top(), bounds.bottom());
         let pager = if count > columns { PAGER_HEIGHT } else { 0.0 };
-        let height = (CARD_HEIGHT + 2.0 * INSET + pager + player)
-            .min((bottom - bounds.top() - INSET).max(0.0));
-        let min_left = bounds.left() + margin;
-        let max_left = (bounds.right() - margin - width).max(min_left);
-        let left = (self.center_x - width * 0.5).clamp(min_left, max_left);
-        at(left, bottom - height, width, height)
+        let height =
+            (CARD_HEIGHT + 2.0 * INSET + pager + player).min((room.height() - INSET).max(0.0));
+        dock.against(room, vec2(width, height), self.center_x, margin)
     }
 
     pub fn show(&mut self, ui: &mut Ui, data: &View<'_>, destination: isize) -> Option<Action> {

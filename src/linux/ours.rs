@@ -20,7 +20,7 @@ use std::{
 #[path = "../../window-manager/src/messages.rs"]
 pub mod messages;
 use messages::{Arranged, News, Refused, SOCKET};
-pub use messages::{Ask, Desk, Key, Role, Spot};
+pub use messages::{Ask, Desk, Key, Role, Side, Spot};
 
 /// Hears the ID of a shortcut, or nothing for the Super key.
 pub static PRESSED: OnceLock<fn(Option<i32>)> = OnceLock::new();

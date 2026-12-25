@@ -35,6 +35,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/case_keep.sh` | Turns Wi-Fi off and swaps the mouse buttons, and lets the old values come back, also with Settings closed |
 | `pages/raw_keys.sh` | Presses volume, brightness and other special keys and shortcuts in our own session, also while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
 | `pages/raw_habits.sh` | Follows the settings for windows in our own session: clicks on a header, dragging with a key held, the window under the pointer, snapping, and where new windows open |
+| `pages/raw_edges*.sh` | The taskbar on every edge, full width and floating, with its panels and large windows, hidden at a side, and in our own session. They print `WRONG` when the room that is kept is not right |
 | `pages/raw_alerts_*.sh` | Pop-ups that slide, stack and are swiped away, the signs for drives and things in use, and the calendar with week numbers and cities |
 | `pages/raw_shots_x11.sh` | Takes, draws on, saves, copies and keeps screenshots on X11, and picks a color |
 | `pages/raw_shots_session.sh` | The same with the Print keys in our own session, and nothing while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |

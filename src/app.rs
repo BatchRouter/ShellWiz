@@ -1,5 +1,7 @@
 //! The running program: its parts and where its panels go on the screen.
 use super::*;
+use crate::bar_edge::Dock;
+use eframe::egui::Align;
 
 mod actions;
 mod background;
@@ -50,6 +52,9 @@ pub(crate) struct App {
     #[cfg(target_os = "linux")]
     pub(crate) glance_at: Option<Rect>,
     pub(crate) app_menu: Option<surfaces::AppMenu>,
+    /// Whether notifications popped up in the last frame.
+    #[cfg(target_os = "linux")]
+    pub(crate) popped_up: bool,
     pub(crate) hover: hover::Hover,
     pub(crate) started: Instant,
     pub(crate) ready: bool,
@@ -85,11 +90,8 @@ fn at_the_tray(panel: Panel) -> bool {
     }
 }
 
-pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
-    let bar = Rect::from_min_max(
-        pos2(r.left(), (r.bottom() - bar_h()).max(r.top())),
-        r.right_bottom(),
-    );
+/// Where a panel is that opens from `bar`.
+pub(super) fn layout(r: Rect, bar: Rect, dock: Dock, panel: Panel, left: bool) -> Rect {
     let (width, height) = match panel {
         Panel::Quick => (355f32, 580f32),
         Panel::Mixer | Panel::Network => (412., 576.),
@@ -105,11 +107,7 @@ pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
         Panel::Snap => snap_picker::SIZE,
         _ => (MENU_W, MENU_H),
     };
-    let size = vec2(
-        width.min(r.width() - 24.),
-        height.min(bar.top() - r.top() - 20.),
-    );
-    let x = if matches!(
+    let align = if matches!(
         panel,
         Panel::Calendar
             | Panel::Quick
@@ -120,24 +118,23 @@ pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
             | Panel::Network
     ) || at_the_tray(panel)
     {
-        r.right() - size.x - 12.
+        Align::Max
     } else if left {
-        r.left() + 12.
+        Align::Min
     } else {
-        (r.center().x - size.x / 2.).round()
+        Align::Center
     };
-    let popup = Rect::from_min_size(pos2(x, bar.top() - 10. - size.y), size);
-    (bar, popup)
+    dock.panel(r, bar, vec2(width, height), align)
 }
 
 /// The launcher. Its top stays where it is while the results change.
-pub(super) fn launcher_layout(r: Rect, bar: Rect, height: f32) -> Rect {
-    let room = (bar.top() - r.top()).max(0.);
-    let above = (room * 0.18).round();
+pub(super) fn launcher_layout(r: Rect, bar: Rect, dock: Dock, height: f32) -> Rect {
+    let free = dock.room(r, bar, 0.0);
+    let above = (free.height() * 0.18).round();
     let size = vec2(
-        surfaces::LAUNCHER_W.min(r.width() - 24.),
-        height.min(room - above - 20.).max(0.),
+        surfaces::LAUNCHER_W.min(free.width() - 24.),
+        height.min(free.height() - above - 20.).max(0.),
     );
-    let left = (r.center().x - size.x / 2.).round();
-    Rect::from_min_size(pos2(left, r.top() + above), size)
+    let left = (free.center().x - size.x / 2.).round();
+    Rect::from_min_size(pos2(left, free.top() + above), size)
 }

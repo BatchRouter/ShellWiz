@@ -140,8 +140,8 @@ fn pulse(since: f64) -> f32 {
 
 /// How far something in the bar still is from `x`. A bar of another size starts
 /// anew, because then everything has another place.
-pub(super) fn slide(context: &Context, name: &str, surface: Rect, x: f32) -> f32 {
-    let id = ("bar", name, surface.width().to_bits());
+pub(super) fn slide(context: &Context, name: &str, length: f32, x: f32) -> f32 {
+    let id = ("bar", name, length.to_bits());
     motion::number(context, id, x, Speed::Large) - x
 }
 
@@ -243,7 +243,8 @@ mod tests {
                 pointer: Some(pos2(x, 20.0)),
                 down: true,
                 escape,
-                top: 0.0,
+                bar: Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 48.0)),
+                dock: Default::default(),
             };
             moves
                 .drag
