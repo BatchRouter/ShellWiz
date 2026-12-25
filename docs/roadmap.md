@@ -37,6 +37,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
 | M-04 | Done. A settings page comes in from the side it is on in the list. The case `page_motion` films it |
 | M-05 | Done for "More options" and the questions on settings pages |
+| C-05 | Done on Linux where `ubuntu-drivers` is there. The Updates page shows the driver each device runs with, installs another one and goes back to the one of the system. Not tried on a computer with a graphics card that needs one |
 | C-19 | Done on Linux. Displays in our own window manager, addresses, touchpad, main button and the layout in use come back after 15 seconds. Wi-Fi, airplane mode and the firewall only do so for someone who uses the computer from another one, because anyone else can switch them back. Not tried with real displays or from another computer |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |

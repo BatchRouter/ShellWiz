@@ -1,4 +1,9 @@
 #!/bin/bash
 echo "apt-get $*" >> "$CALLS"
-[ "$1" = -s ] && printf 'Inst linux-modules-nvidia-550-generic (6.8 distro [amd64])\nRemv nvidia-driver-470 [470.256]\nInst nvidia-driver-550 (550.120 distro [amd64])\n'
+case "$*" in
+"-s autoremove"*) echo 'Remv linux-image-old [6.1]' ;;
+"-s remove"*) printf 'Remv nvidia-driver-470 [470.256]\nRemv nvidia-dkms-470 [470.256]\n'
+  [[ "$*" == *--auto-remove* ]] && echo 'Remv linux-image-old [6.1]' ;;
+-s*) printf 'Inst linux-modules-nvidia-550-generic (6.8 distro [amd64])\nRemv nvidia-driver-470 [470.256]\nInst nvidia-driver-550 (550.120 distro [amd64])\n' ;;
+esac
 exit 0

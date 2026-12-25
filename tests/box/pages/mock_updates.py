@@ -49,5 +49,5 @@ class Tx(Obj):
         def prog(p,name): s.put(TX,'Status',dbus.UInt32(10)); s.put(TX,'Percentage',dbus.UInt32(p)); s.ItemProgress(name+';1;amd64;main',10,p)
         def done(): S['updated']=True; s.RequireRestart(4,'openssl;3;amd64;security'); s.Finished(1,1)
         s.later([lambda: prog(10,'editor'), lambda: prog(45,'openssl'), lambda: prog(70,'mail-reader'), lambda: prog(90,'libssl3'), done],3000)
-if os.environ.get('PAGE')=='updates' and not flag('updates.absent'):
+if os.environ.get('PAGE','').startswith('updates') and not flag('updates.absent'):
     n2=dbus.service.BusName(K,bus); Kit('/org/freedesktop/PackageKit',{})

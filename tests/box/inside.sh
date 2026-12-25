@@ -77,7 +77,7 @@ else
     fakes=$T/bin
     case $PAGE in
         accounts | layouts | lock_screen | language) fakes=$T/bin-2:$fakes ;;
-        updates | firewall | vpn | backup) fakes=$T/bin-3:$fakes ;;
+        updates* | firewall | vpn | backup) fakes=$T/bin-3:$fakes ;;
         apps*) fakes=$T/bin-apps:$fakes ;;
     esac
     export PATH=$fakes:$PATH
