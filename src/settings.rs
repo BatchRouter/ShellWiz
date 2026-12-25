@@ -80,6 +80,9 @@ impl App {
             native::notify(parent, code);
             return;
         }
+        // Settings needs the keyboard next. A program that has given it back
+        // cannot bring its own window to the front on Windows.
+        self.return_focus = None;
         self.panel(Panel::Closed);
         if self.bars.as_ref().is_some_and(|bars| bars.forward(code)) {
             return;

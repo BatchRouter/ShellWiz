@@ -160,6 +160,8 @@ pub fn win_start_requested() -> bool {
 }
 pub fn notify(hwnd: isize, num: usize) {
     unsafe {
+        // The other process may have to show a window for this.
+        AllowSetForegroundWindow(owner(hwnd));
         PostMessageW(hwnd as HWND, REQUEST, num, 0);
     }
 }
