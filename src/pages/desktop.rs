@@ -24,6 +24,10 @@ pub const PAGE: super::Page = super::Page {
             "System load",
             "Storage space",
             "Calendar",
+            "Edit widgets",
+            "A plain color",
+            "A folder in turn",
+            "One for each display",
         ]
     } else {
         &["Clock", "Folder shortcuts", "Storage space"]
@@ -33,7 +37,9 @@ pub const PAGE: super::Page = super::Page {
 
 fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     #[cfg(target_os = "linux")]
-    shown.state::<super::background::Background>().show(ui);
+    if shown.state::<super::background::Background>().show(ui) {
+        shown.model.appearance.own_picture = true;
+    }
     #[cfg(target_os = "linux")]
     desktop_choices(ui, shown.model);
     #[cfg(not(target_os = "linux"))]
@@ -73,7 +79,7 @@ fn desktop_choices(ui: &mut Ui, m: &mut Model) {
         settings_card(ui, "Icons and widgets", None, |ui| {
             switch_row(ui, "Show them on the desktop", &mut look.own_desktop);
             if !look.own_desktop {
-                ui.weak("The desktop that came with this system is in use.");
+                ui.weak("The desktop that came with this system is in use. It shows a picture, but no plain color, folder in turn or picture for each display.");
             }
         });
         if !look.own_desktop {
@@ -115,5 +121,11 @@ fn desktop_choices(ui: &mut Ui, m: &mut Model) {
         sketch::switch_row(ui, "Calendar", look, Part::Calendar, |look| {
             &mut look.desktop_calendar
         });
+        let edit = wiz_ui::Button::secondary(wiz_ui::Icon::Grid, "Edit widgets");
+        let edit = ui.add(edit);
+        crate::mark::show(ui, "", "Edit widgets", edit.rect);
+        if edit.clicked() {
+            crate::widgets::ask_to_edit();
+        }
     });
 }

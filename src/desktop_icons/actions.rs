@@ -88,6 +88,49 @@ impl Icons {
         }
     }
 
+    /// The entries of the desktop's own menu that need nothing from the
+    /// pointer.
+    pub(super) fn own_entries(&mut self, ui: &mut Ui) {
+        let templates = native::templates();
+        if native::folder().is_some() && !templates.is_empty() {
+            ui.menu_button("New from template", |ui| {
+                ui.set_min_width(190.);
+                for template in templates {
+                    let name = template.file_name().unwrap_or_default().to_string_lossy();
+                    if ui.button(name.as_ref()).clicked() {
+                        self.new_from(ui, template.clone());
+                        ui.close();
+                    }
+                }
+            });
+        }
+        if ui.button("Edit widgets").clicked() {
+            crate::widgets::ask_to_edit();
+            ui.close();
+        }
+    }
+
+    /// The new file gets its name field as soon as it shows up.
+    fn new_from(&mut self, ui: &Ui, template: PathBuf) {
+        let Some(folder) = native::folder() else {
+            return;
+        };
+        if self.work.busy() {
+            self.tell("Wait until the last change is done.");
+            return;
+        }
+        let work = leaving::keep(move || native::from_template(&template, &folder));
+        self.work.start(ui, move || match work() {
+            Ok(path) => {
+                let name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned());
+                (Ok(String::new()), name)
+            }
+            Err(error) => (Err(error), None),
+        });
+    }
+
     /// Selected files of the desktop folder. Shortcuts and drives stay.
     pub(super) fn chosen(&self) -> Vec<PathBuf> {
         self.items

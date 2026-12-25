@@ -1,11 +1,16 @@
 //! The person's own background picture, drawn at the size of each display.
+#[path = "desktop_picture/own.rs"]
+mod own;
+pub use own::{Mode, Own, is_picture, pictures_in};
+
 use crate::{control, displays, native::RECT};
 use eframe::egui::{
     Color32, ColorImage, Context, Painter, Pos2, Rect, TextureHandle, TextureOptions, pos2, vec2,
 };
 use image::{DynamicImage, Rgb, RgbImage, imageops};
 use std::{
-    path::PathBuf,
+    collections::HashMap,
+    path::{Path, PathBuf},
     sync::{
         Mutex, Once,
         mpsc::{self, Receiver, Sender},
@@ -17,7 +22,6 @@ const CINNAMON: &str = "org.cinnamon.desktop.background";
 const GNOME: &str = "org.gnome.desktop.background";
 /// A program that changes several settings does so one at a time.
 const SETTLE: Duration = Duration::from_millis(80);
-const FADE: f32 = 0.35;
 
 /// Where this desktop keeps its background, if it is known.
 pub fn schema() -> Option<&'static str> {
@@ -120,40 +124,41 @@ pub struct Picture {
     shown: Screens<TextureHandle>,
     before: Screens<TextureHandle>,
     since: Instant,
+    /// Counts the pictures, so that each new one fades in.
+    serial: u64,
     next_look: Instant,
 }
 
 impl Picture {
-    /// `None` on desktops that keep their background somewhere else.
+    /// `None` when the desktop keeps its background somewhere else and we
+    /// have nothing of our own to show either.
     pub fn follow(ctx: &Context) -> Option<Self> {
-        let schema = schema()?;
+        let schema = schema();
+        if schema.is_none() && Own::load().mode == Mode::System {
+            return None;
+        }
         let (look_again, asked) = mpsc::channel();
         let (sender, ready) = mpsc::channel();
         let changed = look_again.clone();
         WATCH.follow(changed, move || {
-            std::thread::spawn(move || control::watch(schema, None, |_| WATCH.changed()));
+            if let Some(schema) = schema {
+                std::thread::spawn(move || control::watch(schema, None, |_| WATCH.changed()));
+            }
         });
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let mut last = None;
             while asked.recv().is_ok() {
                 while asked.recv_timeout(SETTLE).is_ok() {}
-                let screens: Vec<Screen> = displays::all()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|display| display.bounds.into())
-                    .collect();
-                let state = Some((read(schema), screens));
-                if state == last {
+                let state = state(schema);
+                if Some(&state) == last.as_ref() {
                     continue;
                 }
-                if let Some((look, screens)) = &state {
-                    if sender.send(draw(look, screens)).is_err() {
-                        return;
-                    }
-                    ctx.request_repaint();
+                if sender.send(draw_each(&state)).is_err() {
+                    return;
                 }
-                last = state;
+                ctx.request_repaint();
+                last = Some(state);
             }
         });
         let now = Instant::now();
@@ -163,6 +168,7 @@ impl Picture {
             shown: Vec::new(),
             before: Vec::new(),
             since: now,
+            serial: 0,
             next_look: now,
         })
     }
@@ -176,6 +182,7 @@ impl Picture {
             self.before =
                 std::mem::replace(&mut self.shown, pictures.into_iter().map(load).collect());
             self.since = Instant::now();
+            self.serial += 1;
         }
         // Displays come and go without a change of the settings.
         if self.next_look <= Instant::now() {
@@ -192,13 +199,11 @@ impl Picture {
     /// `origin` is the top left corner of the whole desktop in pixels.
     pub fn paint(&mut self, painter: &Painter, area: Rect, origin: (i32, i32)) {
         painter.rect_filled(area, 0, Color32::BLACK);
-        let elapsed = self.since.elapsed().as_secs_f32();
-        let still = painter.ctx().global_style().animation_time == 0.;
-        let progress = if still { 1. } else { (elapsed / FADE).min(1.) };
+        // The kit does not move at all when animations are off.
+        let progress = wiz_ui::motion::enter(painter.ctx(), "background", self.serial);
         if progress < 1. && !self.before.is_empty() {
             show(painter, area.min, origin, &self.before, 1.);
             show(painter, area.min, origin, &self.shown, progress);
-            painter.ctx().request_repaint();
         } else {
             self.before.clear();
             show(painter, area.min, origin, &self.shown, 1.);
@@ -244,6 +249,93 @@ fn read(schema: &'static str) -> Look {
     }
 }
 
+/// What each display shows now.
+fn state(schema: Option<&'static str>) -> Screens<Look> {
+    let system = schema.map(read).unwrap_or_default();
+    let own = Own::load();
+    let turn = (own.mode == Mode::Folder)
+        .then(|| {
+            let pictures = own.folder.as_deref().map(pictures_in).unwrap_or_default();
+            own::turn(&pictures, own.minutes, own::now()).cloned()
+        })
+        .flatten();
+    displays::all()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|display| {
+            let look = look_for(&own, &system, turn.clone(), &display.device);
+            (display.bounds.into(), look)
+        })
+        .collect()
+}
+
+/// Where we have nothing for a display, it shows what the system says.
+fn look_for(own: &Own, system: &Look, turn: Option<PathBuf>, display: &str) -> Look {
+    let picture = |path: PathBuf| Look {
+        picture: Some(path),
+        // A picture for one display cannot span several.
+        fit: match system.fit.as_str() {
+            "" | "none" | "spanned" => "zoom".into(),
+            fit => fit.into(),
+        },
+        ..system.clone()
+    };
+    match own.mode {
+        Mode::System => system.clone(),
+        Mode::Color => Look {
+            colors: [own.color; 2],
+            ..Look::default()
+        },
+        Mode::Folder => turn.map_or_else(|| system.clone(), picture),
+        Mode::Displays => own
+            .displays
+            .get(display)
+            .cloned()
+            .map_or_else(|| system.clone(), picture),
+    }
+}
+
+fn draw_each(state: &Screens<Look>) -> Screens<ColorImage> {
+    let screens: Vec<Screen> = state.iter().map(|(screen, _)| *screen).collect();
+    let same = state.windows(2).all(|pair| pair[0].1 == pair[1].1);
+    match state.first() {
+        // Drawn together, so that one picture over all displays is one.
+        Some((_, look)) if same => draw(look, &screens),
+        _ => {
+            let mut decoded = HashMap::new();
+            state
+                .iter()
+                .flat_map(|(screen, look)| {
+                    let picture = look.picture.as_deref().and_then(|path| {
+                        decoded
+                            .entry(path.to_owned())
+                            .or_insert_with(|| decode(path))
+                            .as_ref()
+                    });
+                    let Screen(_, _, width, height) = *screen;
+                    let canvas = compose(picture, look, width, height);
+                    let size = [width as usize, height as usize];
+                    [(*screen, ColorImage::from_rgb(size, canvas.as_raw()))]
+                })
+                .collect()
+        }
+    }
+}
+
+fn decode(path: &Path) -> Option<DynamicImage> {
+    // Only ordinary files: a pipe or device would never finish.
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let opened = image::ImageReader::open(path)
+        .and_then(|reader| reader.with_guessed_format())
+        .map_err(|error| error.to_string())
+        .and_then(|reader| reader.decode().map_err(|error| error.to_string()));
+    opened
+        .map_err(|error| crate::log(&format!("Background {}: {error}", path.display())))
+        .ok()
+}
+
 /// `#rrggbb`, or the longer `#rrrrggggbbbb`. Black when it is neither.
 fn color(text: &str) -> [u8; 3] {
     let digits = text.strip_prefix('#').unwrap_or_default();
@@ -258,19 +350,7 @@ fn color(text: &str) -> [u8; 3] {
 }
 
 fn draw(look: &Look, screens: &[Screen]) -> Screens<ColorImage> {
-    let picture = look.picture.as_ref().and_then(|path| {
-        // Only ordinary files: a pipe or device would never finish.
-        if !std::fs::metadata(path).ok()?.is_file() {
-            return None;
-        }
-        let opened = image::ImageReader::open(path)
-            .and_then(|reader| reader.with_guessed_format())
-            .map_err(|error| error.to_string())
-            .and_then(|reader| reader.decode().map_err(|error| error.to_string()));
-        opened
-            .map_err(|error| crate::log(&format!("Background {}: {error}", path.display())))
-            .ok()
-    });
+    let picture = look.picture.as_deref().and_then(decode);
     let left = screens.iter().map(|screen| screen.0).min().unwrap_or(0);
     let top = screens.iter().map(|screen| screen.1).min().unwrap_or(0);
     let right = screens
@@ -464,6 +544,28 @@ mod tests {
         let canvas = compose(None, &look, 4, 100);
         assert_eq!(canvas.get_pixel(0, 0).0, [10; 3]);
         assert_eq!(canvas.get_pixel(3, 99).0, [250; 3]);
+    }
+
+    #[test]
+    fn each_display_gets_what_was_chosen_for_it() {
+        let system = Look {
+            picture: Some("/system.png".into()),
+            ..look("spanned")
+        };
+        let mut own = Own {
+            mode: Mode::Displays,
+            ..Own::default()
+        };
+        own.displays.insert("eDP-1".into(), "/mine.png".into());
+        let first = look_for(&own, &system, None, "eDP-1");
+        assert_eq!(first.picture, Some("/mine.png".into()));
+        assert_eq!(first.fit, "zoom");
+        assert!(look_for(&own, &system, None, "HDMI-1") == system);
+        own.mode = Mode::Color;
+        let plain = look_for(&own, &system, None, "eDP-1");
+        assert_eq!((plain.picture, plain.colors[0]), (None, own.color));
+        own.mode = Mode::Folder;
+        assert!(look_for(&own, &system, None, "eDP-1") == system);
     }
 
     #[test]

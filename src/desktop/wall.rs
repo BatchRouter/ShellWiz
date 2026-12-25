@@ -1,5 +1,7 @@
 //! The desktop behind the windows: wallpaper, clock, shortcuts and cards.
 use super::*;
+#[cfg(target_os = "linux")]
+use crate::widgets::Screen;
 pub struct Desktop {
     wallpaper: Option<(usize, egui::TextureHandle)>,
     pending: Option<std::sync::mpsc::Receiver<(usize, egui::ColorImage)>>,
@@ -12,7 +14,10 @@ pub struct Desktop {
     #[cfg(target_os = "linux")]
     picture: Option<Option<crate::desktop_picture::Picture>>,
     #[cfg(target_os = "linux")]
-    system: crate::widgets::System,
+    board: crate::widgets::Board,
+    /// The displays and when they were last asked for.
+    #[cfg(target_os = "linux")]
+    displays: (std::time::Instant, Vec<crate::displays::Display>),
 }
 
 impl Desktop {
@@ -37,7 +42,9 @@ impl Desktop {
             #[cfg(target_os = "linux")]
             picture: None,
             #[cfg(target_os = "linux")]
-            system: Default::default(),
+            board: Default::default(),
+            #[cfg(target_os = "linux")]
+            displays: (std::time::Instant::now(), Vec::new()),
         }
     }
     pub fn loaded(&self) -> bool {
@@ -223,12 +230,13 @@ impl Desktop {
             && bounds.height() > 460.
             && !self.disks.is_empty()
         {
-            let height = self.storage_height();
+            let shown = &self.disks[..self.disks.len().min(2)];
+            let height = storage_height(shown.len());
             let card = Rect::from_min_size(
                 pos2(right - 244., bounds.bottom() - inset - height),
                 vec2(244., height),
             );
-            action = self.storage(ui, card, model).or(action);
+            action = storage_card(ui, card, shown, &model.apps).or(action);
         }
         let button = Rect::from_min_size(
             pos2(left, bounds.bottom() - inset - 37.),
@@ -251,164 +259,56 @@ impl Desktop {
         action
     }
 
-    fn storage_height(&self) -> f32 {
-        45. + self.disks.len().min(2) as f32 * 46.
-    }
-
-    fn storage(&self, ui: &Ui, card: Rect, model: &Model) -> Option<Action> {
-        let p = ui.painter();
-        let mut action = None;
-        let hit = ui
-            .interact(card, ui.id().with("storage"), Sense::click())
-            .on_hover_text("Open SpaceWiz");
-        p.rect(
-            card,
-            16,
-            colors().bg.gamma_multiply(0.9),
-            Stroke::new(
-                1.0_f32,
-                C::from_white_alpha(if hit.hovered() { 80 } else { 29 }),
-            ),
-            StrokeKind::Inside,
-        );
-        let ink = colors().accent;
-        let mark = Rect::from_min_size(card.min + vec2(15., 10.), Vec2::splat(23.));
-        wiz_ui::mark::paint(p, mark, Product::SpaceWiz);
-        p.text(
-            pos2(mark.right() + 8., mark.center().y),
-            Align2::LEFT_CENTER,
-            "Storage",
-            font(ui.ctx(), 14., HEADING),
-            colors().text,
-        );
-        icons::paint(
-            p,
-            Rect::from_center_size(pos2(card.right() - 23., mark.center().y), Vec2::splat(16.)),
-            Icon::ChevronRight,
-            colors().muted,
-            ink,
-        );
-        for (i, d) in self.disks.iter().take(2).enumerate() {
-            let y = card.top() + 53. + i as f32 * 46.;
-            let left = card.left() + 17.;
-            let right = card.right() - 17.;
-            p.text(
-                pos2(left, y),
-                Align2::LEFT_CENTER,
-                d.name.clone(),
-                font(ui.ctx(), 13., HEADING),
-                colors().text,
-            );
-            p.text(
-                pos2(right, y),
-                Align2::RIGHT_CENTER,
-                format!("{:.1} GB free", d.free as f64 / 1e9),
-                font(ui.ctx(), 12., REGULAR),
-                colors().muted,
-            );
-            let track = Rect::from_min_max(pos2(left, y + 13.), pos2(right, y + 17.));
-            p.rect_filled(track, 2, colors().surface);
-            let used = (1. - d.free as f64 / d.total as f64).clamp(0., 1.) as f32;
-            let mut fill = track;
-            fill.max.x = left + used * track.width();
-            p.rect_filled(
-                fill,
-                2,
-                if used > 0.95 {
-                    C::from_rgb(255, 169, 116)
-                } else {
-                    ink
-                },
-            );
-        }
-        if hit.clicked() {
-            action = Some(
-                model
-                    .apps
-                    .iter()
-                    .find(|e| e.label == "SpaceWiz")
-                    .cloned()
-                    .map(Action::Launch)
-                    .unwrap_or_else(|| {
-                        Action::Launch(Entry {
-                            label: "System drive".into(),
-                            path: self.disks[0].path.clone(),
-                            kind: Kind::Folder,
-                        })
-                    }),
-            );
-        }
-        action
-    }
-
-    /// The clock in the top right corner and cards below it.
+    /// Every display's widgets. `bounds` is the main one above the taskbar.
     #[cfg(target_os = "linux")]
     pub fn widgets(&mut self, ui: &mut Ui, bounds: Rect, model: &Model) -> Option<Action> {
-        use crate::widgets;
-        let mut action = None;
-        let mut taken = Vec::new();
-        let look = model.appearance;
-        let p = ui.painter().clone();
-        let inset = (bounds.width() * 0.03).clamp(23., 54.);
-        let right = bounds.right() - inset;
-        let mut top = bounds.top() + inset;
-        if look.desktop_clock {
-            let factor = (bounds.width() / 1410.).clamp(0.82, 1.35);
-            let time = widgets::on_picture(
-                &p,
-                pos2(right, top - 5.),
-                Align2::RIGHT_TOP,
-                &model.clock,
-                font(ui.ctx(), 64. * factor, LABEL),
-            );
-            let date = widgets::on_picture(
-                &p,
-                pos2(right, top + 71. * factor),
-                Align2::RIGHT_TOP,
-                &model.long_date,
-                font(ui.ctx(), 18. * factor, LABEL),
-            );
-            let clock = time.union(date);
-            top = clock.bottom() + 20.;
-            taken.push(clock);
-        }
-        let mut bottom = bounds.bottom() - inset;
-        // From the bottom up, as long as there is room.
-        let mut place = |height: f32| {
-            let card = Rect::from_min_max(
-                pos2(right - widgets::WIDTH, bottom - height),
-                pos2(right, bottom),
-            );
-            let fits = card.top() >= top && bounds.width() > 700.;
-            if fits {
-                bottom = card.top() - 14.;
-                taken.push(card);
-            }
-            fits.then_some(card)
-        };
-        if look.storage
-            && !self.disks.is_empty()
-            && let Some(card) = place(self.storage_height())
-        {
-            action = self.storage(ui, card, model);
-        }
-        if look.desktop_system
-            && let Some(card) = place(widgets::SYSTEM_HEIGHT)
-        {
-            let manager = shellwiz::catalog::task_manager(&model.apps);
-            let hit = ui.interact(card, ui.id().with("system"), Sense::click());
-            self.system
-                .show(&p, card, hit.hovered() && manager.is_some());
-            if hit.clicked() {
-                action = manager.cloned().map(Action::Launch).or(action);
-            }
-        }
-        if look.desktop_calendar
-            && let Some(card) = place(widgets::CALENDAR_HEIGHT)
-        {
-            widgets::calendar(&p, card);
-        }
+        let screens = self.screens(ui.ctx(), bounds, model);
+        let (action, taken) = self.board.show(ui, &screens, model, &self.disks);
         self.icons.taken = taken;
         action
+    }
+
+    /// The displays where they are in the window that covers them all.
+    #[cfg(target_os = "linux")]
+    fn screens(&mut self, ctx: &egui::Context, bounds: Rect, model: &Model) -> Vec<Screen> {
+        if self.displays.0.elapsed().as_secs() >= 2 || self.displays.1.is_empty() {
+            self.displays = (
+                std::time::Instant::now(),
+                crate::displays::all().unwrap_or_default(),
+            );
+        }
+        let px = ctx.pixels_per_point();
+        let whole = native::virtual_screen();
+        let zero = ctx.content_rect().min - vec2(whole.left as f32, whole.top as f32) / px;
+        let bar = model.appearance.bar_size.measures().height * native::dpi() / px;
+        let mut screens: Vec<_> = self
+            .displays
+            .1
+            .iter()
+            .map(|display| {
+                let at = display.bounds;
+                let corner = |x: i32, y: i32| zero + vec2(x as f32, y as f32) / px;
+                let mut area =
+                    Rect::from_min_max(corner(at.left, at.top), corner(at.right, at.bottom));
+                area.max.y -= bar;
+                Screen {
+                    name: display.device.clone(),
+                    area,
+                    primary: display.primary,
+                }
+            })
+            .collect();
+        // There is always a main display, also without an answer.
+        if !screens.iter().any(|screen| screen.primary) {
+            match screens.first_mut() {
+                Some(screen) => screen.primary = true,
+                None => screens.push(Screen {
+                    name: String::new(),
+                    area: bounds,
+                    primary: true,
+                }),
+            }
+        }
+        screens
     }
 }

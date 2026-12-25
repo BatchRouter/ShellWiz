@@ -20,6 +20,11 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+#[path = "templates.rs"]
+mod templates;
+use templates::follow_templates;
+pub use templates::{from_template, templates};
+
 const CHECK: Duration = Duration::from_secs(1);
 /// Large enough for a display with double density.
 const EDGE: u32 = 96;
@@ -95,6 +100,7 @@ impl Watcher {
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
                 let Some(shown) = shown else { continue };
+                follow_templates();
                 let state = Some((shown, State::read()));
                 if state == last {
                     continue;
