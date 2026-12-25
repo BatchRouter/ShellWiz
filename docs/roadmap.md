@@ -51,7 +51,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | Q-05 | Done on Linux |
 | Q-08 | Partly. Batteries, time left and the power mode are there. What uses the most is missing |
 | S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
-| S-15 | Done. Linux is tested in the box. Windows compiles and has not been tried on a real screen yet |
+| S-15 | Done. Linux is tested in the box, and Windows with pictures of the built program |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |
 | S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
