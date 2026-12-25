@@ -1,6 +1,11 @@
 //! Which windows a taskbar leaves to the bar of another display. A thread
 //! looks, so that drawing never waits for the display server.
-use crate::{displays, layouts::Bounds, native, wm};
+use crate::{
+    displays,
+    layouts::Bounds,
+    native,
+    wm::{self, WindowManager},
+};
 use std::{
     collections::HashSet,
     sync::{
