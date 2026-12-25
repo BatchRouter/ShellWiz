@@ -56,6 +56,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
 | W-01, W-02, W-03, W-04, W-07, W-09, W-10, W-11 | Built in our own window manager and tested in the box. Not yet used in a real session |
+| W-06 | Built in our own window manager. The decisions are tested, plugging displays in and out is not |
+| W-12 | Done in our own window manager. The case `together` shows it |
 | C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
 | C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
