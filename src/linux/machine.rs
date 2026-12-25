@@ -25,7 +25,7 @@ macro_rules! pages {
 const CINNAMON: &[Page] = pages! {
     "Apps" {
         "App store" "apps" [["mintinstall"], ["gnome-software"]]
-        "App sources" "sources" [["pkexec", "mintsources"]]
+        "App sources" "sources" [["pkexec", "/usr/bin/mintsources"]]
         "Drivers" "drivers" [["mintdrivers"], ["cinnamon-driver-manager"]]
     }
     "Disks" {
@@ -40,7 +40,7 @@ const CINNAMON: &[Page] = pages! {
     }
     "Accounts" {
         "Online accounts" "online" [["gnome-online-accounts-gtk"]]
-        "Sign-in screen" "greeter" [["pkexec", "lightdm-settings"]]
+        "Sign-in screen" "greeter" [["pkexec", "/usr/bin/lightdm-settings"]]
     }
 };
 
@@ -437,6 +437,10 @@ mod tests {
             groups.dedup();
             let unique = groups.iter().collect::<std::collections::HashSet<_>>();
             assert_eq!(groups.len(), unique.len());
+            // A bare name could be another program in the person's own folder.
+            for command in pages.iter().flat_map(|page| page.commands) {
+                assert!(command[0] != "pkexec" || command[1].starts_with("/usr/bin/"));
+            }
         }
         assert!(table(Desktop::Other).is_empty());
         assert_eq!(

@@ -1,6 +1,8 @@
 //! What the Settings pages ask the running desktop and its system services.
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::fs::File;
+use std::io::{Read, Seek, Write};
+use std::os::fd::FromRawFd;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
@@ -266,46 +268,48 @@ pub fn run(program: &str, arguments: &[&str], limit: Duration) -> Result<String,
 
 /// Like [`run`], and hands `input` to the tool. Use this for secrets, because
 /// other programs can read arguments.
+///
+/// What goes in and out is kept in private files. Pipes would close when this
+/// program ends, and stop a tool in the middle of its work.
 pub fn run_with(
     program: &str,
     arguments: &[&str],
-    input: Option<&str>,
+    input: Option<&[u8]>,
     limit: Duration,
 ) -> Result<String, String> {
+    let failed = |error| format!("Could not start {program}. {error}");
+    let (output, output_end) = private_file(&[]).map_err(failed)?;
+    let (errors, errors_end) = private_file(&[]).map_err(failed)?;
+    let input = match input {
+        Some(input) => private_file(input).map_err(failed)?.1.into(),
+        None => Stdio::null(),
+    };
     let mut child = Command::new(program)
         .args(arguments)
         .env("LC_ALL", "C.UTF-8")
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdin(input)
+        .stdout(output_end)
+        .stderr(errors_end)
         .spawn()
         .map_err(|error| match error.kind() {
             std::io::ErrorKind::NotFound => format!("{program} is not installed."),
-            _ => format!("Could not start {program}. {error}"),
+            _ => failed(error),
         })?;
-    if let (Some(input), Some(mut pipe)) = (input, child.stdin.take()) {
-        // A tool that stops early closes the pipe. Its own message says why.
-        let _ = pipe.write_all(input.as_bytes());
-    }
-    let output = collect(child.stdout.take());
-    let errors = collect(child.stderr.take());
     let deadline = Instant::now() + limit;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
             _ => {
+                // One that runs as administrator cannot be stopped from here,
+                // so nothing waits for its end.
                 let _ = child.kill();
-                let _ = child.wait();
+                std::thread::spawn(move || child.wait());
                 return Err(format!("{program} did not finish in time."));
             }
         }
     };
-    let output = output.join().unwrap_or_default();
+    let output = contents(output);
     if status.success() {
         return Ok(output);
     }
@@ -313,7 +317,7 @@ pub fn run_with(
     if program == "pkexec" && matches!(status.code(), Some(126 | 127)) {
         return Err(NO_PERMISSION.into());
     }
-    let errors = errors.join().unwrap_or_default();
+    let errors = contents(errors);
     let reason = [errors.trim(), output.trim()]
         .into_iter()
         .find(|text| !text.is_empty())
@@ -323,7 +327,8 @@ pub fn run_with(
 }
 
 /// Runs a system tool with administrator rights. The system asks for the
-/// password. `program` must be a full path, or `pkexec` refuses it.
+/// password. `program` must be a full path, or `pkexec` takes the first one of
+/// that name on the person's own `PATH`.
 pub fn run_as_admin(program: &str, arguments: &[&str]) -> Result<String, String> {
     let arguments: Vec<_> = std::iter::once(program)
         .chain(arguments.iter().copied())
@@ -331,15 +336,27 @@ pub fn run_as_admin(program: &str, arguments: &[&str]) -> Result<String, String>
     run("pkexec", &arguments, Duration::from_secs(600))
 }
 
-/// Reads a pipe to the end, so a tool never waits for a full one.
-fn collect(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut bytes);
+/// A file in memory that has no name, and a second handle for the tool. It
+/// holds `bytes` and is read from the start.
+fn private_file(bytes: &[u8]) -> std::io::Result<(File, File)> {
+    // SAFETY: the name ends with a zero, and a new descriptor has no other owner.
+    let mut file = unsafe {
+        let new = libc::memfd_create(c"tool".as_ptr(), libc::MFD_CLOEXEC);
+        if new < 0 {
+            return Err(std::io::Error::last_os_error());
         }
-        String::from_utf8_lossy(&bytes).into_owned()
-    })
+        File::from_raw_fd(new)
+    };
+    file.write_all(bytes)?;
+    file.rewind()?;
+    let tool = file.try_clone()?;
+    Ok((file, tool))
+}
+
+fn contents(mut file: File) -> String {
+    let mut bytes = Vec::new();
+    let _ = file.rewind().and_then(|()| file.read_to_end(&mut bytes));
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// Writes a whole file or nothing, so a full disk cannot leave half of one. A
@@ -607,7 +624,7 @@ mod tests {
         let second = Duration::from_secs(5);
         assert_eq!(run("printf", &["a b"], second), Ok("a b".into()));
         assert_eq!(
-            run_with("cat", &[], Some("typed"), second),
+            run_with("cat", &[], Some(b"typed"), second),
             Ok("typed".into())
         );
         assert_eq!(
@@ -618,7 +635,20 @@ mod tests {
             run("no-such-tool", &[], second),
             Err("no-such-tool is not installed.".into())
         );
+        // A pipe would stop a tool as soon as this program ends.
+        let files = "[ ! -p /dev/stdin ] && [ ! -p /dev/stdout ] && [ ! -p /dev/stderr ]";
+        assert!(run_with("sh", &["-c", files], Some(b"typed"), second).is_ok());
+        // Nothing waits for a program that a tool leaves running.
+        let start = Instant::now();
+        assert_eq!(
+            run("sh", &["-c", "sleep 3 & echo a"], second),
+            Ok("a\n".into())
+        );
+        assert!(start.elapsed() < Duration::from_secs(2));
         // More than a pipe holds must not block.
+        let typed = vec![b'a'; 300_000];
+        let long = run_with("sh", &["-c", "sleep 0.1; cat"], Some(&typed), second).unwrap();
+        assert_eq!(long.len(), 300_000);
         let long = run("sh", &["-c", "yes | head -c 300000"], second).unwrap();
         assert_eq!(long.len(), 300_000);
         assert!(run("sleep", &["5"], Duration::from_millis(50)).is_err());
