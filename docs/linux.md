@@ -151,7 +151,9 @@ How the parts fit:
 
 `tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, and `tests/vm/run.sh lock` locks that computer. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
 
-Not done: screen sharing, input methods for Chinese and Japanese, gestures, drawing tablets and changing displays from Settings.
+Not done: screen sharing, input methods for Chinese and Japanese, gestures and drawing tablets. Several displays and sharp displays are only covered by unit tests.
+
+`lock-screen/` holds `wiz-lock`, the lock screen of this session. It is off until you turn it on under **Settings → Lock screen**, because nobody outside the project has reviewed it yet. The window manager starts it with Super+L and after the idle time, and starts it again if it stops. The screen stays locked in between. The password goes only to PAM, with the rules in `/etc/pam.d/wiz-lock`. Locking before sleep and from other programs is not done, and neither are the picture, the player and notifications.
 
 ### macOS
 

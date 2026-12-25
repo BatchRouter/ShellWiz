@@ -89,6 +89,10 @@ pub fn blends() -> bool {
 /// Shows `area`, in pixels of the window, without letting it take clicks.
 /// `None` shows only what takes clicks again.
 pub fn also_show(window: isize, area: Option<Rect>) {
+    // Our own window manager shows the whole window and only asks where it takes clicks.
+    if super::ours::get().is_some() {
+        return;
+    }
     let Some(server) = x11::server() else { return };
     let (connection, window) = (&server.connection, window as u32);
     let _ = match area {
