@@ -1,5 +1,13 @@
 //! Rows and icons of apps, files and windows.
 use super::*;
+/// What was clicked that only the search itself can answer.
+#[derive(Default)]
+pub(super) struct Asked {
+    pub(super) row: Option<search::Extra>,
+    /// The app, file or folder whose actions were asked for.
+    pub(super) actions_of: Option<Entry>,
+}
+
 pub(super) fn draw_group(
     ui: &mut Ui,
     group: &Group<'_>,
@@ -8,6 +16,7 @@ pub(super) fn draw_group(
     base_index: usize,
     scroll: bool,
     fixed_heading: &str,
+    asked: &mut Asked,
 ) -> Option<Action> {
     let width = ui.available_width() - 10.0;
     if group.label != fixed_heading {
@@ -63,6 +72,13 @@ pub(super) fn draw_group(
                 }
             }
             let selected = marked;
+            if results
+                && let MenuItem::Entry(entry) = item
+                && ui.rect_contains_pointer(rect)
+                && ui.input(|input| input.pointer.secondary_clicked())
+            {
+                asked.actions_of = Some((*entry).clone());
+            }
             if ui.is_rect_visible(rect) {
                 let result = match item {
                     MenuItem::Entry(entry) => entry_button(
@@ -100,6 +116,12 @@ pub(super) fn draw_group(
                         })
                         .inner
                         .then_some(Action::SettingsOption(choice.page.id, place))
+                    }
+                    MenuItem::Extra(extra) => {
+                        if search::extra_button(ui, rect, extra, selected) {
+                            asked.row = Some((*extra).clone());
+                        }
+                        None
                     }
                 };
                 action = result.or(action);

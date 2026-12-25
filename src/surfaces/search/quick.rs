@@ -1,0 +1,171 @@
+//! Rows that do something at once or ask first: the dark look, the Trash, what
+//! can be done with a result and the questions before ending a program.
+use super::super::*;
+use super::extra::{Do, Extra};
+use super::programs::Program;
+
+/// Whether what was typed means the thing with these words. One of the typed
+/// words has to be a good part of a main word.
+pub(super) fn means(query: &str, main: &[&str], more: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    let terms: Vec<_> = query.split_whitespace().collect();
+    let starts = |word: &str, term: &&str| word.starts_with(*term);
+    terms
+        .iter()
+        .any(|term| term.len() >= 4 && main.iter().any(|word| starts(word, term)))
+        && terms.iter().all(|term| {
+            main.iter()
+                .copied()
+                .chain(more.split_whitespace())
+                .any(|word| starts(word, term))
+        })
+}
+
+pub(super) fn wants_dark(query: &str) -> bool {
+    means(query, &["dark"], "mode look theme apps on off")
+}
+
+pub(super) fn wants_trash(query: &str) -> bool {
+    means(query, &["empty", "trash"], "the bin")
+}
+
+pub(super) fn dark(on: bool) -> Extra {
+    let title = if on {
+        "Turn off the dark look of apps"
+    } else {
+        "Turn on the dark look of apps"
+    };
+    Extra::new(Icon::View, title, "", Do::Dark(!on))
+}
+
+fn things(count: usize) -> String {
+    match count {
+        1 => "1 thing".to_owned(),
+        count => format!("{count} things"),
+    }
+}
+
+pub(super) fn trash(count: usize) -> Extra {
+    if count == 0 {
+        return Extra::note(Icon::Trash, "Empty Trash", "There is nothing in it");
+    }
+    let does = Do::Show(super::state::Shows::Trash(count));
+    Extra::new(Icon::Trash, "Empty Trash", things(count), does)
+}
+
+pub(super) fn ask_trash(count: usize) -> Vec<Extra> {
+    let title = format!("Delete {} for good", things(count));
+    vec![
+        Extra::new(Icon::Trash, title, "This cannot be undone", Do::EmptyTrash).picked(),
+        Extra::new(Icon::Back, "Keep them", "", Do::Back).picked(),
+    ]
+}
+
+pub(super) fn ask_end(program: &Program) -> Vec<Extra> {
+    let ask = Do::End {
+        program: program.clone(),
+        force: false,
+    };
+    vec![
+        Extra::new(
+            Icon::Stop,
+            format!("Ask {} to end", program.name),
+            program.closes(),
+            ask,
+        )
+        .picked(),
+        Extra::new(Icon::Back, "Keep it running", "", Do::Back).picked(),
+    ]
+}
+
+pub(super) fn still_running(program: &Program) -> Vec<Extra> {
+    let force = Do::End {
+        program: program.clone(),
+        force: true,
+    };
+    let lost = format!("{} is still running. Unsaved work is lost.", program.name);
+    vec![
+        Extra::new(Icon::Stop, "End it now", lost, force).picked(),
+        Extra::new(Icon::Back, "Leave it running", "", Do::Back).picked(),
+    ]
+}
+
+/// What can be done with an app, file or folder.
+pub(super) fn actions(entry: &Entry, pinned: bool) -> Vec<Extra> {
+    let open = Do::Open(entry.clone());
+    let mut rows = vec![Extra::new(Icon::Forward, "Open", entry.label.clone(), open)];
+    let folder = entry.path.parent().filter(|_| entry.path.is_absolute());
+    if let Some(folder) = folder {
+        let place = Entry {
+            label: "Folder".into(),
+            path: folder.to_owned(),
+            kind: Kind::Folder,
+        };
+        rows.push(Extra::new(
+            Icon::Folder,
+            "Show in folder",
+            folder.display().to_string(),
+            Do::Action(Action::Launch(place)),
+        ));
+    }
+    let pin = if pinned {
+        "Unpin from Start"
+    } else {
+        "Pin to Start"
+    };
+    let does = Do::Action(Action::Pin(entry.clone()));
+    rows.push(Extra::new(Icon::Grid, pin, "", does));
+    let path = entry.path.display().to_string();
+    let copy = Do::Action(Action::Copy(path.clone()));
+    rows.push(Extra::new(Icon::Document, "Copy the path", path, copy));
+    rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_quick_rows_need_a_clear_word() {
+        for query in ["dark", "Dark mode", "turn dark"] {
+            assert_eq!(wants_dark(query), query != "turn dark", "{query}");
+        }
+        for query in ["trash", "empty trash", "empty the bin", "empt"] {
+            assert!(wants_trash(query), "{query}");
+        }
+        for query in ["tra", "bin", "the", "dar", "trash bag"] {
+            assert!(!wants_trash(query) && !wants_dark(query), "{query}");
+        }
+    }
+
+    #[test]
+    fn deleting_and_ending_are_never_done_by_enter_alone() {
+        let program = Program::named("xed");
+        for rows in [ask_trash(3), ask_end(&program), still_running(&program)] {
+            assert!(rows.iter().all(|row| row.needs_pick));
+        }
+        assert_eq!(ask_trash(1)[0].title, "Delete 1 thing for good");
+    }
+
+    #[test]
+    fn what_can_be_done_with_a_result() {
+        let entry = Entry {
+            label: "Notes".into(),
+            path: std::env::temp_dir().join("notes.txt"),
+            kind: Kind::File,
+        };
+        let titles: Vec<_> = actions(&entry, true)
+            .iter()
+            .map(|r| r.title.clone())
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                "Open",
+                "Show in folder",
+                "Unpin from Start",
+                "Copy the path"
+            ]
+        );
+    }
+}

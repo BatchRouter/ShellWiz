@@ -1,96 +1,29 @@
 //! The search box, and which apps, windows and files Start lists for it.
 use super::*;
-use crate::mark::Place;
 use eframe::egui::Context;
-use std::collections::HashMap;
-use wiz_ui::motion::{self, Speed};
+
+mod command_line;
+mod extra;
+pub(super) use extra::{Extra, extra_button};
+#[cfg_attr(target_os = "linux", path = "../linux/search.rs")]
+#[cfg_attr(not(target_os = "linux"), path = "search/other.rs")]
+mod native;
+mod programs;
+mod quick;
+mod results;
+pub(super) use results::results;
+mod marks;
+mod state;
+pub(super) use marks::{drawn, glide};
+use marks::{mark, mark_id};
+mod rank;
+pub(super) use rank::{MatchRank, SearchQuery};
+mod sources;
+use sources::group;
+pub(super) use sources::{matching, settings_and_actions};
 
 /// The heading over the body while something is searched for.
 pub(super) const RESULTS: &str = "Search results";
-
-/// Which result the person chose. Rows are known by their entry, so that the
-/// mark stays on it when the results change.
-#[derive(Clone, Copy, Default)]
-struct Mark {
-    chosen: Option<Id>,
-    /// Whether a row had the mark in the last frame.
-    marked: bool,
-    /// The chosen row may have left the sight.
-    follow: bool,
-}
-
-fn mark_id() -> Id {
-    Id::new("marked result")
-}
-
-fn mark(ctx: &Context) -> Mark {
-    ctx.data(|data| data.get_temp(mark_id()))
-        .unwrap_or_default()
-}
-
-/// Called with every result as it is drawn at `area`. Whether to bring it into
-/// sight.
-pub(super) fn drawn(ui: &Ui, key: Id, area: Rect, marked: bool, by_keys: bool) -> bool {
-    let mut mark = mark(ui.ctx());
-    mark.marked |= marked;
-    // Rows that glide under a pointer that rests are not pointed at.
-    let moved = |event: &egui::Event| matches!(event, egui::Event::PointerMoved(_));
-    let pointed =
-        ui.input(|input| input.events.iter().any(moved)) && ui.rect_contains_pointer(area);
-    if pointed || (marked && by_keys) {
-        if mark.chosen != Some(key) && !marked {
-            ui.ctx().request_repaint();
-        }
-        mark.chosen = Some(key);
-    }
-    let follow = marked && std::mem::take(&mut mark.follow);
-    ui.data_mut(|data| data.insert_temp(mark_id(), mark));
-    follow
-}
-
-#[derive(Clone, Default)]
-struct Rows {
-    pass: u64,
-    /// The rows of the last frame and of this one, each with the number of its
-    /// arrival, so that one that returns does not come from where it was.
-    before: HashMap<Id, u32>,
-    now: HashMap<Id, u32>,
-    arrivals: u32,
-}
-
-/// Where to draw a result whose place is `top`, counted from the top of the
-/// list, and how much of it has come in.
-pub(super) fn glide(ctx: &Context, key: Id, top: f32) -> (f32, f32) {
-    let pass = ctx.cumulative_pass_nr();
-    let id = Id::new("result rows");
-    let arrival = ctx.data_mut(|data| {
-        let rows = data.get_temp_mut_or_default::<Rows>(id);
-        if rows.pass != pass {
-            let now = std::mem::take(&mut rows.now);
-            rows.before = if rows.pass + 1 == pass {
-                now
-            } else {
-                HashMap::new()
-            };
-            rows.pass = pass;
-        }
-        let known = rows.before.get(&key).copied();
-        let arrival = known.unwrap_or_else(|| {
-            rows.arrivals += 1;
-            rows.arrivals
-        });
-        rows.now.insert(key, arrival);
-        (arrival, known.is_none(), rows.before.is_empty())
-    });
-    let (arrival, new, first) = arrival;
-    let id = ("result row", arrival);
-    if new {
-        // The first results do not move in.
-        motion::enter(ctx, id, first);
-    }
-    let place = motion::number(ctx, id, top, Speed::Panel);
-    (place, motion::enter(ctx, id, true))
-}
 
 impl Surfaces {
     /// The search box. In the launcher it is as wide as the panel, with a line
@@ -107,16 +40,20 @@ impl Surfaces {
             ui.memory_mut(|memory| memory.request_focus(id));
         }
         let focused = ui.memory(|memory| memory.has_focus(id));
+        let at_end = cursor_at_end(ui, id, &self.query);
         let mut keys = if focused {
             ui.input_mut(|input| {
                 let up = input.count_and_consume_key(Modifiers::NONE, Key::ArrowUp) as isize;
                 let down = input.count_and_consume_key(Modifiers::NONE, Key::ArrowDown) as isize;
                 let pin = input.consume_key(Modifiers::CTRL, Key::Enter);
                 let launch = input.consume_key(Modifiers::NONE, Key::Enter);
+                let actions = input.consume_key(Modifiers::SHIFT, Key::F10)
+                    || (at_end && input.consume_key(Modifiers::NONE, Key::ArrowRight));
                 SearchKeys {
                     move_by: down - up,
                     launch,
                     pin,
+                    actions,
                     changed: false,
                 }
             })
@@ -215,9 +152,10 @@ impl Surfaces {
             mark.chosen = None;
         }
         mark.marked = false;
-        let found = mark
-            .chosen
-            .and_then(|key| self.listed(data, changed).position(|other| other == key));
+        let found = mark.chosen.and_then(|key| {
+            let listed = self.listed(ctx, data, changed);
+            listed.iter().position(|&other| other == key)
+        });
         if found.is_some() {
             self.selected = found;
             mark.follow |= changed;
@@ -232,23 +170,14 @@ impl Surfaces {
     }
 
     /// The results in the order in which `menu` numbers them.
-    fn listed(&self, data: &View<'_>, changed: bool) -> impl Iterator<Item = Id> + use<> {
+    fn listed(&mut self, ctx: &Context, data: &View<'_>, changed: bool) -> Vec<Id> {
+        let found = self.found(ctx, data);
         let query = self.query.trim();
-        let mut answers = Vec::new();
-        if self.scope == Scope::All {
-            answers = crate::zones::answers(query, data.appearance.clock_12h);
-            if answers.is_empty() {
-                answers.extend(crate::calculator::answer(query));
-            }
-        }
-        let groups = menu_groups(data, self.all_apps, query, !changed, self.scope);
-        let answers = answers
+        let groups = results(data, self.all_apps, query, !changed, self.scope, &found);
+        groups
             .iter()
-            .map(|answer| MenuItem::Answer(answer).key("Result"));
-        let rows = groups
-            .iter()
-            .flat_map(|group| group.items.iter().map(|item| item.key(group.label)));
-        answers.chain(rows).collect::<Vec<_>>().into_iter()
+            .flat_map(|group| group.items.iter().map(|item| item.key(group.label)))
+            .collect()
     }
 }
 
@@ -257,7 +186,17 @@ pub(super) struct SearchKeys {
     pub(super) move_by: isize,
     pub(super) launch: bool,
     pub(super) pin: bool,
+    /// Asks what can be done with the chosen result.
+    pub(super) actions: bool,
     pub(super) changed: bool,
+}
+
+/// Whether the text cursor cannot go further right.
+fn cursor_at_end(ui: &Ui, id: Id, text: &str) -> bool {
+    let end = text.chars().count();
+    let state = egui::TextEdit::load_state(ui.ctx(), id);
+    let range = state.and_then(|state| state.cursor.char_range());
+    end > 0 && range.is_some_and(|range| range.primary.index == end && range.secondary.index == end)
 }
 
 pub(super) fn move_selection(
@@ -286,6 +225,8 @@ pub(super) enum MenuItem<'a> {
     Page(&'static Page),
     /// An option on such a page.
     Choice(&'static Choice),
+    /// A row of the search itself. It is not an action of the shell.
+    Extra(&'a Extra),
 }
 
 impl MenuItem<'_> {
@@ -302,6 +243,7 @@ impl MenuItem<'_> {
                 let place = choice.place;
                 id.with((choice.page.id, place.card, place.title))
             }
+            Self::Extra(extra) => id.with(("extra", &extra.title, &extra.detail)),
         }
     }
 
@@ -316,13 +258,17 @@ impl MenuItem<'_> {
             (Self::Choice(choice), false) => {
                 Some(Action::SettingsOption(choice.page.id, choice.place))
             }
-            (_, true) => None,
+            (Self::Extra(_), _) | (_, true) => None,
         }
     }
 
     /// Whether typing and Enter are not enough to choose this.
     pub(super) fn needs_a_choice(self) -> bool {
-        matches!(self, Self::Command(command) if command.ends_session())
+        match self {
+            Self::Command(command) => command.ends_session(),
+            Self::Extra(extra) => extra.needs_pick,
+            _ => false,
+        }
     }
 }
 
@@ -415,298 +361,4 @@ pub(super) fn menu_groups<'a>(
     };
     groups.retain(|group| !group.items.is_empty() || group.layout == GroupLayout::Tiles);
     groups
-}
-
-/// Pages, single options and commands. A page that is asked for by its name
-/// also shows what can be chosen there.
-pub(super) fn settings_and_actions<'a>(
-    query: &SearchQuery,
-    choices: &'static [Choice],
-    most: usize,
-) -> Vec<MenuItem<'a>> {
-    if query.compact.len() < 2 {
-        return Vec::new();
-    }
-    let commands = crate::commands::ALL
-        .iter()
-        .filter(|command| !command.words.is_empty())
-        .map(|command| (command.title, command.words, MenuItem::Command(command)));
-    // The first page is what the "Settings" command opens.
-    let pages = crate::pages::ALL
-        .iter()
-        .skip(1)
-        .map(|page| (page.title, page.words, MenuItem::Page(page)));
-    let mut found: Vec<_> = commands
-        .chain(pages)
-        .filter_map(|(title, words, item)| Some((query.rank_words(title, words)?, item)))
-        .collect();
-    found.extend(choices.iter().filter_map(|choice| {
-        let Place { card, title } = choice.place;
-        let near = format!("{title} {card}");
-        let words = format!("{near} {}", choice.page.title);
-        // Its card alone would bring everything that is on it.
-        if !query.touches(title) {
-            return None;
-        }
-        let rank = query.rank_words(title, &near).or_else(|| {
-            let found = query.rank_words(title, &words);
-            found.map(|_| MatchRank::Initials)
-        })?;
-        Some((rank, MenuItem::Choice(choice)))
-    }));
-    found.sort_by_key(|(rank, _)| *rank);
-    // Guess at typing mistakes only when nothing fits as it is written.
-    let guess = found
-        .first()
-        .is_some_and(|(rank, _)| *rank == MatchRank::Typo);
-    let mut found: Vec<_> = found
-        .into_iter()
-        .filter(|(rank, _)| guess || *rank != MatchRank::Typo)
-        .map(|(_, item)| item)
-        .collect();
-    let named = found.iter().find_map(|item| match item {
-        MenuItem::Page(page) => {
-            let rank = query.rank(page.title, false)?;
-            (rank <= MatchRank::WordPrefix).then_some(*page)
-        }
-        _ => None,
-    });
-    if let Some(page) = named {
-        let listed = |choice: &Choice, found: &[MenuItem<'_>]| {
-            found
-                .iter()
-                .any(|item| matches!(item, MenuItem::Choice(other) if other.place == choice.place))
-        };
-        for choice in choices.iter().filter(|choice| choice.page.id == page.id) {
-            if found.len() >= most {
-                break;
-            }
-            if !listed(choice, &found) {
-                found.push(MenuItem::Choice(choice));
-            }
-        }
-    }
-    found.truncate(most);
-    found
-}
-
-fn group<'a>(label: &'static str, layout: GroupLayout, entries: &'a [Entry]) -> Group<'a> {
-    Group {
-        label,
-        layout,
-        items: entries.iter().map(MenuItem::Entry).collect(),
-    }
-}
-
-pub(super) fn matching<'a>(
-    label: &'static str,
-    entries: &'a [Entry],
-    pins: &[Entry],
-    query: &SearchQuery,
-) -> Group<'a> {
-    let mut scored: Vec<_> = entries
-        .iter()
-        .filter_map(|entry| {
-            let app = entry.kind == Kind::App;
-            let name_rank = query.rank(&entry.label, app);
-            let stem_rank = entry
-                .path
-                .file_stem()
-                .filter(|_| app)
-                .and_then(|stem| query.rank(&stem.to_string_lossy(), true));
-            // Users coming from the Windows shell often search for Explorer.
-            let aliases = if app
-                && (filewiz_named(&entry.label)
-                    || entry
-                        .path
-                        .file_name()
-                        .is_some_and(|s| s.eq_ignore_ascii_case("explorer.exe")))
-            {
-                &["Files", "File Explorer", "Windows Explorer", "explorer.exe"][..]
-            } else {
-                &[]
-            };
-            let rank = name_rank
-                .into_iter()
-                .chain(stem_rank)
-                .chain(aliases.iter().filter_map(|name| query.rank(name, false)))
-                .min()?;
-            let pin_order = pins
-                .iter()
-                .position(|pin| pin.path == entry.path)
-                .unwrap_or(usize::MAX);
-            Some(((rank, pin_order), MenuItem::Entry(entry)))
-        })
-        .collect();
-    scored.sort_by_key(|(rank, _)| *rank);
-    Group {
-        label,
-        layout: GroupLayout::Rows,
-        items: scored.into_iter().map(|(_, item)| item).collect(),
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum MatchRank {
-    Exact,
-    Prefix,
-    WordPrefix,
-    Contains,
-    Initials,
-    Typo,
-}
-
-pub(super) struct SearchQuery {
-    text: String,
-    terms: Vec<String>,
-    compact: Vec<char>,
-}
-
-impl SearchQuery {
-    pub(super) fn new(query: &str) -> Self {
-        let text = query.to_lowercase();
-        let terms: Vec<String> = text
-            .split_whitespace()
-            .map(|term| {
-                term.chars()
-                    .filter(|character| character.is_alphanumeric())
-                    .collect()
-            })
-            .filter(|term: &String| !term.is_empty())
-            .collect();
-        let compact = terms.iter().flat_map(|term| term.chars()).collect();
-        Self {
-            text,
-            terms,
-            compact,
-        }
-    }
-
-    /// Whether a title has one of the words, or could be meant by them.
-    fn touches(&self, title: &str) -> bool {
-        self.rank(title, true).is_some()
-            || search_words(title).iter().any(|word| {
-                let starts = |term: &String| word.starts_with(term);
-                self.terms.iter().any(starts)
-            })
-    }
-
-    /// How well a title fits, or else other words for the same thing.
-    fn rank_words(&self, title: &str, words: &str) -> Option<MatchRank> {
-        self.rank(title, true).or_else(|| {
-            let words = words.to_lowercase();
-            self.text
-                .split_whitespace()
-                .all(|term| words.split_whitespace().any(|word| word.starts_with(term)))
-                .then_some(MatchRank::Contains)
-        })
-    }
-
-    pub(super) fn rank(&self, label: &str, fuzzy: bool) -> Option<MatchRank> {
-        let lowered = label.to_lowercase();
-        if lowered == self.text {
-            return Some(MatchRank::Exact);
-        }
-        if lowered.starts_with(&self.text) {
-            return Some(MatchRank::Prefix);
-        }
-        let words = search_words(label);
-        if !self.compact.is_empty()
-            && self
-                .compact
-                .iter()
-                .copied()
-                .eq(words.iter().flat_map(|word| word.chars()))
-        {
-            return Some(MatchRank::Exact);
-        }
-        if self.terms.len() == 1 && words.iter().any(|word| word.starts_with(&self.terms[0])) {
-            return Some(MatchRank::WordPrefix);
-        }
-        if self
-            .text
-            .split_whitespace()
-            .all(|word| lowered.contains(word))
-        {
-            return Some(MatchRank::Contains);
-        }
-        if !self.terms.is_empty() && ordered_terms(&self.terms, &words) {
-            return Some(MatchRank::Initials);
-        }
-        if fuzzy && self.compact.len() >= 4 {
-            let full_name: Vec<char> = words.iter().flat_map(|word| word.chars()).collect();
-            let candidates = lowered.split(|character: char| !character.is_alphanumeric());
-            if one_edit(&self.compact, &full_name)
-                || candidates
-                    .filter(|word| !word.is_empty())
-                    .any(|word| one_edit(&self.compact, &word.chars().collect::<Vec<_>>()))
-            {
-                return Some(MatchRank::Typo);
-            }
-        }
-        None
-    }
-}
-
-fn search_words(label: &str) -> Vec<String> {
-    let mut parts = Vec::new();
-    let mut word = String::new();
-    let mut previous_lowercase = false;
-    for character in label.chars() {
-        if (!character.is_alphanumeric() || (character.is_uppercase() && previous_lowercase))
-            && !word.is_empty()
-        {
-            parts.push(std::mem::take(&mut word));
-        }
-        if character.is_alphanumeric() {
-            word.extend(character.to_lowercase());
-        }
-        previous_lowercase = character.is_lowercase() || character.is_numeric();
-    }
-    if !word.is_empty() {
-        parts.push(word);
-    }
-    parts
-}
-
-fn ordered_terms(terms: &[String], words: &[String]) -> bool {
-    let mut after = 0;
-    for term in terms {
-        let Some(next) = (after..words.len()).find_map(|start| {
-            if words[start].starts_with(term) {
-                return Some(start + 1);
-            }
-            let count = term.chars().count();
-            let initials = words.get(start..start + count)?;
-            (count > 1
-                && initials
-                    .iter()
-                    .zip(term.chars())
-                    .all(|(word, initial)| word.starts_with(initial)))
-            .then_some(start + count)
-        }) else {
-            return false;
-        };
-        after = next;
-    }
-    true
-}
-
-fn one_edit(a: &[char], b: &[char]) -> bool {
-    if a.len().min(b.len()) < 4 || a.len().abs_diff(b.len()) > 1 {
-        return false;
-    }
-    let first = a.iter().zip(b).take_while(|(a, b)| a == b).count();
-    match a.len().cmp(&b.len()) {
-        std::cmp::Ordering::Less => a[first..] == b[first + 1..],
-        std::cmp::Ordering::Greater => a[first + 1..] == b[first..],
-        std::cmp::Ordering::Equal => {
-            first == a.len()
-                || a[first + 1..] == b[first + 1..]
-                || (first + 1 < a.len()
-                    && a[first] == b[first + 1]
-                    && a[first + 1] == b[first]
-                    && a[first + 2..] == b[first + 2..])
-        }
-    }
 }

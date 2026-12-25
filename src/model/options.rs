@@ -88,6 +88,8 @@ options! {
         snap_assist: bool = true,
         /// Locks with our own lock screen, where our window manager runs.
         own_lock: bool = false,
+        /// Search puts first what was chosen for a word before.
+        learn_from_use: bool = true,
     }
 }
 
