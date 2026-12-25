@@ -49,8 +49,11 @@ fn read_text(path: &Path, most: u64) -> Option<String> {
 
 /// The list is not read at all while the person has recent files turned off.
 fn recent(desktop: &DesktopEntry) -> Vec<PathBuf> {
-    let kept = setting("org.cinnamon.desktop.privacy", "remember-recent-files");
-    if kept.as_deref() == Some("false") {
+    let off = |desktop: &str| {
+        let schema = format!("org.{desktop}.desktop.privacy");
+        setting(&schema, "remember-recent-files").as_deref() == Some("false")
+    };
+    if ["cinnamon", "gnome"].into_iter().any(off) {
         return Vec::new();
     }
     let data = std::env::var_os("XDG_DATA_HOME")
