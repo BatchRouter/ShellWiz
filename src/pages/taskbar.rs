@@ -14,10 +14,12 @@ use wiz_ui::{
     settings::settings_card,
 };
 
+const COUNTS: &str = "Counts and progress on app icons";
+
 pub const PAGE: super::Page = super::Page {
     id: "taskbar",
     title: "Taskbar",
-    words: "start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close height battery percent time left compact normal large size hide automatically cover maximized group combine names super number",
+    words: "start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close height battery percent time left compact normal large size hide automatically cover maximized group combine names super number badge count progress unread",
     rows: &[
         "Open apps from",
         "Start button",
@@ -31,6 +33,7 @@ pub const PAGE: super::Page = super::Page {
         "Battery text",
         "Middle click",
         "Scroll on an app",
+        COUNTS,
     ],
     show,
 };
@@ -119,6 +122,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         let heading = ui.label("Scroll on an app").rect;
         crate::mark::show(ui, "", "Scroll on an app", heading);
         switch_row(ui, "Changes its windows", &mut m.appearance.scroll_windows);
+        switch_row(ui, COUNTS, &mut m.appearance.icon_counts);
     });
 }
 

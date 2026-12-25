@@ -99,6 +99,8 @@ options! {
         second_zone: Zone = Zone::NONE,
         /// What the taskbar writes beside its battery.
         battery_text: BatteryText = BatteryText::None,
+        /// Counts and progress that apps report, on their icons.
+        icon_counts: bool = true,
     }
 }
 

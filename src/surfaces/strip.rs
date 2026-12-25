@@ -204,6 +204,16 @@ pub(super) fn bar_app(
             colors().line.gamma_multiply(shown),
         );
     }
+    let badge = data
+        .appearance
+        .icon_counts
+        // One of several buttons of an app is enough.
+        .then(|| badges::shown().badge(&badges::ids(app)))
+        .filter(|_| app.only.is_none_or(|only| app.windows[0].id == only.id))
+        .unwrap_or_default();
+    if badge.urgent {
+        badges::paint_urgent(painter, rect);
+    }
     focus_ring(painter, rect, &response);
     let icon = data.appearance.bar_size.measures().icon;
     let (center, named) = names::icon_place(rect, icon, app.only.is_some());
@@ -235,9 +245,14 @@ pub(super) fn bar_app(
     if named && let Some(window) = window {
         names::name(&lit, rect, icon, &window.title);
     }
-    if !app.windows.is_empty() {
+    if let Some(part) = badge.progress {
+        badges::paint_progress(painter, rect, part);
+    } else if !app.windows.is_empty() {
         let multiple = app.only.is_none() && app.windows.len() > 1;
         running_indicator(painter, rect, response.id, active, multiple);
+    }
+    if let Some(count) = badge.count {
+        badges::paint_count(painter, square(center, icon), count);
     }
     if let Some(number) = app.number {
         names::badge(painter, square(center, icon), number);

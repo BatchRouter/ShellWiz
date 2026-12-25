@@ -31,7 +31,8 @@ impl Surfaces {
                 || self.moves.drag.moving()
                 || down
                 || crate::bar_keys::shown()
-                || bar_hide::attention(),
+                || bar_hide::attention()
+                || (data.appearance.icon_counts && badges::urgent()),
             covered: bar_hide::covered(),
         };
         if let Some(wait) = self.hider.update(seen, whole.height(), now) {

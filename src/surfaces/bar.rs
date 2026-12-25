@@ -10,6 +10,7 @@ impl Surfaces {
         tray: &mut crate::tray::Tray,
         picker: Option<&mut WindowPicker>,
     ) -> Option<Action> {
+        badges::start(ui.ctx());
         let battery_text = data.appearance.battery_text;
         let indicator_width = tray.indicator_width(ui.ctx(), battery_text);
         self.bar_with_indicators(ui, data, indicator_width, picker, |ui, rect| {

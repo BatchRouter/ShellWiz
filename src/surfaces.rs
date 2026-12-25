@@ -27,6 +27,7 @@ pub(crate) use window_picker::WindowPicker;
 mod previews;
 pub(crate) use previews::Previews;
 mod app_menu;
+mod badges;
 #[cfg(target_os = "linux")]
 pub(crate) mod drop_files;
 #[cfg(target_os = "linux")]
