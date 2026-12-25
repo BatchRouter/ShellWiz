@@ -8,7 +8,7 @@ mod accessibility;
 #[cfg(target_os = "linux")]
 mod accounts;
 #[cfg(target_os = "linux")]
-mod apps;
+pub(crate) mod apps;
 #[cfg(target_os = "linux")]
 mod backup;
 #[cfg(target_os = "linux")]
@@ -82,11 +82,11 @@ pub(crate) mod layouts;
 #[cfg(target_os = "linux")]
 mod look;
 #[cfg(target_os = "linux")]
-mod monitors;
+pub(crate) mod monitors;
 #[cfg(target_os = "linux")]
 mod options;
 #[cfg(target_os = "linux")]
-mod shortcut_keys;
+pub(crate) mod shortcut_keys;
 #[cfg(target_os = "linux")]
 mod sound_devices;
 

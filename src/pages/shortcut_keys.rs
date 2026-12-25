@@ -10,7 +10,10 @@ use eframe::egui::{
     Align2, ComboBox, FontId, Rect, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, pos2,
     vec2,
 };
+#[cfg(test)]
+pub(crate) use native::actions;
 use native::{CATEGORIES, Change, Data, Heard, OWN, Place, Recorder, Row};
+pub(crate) use native::{load, places};
 use std::{sync::Arc, time::Duration};
 use wiz_ui::{Button, Icon, palette, settings::settings_card};
 

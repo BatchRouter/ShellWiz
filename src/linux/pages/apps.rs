@@ -2,8 +2,8 @@
 //! removing installed apps.
 use crate::{
     catalog::{
-        self,
-        desktop_entry::{self, DesktopEntry, Environment, find_program, keys, unescape},
+        self, Entry, Kind,
+        desktop_entry::{self, DesktopEntry, Environment, Index, find_program, keys, unescape},
         icon_theme,
     },
     control,
@@ -127,56 +127,90 @@ fn read_text(path: &Path) -> Option<String> {
     small.then(|| std::fs::read_to_string(path).ok()).flatten()
 }
 
+/// The job, its name, where the choice is kept and the category of its apps.
+const PROGRAMS: [(Job, &str, &str, &str); 2] = [
+    (
+        Job::Terminal,
+        "Terminal",
+        catalog::TERMINAL,
+        "TerminalEmulator",
+    ),
+    (Job::Calculator, "Calculator", CALCULATOR, "Calculator"),
+];
+
 pub fn roles() -> Vec<Role> {
     let index = desktop_entry::index();
-    let mut roles = Vec::new();
-    for (at, (name, types)) in ROLES.iter().enumerate() {
-        let (usual, ids) = catalog::apps_for_type(types[0]);
-        let current = usual.then(|| index.by_id(&ids[0])).flatten().map(app);
-        let apps = distinct(
-            ids.iter()
-                .filter_map(|id| index.by_id(id))
-                .filter(|entry| entry.shown)
-                .map(app),
-        );
-        roles.push(Role {
-            job: Job::Files(at),
-            name,
-            current,
-            apps,
-        });
-    }
-    for (job, name, schema, category) in [
-        (
-            Job::Terminal,
-            "Terminal",
-            catalog::TERMINAL,
-            "TerminalEmulator",
-        ),
-        (Job::Calculator, "Calculator", CALCULATOR, "Calculator"),
-    ] {
-        if !control::has_key(schema, "exec") {
-            continue;
+    let files = (0..ROLES.len()).map(|at| file_role(&index, at));
+    let mut roles: Vec<_> = files.collect();
+    for program in &PROGRAMS {
+        if control::has_key(program.2, "exec") {
+            roles.push(program_role(&index, program));
         }
-        let entries: Vec<_> = index
-            .entries
-            .iter()
-            .filter(|entry| entry.shown && has_category(&entry.path, category))
-            .collect();
-        let program = control::get(schema, "exec").unwrap_or_default();
-        let current = entries
-            .iter()
-            .find(|entry| !program.is_empty() && runs(entry, &program))
-            .map(|entry| app(entry));
-        roles.push(Role {
-            job,
-            name,
-            current,
-            apps: distinct(entries.into_iter().map(app)),
-        });
     }
     roles.retain(|role| !role.apps.is_empty());
     roles
+}
+
+fn file_role(index: &Index, at: usize) -> Role {
+    let (name, types) = ROLES[at];
+    let (usual, ids) = catalog::apps_for_type(types[0]);
+    let current = usual.then(|| index.by_id(&ids[0])).flatten().map(app);
+    let apps = distinct(
+        ids.iter()
+            .filter_map(|id| index.by_id(id))
+            .filter(|entry| entry.shown)
+            .map(app),
+    );
+    Role {
+        job: Job::Files(at),
+        name,
+        current,
+        apps,
+    }
+}
+
+fn program_role(
+    index: &Index,
+    &(job, name, schema, category): &(Job, &'static str, &str, &str),
+) -> Role {
+    let entries: Vec<_> = index
+        .entries
+        .iter()
+        .filter(|entry| entry.shown && has_category(&entry.path, category))
+        .collect();
+    let program = control::get(schema, "exec").unwrap_or_default();
+    let current = entries
+        .iter()
+        .find(|entry| !program.is_empty() && runs(entry, &program))
+        .map(|entry| app(entry));
+    Role {
+        job,
+        name,
+        current,
+        apps: distinct(entries.into_iter().map(app)),
+    }
+}
+
+/// Starts the app that was chosen for a job, or the first one that can do it.
+pub fn start_usual(name: &str) -> Result<(), String> {
+    let index = desktop_entry::index();
+    let files = ROLES.iter().position(|(job, _)| *job == name);
+    let role = match files {
+        Some(at) => file_role(&index, at),
+        None => {
+            let mut programs = PROGRAMS.iter();
+            let program = programs.find(|program| program.1 == name);
+            program_role(&index, program.ok_or("There is no such app.")?)
+        }
+    };
+    let app = role.current.or_else(|| role.apps.into_iter().next());
+    let entry = app.as_ref().and_then(|app| index.by_id(&app.id));
+    let entry = entry.ok_or_else(|| format!("No app is installed for: {name}."))?;
+    catalog::launch(&Entry {
+        label: entry.name.clone(),
+        path: entry.path.clone(),
+        kind: Kind::App,
+    })
 }
 
 fn app(entry: &DesktopEntry) -> App {

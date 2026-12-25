@@ -105,6 +105,11 @@ pub enum Action {
     Snap(crate::layouts::Command),
     #[cfg(not(windows))]
     Power(crate::power_menu::Power),
+    /// Start, with the choices for the power opened.
+    #[cfg(not(windows))]
+    PowerMenu,
+    #[cfg(target_os = "linux")]
+    Deed(crate::deeds::Deed),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {

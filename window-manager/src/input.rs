@@ -1,5 +1,7 @@
 //! Mouse and keyboard: what belongs to a frame stays here, the rest goes to the apps.
 
+use std::time::Duration;
+
 use egui::pos2;
 use smithay::{
     backend::input::{
@@ -10,10 +12,13 @@ use smithay::{
     backend::renderer::element::solid::SolidColorBuffer,
     desktop::{Window, WindowSurfaceType, layer_map_for_output},
     input::{
-        keyboard::{FilterResult, ModifiersState, keysyms},
+        keyboard::{FilterResult, Keycode, ModifiersState, keysyms},
         pointer::{AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, MotionEvent},
     },
-    reexports::wayland_server::protocol::wl_surface::WlSurface,
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
     utils::{Logical, Point, SERIAL_COUNTER},
     wayland::shell::wlr_layer::Layer,
 };
@@ -22,6 +27,7 @@ use crate::{
     handlers::Focus,
     layout::{self, Area, Edges, Hit},
     layouts::Command,
+    link::Wanted,
     messages::{Role, Step},
     monitors::Monitor,
     screen::Screen,
@@ -43,7 +49,7 @@ pub struct Drag {
 
 /// Keys that no app gets.
 enum Own {
-    Shortcut((u64, i32)),
+    Shortcut(Wanted),
     Close,
     /// The menu of the window in use.
     Menu,
@@ -143,13 +149,18 @@ impl State {
                 let plain = key.raw_latin_sym_or_raw_current_sym().map(|key| key.raw());
                 state.tap(key.raw_code().raw(), plain, pressed && !locked, time);
                 let key = key.modified_sym().raw();
+                let wanted = || plain.and_then(|key| state.shortcut(key, held));
                 let own = if locked {
-                    // Only the way to another session stays open.
+                    // Only the way to another session stays open, and what
+                    // changes nothing but the sound or the light.
                     match key {
                         keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => {
                             Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
                         }
-                        _ => return FilterResult::Forward,
+                        _ => match wanted() {
+                            Some(wanted) => Own::Shortcut(wanted),
+                            None => return FilterResult::Forward,
+                        },
                     }
                 } else if let Some(step) = state.step(plain, held, pressed) {
                     Own::Step(step)
@@ -161,8 +172,8 @@ impl State {
                     .contains(&key)
                 {
                     Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
-                } else if let Some(shortcut) = plain.and_then(|key| state.shortcut(key, held)) {
-                    Own::Shortcut(shortcut)
+                } else if let Some(wanted) = wanted() {
+                    Own::Shortcut(wanted)
                 } else if let Some(back) = plain.and_then(|key| state.devices.switches(key, held)) {
                     Own::Layout(back)
                 } else {
@@ -175,6 +186,13 @@ impl State {
         if self.switching && !pressed && !keyboard.modifier_state().alt {
             self.switching = false;
             self.tell_step(Step::Done);
+        }
+        let code = event.key_code();
+        if self
+            .repeating
+            .is_some_and(|(held, _)| pressed || held == code)
+        {
+            self.stop_repeating();
         }
         match own.filter(|_| pressed) {
             Some(Own::Step(step)) => {
@@ -195,14 +213,22 @@ impl State {
                     self.tell_menu(index, false);
                 }
             }
-            Some(Own::Shortcut(shortcut)) => self.tell_pressed(shortcut),
-            Some(Own::Layout(back)) => keyboard.with_xkb_state(self, |mut layouts| {
-                if back {
-                    layouts.cycle_prev_layout();
-                } else {
-                    layouts.cycle_next_layout();
+            Some(Own::Shortcut(wanted)) => {
+                self.tell_pressed(wanted);
+                if wanted.repeats {
+                    self.repeat(code, wanted);
                 }
-            }),
+            }
+            Some(Own::Layout(back)) => {
+                keyboard.with_xkb_state(self, |mut layouts| {
+                    if back {
+                        layouts.cycle_prev_layout();
+                    } else {
+                        layouts.cycle_next_layout();
+                    }
+                });
+                self.tell_keyboard();
+            }
             Some(Own::Terminal(number)) => {
                 if let Screen::Hardware(hardware) = &mut self.screen {
                     hardware.switch_to(number);
@@ -210,6 +236,31 @@ impl State {
             }
             None => {}
         }
+    }
+
+    fn stop_repeating(&mut self) {
+        if let Some((_, timer)) = self.repeating.take() {
+            self.handle.remove(timer);
+        }
+    }
+
+    /// Presses a shortcut again and again until its key is let go.
+    fn repeat(&mut self, code: Keycode, wanted: Wanted) {
+        const DELAY: Duration = Duration::from_millis(400);
+        const BETWEEN: Duration = Duration::from_millis(60);
+        /// Another session can take the keyboard before the key is let go.
+        const MOST: u32 = 100;
+        let mut times = 0;
+        let timer = Timer::from_duration(DELAY);
+        let added = self.handle.insert_source(timer, move |_, _, state| {
+            times += 1;
+            if times < MOST && state.tell_pressed(wanted) {
+                return TimeoutAction::ToDuration(BETWEEN);
+            }
+            state.repeating = None;
+            TimeoutAction::Drop
+        });
+        self.repeating = added.ok().map(|timer| (code, timer));
     }
 
     /// What a key means for going through the windows. While that goes on, it

@@ -249,11 +249,20 @@ pub fn follow_desktop_look(ctx: &eframe::egui::Context) {
 /// Puts another window of this program in front of everything, at `place`.
 /// Only our own window manager needs to be told.
 pub fn dress_panel(title: &'static str, place: egui::Rect) {
+    dress(title, Role::Panel, place);
+}
+
+/// The same for one that is only looked at.
+pub fn dress_glance(title: &'static str, place: egui::Rect) {
+    dress(title, Role::Glance, place);
+}
+
+fn dress(title: &'static str, role: Role, place: egui::Rect) {
     let Some(ours) = ours::get() else { return };
     let area = [place.min.x, place.min.y, place.max.x, place.max.y].map(|side| side.round() as i32);
     let dress = Ask::Dress {
         title: title.to_owned(),
-        role: Role::Panel,
+        role,
         area: Some(area),
         reserve: 0,
     };

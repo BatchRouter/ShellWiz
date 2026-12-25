@@ -13,9 +13,10 @@ use smithay::{
 };
 
 use crate::{
+    devices::{Switch, held_with, read_switch},
     handlers::Focus,
     layout::{self, Area},
-    messages::{Ask, Bounds, Desk, Key, News, Role, Screen, Step, Window},
+    messages::{Ask, Bounds, Desk, Key, Keyboard, News, Role, Screen, Step, Window, Written},
     protocols::Locked,
     snap::Moving,
     state::State,
@@ -37,6 +38,17 @@ struct Partner {
     /// The version of the displays it knows.
     displays: u64,
     keys: Vec<Key>,
+    written: Vec<(Switch, Written)>,
+    /// What it knows about the keyboard.
+    keyboard: Option<Keyboard>,
+}
+
+/// A shortcut that somebody wants to hear about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wanted {
+    partner: u64,
+    id: i32,
+    pub repeats: bool,
 }
 
 #[derive(Default)]
@@ -119,6 +131,8 @@ impl State {
             told: None,
             displays: 0,
             keys: Vec::new(),
+            written: Vec::new(),
+            keyboard: None,
         });
         Ok(())
     }
@@ -146,20 +160,52 @@ impl State {
     }
 
     /// The shortcut that this key is, and who wants to hear about it.
-    pub fn shortcut(&self, symbol: u32, held: &ModifiersState) -> Option<(u64, i32)> {
-        let same = |key: &&Key| {
-            (key.symbol, key.shift, key.ctrl, key.alt, key.logo)
-                == (symbol, held.shift, held.ctrl, held.alt, held.logo)
-        };
-        let mut found = self.link.partners.iter().rev();
-        found.find_map(|partner| Some((partner.id, partner.keys.iter().find(same)?.id)))
+    pub fn shortcut(&self, symbol: u32, held: &ModifiersState) -> Option<Wanted> {
+        let pressed = (symbol, held_with(held));
+        let locked = self.locked.is_some();
+        let mut partners = self.link.partners.iter().rev();
+        partners.find_map(|partner| {
+            let own = partner
+                .keys
+                .iter()
+                .filter(|_| !locked)
+                .find(|key| (key.symbol, [key.shift, key.ctrl, key.alt, key.logo]) == pressed);
+            let written = || {
+                let mut all = partner.written.iter();
+                all.find(|(switch, key)| *switch == pressed && (key.locked || !locked))
+            };
+            let (id, repeats) = own
+                .map(|key| (key.id, false))
+                .or_else(|| written().map(|(_, key)| (key.id, key.repeats)))?;
+            Some(Wanted {
+                partner: partner.id,
+                id,
+                repeats,
+            })
+        })
     }
 
-    pub fn tell_pressed(&mut self, (partner, id): (u64, i32)) {
+    /// Returns whether somebody was there to hear it.
+    pub fn tell_pressed(&mut self, wanted: Wanted) -> bool {
         let mut partners = self.link.partners.iter_mut();
-        if let Some(partner) = partners.find(|other| other.id == partner) {
-            partner.add(&News::Pressed { id });
-            partner.send();
+        let Some(partner) = partners.find(|other| other.id == wanted.partner) else {
+            return false;
+        };
+        partner.add(&News::Pressed { id: wanted.id });
+        partner.send();
+        true
+    }
+
+    /// Tells the shell how the keyboard is, when it does not know yet.
+    pub fn tell_keyboard(&mut self) {
+        let now = self.keyboard();
+        let partners = self.link.partners.iter_mut();
+        for partner in partners.filter(|partner| !partner.keys.is_empty()) {
+            if partner.keyboard.as_ref() != Some(&now) {
+                partner.add(&News::Keyboard(now.clone()));
+                partner.send();
+                partner.keyboard = Some(now.clone());
+            }
         }
     }
 
@@ -355,6 +401,15 @@ impl State {
                 if let Some(partner) = partner {
                     partner.keys = keys;
                 }
+                self.tell_keyboard();
+            }
+            Ask::Written { keys } => {
+                let mut partners = self.link.partners.iter_mut();
+                if let Some(partner) = partners.rfind(|partner| partner.pid == pid) {
+                    let known = keys.into_iter();
+                    let known = known.filter_map(|key| Some((read_switch(&key.keys)?, key)));
+                    partner.written = known.collect();
+                }
             }
             Ask::Capture {
                 area: wanted,
@@ -527,6 +582,8 @@ mod tests {
             told: None,
             displays: 0,
             keys: Vec::new(),
+            written: Vec::new(),
+            keyboard: None,
         };
         (partner, other)
     }

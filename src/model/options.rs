@@ -87,6 +87,8 @@ options! {
         group_windows: Grouping = Grouping::Always,
         /// Offers the other windows for the free side of the screen.
         snap_assist: bool = true,
+        /// A small bar says what a key changed, such as the volume.
+        key_bar: bool = true,
         /// Locks with our own lock screen, where our window manager runs.
         own_lock: bool = false,
         /// The song that plays, on our own lock screen.

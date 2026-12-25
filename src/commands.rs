@@ -163,6 +163,88 @@ pub static ALL: &[Command] = &[
     )
     .found_by("smaller size back")
     .key(Key::Restore),
+    #[cfg(target_os = "linux")]
+    keys::command("volume-up", "Volume up", Icon::Audio, keys::Deed::Volume(5))
+        .found_by("louder sound"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "volume-down",
+        "Volume down",
+        Icon::Audio,
+        keys::Deed::Volume(-5),
+    )
+    .found_by("quieter sound"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "microphone",
+        "Microphone on or off",
+        Icon::Headset,
+        keys::Deed::Microphone,
+    )
+    .found_by("mute unmute mic"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "brighter",
+        "Screen brighter",
+        Icon::Up,
+        keys::Deed::Light(keys::Light::Screen, 5),
+    )
+    .found_by("brightness light"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "darker",
+        "Screen darker",
+        Icon::ChevronDown,
+        keys::Deed::Light(keys::Light::Screen, -5),
+    )
+    .found_by("brightness light dim"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "play",
+        "Play or pause",
+        Icon::Play,
+        keys::Deed::Music(keys::Press::Toggle),
+    )
+    .found_by("music song video stop"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "next-song",
+        "Next song",
+        Icon::Forward,
+        keys::Deed::Music(keys::Press::Next),
+    )
+    .found_by("music track skip"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "previous-song",
+        "Previous song",
+        Icon::Back,
+        keys::Deed::Music(keys::Press::Previous),
+    )
+    .found_by("music track before"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "next-workspace",
+        "Next workspace",
+        Icon::Forward,
+        keys::Deed::Workspace(keys::Go::Next),
+    )
+    .found_by("desktop virtual right"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "previous-workspace",
+        "Previous workspace",
+        Icon::Back,
+        keys::Deed::Workspace(keys::Go::Back),
+    )
+    .found_by("desktop virtual left"),
+    #[cfg(not(windows))]
+    Command::new(
+        "power",
+        "Lock, sleep or shut down",
+        Icon::Lock,
+        Action::PowerMenu,
+    ),
     #[cfg(not(windows))]
     power::command("lock", "Lock", Icon::Lock, power::Power::Lock).found_by("screen password away"),
     #[cfg(not(windows))]
@@ -195,6 +277,21 @@ mod power {
         power: Power,
     ) -> Command {
         Command::new(id, title, icon, Action::Power(power))
+    }
+}
+
+/// What the special keys of a keyboard do.
+#[cfg(target_os = "linux")]
+mod keys {
+    use super::{Action, Command, Icon};
+    pub(super) use crate::{
+        deeds::{Deed, Go},
+        pages::monitors::Light,
+        panels::players::Command as Press,
+    };
+
+    pub const fn command(id: &'static str, title: &'static str, icon: Icon, deed: Deed) -> Command {
+        Command::new(id, title, icon, Action::Deed(deed))
     }
 }
 

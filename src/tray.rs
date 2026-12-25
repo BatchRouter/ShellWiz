@@ -183,6 +183,12 @@ impl Tray {
     }
 }
 
+/// The picture of the speaker, for other windows.
+#[cfg(target_os = "linux")]
+pub fn speaker(painter: &Painter, center: Pos2, size: f32, volume: u8, muted: bool) {
+    speaker_icon(painter, center, size, Some(Audio { volume, muted }));
+}
+
 fn at(x: f32, y: f32, width: f32, height: f32) -> Rect {
     Rect::from_min_size(pos2(x, y), vec2(width, height))
 }

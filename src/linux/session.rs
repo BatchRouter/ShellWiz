@@ -6,6 +6,7 @@
 use crate::{
     app_theme, autostart, bars, input_settings, native,
     power_menu::Power,
+    session_keys,
     window::Op,
     wm::{self, WindowManager, ours::messages::Ask},
 };
@@ -156,6 +157,7 @@ pub fn ready() {
     if wm::ours::get().is_some() {
         READY.call_once(|| {
             input_settings::follow();
+            session_keys::follow();
             autostart::run();
         });
     } else {

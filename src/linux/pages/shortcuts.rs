@@ -1,5 +1,9 @@
 //! The desktop's keyboard shortcuts in its settings, and recording new ones.
-use crate::control::{self, Desktop};
+use crate::{
+    control::{self, Desktop},
+    session, session_keys,
+    wm::ours,
+};
 use eframe::egui;
 use std::{
     sync::{
@@ -48,8 +52,9 @@ enum Group {
     Shell,
     Window,
     Media,
+    Tile,
 }
-use Group::{Media as M, Shell as S, Window as W};
+use Group::{Media as M, Shell as S, Tile as T, Window as W};
 
 #[path = "shortcuts/change.rs"]
 mod change;
@@ -86,8 +91,8 @@ actions! {
         W 1 "toggle-maximized" "=" "Maximize or restore";
         W 1 "maximize" "=" "Maximize";
         W 1 "minimize" "=" "Minimize";
-        W 1 "push-tile-left" "" "Tile to the left";
-        W 1 "push-tile-right" "" "Tile to the right";
+        T 1 "push-tile-left" "toggle-tiled-left" "Tile to the left";
+        T 1 "push-tile-right" "toggle-tiled-right" "Tile to the right";
         W 1 "push-tile-up" "" "Tile upwards";
         W 1 "push-tile-down" "" "Tile downwards";
         W 0 "unmaximize" "=" "Restore from maximized";
@@ -246,6 +251,7 @@ struct Flavor {
     shell: &'static str,
     window: &'static str,
     media: &'static str,
+    tile: &'static str,
     /// The list of own shortcuts.
     list: (&'static str, &'static str),
     custom: &'static str,
@@ -258,6 +264,7 @@ const CINNAMON: Flavor = Flavor {
     shell: "org.cinnamon.desktop.keybindings",
     window: "org.cinnamon.desktop.keybindings.wm",
     media: "org.cinnamon.desktop.keybindings.media-keys",
+    tile: "org.cinnamon.desktop.keybindings.wm",
     list: ("org.cinnamon.desktop.keybindings", "custom-list"),
     custom: "org.cinnamon.desktop.keybindings.custom-keybinding",
     folder: "/org/cinnamon/desktop/keybindings/custom-keybindings/",
@@ -269,6 +276,7 @@ const GNOME: Flavor = Flavor {
     shell: "org.gnome.settings-daemon.plugins.media-keys",
     window: "org.gnome.desktop.wm.keybindings",
     media: "org.gnome.settings-daemon.plugins.media-keys",
+    tile: "org.gnome.mutter.keybindings",
     list: (
         "org.gnome.settings-daemon.plugins.media-keys",
         "custom-keybindings",
@@ -292,7 +300,19 @@ impl Flavor {
             S => self.shell,
             W => self.window,
             M => self.media,
+            T => self.tile,
         }
+    }
+
+    /// Every place with shortcuts, each of them once.
+    fn schemas(&self) -> Vec<&'static str> {
+        let mut all = vec![self.window, self.media];
+        for other in [self.shell, self.tile] {
+            if !all.contains(&other) {
+                all.push(other);
+            }
+        }
+        all
     }
 
     fn key(&self, entry: &Entry) -> &'static str {
@@ -338,6 +358,8 @@ pub struct Place {
 #[derive(Clone, Debug)]
 pub struct Row {
     pub place: Place,
+    /// One of `ACTIONS`, by the name it has there. Own shortcuts have none.
+    pub action: &'static str,
     pub category: usize,
     pub name: String,
     pub common: bool,
@@ -556,6 +578,16 @@ fn listing(schema: &str, defaults: bool) -> Result<String, String> {
     }
 }
 
+/// Where to look for changes. Nothing on a desktop that keeps them elsewhere.
+pub fn places() -> Vec<&'static str> {
+    flavor().map(Flavor::schemas).unwrap_or_default()
+}
+
+#[cfg(test)]
+pub fn actions() -> impl Iterator<Item = &'static str> {
+    ACTIONS.iter().map(|entry| entry.key)
+}
+
 const UNREADABLE: &str = "The desktop settings could not be read.";
 
 fn custom_items(flavor: &Flavor) -> Result<Vec<String>, String> {
@@ -569,12 +601,8 @@ fn custom_items(flavor: &Flavor) -> Result<Vec<String>, String> {
 
 pub fn load() -> Result<Data, String> {
     let flavor = flavor().ok_or("This desktop keeps its shortcuts in its own settings.")?;
-    let mut schemas = vec![flavor.window, flavor.media];
-    if flavor.shell != flavor.media {
-        schemas.push(flavor.shell);
-    }
     let mut now = Vec::new();
-    for schema in schemas {
+    for schema in flavor.schemas() {
         // A desktop may lack one group; the others still work.
         if let Ok(values) = listing(schema, false) {
             let defaults = listing(schema, true).unwrap_or_default();
@@ -584,8 +612,11 @@ pub fn load() -> Result<Data, String> {
     if now.is_empty() {
         return Err(UNREADABLE.into());
     }
+    // Our own session does these itself, and leaves out what it cannot do.
+    let own = session::own() && ours::get().is_some();
     let mut rows: Vec<_> = ACTIONS
         .iter()
+        .filter(|entry| !own || session_keys::does(entry.key))
         .filter_map(|entry| {
             let (schema, key) = (flavor.schema(entry.group), flavor.key(entry));
             if key.is_empty() {
@@ -603,6 +634,7 @@ pub fn load() -> Result<Data, String> {
                     schema: schema.into(),
                     key: key.into(),
                 },
+                action: entry.key,
                 category: entry.category,
                 name: entry.name.into(),
                 common: entry.common,
@@ -646,6 +678,7 @@ fn own_row(flavor: &Flavor, id: &str) -> Option<Row> {
             schema,
             key: "binding".into(),
         },
+        action: "",
         category: OWN,
         name: text("name"),
         common: true,
