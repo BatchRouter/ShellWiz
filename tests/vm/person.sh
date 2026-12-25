@@ -7,12 +7,12 @@ printf 'root:x:0:\nshadow:x:42:\nada:x:1000:\n' >/etc/group
 printf 'root:*:20000::::::\nada:%s:20000::::::\n' "$(openssl passwd -6 -salt wizwizwiz 'abc 123')" >/etc/shadow
 chown 0:42 /etc/shadow
 chmod 640 /etc/shadow
-cp "$root/packaging/linux/wiz-lock.pam" /etc/pam.d/wiz-lock
+cp "$root/target/loginwiz/packaging/linux/wiz-lock.pam" /etc/pam.d/wiz-lock
 # The lock screen runs as that person, who may not read any password.
 mkdir -p "$T/bin"
 cat >"$T/bin/wiz-lock" <<LOCK
 #!/bin/sh
-exec setpriv --reuid=1000 --regid=1000 --clear-groups "$root/lock-screen/target/debug/wiz-lock" "\$@"
+exec setpriv --reuid=1000 --regid=1000 --clear-groups "$root/target/loginwiz/target/debug/wiz-lock" "\$@"
 LOCK
 chmod +x "$T/bin/wiz-lock"
 desk() { python3 -I "$root/tests/box/desk.py" "$@"; }

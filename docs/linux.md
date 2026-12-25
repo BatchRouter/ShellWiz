@@ -108,18 +108,18 @@ The [roadmap](roadmap.md) lists every feature with the test that proves it is do
 
 ### Lock screen and security keys
 
-What a shell may replace differs a lot.
+[LoginWiz](https://github.com/BatchRouter/LoginWiz) holds the lock screen and will hold the sign-in screen. ShellWiz ships one fixed version of it. What a program may replace differs a lot, and the [plan of LoginWiz](https://github.com/BatchRouter/LoginWiz/blob/dev/docs/plan.md) has the details.
 
 | | Lock screen | Sign-in screen | Security key such as a YubiKey |
 | --- | --- | --- | --- |
-| Linux | ShellWiz can draw its own | A ShellWiz theme for the login manager; replacing it stays optional | Yes, through `pam-u2f` |
-| Windows | Windows keeps it. ShellWiz can set the picture | Extra sign-in methods only, through a credential provider | [Yubico Login](https://www.yubico.com/yubico-login-for-windows/) for local accounts; Windows Hello or a smart card for work accounts |
-| macOS | macOS keeps it | macOS keeps it | YubiKey as a smart card |
+| Linux | Our own | Our own, started by an existing login service | Yes, through `pam-u2f` |
+| Windows | One more way to unlock on the screen of Windows, through a credential provider | The same credential provider | [Yubico Login](https://www.yubico.com/yubico-login-for-windows/) for local accounts; Windows Hello or a smart card for work accounts |
+| macOS | Limited. To be tried on a real Mac | Can be replaced with an authorization plug-in | YubiKey as a smart card |
 
 Rules for the Linux lock screen:
 
 - It is a separate small program. If it crashes, the screen stays locked and it starts again.
-- Passwords are checked only by the system (PAM). ShellWiz never stores or logs them.
+- Passwords are checked only by the system (PAM). They are never stored or logged.
 - Until it has passed an independent review, the Cinnamon lock screen stays the default.
 
 Rules for security keys:
@@ -153,11 +153,11 @@ How the parts fit:
 
 Not done: screen sharing, input methods for Chinese and Japanese, gestures and drawing tablets. Several displays and sharp displays are only covered by unit tests.
 
-`lock-screen/` holds `wiz-lock`, the lock screen of this session. It is off until you turn it on under **Settings → Lock screen**, because nobody outside the project has reviewed it yet. The window manager starts it with Super+L, after the idle time, when the login service asks for it (`loginctl lock-session`), and before the computer sleeps. The computer waits with sleeping until no app can be seen. If the lock screen stops, it is started again, and the screen stays locked in between. Only the program that the window manager started itself can lock and unlock. The password goes only to PAM, with the rules in `/etc/pam.d/wiz-lock`. The picture, the player and notifications are not done.
+`wiz-lock` from LoginWiz is the lock screen of this session. `packaging/linux/loginwiz.sh` gets the version that belongs to this one. It is off until you turn it on under **Settings → Lock screen**, because nobody outside the project has reviewed it yet. The window manager starts it with Super+L, after the idle time, when the login service asks for it (`loginctl lock-session`), and before the computer sleeps. The computer waits with sleeping until no app can be seen. If the lock screen stops, it is started again, and the screen stays locked in between. Only the program that the window manager started itself can lock and unlock. The password goes only to PAM, with the rules in `/etc/pam.d/wiz-lock`. The picture, the player and notifications are not done.
 
 ### macOS
 
-macOS can have the taskbar, Start and Settings, but not a full desktop. Apple does not let another program replace the Dock, the sign-in screen or window management. Users must allow Accessibility access, and Screen Recording for window titles. It needs work on a real Mac.
+macOS can have the taskbar, Start and Settings, but not a full desktop. Apple does not let another program replace the Dock or window management. Users must allow Accessibility access, and Screen Recording for window titles. It needs work on a real Mac.
 
 ### Packages
 
