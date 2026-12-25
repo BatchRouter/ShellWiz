@@ -2776,6 +2776,7 @@ version = "0.1.14"
 dependencies = [
  "eframe",
  "filewiz",
+ "flate2",
  "image",
  "keywiz",
  "libc",

@@ -13,6 +13,10 @@ pub type Art = (Vec<u8>, [usize; 2]);
 
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_EDGE: u32 = 2048;
+/// The parts of an SVG. Detailed icons have a few thousand.
+const MAX_NODES: u32 = 100_000;
+/// Patterns, masks and similar parts can use each other in a long chain.
+const MAX_SHARED: usize = 256;
 
 struct Candidate {
     size: u32,
@@ -300,25 +304,260 @@ pub fn load(path: &Path, edge: u32) -> Option<Art> {
     Some((rgba, size))
 }
 
-fn draw(bytes: &[u8], edge: u32) -> Option<Art> {
+/// Draws an SVG, also a compressed one, so its longest side is `edge` pixels.
+/// It never opens other files, whatever the SVG asks for.
+pub fn draw(bytes: &[u8], edge: u32) -> Option<Art> {
     use resvg::{tiny_skia, usvg};
-    let tree = usvg::Tree::from_data(bytes, &usvg::Options::default()).ok()?;
+    let mut unpacked = Vec::new();
+    let text = if bytes.starts_with(&[0x1f, 0x8b]) {
+        // A small compressed file can hold any amount of text.
+        flate2::read::GzDecoder::new(bytes)
+            .take(MAX_FILE_BYTES + 1)
+            .read_to_end(&mut unpacked)
+            .ok()?;
+        &unpacked
+    } else {
+        bytes
+    };
+    if text.len() as u64 > MAX_FILE_BYTES {
+        return None;
+    }
+    let limits = usvg::roxmltree::ParsingOptions {
+        allow_dtd: true,
+        nodes_limit: MAX_NODES,
+        ..Default::default()
+    };
+    let text = std::str::from_utf8(text).ok()?;
+    // Each use of an entity makes another copy of its text.
+    if text.contains("<!ENTITY") && text.len() * text.matches('&').count() > MAX_FILE_BYTES as usize
+    {
+        return None;
+    }
+    let document = usvg::roxmltree::Document::parse_with_options(text, limits).ok()?;
+    let shared = ["pattern", "clipPath", "mask", "marker", "filter"];
+    let parts = document.descendants();
+    if parts
+        .filter(|part| shared.contains(&part.tag_name().name()))
+        .count()
+        > MAX_SHARED
+    {
+        return None;
+    }
+    let options = usvg::Options {
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _| None),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..Default::default()
+    };
+    let tree = usvg::Tree::from_xmltree(&document, &options).ok()?;
     let size = tree.size();
     let scale = edge as f32 / size.width().max(size.height());
     let width = (size.width() * scale).round().max(1.0) as u32;
     let height = (size.height() * scale).round().max(1.0) as u32;
+    let transform = tiny_skia::Transform::from_scale(scale, scale);
+    if !drawable(tree.root(), transform, &mut { MAX_NODES }) {
+        return None;
+    }
     let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
-    resvg::render(
-        &tree,
-        tiny_skia::Transform::from_scale(scale, scale),
-        &mut pixmap.as_mut(),
-    );
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
     Some((pixmap.take(), [width as usize, height as usize]))
+}
+
+/// Whether drawing stays small. It follows shared parts each time they are
+/// used, like the renderer, which gives each pattern a picture of its own.
+fn drawable(
+    group: &resvg::usvg::Group,
+    transform: resvg::tiny_skia::Transform,
+    left: &mut u32,
+) -> bool {
+    use resvg::{tiny_skia::Transform, usvg};
+    let transform = transform.pre_concat(group.transform());
+    let mut clip = group.clip_path();
+    while let Some(part) = clip {
+        if !drawable(part.root(), transform.pre_concat(part.transform()), left) {
+            return false;
+        }
+        clip = part.clip_path();
+    }
+    let mut mask = group.mask();
+    while let Some(part) = mask {
+        if !drawable(part.root(), transform, left) {
+            return false;
+        }
+        mask = part.mask();
+    }
+    let effects = group
+        .filters()
+        .iter()
+        .flat_map(|filter| filter.primitives());
+    for effect in effects {
+        let fits = match effect.kind() {
+            usvg::filter::Kind::Turbulence(noise) => noise.num_octaves() <= 16,
+            usvg::filter::Kind::Image(image) => drawable(image.root(), transform, left),
+            _ => true,
+        };
+        if !fits {
+            return false;
+        }
+    }
+    group.children().iter().all(|node| {
+        if *left == 0 {
+            return false;
+        }
+        *left -= 1;
+        let path = match node {
+            usvg::Node::Group(group) => return drawable(group, transform, left),
+            usvg::Node::Path(path) => path,
+            _ => return true,
+        };
+        let paints = [
+            path.fill().map(|fill| fill.paint()),
+            path.stroke().map(|stroke| stroke.paint()),
+        ];
+        paints.into_iter().flatten().all(|paint| {
+            let usvg::Paint::Pattern(pattern) = paint else {
+                return true;
+            };
+            let (x, y) = transform.pre_concat(pattern.transform()).get_scale();
+            let (width, height) = (pattern.rect().width() * x, pattern.rect().height() * y);
+            width.max(height) <= MAX_EDGE as f32
+                && drawable(pattern.root(), Transform::from_scale(x, y), left)
+        })
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
+
+    fn svg(inside: &str) -> String {
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">{inside}</svg>"#)
+    }
+
+    fn packed(text: &str) -> Vec<u8> {
+        let mut packer = flate2::write::GzEncoder::new(Vec::new(), Default::default());
+        packer.write_all(text.as_bytes()).unwrap();
+        packer.finish().unwrap()
+    }
+
+    #[test]
+    fn an_svg_opens_no_other_file() {
+        // The picture it names is an SVG that would fill everything with red.
+        let other = std::env::temp_dir().join(format!("shellwiz-other-{}.svg", std::process::id()));
+        fs::write(&other, svg(r#"<rect width="10" height="10" fill="red"/>"#)).unwrap();
+        let image = format!(
+            r#"<image href="{}" width="10" height="10"/>"#,
+            other.display()
+        );
+        let (pixels, _) = draw(svg(&image).as_bytes(), 8).unwrap();
+        fs::remove_file(other).unwrap();
+        assert!(pixels.iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn a_compressed_svg_has_a_limit() {
+        let red = r#"<rect width="10" height="10" fill="red"/>"#;
+        let small = packed(&svg(red));
+        assert_eq!(draw(&small, 8).unwrap().0[..4], [255, 0, 0, 255]);
+        let large = packed(&svg(
+            &(red.to_owned() + &" ".repeat(MAX_FILE_BYTES as usize))
+        ));
+        assert!(large.len() < 100_000);
+        assert!(draw(&large, 8).is_none());
+    }
+
+    #[test]
+    fn an_svg_has_a_size_and_a_number_of_parts() {
+        let part = r#"<rect width="1" height="1"/>"#;
+        assert!(draw(svg(&part.repeat(1000)).as_bytes(), 8).is_some());
+        assert!(draw(svg(&part.repeat(MAX_NODES as usize)).as_bytes(), 8).is_none());
+        let mut nested = r#"<g id="a0"><rect width="1" height="1"/></g>"#.to_owned();
+        for level in 1..10 {
+            let again = format!(r##"<use href="#a{}"/>"##, level - 1).repeat(10);
+            nested += &format!(r#"<g id="a{level}">{again}</g>"#);
+        }
+        assert!(draw(svg(&nested).as_bytes(), 8).is_none());
+        let huge = r#"<svg xmlns="http://www.w3.org/2000/svg" width="1e30" height="1e30"/>"#;
+        assert_eq!(draw(huge.as_bytes(), 8).unwrap().1, [8, 8]);
+    }
+
+    #[test]
+    fn shared_parts_of_an_svg_have_limits() {
+        let pattern = |size: &str, inside: &str| {
+            let units = r#"patternUnits="userSpaceOnUse""#;
+            format!(
+                r##"<pattern id="p" width="{size}" height="{size}" {units}>{inside}</pattern>
+                <rect width="9" height="9" fill="url(#p)"/>"##
+            )
+        };
+        let part = r#"<rect width="9" height="9"/>"#;
+        assert!(draw(svg(&pattern("2", part)).as_bytes(), 8).is_some());
+        assert!(draw(svg(&pattern("1e6", part)).as_bytes(), 8).is_none());
+        let mut chain = String::new();
+        for link in 0..3000 {
+            let next = link + 1;
+            chain +=
+                &format!(r##"<clipPath id="c{link}" clip-path="url(#c{next})">{part}</clipPath>"##);
+        }
+        chain += r##"<rect width="9" height="9" clip-path="url(#c0)"/>"##;
+        assert!(draw(svg(&chain).as_bytes(), 8).is_none());
+        // Each clip uses the one before it twice.
+        let mut twice = format!(r#"<clipPath id="c0">{part}</clipPath>"#);
+        for link in 1..20 {
+            let clipped = format!(
+                r##"<rect width="9" height="9" clip-path="url(#c{})"/>"##,
+                link - 1
+            );
+            twice += &format!(r#"<clipPath id="c{link}">{clipped}{clipped}</clipPath>"#);
+        }
+        twice += r##"<rect width="9" height="9" clip-path="url(#c19)"/>"##;
+        assert!(draw(svg(&twice).as_bytes(), 8).is_none());
+        let entity = |length: usize| {
+            let uses = r#"<g id="&a;"/>"#.repeat(100);
+            format!(
+                r#"<!DOCTYPE svg [<!ENTITY a "{}">]>{}"#,
+                "x".repeat(length),
+                svg(&uses)
+            )
+        };
+        assert!(draw(entity(10).as_bytes(), 8).is_some());
+        assert!(draw(entity(100_000).as_bytes(), 8).is_none());
+        let noise = |octaves: u32| {
+            svg(&format!(
+                r##"<filter id="f"><feTurbulence baseFrequency=".1" numOctaves="{octaves}"/>
+                </filter><rect width="9" height="9" filter="url(#f)"/>"##
+            ))
+        };
+        assert!(draw(noise(4).as_bytes(), 8).is_some());
+        assert!(draw(noise(1_000_000).as_bytes(), 8).is_none());
+    }
+
+    /// Checks the limits against the icons of this computer:
+    /// `cargo test --lib every_installed_svg -- --ignored --nocapture`
+    #[test]
+    #[ignore = "reads all icons of this computer"]
+    fn every_installed_svg_still_draws() {
+        let mut folders = vec![PathBuf::from("/usr/share")];
+        let (mut drawn, mut slowest) = (0, std::time::Duration::ZERO);
+        while let Some(folder) = folders.pop() {
+            for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    folders.push(path);
+                } else if icon_file(&path).is_some_and(|(_, vector)| vector) && path.is_file() {
+                    let start = std::time::Instant::now();
+                    if load(&path, 64).is_none() {
+                        println!("{} does not draw", path.display());
+                    }
+                    slowest = slowest.max(start.elapsed());
+                    drawn += 1;
+                }
+            }
+        }
+        println!("{drawn} files, the slowest took {slowest:?}");
+    }
 
     #[test]
     fn lookup_follows_the_theme_chain_and_prefers_sharp_images() {
