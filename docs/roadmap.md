@@ -98,6 +98,9 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
+| A-06 | Done on Linux, on X11 and in our own window manager. Not tried with two displays or a scaled screen. Windows and macOS keep their own |
+| A-10 | Partly. The color picker works on Linux. Text from a picture is missing |
+| A-15 | Done on Linux |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
 
 ## Already there

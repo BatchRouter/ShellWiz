@@ -14,7 +14,7 @@ struct Kept {
 }
 
 pub fn run(picture: Picture) -> Result<(), String> {
-    let scale = crate::native::dpi() / 96.0;
+    let scale = crate::native::dpi();
     let size = vec2(picture.size[0] as f32, picture.size[1] as f32) / scale;
     let viewport = egui::ViewportBuilder::default()
         .with_title("Kept picture")
@@ -22,7 +22,7 @@ pub fn run(picture: Picture) -> Result<(), String> {
         .with_inner_size(size * fit(size, vec2(720., 520.)))
         .with_min_inner_size([80., 60.])
         .with_always_on_top();
-    window::open("Kept picture", viewport, |_| {
+    window::open("Kept picture", viewport, false, |_| {
         Box::new(Kept {
             picture,
             texture: None,

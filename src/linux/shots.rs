@@ -271,11 +271,7 @@ fn arrow(picture: &mut Picture, [x, y]: [i32; 2]) {
 /// A window over all screens, for a picture that stands still.
 pub fn cover(title: &'static str, units: Area) -> egui::ViewportBuilder {
     let ours = ours::get().is_some();
-    let scale = if ours {
-        1.0
-    } else {
-        crate::native::dpi() / 96.0
-    };
+    let scale = crate::native::dpi();
     let place = egui::Rect::from_min_max(
         egui::pos2(units[0] as f32, units[1] as f32),
         egui::pos2(units[2] as f32, units[3] as f32),
@@ -290,7 +286,9 @@ pub fn cover(title: &'static str, units: Area) -> egui::ViewportBuilder {
         .with_taskbar(false)
         .with_always_on_top()
         .with_position((place.min.to_vec2() / scale).to_pos2())
-        .with_inner_size(place.size() / scale);
+        .with_inner_size(place.size() / scale)
+        // It may be larger than one display.
+        .with_clamp_size_to_monitor_size(false);
     if ours {
         viewport
     } else {
@@ -299,12 +297,18 @@ pub fn cover(title: &'static str, units: Area) -> egui::ViewportBuilder {
     }
 }
 
-/// Nobody gives the keyboard to such a window on X11, so it takes it.
-pub fn take_keyboard(window: isize) {
-    if window != 0
-        && ours::get().is_none()
-        && let Some(server) = x11::server()
-    {
+/// Gives a new window of ours the keyboard. On X11 a window manager keeps it
+/// from a window that another program opened, and nobody gives it at all to one
+/// that covers the screen.
+pub fn take_keyboard(window: isize, covering: bool) {
+    if window == 0 || ours::get().is_some() {
+        return;
+    }
+    if !covering {
+        if let Err(error) = wm::get().apply(Op::Activate, window) {
+            crate::log(&error);
+        }
+    } else if let Some(server) = x11::server() {
         server.take_focus(window);
     }
 }

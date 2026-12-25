@@ -7,7 +7,7 @@ use super::{
     window::{self, close, pressed},
 };
 use eframe::egui::{self, Color32, Key, Modifiers, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 const TITLE: &str = "Pick a color";
 /// Pixels to each side of the chosen one, and how large each is shown.
@@ -18,14 +18,12 @@ pub fn run(scene: Scene) -> Result<(), String> {
     let chosen = Rc::new(RefCell::new(None));
     let said = Rc::clone(&chosen);
     let viewport = native::cover(TITLE, scene.units);
-    window::open(TITLE, viewport, move |cc| {
+    window::open(TITLE, viewport, true, move |_| {
         Box::new(Colors {
             at: None,
             screen: scene.here(),
             picture: scene.picture,
             texture: None,
-            window: shellwiz::native::hwnd(cc),
-            frames: 0,
             chosen: said,
         })
     })?;
@@ -45,8 +43,6 @@ struct Colors {
     screen: Option<[i32; 4]>,
     picture: Picture,
     texture: Option<egui::TextureHandle>,
-    window: isize,
-    frames: u8,
     chosen: Rc<RefCell<Option<String>>>,
 }
 
@@ -133,11 +129,6 @@ fn moved(at: [i32; 2], by: [i32; 2], size: [usize; 2]) -> [i32; 2] {
 impl eframe::App for Colors {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        if self.frames < 3 {
-            self.frames += 1;
-            native::take_keyboard(self.window);
-            ctx.request_repaint_after(Duration::from_millis(100));
-        }
         let place = ui.max_rect();
         let scale = self.picture.size[0] as f32 / place.width().max(1.);
         let texture = self.texture.get_or_insert_with(|| {

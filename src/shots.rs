@@ -100,7 +100,12 @@ fn job(words: &[String]) -> Option<Job> {
 /// Runs the process that was started with `OPTION`.
 pub fn run(words: &[String]) -> Result<(), String> {
     match job(words).ok_or("Unknown screenshot request.")? {
-        Job::Take(take) => begin(take).inspect_err(|error| window::notice(error)),
+        Job::Take(take) => begin(take).inspect_err(|error| {
+            // Nothing opens over a locked screen.
+            if !native::locked() {
+                window::notice(error);
+            }
+        }),
         Job::Edit(file) => edit::run(Picture::take_from(&file)?),
         Job::Float(file) => float::run(Picture::take_from(&file)?),
         Job::Hold { mime, file } => {

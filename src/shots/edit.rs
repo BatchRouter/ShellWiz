@@ -10,6 +10,7 @@ use eframe::egui::{self, Color32, Key, Modifiers, Rect, Sense, Stroke, StrokeKin
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, PoisonError},
+    thread::JoinHandle,
 };
 use wiz_ui::{Button, Icon};
 
@@ -26,14 +27,16 @@ const TOOLS: [(Tool, Key, &str); 6] = [
 ];
 
 pub fn run(picture: Picture) -> Result<(), String> {
-    let scale = crate::native::dpi() / 96.0;
+    let scale = crate::native::dpi();
     let size = vec2(picture.size[0] as f32, picture.size[1] as f32) / scale;
-    let size = (size + vec2(32., 110.)).clamp(vec2(860., 420.), vec2(1180., 760.));
+    let size = (size + vec2(32., 110.)).clamp(vec2(1080., 420.), vec2(1180., 760.));
     let viewport = egui::ViewportBuilder::default()
         .with_title("Screenshot")
         .with_inner_size(size)
         .with_min_inner_size([620., 360.]);
-    window::open("Screenshot", viewport, |_| Box::new(Editor::new(picture)))
+    window::open("Screenshot", viewport, false, |_| {
+        Box::new(Editor::new(picture))
+    })
 }
 
 /// What the person is busy with besides drawing.
@@ -55,6 +58,17 @@ struct Editor {
     path: Vec<[i32; 2]>,
     asking: Asking,
     said: Arc<Mutex<String>>,
+    /// Saving and copying that still go on.
+    jobs: Vec<JoinHandle<()>>,
+}
+
+/// Closing right after Save or Copy must not lose the picture.
+impl Drop for Editor {
+    fn drop(&mut self) {
+        for job in self.jobs.drain(..) {
+            let _ = job.join();
+        }
+    }
 }
 
 impl Editor {
@@ -68,6 +82,7 @@ impl Editor {
             path: Vec::new(),
             asking: Asking::Nothing,
             said: Arc::default(),
+            jobs: Vec::new(),
         }
     }
 
@@ -91,25 +106,26 @@ impl Editor {
 
     /// Does something with the picture away from the drawing of the window.
     fn work(
-        &self,
+        &mut self,
         ctx: &egui::Context,
         job: impl FnOnce(&Picture) -> Result<String, String> + Send + 'static,
     ) {
         let (picture, said, ctx) = (Arc::clone(&self.shown), Arc::clone(&self.said), ctx.clone());
-        std::thread::spawn(move || {
+        let job = std::thread::spawn(move || {
             let sentence = job(&picture).unwrap_or_else(|error| error);
             *said.lock().unwrap_or_else(PoisonError::into_inner) = sentence;
             ctx.request_repaint();
         });
+        self.jobs.push(job);
     }
 
-    fn copy(&self, ctx: &egui::Context) {
+    fn copy(&mut self, ctx: &egui::Context) {
         self.work(ctx, |picture| {
             super::copy(picture).map(|()| "Copied.".to_owned())
         });
     }
 
-    fn save(&self, ctx: &egui::Context, wanted: PathBuf) {
+    fn save(&mut self, ctx: &egui::Context, wanted: PathBuf) {
         self.work(ctx, move |picture| {
             let path = save::write_new(&wanted, &picture.png()?)?;
             Ok(format!("Saved as {}", path.display()))

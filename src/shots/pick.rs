@@ -31,8 +31,7 @@ pub fn run(scene: Scene, copy: bool) -> Result<(), String> {
     let textures = [scene.picture.image(), scene.pointed.image()];
     let scene = Rc::new(scene);
     let seen = Rc::clone(&scene);
-    window::open(TITLE, viewport, move |cc| {
-        let id = shellwiz::native::hwnd(cc);
+    window::open(TITLE, viewport, true, move |cc| {
         let textures = textures.map(|image| {
             let options = egui::TextureOptions::LINEAR;
             cc.egui_ctx.load_texture("screen", image, options)
@@ -41,8 +40,6 @@ pub fn run(scene: Scene, copy: bool) -> Result<(), String> {
             state: State::new(&seen),
             scene: seen,
             textures,
-            window: id,
-            frames: 0,
             chosen: said,
         })
     })?;
@@ -169,8 +166,6 @@ struct Picker {
     state: State,
     /// Without and with the pointer.
     textures: [TextureHandle; 2],
-    window: isize,
-    frames: u8,
     chosen: Rc<RefCell<Option<Chosen>>>,
 }
 
@@ -352,12 +347,6 @@ impl Picker {
 impl eframe::App for Picker {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        // The window can only get the keyboard once it is on the screen.
-        if self.frames < 3 {
-            self.frames += 1;
-            native::take_keyboard(self.window);
-            ctx.request_repaint_after(Duration::from_millis(100));
-        }
         let fit = Fit::new(ui.max_rect(), self.scene.picture.size);
         self.keys(&ctx);
         self.pointer(ui, fit);

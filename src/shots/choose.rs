@@ -44,13 +44,13 @@ pub fn start(screen: Area) -> Area {
 /// Arrows move the area, or move its right and lower edge.
 pub fn nudged(area: Area, by: [i32; 2], resize: bool, bounds: Area) -> Area {
     let mut new = area;
-    for side in 0..2 {
-        let (low, high) = (side, side + 2);
+    for (low, way) in by.into_iter().enumerate() {
+        let high = low + 2;
         if resize {
-            new[high] = (area[high] + by[side]).clamp(area[low] + 1, bounds[high]);
+            new[high] = (area[high] + way).clamp(area[low] + 1, bounds[high]);
         } else {
             let most = bounds[high] - area[high];
-            let step = by[side].clamp((bounds[low] - area[low]).min(most), most);
+            let step = way.clamp((bounds[low] - area[low]).min(most), most);
             new[low] = area[low] + step;
             new[high] = area[high] + step;
         }

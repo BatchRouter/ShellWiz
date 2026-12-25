@@ -1,11 +1,15 @@
 //! What the windows of screenshots share.
 
+use super::native;
 use eframe::egui;
+use std::time::Duration;
 
-/// Opens one window and runs it until it is closed.
+/// Opens one window and runs it until it is closed. `covering` is for one over
+/// the whole screen.
 pub fn open(
     title: &'static str,
     viewport: egui::ViewportBuilder,
+    covering: bool,
     app: impl FnOnce(&eframe::CreationContext<'_>) -> Box<dyn eframe::App>,
 ) -> Result<(), String> {
     let options = eframe::NativeOptions {
@@ -24,10 +28,37 @@ pub fn open(
             }
             cc.egui_ctx
                 .options_mut(|options| options.zoom_with_keyboard = false);
-            Ok(app(cc))
+            Ok(Box::new(Focused {
+                window: shellwiz::native::hwnd(cc),
+                covering,
+                frames: 0,
+                inner: app(cc),
+            }))
         }),
     )
     .map_err(|error| format!("The window did not open. {error}"))
+}
+
+/// A window can only get the keyboard once it is on the screen, so it asks
+/// for it in its first frames.
+struct Focused {
+    window: isize,
+    covering: bool,
+    frames: u8,
+    inner: Box<dyn eframe::App>,
+}
+
+impl eframe::App for Focused {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        if self.frames < 4 {
+            self.frames += 1;
+            if self.frames > 1 {
+                native::take_keyboard(self.window, self.covering);
+            }
+            ui.ctx().request_repaint_after(Duration::from_millis(100));
+        }
+        self.inner.ui(ui, frame);
+    }
 }
 
 pub fn close(ctx: &egui::Context) {
@@ -69,7 +100,7 @@ pub fn notice(sentence: &str) {
         .with_inner_size([420., 130.])
         .with_resizable(false);
     let text = sentence.to_owned();
-    if let Err(error) = open("Screenshot", viewport, |_| Box::new(Notice(text))) {
+    if let Err(error) = open("Screenshot", viewport, false, |_| Box::new(Notice(text))) {
         crate::log(&error);
     }
 }
