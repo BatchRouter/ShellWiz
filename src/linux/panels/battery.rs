@@ -2,6 +2,7 @@
 use super::{Device, Read};
 use crate::control::{self, Properties};
 use crate::panels::MODES;
+use wiz_ui::Icon;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
 const SERVICE: &str = "org.freedesktop.UPower";
@@ -102,6 +103,7 @@ fn batteries(devices: &[Properties]) -> Vec<Device> {
             let percent = number::<f64>(device, "Percentage")?;
             Some(Device {
                 name,
+                icon: icon(kind(device)?),
                 percent: percent.clamp(0.0, 100.0).round() as u8,
                 state: state(device),
             })
@@ -123,6 +125,15 @@ fn thing(kind: u32) -> &'static str {
         18 => "Speakers",
         19 => "Headphones",
         _ => "Device",
+    }
+}
+
+fn icon(kind: u32) -> Icon {
+    match kind {
+        5 | 14 => Icon::Mouse,
+        6 => Icon::Keyboard,
+        17 | 19 => Icon::Headset,
+        _ => Icon::Battery,
     }
 }
 

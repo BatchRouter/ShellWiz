@@ -18,6 +18,7 @@ begin() {
     inner env LD_LIBRARY_PATH="$LABWC_ROOT/usr/lib/$(uname -m)-linux-gnu" \
         "$LABWC_ROOT/usr/bin/foot" --title "Terminal" sh -c 'echo Hello; exec cat' >"$T/foot.log" 2>&1 &
     sleep 1.5
+    "$XT" focus
 }
 finish() { kill $session; wait $session 2>/dev/null; }
 begin plain ""
@@ -32,7 +33,7 @@ picture 3-free
 "$XT" key Super_L sleep 1; picture 7-start-over-it
 "$XT" key Escape sleep 1
 finish
-begin launcher '"launcher": "Middle", "bar_height": "Large"'
+begin launcher '"launcher": "Middle", "bar_size": "Large"'
 picture 8-large
 "$XT" key Super_L sleep 1; picture 9-launcher
 "$XT" type display sleep 1; picture 10-search

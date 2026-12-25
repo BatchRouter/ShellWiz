@@ -72,14 +72,14 @@ impl Kind {
 
     fn icon(self) -> Icon {
         match self {
-            Self::Wifi => Icon::Network,
-            Self::Bluetooth => Icon::Link,
-            Self::NightLight => Icon::View,
-            Self::Quiet => Icon::Pause,
-            Self::Airplane => Icon::Up,
-            Self::Power => Icon::Recovery,
-            Self::KeyboardLight => Icon::Grid,
-            Self::Hotspot => Icon::Scan,
+            Self::Wifi => Icon::Wifi,
+            Self::Bluetooth => Icon::Bluetooth,
+            Self::NightLight => Icon::Moon,
+            Self::Quiet => Icon::Quiet,
+            Self::Airplane => Icon::Airplane,
+            Self::Power => Icon::Bolt,
+            Self::KeyboardLight => Icon::Keyboard,
+            Self::Hotspot => Icon::Hotspot,
         }
     }
 

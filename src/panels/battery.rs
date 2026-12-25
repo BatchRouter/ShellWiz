@@ -5,6 +5,7 @@ use std::thread;
 use std::time::Duration;
 
 use eframe::egui::Context;
+use wiz_ui::Icon;
 
 #[cfg_attr(target_os = "linux", path = "../linux/panels/battery.rs")]
 mod native;
@@ -16,6 +17,7 @@ const EVERY: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
     pub name: String,
+    pub icon: Icon,
     /// As the system says it, rounded.
     pub percent: u8,
     /// What it does now and for how long, or nothing.
@@ -171,6 +173,7 @@ mod tests {
         assert!(!battery.any());
         lock(&battery.shared).read.devices.push(Device {
             name: "Mouse".into(),
+            icon: Icon::Battery,
             percent: 40,
             state: String::new(),
         });

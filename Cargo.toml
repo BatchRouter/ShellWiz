@@ -14,9 +14,9 @@ default-run = "shellwiz"
 [dependencies]
 wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "012f27d4b07d74f66b9180c3fa627867ffd4e2fe", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "aa0265237b07814e7acf590540c9efed4fcdfae5" }
-keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "f5a1015f3ce5fc42ee1185b23c919b8c98ac6a12" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "8e53b4bba42d08281b50f4e71c6d9738f550b26a" }
+wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "88a321cd643efb5a602453bf31d7c1ddab7afe04" }
+keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "ee0187b28e3b51b43df41b7352e1974b91253adf" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "5384b736f8f692134fb06e67672546c972ad7812" }
 raw-window-handle = "0.6"
 serde = {version = "1", features = ["derive"]}
 serde_json = "1"
@@ -66,4 +66,4 @@ strip = "symbols"
 
 # Keeps the scale of the screen on Linux. See third-party/README.md in CoreWiz.
 [patch.crates-io]
-winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "aa0265237b07814e7acf590540c9efed4fcdfae5" }
+winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "88a321cd643efb5a602453bf31d7c1ddab7afe04" }

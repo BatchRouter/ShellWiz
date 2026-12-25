@@ -1,7 +1,7 @@
 //! A bar for each battery, and the power mode.
 use super::{Battery, Request, lock};
 use eframe::egui::{RichText, Ui};
-use wiz_ui::{Dropdown, Icon, Row, palette, progress};
+use wiz_ui::{Dropdown, Row, palette, progress};
 
 impl Battery {
     pub fn show(&self, ui: &mut Ui) {
@@ -21,7 +21,7 @@ impl Battery {
             };
             Row::new(&device.name)
                 .line(&line)
-                .icon(Icon::Recovery)
+                .icon(device.icon)
                 .show(ui);
             let part = f32::from(device.percent) / 100.0;
             progress(ui, &device.name, part);

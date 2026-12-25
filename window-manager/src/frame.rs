@@ -128,6 +128,11 @@ impl Frame {
         }
     }
 
+    /// Whether the left button went down here and is not up yet.
+    pub fn held(&self) -> bool {
+        self.held.is_some()
+    }
+
     /// The left button is up again. Returns whether this header had it.
     pub fn release(&mut self) -> bool {
         let Some(at) = self.held.take() else {
@@ -317,6 +322,18 @@ mod tests {
         frame.press();
         std::thread::sleep(REST);
         assert_eq!(frame.update(&look()).0, []);
+    }
+
+    #[test]
+    fn a_quick_move_out_of_the_header_moves_the_window() {
+        let mut frame = frame();
+        frame.press();
+        assert!(frame.held());
+        assert_eq!(frame.update(&look()).0, []);
+        frame.pointer_at(Some(pos2(120.0, 400.0)));
+        assert_eq!(frame.update(&look()).0, [Command::Move]);
+        assert!(frame.release());
+        assert!(!frame.held());
     }
 
     #[test]
