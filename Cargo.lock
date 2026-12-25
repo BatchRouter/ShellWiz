@@ -643,7 +643,7 @@ dependencies = [
 [[package]]
 name = "copywiz-core"
 version = "0.5.3"
-source = "git+https://github.com/BatchRouter/CopyWiz.git?rev=dd3f0323593ff70b630db40aaa02c204a0351936#dd3f0323593ff70b630db40aaa02c204a0351936"
+source = "git+https://github.com/BatchRouter/CopyWiz.git?rev=1fc198ab187bc354423012f5b585d677f6a4eb1c#1fc198ab187bc354423012f5b585d677f6a4eb1c"
 dependencies = [
  "blake3",
  "rayon",
@@ -1115,8 +1115,8 @@ dependencies = [
 
 [[package]]
 name = "filewiz"
-version = "0.1.4"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=16d4736a21de28fa5fcdcd407c553d21a56200a1#16d4736a21de28fa5fcdcd407c553d21a56200a1"
+version = "0.1.5"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=ed6b9a2b35cc85ae2f1987385edc5dfb6082bdf1#ed6b9a2b35cc85ae2f1987385edc5dfb6082bdf1"
 dependencies = [
  "copywiz-core",
  "eframe",
@@ -1654,7 +1654,7 @@ dependencies = [
 [[package]]
 name = "keywiz"
 version = "0.1.3"
-source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=e6afa7d9e8b694659ea0d3d6a496dfd8fa289aeb#c98dd74e926b46fe3cdc7b640e5f284c5efc8a3a"
+source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=e6afa7d9e8b694659ea0d3d6a496dfd8fa289aeb#e6afa7d9e8b694659ea0d3d6a496dfd8fa289aeb"
 dependencies = [
  "eframe",
  "png",
@@ -2776,6 +2776,7 @@ version = "0.1.14"
 dependencies = [
  "eframe",
  "filewiz",
+ "flate2",
  "image",
  "keywiz",
  "libc",

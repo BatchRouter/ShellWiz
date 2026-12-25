@@ -156,7 +156,7 @@ impl Icons {
         match act {
             Act::Go(action) => return Some(action),
             Act::Open(item) if item.origin == Origin::Trash => self.run(ui, native::open_trash),
-            Act::Open(item) if !item.trusted => {
+            Act::Open(item) if !native::trusted(&item) => {
                 self.question = Some(Question::Trust(item.entry));
             }
             Act::Open(item) => return Some(Action::Launch(item.entry)),
@@ -217,6 +217,7 @@ impl Icons {
             self.tell("Wait until the last change is done.");
             return;
         }
+        let work = leaving::keep(work);
         self.work
             .start(ui, move || (work().map(|()| String::new()), None));
     }
@@ -233,9 +234,7 @@ impl Icons {
             return;
         }
         let progress = self.copying.follow();
-        self.work.start(ui, move || {
-            let result = file_ops::perform_with(window, operation, &progress);
-            (result, name)
-        });
+        let work = leaving::keep(move || file_ops::perform_with(window, operation, &progress));
+        self.work.start(ui, move || (work(), name));
     }
 }

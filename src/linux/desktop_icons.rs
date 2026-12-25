@@ -256,6 +256,13 @@ fn item(path: PathBuf, mime: String, env: &Environment) -> Item {
     }
 }
 
+/// Asks the file again when it is opened, because it can have been replaced
+/// since the desktop was read.
+pub fn trusted(item: &Item) -> bool {
+    let starter = item.origin == Origin::Desktop && item.entry.kind == Kind::App;
+    item.trusted && (!starter || may_run(&item.entry.path))
+}
+
 /// Runnable files, as other desktops ask for as well.
 fn may_run(starter: &Path) -> bool {
     fs::metadata(starter).is_ok_and(|file| file.permissions().mode() & 0o111 != 0)
@@ -557,7 +564,10 @@ mod tests {
         trust(&path).unwrap();
         let after = item(path, String::new(), &env);
         assert_eq!(after.entry.label, "photo.jpg");
-        assert!(after.trusted);
+        assert!(trusted(&after));
+        // Another file with the same name takes its place.
+        fs::set_permissions(&after.entry.path, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(!trusted(&after));
         fs::remove_dir_all(folder).unwrap();
     }
 

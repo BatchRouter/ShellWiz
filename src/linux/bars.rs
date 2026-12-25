@@ -35,6 +35,22 @@ pub struct Bars {
     pub desktop: bool,
 }
 
+impl Helper {
+    fn stop(mut self) {
+        if self.arguments == [BACKDROP] {
+            // The desktop may still copy files. It leaves by itself when that
+            // is done, also after this process is gone.
+            // SAFETY: the process was not waited for, so the ID is still its own.
+            unsafe { libc::kill(self.process.id() as i32, libc::SIGTERM) };
+            std::thread::spawn(move || self.process.wait());
+        } else {
+            // The other taskbars have nothing to save.
+            let _ = self.process.kill();
+            let _ = self.process.wait();
+        }
+    }
+}
+
 impl Bars {
     pub fn new(
         helper: bool,
@@ -111,14 +127,11 @@ impl Bars {
         });
         let wanted = helpers(&displays, session::own() || self.desktop);
         // The desktop can be turned off in the settings.
-        self.children.retain_mut(|helper| {
-            let keep = helper.arguments != [BACKDROP] || wanted.contains(&helper.arguments);
-            if !keep {
-                let _ = helper.process.kill();
-                let _ = helper.process.wait();
-            }
-            keep
-        });
+        self.children
+            .extract_if(.., |helper| {
+                helper.arguments == [BACKDROP] && !wanted.contains(&helper.arguments)
+            })
+            .for_each(Helper::stop);
         for arguments in wanted {
             if self
                 .children
@@ -171,17 +184,51 @@ fn start(arguments: &[String]) -> std::io::Result<Child> {
 
 impl Drop for Bars {
     fn drop(&mut self) {
-        for helper in &mut self.children {
-            // These are ShellWiz's own processes and have nothing to save.
-            let _ = helper.process.kill();
-            let _ = helper.process.wait();
-        }
+        self.children.drain(..).for_each(Helper::stop);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_desktop_gets_time_to_finish() {
+        let folder = std::env::temp_dir().join(format!("shellwiz-bars-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let helper = |arguments: &str, name: &str| {
+            let (ready, done) = (folder.join(name), folder.join(format!("{name}-done")));
+            let script =
+                r#"trap 'sleep 0.3; : > "$1"; exit' TERM; : > "$0"; while :; do sleep 0.05; done"#;
+            let process = Command::new("sh")
+                .args(["-c", script])
+                .args([&ready, &done])
+                .spawn()
+                .unwrap();
+            while !ready.exists() {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Helper {
+                arguments: vec![arguments.into()],
+                process,
+            }
+        };
+        let bars = Bars {
+            device: None,
+            children: vec![helper(BACKDROP, "desktop"), helper("--display-bar", "bar")],
+            retry: Vec::new(),
+            next: Instant::now(),
+            desktop: true,
+        };
+        drop(bars);
+        let start = Instant::now();
+        while !folder.join("desktop-done").exists() && start.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(folder.join("desktop-done").exists());
+        assert!(!folder.join("bar-done").exists());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn a_bar_follows_its_display_and_never_moves_to_another() {
