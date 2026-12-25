@@ -1,0 +1,8 @@
+# The list, the problems and the copied text. The pages for things this computer
+# does not have are not in the list.
+search hardware; sleep 1.5; shot list
+python3 -I "$T/scroll.py" $((WX + 600)) $((WY + 400)) 40; sleep 1; shot problems
+# What Copy puts on the clipboard.
+python3 -I "$T/scroll.py" $((WX + 600)) $((WY + 400)) -40; sleep 1; at 271 115 1; shot copied
+echo "clipboard:"
+timeout 5 python3 -I -c 'import gi; gi.require_version("Gtk","3.0"); from gi.repository import Gtk,Gdk; print(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text())'
