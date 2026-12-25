@@ -110,7 +110,7 @@ The [roadmap](roadmap.md) lists every feature with the test that proves it is do
 
 ### Lock screen and security keys
 
-[LoginWiz](https://github.com/BatchRouter/LoginWiz) holds the lock screen and the sign-in screen. ShellWiz ships one fixed version of the lock screen. The sign-in screen is not in the package yet. What a program may replace differs a lot, and the [plan of LoginWiz](https://github.com/BatchRouter/LoginWiz/blob/dev/docs/plan.md) has the details.
+[LoginWiz](https://github.com/BatchRouter/LoginWiz) holds the lock screen and the sign-in screen. ShellWiz ships one fixed version of the lock screen. The sign-in screen has its own package there. What a program may replace differs a lot, and the [plan of LoginWiz](https://github.com/BatchRouter/LoginWiz/blob/dev/docs/plan.md) has the details.
 
 | | Lock screen | Sign-in screen | Security key such as a YubiKey |
 | --- | --- | --- | --- |
