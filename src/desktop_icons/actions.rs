@@ -88,6 +88,15 @@ impl Icons {
         }
     }
 
+    /// The entries of the desktop's own menu that need nothing from the
+    /// pointer.
+    pub(super) fn own_entries(&mut self, ui: &mut Ui) {
+        if ui.button("Edit widgets").clicked() {
+            crate::widgets::ask_to_edit();
+            ui.close();
+        }
+    }
+
     /// Selected files of the desktop folder. Shortcuts and drives stay.
     pub(super) fn chosen(&self) -> Vec<PathBuf> {
         self.items

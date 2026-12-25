@@ -23,6 +23,8 @@ mod settings_window;
 pub use settings_window::settings;
 mod shortcut_menu;
 pub use shortcut_menu::shortcuts;
+mod storage;
+pub(crate) use storage::{storage_card, storage_height};
 mod wall;
 pub use wall::Desktop;
 
