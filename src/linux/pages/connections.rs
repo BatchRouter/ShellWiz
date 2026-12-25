@@ -478,7 +478,7 @@ pub fn switch_airplane(on: bool) -> Result<(), String> {
 
 /// Whether saving changes where the connection is or whom it asks for names.
 pub fn moves(old: &Form, new: &Form) -> bool {
-    old.ipv4 != new.ipv4 || old.ipv6 != new.ipv6
+    old.v4 != new.v4 || old.v6 != new.v6
 }
 
 /// The address and name server settings of a profile, as they are stored.

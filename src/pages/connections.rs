@@ -36,6 +36,8 @@ enum Done {
     Saved {
         profile: String,
         link: Option<Link>,
+        /// What "Use now" can go back to.
+        before: Option<native::Addresses>,
     },
     Added(String),
     Joined,
