@@ -167,10 +167,23 @@ pub struct SecurityForm {
     pub identity: String,
     pub anonymous: String,
     pub ca: String,
+    /// The certificates of the system vouch for the network instead of `ca`.
+    /// Other programs can set this, and it is kept.
+    system_ca: bool,
     pub client: String,
     pub key: String,
     pub key_password: String,
     pub inner: String,
+}
+
+impl SecurityForm {
+    /// Whether the password would go to any network that uses this name.
+    pub fn trusts_any(&self) -> bool {
+        self.auth == Auth::Company
+            && matches!(self.eap.as_str(), "peap" | "ttls")
+            && self.ca.is_empty()
+            && !self.system_ca
+    }
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -351,6 +364,8 @@ fn security_form(settings: &Settings) -> SecurityForm {
         identity: text("identity"),
         anonymous: text("anonymous-identity"),
         ca: certificate(settings, "ca-cert"),
+        system_ca: read(settings, EAP, "system-ca-certs").unwrap_or(false)
+            || !text("ca-path").is_empty(),
         client: certificate(settings, "client-cert"),
         key: certificate(settings, "private-key"),
         key_password: String::new(),

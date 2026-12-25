@@ -2,6 +2,9 @@
 //! and the person's own password through `passwd`.
 use crate::control;
 use image::{ImageReader, imageops::FilterType};
+use std::fs::OpenOptions;
+use std::io::BufReader;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use zbus::blocking::{Connection, Proxy};
@@ -14,6 +17,7 @@ const STOCK_PICTURES: &str = "/usr/share/cinnamon/faces";
 /// The size Cinnamon's own account settings save.
 const SAVED_SIZE: u32 = 255;
 pub const SHOWN_SIZE: u32 = 48;
+const LARGEST_PICTURE: u64 = 10_000_000;
 /// Time for the person to type an administrator password.
 const ADMIN_LIMIT: Duration = Duration::from_secs(600);
 /// Membership of these is what makes an administrator, or skips the password,
@@ -257,9 +261,19 @@ fn accounts(bus: &Connection) -> zbus::Result<Vec<Account>> {
     Ok(accounts)
 }
 
+/// The path can be in another person's folder, where a file may never end or
+/// never answer.
 fn shown(path: &str) -> Option<Picture> {
-    let image = ImageReader::open(path)
-        .ok()?
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    let about = file.metadata().ok()?;
+    if !about.is_file() || about.len() > LARGEST_PICTURE {
+        return None;
+    }
+    let image = ImageReader::new(BufReader::new(file))
         .with_guessed_format()
         .ok()?
         .decode()
@@ -520,7 +534,8 @@ pub fn reset_password(uid: u32, new: &Secret) -> Result<(), String> {
     for part in [&name, ":", new.text(), "\n"] {
         line.push_str(part);
     }
-    let result = control::run_with("pkexec", &["/usr/sbin/chpasswd"], Some(&line), ADMIN_LIMIT);
+    let input = Some(line.as_bytes());
+    let result = control::run_with("pkexec", &["/usr/sbin/chpasswd"], input, ADMIN_LIMIT);
     secret::wipe(&mut line);
     result.map(drop).map_err(|error| {
         if error.starts_with("Nothing changed") {
