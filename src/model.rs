@@ -34,6 +34,8 @@ pub use options::{
     StartSize,
 };
 #[cfg(target_os = "linux")]
+pub use options::{IconSize, IconSort};
+#[cfg(target_os = "linux")]
 pub use options::{LockNotes, NewWindows};
 mod preferences;
 use preferences::{DesktopSettings, PinEdit, PreferenceEdits, Preferences, StoredPin, config_path};

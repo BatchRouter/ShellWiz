@@ -30,6 +30,11 @@ impl Icons {
         };
         let path = item.entry.path.clone();
         let one = self.selected.len() < 2;
+        if matches!(item.origin, Origin::Stack(_)) {
+            let label = if self.opened(item) { "Close" } else { "Open" };
+            pick(ui, label, Act::Open(item.clone()));
+            return;
+        }
         pick(ui, "Open", Act::Open(item.clone()));
         if one && item.entry.kind != Kind::Folder && !item.mime.is_empty() {
             ui.menu_button("Open with", |ui| {
@@ -77,11 +82,15 @@ impl Icons {
         }
         match item.origin {
             Origin::Drive => pick(ui, "Eject", Act::Eject(path.clone())),
-            Origin::Trash if native::trash_has_files() => {
-                pick(ui, "Empty Trash", Act::Ask(Question::EmptyTrash));
-            }
+            Origin::Trash => self.trash_entries(ui, acts),
             _ => {}
         }
+        let mut pick = |ui: &mut Ui, label: &str, act: Act| {
+            if ui.button(label).clicked() {
+                acts.push(act);
+                ui.close();
+            }
+        };
         if one && item.origin != Origin::Trash {
             ui.separator();
             pick(ui, "Properties", Act::Properties(path));
@@ -155,7 +164,7 @@ impl Icons {
             ),
             Question::EmptyTrash => (
                 "Empty the Trash?",
-                "Everything in it is deleted for good.".to_owned(),
+                trash_menu::warning(&self.trash),
                 "Empty Trash",
             ),
         };
@@ -199,6 +208,16 @@ impl Icons {
         match act {
             Act::Go(action) => return Some(action),
             Act::Open(item) if item.origin == Origin::Trash => self.run(ui, native::open_trash),
+            Act::Open(Item {
+                origin: Origin::Stack(pile),
+                ..
+            }) => {
+                if !self.open_stacks.remove(&pile) {
+                    self.open_stacks.insert(pile);
+                }
+                self.stale = true;
+                ui.ctx().request_repaint();
+            }
             Act::Open(item) if !native::trusted(&item) => {
                 self.question = Some(Question::Trust(item.entry));
             }
@@ -242,6 +261,9 @@ impl Icons {
             Act::Properties(path) => self.properties = Some(Properties::open(path)),
             Act::Eject(drive) => self.run(ui, move || native::eject(&drive)),
             Act::Ask(question) => self.question = Some(question),
+            // Saved where it is picked, which needs the model.
+            Act::Choose(_) => {}
+            Act::Restore(thrown) => self.restore(ui, thrown),
             Act::Arrange => {
                 self.cells.clear();
                 self.save();
@@ -253,6 +275,10 @@ impl Icons {
             }
         }
         None
+    }
+
+    pub(super) fn opened(&self, item: &Item) -> bool {
+        matches!(item.origin, Origin::Stack(pile) if self.open_stacks.contains(&pile))
     }
 
     fn run(&mut self, ui: &Ui, work: impl FnOnce() -> Result<(), String> + Send + 'static) {

@@ -1,8 +1,10 @@
 use super::*;
 
+const CELL: Vec2 = vec2(106., 104.);
+
 fn grid(columns: f32, rows: f32) -> Grid {
     let size = vec2(CELL.x * columns, CELL.y * rows) + Vec2::splat(MARGIN * 2.);
-    Grid::new(Rect::from_min_size(Pos2::ZERO, size), &[])
+    Grid::new(Rect::from_min_size(Pos2::ZERO, size), &[], CELL)
 }
 
 fn keys(names: &[&str]) -> Vec<String> {
@@ -58,4 +60,11 @@ fn arrow_keys_follow_the_direction() {
     assert_eq!(nearest(from((0, 0)), vec2(1., 0.), &places, &grid), Some(1));
     assert_eq!(nearest(from((0, 0)), vec2(0., 1.), &places, &grid), Some(2));
     assert_eq!(nearest(from((0, 0)), vec2(0., -1.), &places, &grid), None);
+}
+
+#[test]
+fn ordered_icons_go_around_widgets() {
+    let mut grid = grid(2., 2.);
+    grid.taken = vec![grid.rect((0, 1))];
+    assert_eq!(grid.in_order(4), [(0, 0), (1, 0), (1, 1), (1, 1)]);
 }

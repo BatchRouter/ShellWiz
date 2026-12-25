@@ -24,6 +24,16 @@ use std::{
 mod templates;
 use templates::follow_templates;
 pub use templates::{from_template, templates};
+#[path = "desktop_icons/choices.rs"]
+mod choices;
+#[path = "desktop_icons/drag_out.rs"]
+mod drag_out;
+#[path = "desktop_icons/trash.rs"]
+mod trash;
+use super::view::Pile;
+pub use choices::save_view;
+pub use drag_out::DragOut;
+pub use trash::{Summary, Thrown, restore, size_text};
 
 const CHECK: Duration = Duration::from_secs(1);
 /// Large enough for a display with double density.
@@ -39,6 +49,8 @@ pub enum Origin {
     Shortcut,
     Drive,
     Trash,
+    /// Several files of one kind.
+    Stack(Pile),
 }
 
 #[derive(Clone)]
@@ -51,6 +63,9 @@ pub struct Item {
     pub icon: Option<Arc<ColorImage>>,
     /// The icon is a small copy of the picture itself.
     pub thumbnail: bool,
+    /// Of files, for sorting. Folders count as nothing.
+    pub size: u64,
+    pub changed: Option<SystemTime>,
 }
 
 impl Item {
@@ -67,6 +82,7 @@ impl Item {
             Origin::Shortcut => format!("shortcut:{}", self.entry.label),
             Origin::Drive => format!("drive:{}", self.entry.path.display()),
             Origin::Trash => "trash:".into(),
+            Origin::Stack(pile) => format!("stack:{}", pile.name()),
         }
     }
 }
@@ -77,11 +93,13 @@ pub struct Shown {
     pub shortcuts: bool,
     /// The icons of the system instead of Wiz Sunset.
     pub system_icons: bool,
+    /// The order depends on sizes or dates, so changes to files count.
+    pub measure: bool,
 }
 
 pub struct Watcher {
     wanted: Sender<Shown>,
-    pub items: Receiver<Vec<Item>>,
+    pub items: Receiver<(Vec<Item>, Summary)>,
 }
 
 impl Watcher {
@@ -93,6 +111,8 @@ impl Watcher {
             let mut shown = None;
             let mut last = None;
             let mut pictures = HashMap::new();
+            let mut counted = None;
+            let mut summary = Summary::default();
             loop {
                 match changes.recv_timeout(CHECK) {
                     Ok(wanted) => shown = Some(wanted),
@@ -101,12 +121,19 @@ impl Watcher {
                 }
                 let Some(shown) = shown else { continue };
                 follow_templates();
-                let state = Some((shown, State::read()));
+                let state = State::read(shown);
+                // Counting can take a while, so only after a change.
+                if counted.as_ref() != Some(&state.trash) {
+                    summary = trash::summary(&trash::dirs(&disks()));
+                    counted = Some(state.trash.clone());
+                }
+                let state = Some((shown, state));
                 if state == last {
                     continue;
                 }
                 last = state;
-                if sender.send(read(shown, &mut pictures)).is_err() {
+                let items = read(shown, summary.count > 0, &mut pictures);
+                if sender.send((items, summary.clone())).is_err() {
                     return;
                 }
                 ctx.request_repaint();
@@ -128,15 +155,27 @@ impl Watcher {
 struct State {
     folder: Option<SystemTime>,
     drives: Vec<PathBuf>,
-    trash: bool,
+    trash: Vec<Option<SystemTime>>,
+    /// Sizes and dates of the files, when the order asks for them.
+    files: Vec<(u64, Option<SystemTime>)>,
 }
 
 impl State {
-    fn read() -> Self {
+    fn read(shown: Shown) -> Self {
+        let folder = folder();
+        let files = folder
+            .iter()
+            .filter(|_| shown.measure)
+            .flat_map(|folder| fs::read_dir(folder).into_iter().flatten().flatten())
+            .take(MAX_ITEMS)
+            .filter_map(|entry| entry.metadata().ok())
+            .map(|file| (file.len(), file.modified().ok()))
+            .collect();
         Self {
-            folder: folder().and_then(|folder| fs::metadata(folder).ok()?.modified().ok()),
+            folder: folder.and_then(|folder| fs::metadata(folder).ok()?.modified().ok()),
             drives: drives(),
-            trash: trash_has_files(),
+            trash: trash::stamp(&trash::dirs(&disks())),
+            files,
         }
     }
 }
@@ -150,7 +189,7 @@ pub fn folder() -> Option<PathBuf> {
 
 type Pictures = HashMap<PathBuf, (Option<SystemTime>, Option<Arc<ColorImage>>)>;
 
-fn read(shown: Shown, pictures: &mut Pictures) -> Vec<Item> {
+fn read(shown: Shown, full: bool, pictures: &mut Pictures) -> Vec<Item> {
     let mut items = Vec::new();
     let mut add = |label: &str, path: PathBuf, kind, origin| {
         items.push(Item {
@@ -164,6 +203,8 @@ fn read(shown: Shown, pictures: &mut Pictures) -> Vec<Item> {
             mime: String::new(),
             icon: None,
             thumbnail: false,
+            size: 0,
+            changed: None,
         });
     };
     if shown.shortcuts {
@@ -182,12 +223,12 @@ fn read(shown: Shown, pictures: &mut Pictures) -> Vec<Item> {
                 .into_owned();
             add(&label, drive, Kind::Folder, Origin::Drive);
         }
-        let trash = trash().unwrap_or_default();
+        let trash = home_trash().unwrap_or_default();
         add("Trash", trash, Kind::Folder, Origin::Trash);
         items.extend(files());
     }
     for item in &mut items {
-        find_icon(item, shown.system_icons, pictures);
+        find_icon(item, shown.system_icons, full, pictures);
     }
     pictures.retain(|path, _| items.iter().any(|item| item.entry.path == *path));
     items
@@ -252,13 +293,19 @@ fn item(path: PathBuf, mime: String, env: &Environment) -> Item {
             label = starter.name;
         }
     }
+    let file = fs::symlink_metadata(&path).ok();
     Item {
-        entry: Entry { label, path, kind },
         origin: Origin::Desktop,
         trusted,
         mime,
         icon: None,
         thumbnail: false,
+        size: file
+            .as_ref()
+            .filter(|file| !file.is_dir())
+            .map_or(0, |file| file.len()),
+        changed: file.and_then(|file| file.modified().ok()),
+        entry: Entry { label, path, kind },
     }
 }
 
@@ -322,7 +369,7 @@ fn parse_mimes(text: &str) -> Vec<(PathBuf, String)> {
     found
 }
 
-fn find_icon(item: &mut Item, system_icons: bool, pictures: &mut Pictures) {
+fn find_icon(item: &mut Item, system_icons: bool, full: bool, pictures: &mut Pictures) {
     let named = |names: &[&str]| {
         names
             .iter()
@@ -357,7 +404,7 @@ fn find_icon(item: &mut Item, system_icons: bool, pictures: &mut Pictures) {
         return;
     }
     item.icon = match (item.origin, item.entry.label.as_str()) {
-        (Origin::Trash, _) if trash_has_files() => named(&["user-trash-full", "user-trash"]),
+        (Origin::Trash, _) if full => named(&["user-trash-full", "user-trash"]),
         (Origin::Trash, _) => named(&["user-trash"]),
         (Origin::Drive, _) => named(&["drive-removable-media", "drive-harddisk"]),
         (Origin::Shortcut, "Home") => named(&["user-home", "folder"]),
@@ -397,11 +444,17 @@ fn thumbnail(path: &Path) -> Option<Arc<ColorImage>> {
     )))
 }
 
-/// Removable and extra drives that are ready to use.
-fn drives() -> Vec<PathBuf> {
-    let mut drives: Vec<_> = crate::native::disks()
+fn disks() -> Vec<PathBuf> {
+    crate::native::disks()
         .into_iter()
         .map(|disk| disk.path)
+        .collect()
+}
+
+/// Removable and extra drives that are ready to use.
+fn drives() -> Vec<PathBuf> {
+    let mut drives: Vec<_> = disks()
+        .into_iter()
         .filter(|path| {
             ["/media", "/run/media"]
                 .iter()
@@ -412,18 +465,12 @@ fn drives() -> Vec<PathBuf> {
     drives
 }
 
-fn trash() -> Option<PathBuf> {
+fn home_trash() -> Option<PathBuf> {
     std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))
         .map(|data| data.join("Trash/files"))
-}
-
-pub fn trash_has_files() -> bool {
-    trash()
-        .and_then(|trash| fs::read_dir(trash).ok())
-        .is_some_and(|mut files| files.next().is_some())
 }
 
 fn gio(arguments: &[&OsStr]) -> Result<(), String> {
@@ -449,7 +496,7 @@ pub fn open_trash() -> Result<(), String> {
 
 /// Deletes for good. The caller asked the person first.
 pub fn empty_trash() -> Result<(), String> {
-    gio(&["trash".as_ref(), "--empty".as_ref()])
+    trash::empty(&trash::dirs(&disks()))
 }
 
 pub fn eject(drive: &Path) -> Result<(), String> {

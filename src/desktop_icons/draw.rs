@@ -9,6 +9,7 @@ impl Icons {
         index: usize,
         cell: Rect,
         sunset: bool,
+        window: isize,
         acts: &mut Vec<Act>,
     ) {
         let item = self.items[index].clone();
@@ -38,8 +39,12 @@ impl Icons {
         }
         if response.drag_started() {
             self.drag = ui.input(|input| input.pointer.press_origin());
+            self.out = DragOut::start(self.chosen(), window);
         }
-        if response.clicked() && !several {
+        // A stack opens and closes with one click.
+        if response.clicked() && !several && matches!(item.origin, Origin::Stack(_)) {
+            acts.push(Act::Open(item.clone()));
+        } else if response.clicked() && !several {
             let last = self.clicked.replace((key.clone(), Instant::now()));
             if last.is_some_and(|(last, at)| last == key && at.elapsed() < DOUBLE_CLICK) {
                 self.clicked = None;
@@ -53,6 +58,12 @@ impl Icons {
             pointer.is_some_and(|pointer| hit.contains(pointer))
         };
         let painter = ui.painter().clone();
+        let at = wiz_ui::motion::rect(
+            ui.ctx(),
+            ("desktop icon", &key),
+            hit,
+            wiz_ui::motion::Speed::Large,
+        );
         let hover = ui
             .ctx()
             .animate_bool(id.with("hover"), response.hovered() || response.has_focus());
@@ -66,7 +77,7 @@ impl Icons {
                 line,
                 StrokeKind::Inside,
             );
-        } else if selected && !dragged {
+        } else if (selected || self.opened(&item)) && !dragged {
             let line = Stroke::new(1.0_f32, accent.gamma_multiply(0.7));
             painter.rect(
                 hit,
@@ -80,7 +91,7 @@ impl Icons {
         }
         let renaming = self.rename.as_ref().is_some_and(|name| name.key == key);
         let opacity = if dragged { 0.35 } else { 1. };
-        let cut = self.draw(&painter, &item, hit, sunset, opacity, !renaming);
+        let cut = self.draw(&painter, &item, at, sunset, opacity, !renaming);
         if renaming {
             self.name_field(ui, hit);
         } else if cut {
@@ -101,10 +112,24 @@ impl Icons {
     ) -> bool {
         let mut painter = painter.clone();
         painter.multiply_opacity(opacity);
+        let edge = view::measures(self.look.icon_size).1;
         let at = Rect::from_center_size(
-            pos2(rect.center().x, rect.top() + 7. + ICON * 0.5),
-            Vec2::splat(ICON),
+            pos2(rect.center().x, rect.top() + 7. + edge * 0.5),
+            Vec2::splat(edge),
         );
+        if matches!(item.origin, Origin::Stack(_)) {
+            // Two sheets that stick out behind say there is more than one.
+            for behind in [8., 4.] {
+                let sheet = at.translate(vec2(behind, -behind * 0.6)).shrink(3.);
+                painter.rect(
+                    sheet,
+                    5,
+                    colors().panel,
+                    Stroke::new(1.0_f32, colors().line),
+                    StrokeKind::Inside,
+                );
+            }
+        }
         let art = self.art.get(&item.key()).map(|(_, art)| art);
         let drawn = match (art, item.origin) {
             (Some(art), _) if item.thumbnail => {
@@ -112,8 +137,7 @@ impl Icons {
                 true
             }
             (None, Origin::Trash) => {
-                let full = native::trash_has_files();
-                let id = if full {
+                let id = if self.trash.count > 0 {
                     "recycle-bin-full"
                 } else {
                     "recycle-bin-empty"
@@ -142,16 +166,21 @@ impl Icons {
         }
         let top = pos2(rect.center().x, at.bottom() + 5.);
         let font = font(painter.ctx(), 12.5, LABEL);
-        label && text(&painter, top, &item.entry.label, rect.width() - 6., font)
+        let mut name = item.entry.label.clone();
+        if item.origin == Origin::Trash && self.trash.count > 0 {
+            name = format!("{name}\n{}", native::size_text(self.trash.bytes));
+        }
+        label && text(&painter, top, &name, rect.width() - 6., font)
     }
 
     fn name_field(&mut self, ui: &mut Ui, rect: Rect) {
         let Some(rename) = &mut self.rename else {
             return;
         };
+        let edge = view::measures(self.look.icon_size).1;
         let field = Rect::from_min_max(
-            pos2(rect.left() - 20., rect.top() + ICON + 10.),
-            pos2(rect.right() + 20., rect.top() + ICON + 38.),
+            pos2(rect.left() - 20., rect.top() + edge + 10.),
+            pos2(rect.right() + 20., rect.top() + edge + 38.),
         );
         let response = ui.put(
             field,
