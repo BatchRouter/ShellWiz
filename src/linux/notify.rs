@@ -243,10 +243,15 @@ impl Service {
         id
     }
 
-    fn close_notification(&self, id: u32) {
+    fn close_notification(&self, id: u32) -> zbus::fdo::Result<()> {
         let signal = inbox().remove(id, CLOSED);
+        if signal.is_none() {
+            // The standard asks for an error without a text.
+            return Err(zbus::fdo::Error::Failed(String::new()));
+        }
         send(signal);
         self.0.request_repaint_of(egui::ViewportId::ROOT);
+        Ok(())
     }
 
     fn get_capabilities(&self) -> Vec<&str> {
