@@ -18,6 +18,8 @@ mod icons;
 #[cfg(target_os = "linux")]
 mod input;
 #[cfg(target_os = "linux")]
+mod keeper;
+#[cfg(target_os = "linux")]
 mod layout;
 #[cfg(target_os = "linux")]
 #[path = "../../src/layouts.rs"]

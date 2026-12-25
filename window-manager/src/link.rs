@@ -16,6 +16,7 @@ use crate::{
     handlers::Focus,
     layout::{self, Area},
     messages::{Ask, Bounds, Desk, Key, News, Role, Screen, Step, Window},
+    protocols::Locked,
     snap::Moving,
     state::State,
     windows::{Dress, Managed, Mode},
@@ -192,6 +193,13 @@ impl State {
             .any(|partner| !partner.keys.is_empty())
     }
 
+    pub fn tell_everyone(&mut self, news: &News) {
+        for partner in &mut self.link.partners {
+            partner.add(news);
+            partner.send();
+        }
+    }
+
     fn tell_shell(&mut self, news: &News) {
         let partners = self.link.partners.iter_mut();
         for partner in partners.filter(|partner| !partner.keys.is_empty()) {
@@ -237,6 +245,7 @@ impl State {
             screens: screens.collect(),
             workspace: self.workspace,
             workspaces: self.workspaces,
+            locked: self.locked.as_ref().is_some_and(Locked::hidden),
         }
     }
 
@@ -298,6 +307,8 @@ impl State {
             }
             Ask::ShowDesktop { on } => self.show_desktop(on),
             Ask::SignOut => self.leave(),
+            Ask::Lock => self.lock_screen(),
+            Ask::Idle { dark, lock } => self.set_idle(dark, lock),
             Ask::Dress {
                 title,
                 role,

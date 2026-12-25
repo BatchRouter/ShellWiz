@@ -146,7 +146,7 @@ impl State {
     }
 
     /// A program with everything it needs to open windows here.
-    fn program(&self, name: &OsStr, display: Option<u32>) -> Command {
+    pub fn program(&self, name: &OsStr, display: Option<u32>) -> Command {
         let mut command = Command::new(name);
         command
             .stdin(Stdio::null())

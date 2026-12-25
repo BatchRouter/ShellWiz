@@ -195,7 +195,8 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         state.send_pictures(&drawn);
-        if state.monitors.iter().all(|monitor| !monitor.dirty) {
+        // A dark screen shows no app either.
+        if state.keeper.dark || state.monitors.iter().all(|monitor| !monitor.dirty) {
             state.confirm_lock();
         }
         display.flush_clients()?;
@@ -285,6 +286,8 @@ pub fn show_cursor(state: &mut State) {
     }
 }
 
+const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+
 /// What lies behind all windows until the desktop is there.
 pub fn background() -> [f32; 4] {
     let color = wiz_ui::theme::current(wiz_ui::Product::ShellWiz).bg;
@@ -305,6 +308,7 @@ impl State {
                     );
                 }
                 self.refit();
+                self.fit_lock();
             }
             WinitEvent::Input(event) => self.input(event),
             WinitEvent::CloseRequested => self.running = false,
@@ -333,22 +337,32 @@ impl State {
     fn draw(&mut self, index: usize) -> Result<(), Box<dyn std::error::Error>> {
         // In a test window, the desktop around it draws the named pointers.
         let real = matches!(self.screen, Screen::Hardware(_));
-        let elements = self.elements(index, real, true)?;
+        let dark = self.keeper.dark;
+        let elements = if dark {
+            Vec::new()
+        } else {
+            self.elements(index, real, true)?
+        };
+        let background = if dark { BLACK } else { background() };
         let now = Instant::now();
         let moving = self.windows.iter().any(|managed| managed.shown(now).1);
         let Self {
             screen, monitors, ..
         } = self;
         let monitor = &mut monitors[index];
-        monitor.dirty = moving;
+        monitor.dirty = moving && !dark;
         monitor.next_picture = Instant::now() + monitor.beat();
         let scale = monitor.scale();
         match (screen, &mut monitor.target) {
             (Screen::Window(window), Target::Window(last)) => {
-                draw_window(window, last, scale, &elements)?;
+                draw_window(window, last, scale, &elements, background)?;
+            }
+            (Screen::Hardware(_), Target::Hardware(surface)) if dark => {
+                monitor.waiting = false;
+                surface.turn_off();
             }
             (Screen::Hardware(hardware), Target::Hardware(surface)) => {
-                match hardware.draw(surface, &elements, background()) {
+                match hardware.draw(surface, &elements, background) {
                     Ok(sent) => monitor.waiting = sent,
                     // It happens while another session has the screen. The next try is soon.
                     Err(error) => {
@@ -360,7 +374,9 @@ impl State {
             }
             _ => {}
         }
-        self.tell_drawn(index);
+        if !dark {
+            self.tell_drawn(index);
+        }
         Ok(())
     }
 
@@ -631,6 +647,7 @@ fn draw_window(
     last: &mut Option<(Size<i32, Physical>, OutputDamageTracker)>,
     scale: f64,
     elements: &[Elements<GlesRenderer>],
+    background: [f32; 4],
 ) -> Result<(), Box<dyn std::error::Error>> {
     let size = window.window_size();
     // The picture is upside down for the graphics card.
@@ -647,7 +664,7 @@ fn draw_window(
     let age = window.buffer_age().unwrap_or(0);
     let changed = {
         let (renderer, mut target) = window.bind()?;
-        let result = tracker.render_output(renderer, &mut target, age, elements, background())?;
+        let result = tracker.render_output(renderer, &mut target, age, elements, background)?;
         result.damage.cloned()
     };
     if let Some(changed) = changed {

@@ -20,7 +20,7 @@ use smithay::{
             protocol::{wl_output::WlOutput, wl_surface::WlSurface},
         },
     },
-    utils::{IsAlive, SERIAL_COUNTER},
+    utils::{IsAlive, Logical, SERIAL_COUNTER, Size},
     wayland::{
         compositor::with_states,
         cursor_shape::CursorShapeManagerState,
@@ -51,6 +51,8 @@ pub struct Protocols {
     pub idle: IdleNotifierState<State>,
     /// Films and calls that keep the screen on.
     awake: Vec<WlSurface>,
+    /// One of them can be seen.
+    pub kept_awake: bool,
     lock: SessionLockManagerState,
     /// These only have to stay alive.
     _others: (
@@ -71,6 +73,13 @@ pub struct Locked {
     waiting: Option<SessionLocker>,
 }
 
+impl Locked {
+    /// All apps are out of sight.
+    pub fn hidden(&self) -> bool {
+        self.waiting.is_none()
+    }
+}
+
 impl Protocols {
     pub fn new(
         display: &DisplayHandle,
@@ -86,6 +95,7 @@ impl Protocols {
             activation: XdgActivationState::new::<State>(display),
             idle: IdleNotifierState::new(display, handle.clone()),
             awake: Vec::new(),
+            kept_awake: false,
             lock: SessionLockManagerState::new::<State, _>(display, |_| true),
             _others: (
                 CursorShapeManagerState::new::<State>(display),
@@ -120,12 +130,6 @@ fn offer_buffers(buffers: &mut DmabufState, display: &DisplayHandle, renderer: &
 }
 
 impl State {
-    /// Something was pressed or moved, so nobody is away.
-    pub fn stay_awake(&mut self) {
-        let seat = self.seat.clone();
-        self.protocols.idle.notify_activity(&seat);
-    }
-
     /// Only apps that can be seen keep the screen on.
     pub fn update_idle(&mut self) {
         self.protocols.awake.retain(IsAlive::alive);
@@ -138,6 +142,7 @@ impl State {
             let window = self.find_surface(&root);
             window.is_none_or(|index| self.windows[index].visible())
         });
+        self.protocols.kept_awake = awake;
         self.protocols.idle.set_is_inhibited(awake);
     }
 
@@ -149,6 +154,19 @@ impl State {
             .and_then(|locked| locked.waiting.take())
         {
             waiting.lock();
+            self.tell_locked();
+        }
+    }
+
+    /// A screen got another size.
+    pub fn fit_lock(&self) {
+        for (output, surface) in self.locked.iter().flat_map(|locked| &locked.surfaces) {
+            let mut monitors = self.monitors.iter();
+            if let Some(monitor) = monitors.find(|monitor| monitor.output == *output)
+                && surface.alive()
+            {
+                fit(surface, monitor.area.size);
+            }
         }
     }
 
@@ -164,6 +182,13 @@ impl State {
         }
         self.dirty = true;
     }
+}
+
+/// Tells the lock screen how large it has to be.
+fn fit(surface: &LockSurface, size: Size<i32, Logical>) {
+    let size = (size.w.max(0) as u32, size.h.max(0) as u32);
+    surface.with_pending_state(|state| state.size = Some(size.into()));
+    surface.send_configure();
 }
 
 impl DmabufHandler for State {
@@ -277,6 +302,7 @@ impl SessionLockHandler for State {
 
     fn unlock(&mut self) {
         self.locked = None;
+        self.tell_locked();
         self.focus_next();
         self.pointer_to(self.pointer, 0);
         self.dirty = true;
@@ -291,10 +317,7 @@ impl SessionLockHandler for State {
             .iter()
             .find(|monitor| monitor.output == output);
         if let (Some(monitor), Some(locked)) = (monitor, &mut self.locked) {
-            let size = monitor.area.size;
-            let size = (size.w.max(0) as u32, size.h.max(0) as u32);
-            surface.with_pending_state(|state| state.size = Some(size.into()));
-            surface.send_configure();
+            fit(&surface, monitor.area.size);
             locked.surfaces.push((output, surface));
         }
         self.focus_lock();

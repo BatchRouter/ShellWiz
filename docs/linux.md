@@ -147,7 +147,7 @@ How the parts fit:
 - `wiz-windows --window 1280x800` runs it in a window, for trying a change.
 - Other shells and tools can use the usual protocols for window lists and screenshots.
 
-`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
+`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, and `tests/vm/run.sh lock` locks that computer. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
 
 Not done: screen sharing, input methods for Chinese and Japanese, gestures, drawing tablets and changing displays from Settings.
 

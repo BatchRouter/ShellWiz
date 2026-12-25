@@ -72,6 +72,8 @@ options! {
         own_picture: bool = true,
         /// Offers the other windows for the free side of the screen.
         snap_assist: bool = true,
+        /// Locks with our own lock screen, where our window manager runs.
+        own_lock: bool = false,
     }
 }
 

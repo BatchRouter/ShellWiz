@@ -3,6 +3,7 @@
 mod native;
 
 use crate::center::{self, Job};
+use crate::desktop::switch_row;
 use eframe::egui::{Align, ComboBox, Key, Ui};
 use native::{Change, Delay, Status, Switch, Text, Timer};
 use std::time::{Duration, Instant};
@@ -13,8 +14,44 @@ pub const PAGE: super::Page = super::Page {
     title: "Lock screen",
     words: "screen saver password privacy timeout away",
     rows: &[],
-    show: |ui, shown| shown.state::<LockScreen>().show(ui),
+    show: |ui, shown| {
+        own_lock(ui, shown);
+        shown.state::<LockScreen>().show(ui);
+    },
 };
+
+/// With our window manager there is no other lock screen to choose.
+fn own_lock(ui: &mut Ui, shown: &mut super::Shown<'_>) {
+    if !crate::session::own() || crate::wm::ours::get().is_none() {
+        return;
+    }
+    settings_card(ui, "New lock screen", None, |ui| {
+        let own = &mut shown.model.appearance.own_lock;
+        switch_row(ui, "Lock with the new lock screen", own);
+        center::muted(
+            ui,
+            "Nobody outside the project has checked it yet. Without it, this desktop does not lock.",
+        );
+    });
+}
+
+/// How long until the screen turns dark, and from then until it is locked, in
+/// seconds. `None` is never.
+pub fn idle() -> (Option<u32>, Option<u32>) {
+    native::read().map_or((Some(600), Some(0)), |status| idle_of(&status))
+}
+
+fn idle_of(status: &Status) -> (Option<u32>, Option<u32>) {
+    let seconds = |delay| {
+        let mut timers = status.timers.iter();
+        timers
+            .find(|timer| timer.delay == delay)
+            .map(|timer| timer.seconds)
+    };
+    let locks = status.switches.contains(&(Switch::Lock, true)) && !status.forbidden;
+    let dark = seconds(Delay::Idle).filter(|seconds| *seconds > 0);
+    (dark, locks.then(|| seconds(Delay::Lock).unwrap_or(0)))
+}
 
 const READ_INTERVAL: Duration = Duration::from_secs(5);
 const LONGEST_MESSAGE: usize = 200;
@@ -84,6 +121,7 @@ impl LockScreen {
         }
         if let Some(result) = self.change.finished() {
             if result.is_ok() {
+                crate::session::share_idle();
                 self.message = None;
             }
             self.reveal = result.is_err();
@@ -364,6 +402,29 @@ fn words(delay: Delay, seconds: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_idle_time_comes_from_the_settings() {
+        let mut status = Status {
+            switches: vec![(Switch::Lock, true)],
+            timers: [(Delay::Idle, 300), (Delay::Lock, 60)]
+                .map(|(delay, seconds)| Timer {
+                    delay,
+                    seconds,
+                    limits: (0, 3600),
+                })
+                .into(),
+            ..Status::default()
+        };
+        assert_eq!(idle_of(&status), (Some(300), Some(60)));
+        status.forbidden = true;
+        assert_eq!(idle_of(&status), (Some(300), None));
+        status.forbidden = false;
+        status.timers[0].seconds = 0;
+        assert_eq!(idle_of(&status), (None, Some(60)));
+        status.switches[0].1 = false;
+        assert_eq!(idle_of(&status), (None, None));
+    }
 
     #[test]
     fn delays_read_as_words() {

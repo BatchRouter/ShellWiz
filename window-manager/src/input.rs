@@ -73,6 +73,19 @@ pub enum Under {
 
 impl State {
     pub fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
+        use InputEvent as E;
+        // Screens that come and go are events too, and say nothing about people.
+        let person = !matches!(event, E::DeviceAdded { .. } | E::DeviceRemoved { .. });
+        if person && self.stay_awake() {
+            // The key that brings back the light is not meant for an app.
+            if let E::Keyboard { event } = &event {
+                self.swallow::<B>(event);
+                return;
+            }
+            if let E::PointerButton { .. } | E::PointerAxis { .. } = event {
+                return;
+            }
+        }
         match event {
             InputEvent::Keyboard { event } => self.key::<B>(&event),
             InputEvent::PointerMotion { event } => {
@@ -87,6 +100,21 @@ impl State {
             InputEvent::PointerButton { event } => self.button::<B>(&event),
             InputEvent::PointerAxis { event } => self.wheel::<B>(&event),
             _ => {}
+        }
+    }
+
+    /// Remembers that a key is held, and tells nobody.
+    fn swallow<B: InputBackend>(&mut self, event: &B::KeyboardKeyEvent) {
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            let (serial, time) = (SERIAL_COUNTER.next_serial(), Event::time_msec(event));
+            keyboard.input::<(), _>(
+                self,
+                event.key_code(),
+                event.state(),
+                serial,
+                time,
+                |_, _, _| FilterResult::Intercept(()),
+            );
         }
     }
 

@@ -47,6 +47,19 @@ type Picture = DrmOutput<Allocator, Exporter, (), DrmDeviceFd>;
 pub struct Surface {
     picture: Picture,
     connector: connector::Handle,
+    /// The screen was turned off, until there is something to draw.
+    off: bool,
+}
+
+impl Surface {
+    pub fn turn_off(&mut self) {
+        if !self.off {
+            match self.picture.with_compositor(|picture| picture.clear()) {
+                Ok(()) => self.off = true,
+                Err(error) => eprintln!("A screen stays on: {error}"),
+            }
+        }
+    }
 }
 
 pub struct Hardware {
@@ -128,6 +141,7 @@ impl Hardware {
         elements: &[Elements<GlesRenderer>],
         background: [f32; 4],
     ) -> Result<bool, Box<dyn Error>> {
+        surface.off = false;
         let flags = FrameFlags::DEFAULT;
         let frame =
             surface
@@ -302,6 +316,7 @@ impl State {
         monitor.target = Target::Hardware(Box::new(Surface {
             picture,
             connector: connector.handle(),
+            off: false,
         }));
         self.monitors.push(monitor);
         self.dirty = true;

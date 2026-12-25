@@ -2,7 +2,8 @@
 """control.py <folder> <steps>: plays the person at the small computer.
 
 One step per line: `wait WORD` (until the case says it), `sleep SECONDS`,
-`move DX DY`, `press`, `release`, `click`, `key NAME[+NAME]`, `shot NAME`, `quit`.
+`move DX DY`, `press`, `release`, `click`, `key NAME[+NAME]`, `shot NAME`,
+`say WORD` (makes a file that the case waits for), `quit`.
 """
 import json, os, socket, struct, sys, time, zlib
 
@@ -84,5 +85,7 @@ for step in open(steps):
         ask("send-key", keys=[{"type": "qcode", "data": key} for key in rest[0].split("+")])
     elif name == "shot":
         shot(rest[0])
+    elif name == "say":
+        open(os.path.join(folder, rest[0]), "w").close()
     elif name == "quit":
         ask("quit")

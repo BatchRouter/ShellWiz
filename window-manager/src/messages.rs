@@ -22,6 +22,8 @@ pub struct Desk {
     /// Counted from 0.
     pub workspace: usize,
     pub workspaces: usize,
+    /// The lock screen covers everything.
+    pub locked: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -77,6 +79,11 @@ pub enum News {
     /// The person goes through the open windows with the keyboard.
     Switch {
         step: Step,
+    },
+    /// The screen is locked and shows no app any more, or it is open. This is
+    /// also the answer when it could not be locked.
+    Locked {
+        on: bool,
     },
     /// A window was dragged into this part of the screen.
     Snapped {
@@ -194,6 +201,14 @@ pub enum Ask {
     },
     /// Closes all apps, then ends the session.
     SignOut,
+    /// Locks the screen. `Locked` answers.
+    Lock,
+    /// After so many seconds without anybody the screen turns dark, and so many
+    /// later it is locked. `None` means never.
+    Idle {
+        dark: Option<u32>,
+        lock: Option<u32>,
+    },
     /// Minimizes all windows, or brings back the ones that were.
     ShowDesktop {
         on: bool,

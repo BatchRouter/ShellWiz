@@ -38,6 +38,8 @@ struct Latest {
     menu: Option<Menu>,
     /// The last picture that was asked for.
     picture: Option<Option<PathBuf>>,
+    /// Whether the screen is locked, as it was said last.
+    locked: Option<bool>,
     /// Goes up with every message.
     count: u64,
     ended: bool,
@@ -141,6 +143,10 @@ impl Ours {
                     self.news().menu = Some(Menu { id, at, layouts });
                     crate::native::wake();
                 }
+                Ok(News::Locked { on }) => {
+                    self.news().locked = Some(on);
+                    self.changed.notify_all();
+                }
                 Ok(News::Snapped { id, part }) => {
                     self.news().snapped = Some((id as isize, part));
                     crate::native::wake();
@@ -178,6 +184,23 @@ impl Ours {
             .wait_timeout_while(news, longest, |news| news.count == old && !news.ended)
             .unwrap_or_else(PoisonError::into_inner);
         !news.ended
+    }
+
+    /// Locks the screen. When this returns well, no app can be seen any more.
+    pub fn lock(&self) -> Result<(), String> {
+        const LONGEST: Duration = Duration::from_secs(8);
+        self.news().locked = None;
+        self.ask(&Ask::Lock)?;
+        let (news, _) = self
+            .changed
+            .wait_timeout_while(self.news(), LONGEST, |news| {
+                news.locked.is_none() && !news.ended
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        match news.locked {
+            Some(true) => Ok(()),
+            _ => Err("The lock screen did not start.".into()),
+        }
     }
 
     /// A picture of a part of the desktop: its size and four bytes per pixel.

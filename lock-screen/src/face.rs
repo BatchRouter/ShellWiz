@@ -38,7 +38,7 @@ impl Face {
     pub fn show(&self, ui: &mut Ui) {
         let palette = wiz_ui::palette(ui.ctx());
         let area = ui.ctx().content_rect();
-        let font = |size, weight| wiz_ui::font(ui.ctx(), size, weight);
+        let font = |size, weight| wiz_ui::fonts::font(ui.ctx(), size, weight);
         let middle = area.center().x;
         let line = |y: f32, text: &str, font: FontId, color: Color32| {
             // A long text gets smaller instead of leaving the screen.
@@ -100,7 +100,7 @@ impl Face {
             Stroke::new(1.5_f32, line),
             StrokeKind::Inside,
         );
-        let font = wiz_ui::font(ui.ctx(), 15.0, 450.0);
+        let font = wiz_ui::fonts::font(ui.ctx(), 15.0, 450.0);
         if self.letters == 0 {
             let at = field.center();
             painter.text(at, Align2::CENTER_CENTER, &self.ask, font, palette.muted);

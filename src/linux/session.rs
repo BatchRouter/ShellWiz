@@ -30,6 +30,8 @@ const STARTUP_ID: &str = "DESKTOP_AUTOSTART_ID";
 const WINDOWS: &str = "wiz-windows";
 
 static OWN: AtomicBool = AtomicBool::new(false);
+/// The person has turned on our own lock screen.
+static OWN_LOCK: AtomicBool = AtomicBool::new(false);
 static ENDING: AtomicBool = AtomicBool::new(false);
 
 /// Turns this process into the session manager. Returns only when that fails.
@@ -110,6 +112,30 @@ pub fn join() {
 /// signing out.
 pub fn own() -> bool {
     OWN.load(Ordering::Acquire)
+}
+
+/// Follows the choice of the person, in a session with our window manager.
+pub fn use_own_lock(on: bool) {
+    static TOLD: Once = Once::new();
+    let mut news = OWN_LOCK.swap(on, Ordering::AcqRel) != on;
+    TOLD.call_once(|| news = true);
+    if news {
+        share_idle();
+    }
+}
+
+/// Tells our window manager when to turn the screen dark, and when to lock it.
+pub fn share_idle() {
+    let Some(ours) = wm::ours::get().filter(|_| own()) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let (dark, lock) = crate::pages::lock_screen::idle();
+        let lock = lock.filter(|_| OWN_LOCK.load(Ordering::Acquire));
+        if let Err(error) = ours.ask(&Ask::Idle { dark, lock }) {
+            crate::log(&error);
+        }
+    });
 }
 
 /// The session manager asked every app to close.
@@ -226,8 +252,17 @@ fn sleep(
     }
 }
 
-/// Asks the desktop's own lock screen, which D-Bus starts when needed.
+/// Asks our own lock screen, or the one of the desktop, which D-Bus starts
+/// when needed.
 fn lock() -> zbus::Result<()> {
+    if let Some(ours) = wm::ours::get().filter(|_| own()) {
+        let locked = if OWN_LOCK.load(Ordering::Acquire) {
+            ours.lock()
+        } else {
+            Err("Turn on the new lock screen in Settings first.".into())
+        };
+        return locked.map_err(zbus::Error::Failure);
+    }
     let bus = Connection::session()?;
     let call = |name: &'static str, path: &'static str| Proxy::new(&bus, name, path, name);
     call("org.cinnamon.ScreenSaver", "/org/cinnamon/ScreenSaver")?

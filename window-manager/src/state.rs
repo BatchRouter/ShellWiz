@@ -30,6 +30,7 @@ use crate::{
     handlers::Focus,
     input::Drag,
     input::Hint,
+    keeper::Keeper,
     layout::{self, Area, Edges},
     layouts::Command as Part,
     link::Link,
@@ -75,6 +76,7 @@ pub struct State {
     _others: (OutputManagerState, XdgDecorationState),
     pub protocols: Protocols,
     pub locked: Option<Locked>,
+    pub keeper: Keeper,
 
     /// From the lowest to the one on top.
     pub windows: Vec<Managed>,
@@ -140,6 +142,7 @@ impl State {
             _others: others,
             protocols: Protocols::new(&display, &handle, &mut screen),
             locked: None,
+            keeper: Keeper::default(),
             display,
             handle,
             running: true,

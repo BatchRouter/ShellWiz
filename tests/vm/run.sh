@@ -27,7 +27,7 @@ modules=/lib/modules/${kernel#*vmlinuz-}
 out=${VM_OUT:-$root/target/vm}/$name
 mkdir -p "$out"
 out=$(readlink -f "$out")
-rm -f "$out"/*.png "$out"/*.txt "$out"/*.ppm
+rm -f "$out"/*.png "$out"/*.txt "$out"/*.ppm "$out"/typed-*
 start=$(mktemp -d)
 trap 'rm -rf "$start"' EXIT
 mkdir -p "$start"/{bin,proc,sys,dev,host,ram,new,modules}
