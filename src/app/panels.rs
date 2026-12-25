@@ -1,0 +1,151 @@
+//! Which panel is open, where it is and when it closes.
+use super::*;
+
+#[path = "panel_motion.rs"]
+pub(super) mod panel_motion;
+
+impl App {
+    pub(super) fn panel_layout(&self, mut bounds: Rect) -> (Rect, Rect) {
+        if self.mode == Mode::Preview {
+            bounds.min.y += wiz_ui::header::HEIGHT;
+        }
+        let (bar, popup) = layout(bounds, self.model.panel, self.model.appearance.left);
+        if self.model.panel == Panel::TaskMenu
+            && let Some(menu) = &self.app_menu
+        {
+            return (bar, menu.rect(bar, bounds, &self.model.view()));
+        }
+        if self.model.panel == Panel::Previews
+            && let Some(previews) = &self.previews
+        {
+            return (bar, previews.rect(bar, bounds, &self.model.view()));
+        }
+        if self.model.panel == Panel::Windows
+            && let Some(picker) = &self.window_picker
+        {
+            return (bar, picker.rect(bar, bounds, &self.model.view()));
+        }
+        (bar, popup)
+    }
+
+    pub(crate) fn panel(&mut self, new: Panel) {
+        if new != Panel::Settings && !self.settings.open {
+            self.model.signin = None;
+        }
+        if self.model.panel != new {
+            self.settings.dismiss_flyout();
+            if self.model.panel == Panel::TrayApps {
+                self.tray_apps = Default::default();
+            }
+        }
+        let interactive = self.mode.overlay() || self.mode == Mode::Shell;
+        if interactive && !self.verify && !self.capture {
+            if new == Panel::Closed {
+                if let Some((origin, pid)) = self.return_focus.take()
+                    && tasks::foreground() == self.host.handle
+                    && native::alive(origin, pid)
+                {
+                    native::focus(origin);
+                }
+            } else if self.model.panel == Panel::Closed {
+                let origin = tasks::foreground();
+                if origin != 0 && origin != self.host.handle {
+                    self.return_focus = Some((origin, native::owner(origin)));
+                }
+            }
+        }
+        if new != Panel::Windows {
+            self.window_picker = None;
+        }
+        if new != Panel::TaskMenu {
+            self.app_menu = None;
+        }
+        self.hover
+            .dismiss(self.previews.as_ref().map(surfaces::Previews::key));
+        if new != Panel::Previews {
+            self.previews = None;
+        }
+        self.model.panel = new;
+        self.ui.reset();
+        self.model.query("");
+        self.opened = Instant::now();
+        self.unfocused_start = None;
+        if interactive && new != Panel::Closed {
+            self.host.conceal(false);
+            self.host.raise_without_focus();
+        }
+        let activate =
+            !matches!(new, Panel::Closed | Panel::Previews) && !self.verify && !self.capture;
+        if activate
+            && !native::focus(self.host.handle)
+            && interactive
+            && matches!(new, Panel::Start | Panel::Windows | Panel::TaskMenu)
+        {
+            // Windows can refuse activation while a different application
+            // owns the foreground. Leave a clickable menu in that case.
+            self.unfocused_start = Some(tasks::foreground());
+        }
+    }
+
+    pub(crate) fn preview_windows(&mut self, key: String, center_x: f32) {
+        self.panel(Panel::Previews);
+        self.previews = Some(surfaces::Previews::new(key, center_x));
+    }
+
+    pub(super) fn preview_hover(&mut self, ctx: &egui::Context, bar: Rect, popup: Rect) {
+        if self.verify
+            || self.capture
+            || !matches!(self.model.panel, Panel::Closed | Panel::Previews)
+        {
+            return;
+        }
+        let current = self.previews.as_ref().map(surfaces::Previews::key);
+        if current.is_none() && self.ui.hovered_group.is_none() {
+            self.hover = Default::default();
+            return;
+        }
+        let pointer = if self.mode.floating() {
+            self.host.pointer(ctx.pixels_per_point())
+        } else {
+            ctx.pointer_hover_pos()
+        };
+        let group = self
+            .ui
+            .hovered_group
+            .take()
+            .filter(|_| pointer.is_some_and(|p| bar.contains(p)));
+        let over = pointer.is_some_and(|p| popup.contains(p));
+        let change = self.hover.update(Instant::now(), group, current, over);
+        if current.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
+        match change {
+            hover::Change::Open(key, center) => self.preview_windows(key, center),
+            hover::Change::Close => self.panel(Panel::Closed),
+            hover::Change::Wait(delay) => {
+                ctx.request_repaint_after(delay);
+                return;
+            }
+            hover::Change::None => return,
+        }
+        ctx.request_repaint();
+    }
+
+    pub(super) fn window_op(&self, op: tasks::ops::Op, id: isize, pid: u32) -> Result<(), String> {
+        let task = self
+            .model
+            .tasks
+            .iter()
+            .find(|t| t.id == id && t.pid == pid)
+            .ok_or("That window is no longer available.")?;
+        tasks::ops::apply(op, task)
+    }
+
+    pub(super) fn toggle_panel(&mut self, panel: Panel) {
+        self.panel(if self.model.panel == panel {
+            Panel::Closed
+        } else {
+            panel
+        });
+    }
+}

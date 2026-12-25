@@ -17,6 +17,7 @@ use windows::Win32::UI::Shell::{
     FOLDERID_Programs, IShellLinkW, KF_FLAG_DEFAULT, SHGetKnownFolderPath, ShellLink,
 };
 use windows_core::{Interface, PCWSTR};
+use windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION;
 use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
 
 pub const APPS: &[&str] = &["ShellWiz.exe", "FileWiz.exe", "KeyWiz.exe"];
@@ -422,6 +423,20 @@ impl Publish {
     }
 }
 
+/// Windows lets a running program be moved aside but not deleted. The files
+/// left behind would stop every later update.
+fn check_closed(root: &Path) -> Result<(), String> {
+    for name in APPS {
+        if let Err(error) = fs::OpenOptions::new().write(true).open(root.join(name))
+            && error.raw_os_error() == Some(ERROR_SHARING_VIOLATION as i32)
+        {
+            let label = name.trim_end_matches(".exe");
+            return Err(format!("Close {label} first, then run Setup again."));
+        }
+    }
+    Ok(())
+}
+
 fn install_to(source: &Path, root: &Path, programs: &Path) -> Result<(), String> {
     check_package(source)?;
     let root_parent = root
@@ -432,6 +447,7 @@ fn install_to(source: &Path, root: &Path, programs: &Path) -> Result<(), String>
     fs::create_dir_all(root).map_err(|error| describe(root, error))?;
     directory(root)?;
     directory(programs)?;
+    check_closed(root)?;
     let mut work = WorkDir::new(root.join(SCRATCH))?;
     let mut link_work = WorkDir::new(programs.join(SCRATCH))?;
     let record = root.join(MANIFEST);
@@ -588,4 +604,47 @@ pub fn verify() -> Result<(), String> {
         }
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    #[test]
+    fn a_program_in_use_stops_setup_before_anything_moves() {
+        with_fixture("in-use", |fixture| {
+            let (source, root, programs) = (
+                fixture.join("package"),
+                fixture.join("install"),
+                fixture.join("Start Menu"),
+            );
+            for path in [&source, &source.join(NOTICES), &root, &programs] {
+                fs::create_dir(path).map_err(|error| describe(path, error))?;
+            }
+            let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+            for name in APPS {
+                fs::copy(&exe, source.join(name)).map_err(|error| error.to_string())?;
+            }
+            for path in [
+                source.join(README),
+                source.join(NOTICES).join("LICENSE.txt"),
+            ] {
+                fs::write(path, b"fixture").map_err(|error| error.to_string())?;
+            }
+            let installed = root.join("ShellWiz.exe");
+            fs::write(&installed, b"old").map_err(|error| error.to_string())?;
+            // Others may only read, as with a program that is running.
+            let _held = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(1)
+                .open(&installed)
+                .map_err(|error| error.to_string())?;
+            let refused = install_to(&source, &root, &programs);
+            assert!(refused.is_err_and(|error| error.starts_with("Close ShellWiz")));
+            assert!(!root.join(SCRATCH).exists());
+            Ok(())
+        })
+        .unwrap();
+    }
 }

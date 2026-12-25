@@ -1,0 +1,3 @@
+#!/bin/bash
+if [ "$1" = list ]; then echo 'nvidia-driver-550, (kernel modules provided by linux-modules-nvidia-550-generic)'; exit; fi
+printf '== /sys/devices/x ==\nvendor   : Example Maker\nmodel    : Graphics 3000\ndriver   : nvidia-driver-550 - distro non-free recommended\ndriver   : nvidia-driver-470 - distro non-free\ndriver   : xserver-xorg-video-nouveau - distro free builtin\n'

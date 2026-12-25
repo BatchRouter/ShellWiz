@@ -31,25 +31,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use windows_sys::core::{PCWSTR, w};
 use wiz_ui::{Palette, Product, palette::blend, theme};
 
+use crate::layouts::OPTIONS;
+
 use super::{Command, Monitor, height, layout_rect, scaled, width};
 
 const CLASS: PCWSTR = w!("ShellWizSnapPicker");
 const WM_MOUSELEAVE: u32 = 0x02a3;
-const OPTIONS: [(Command, &str); 13] = [
-    (Command::Left, "Left half"),
-    (Command::Right, "Right half"),
-    (Command::WideLeft, "Left ⅔"),
-    (Command::WideRight, "Right ⅔"),
-    (Command::Maximize, "Maximize"),
-    (Command::TopLeft, "Top left"),
-    (Command::TopRight, "Top right"),
-    (Command::BottomLeft, "Bottom left"),
-    (Command::BottomRight, "Bottom right"),
-    (Command::Restore, "Restore"),
-    (Command::LeftThird, "Left third"),
-    (Command::CenterThird, "Center third"),
-    (Command::RightThird, "Right third"),
-];
 
 const PANEL_CORNERS: i32 = 26;
 

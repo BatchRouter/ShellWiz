@@ -263,7 +263,7 @@ impl NativeIcon {
         draw(painter, rect.center(), &texture);
     }
 
-    fn paint(&self, painter: &Painter, rect: Rect) {
+    pub fn paint(&self, painter: &Painter, rect: Rect) {
         if painter.clip_rect().intersects(rect) {
             let texture = self.texture(painter.ctx(), pixels(rect, painter.pixels_per_point()));
             draw(painter, rect.center(), &texture);

@@ -1,0 +1,488 @@
+use super::*;
+use super::{
+    bar::{taskbar_clock_width, taskbar_layout, taskbar_right},
+    entries::elide_path,
+    search::{MatchRank, MenuItem, SearchQuery, matching, menu_groups, move_selection},
+};
+
+#[test]
+fn arrow_navigation_starts_and_wraps_at_either_end() {
+    assert_eq!(move_selection(None, 4, 0, false), None);
+    assert_eq!(move_selection(None, 4, 0, true), Some(0));
+    assert_eq!(move_selection(None, 4, 1, false), Some(0));
+    assert_eq!(move_selection(None, 4, -1, false), Some(3));
+    assert_eq!(move_selection(Some(0), 4, -1, true), Some(3));
+    assert_eq!(move_selection(Some(3), 4, 1, true), Some(0));
+    assert_eq!(move_selection(Some(7), 2, 0, true), Some(1));
+    assert_eq!(move_selection(Some(0), 0, 1, true), None);
+}
+
+#[test]
+fn search_ranks_apps_and_excludes_files_from_the_previous_query() {
+    fn entry(label: &str, kind: Kind) -> Entry {
+        Entry {
+            label: label.to_owned(),
+            path: label.into(),
+            kind,
+        }
+    }
+    let apps = [
+        entry("Toolkit App", Kind::App),
+        entry("App Catalog", Kind::App),
+        entry("App", Kind::App),
+    ];
+    let places = [entry("Applications", Kind::Folder)];
+    let files = [entry("App.txt", Kind::File)];
+    let tasks = [Task {
+        id: 1,
+        pid: 1,
+        title: "App panel".to_owned(),
+        app: "Toolkit".to_owned(),
+        package: None,
+        sunset_id: None,
+        icon: None,
+        minimized: false,
+    }];
+    let data = View {
+        taskbar_pins: None,
+        apps: &apps,
+        places: &places,
+        pins: &[],
+        files: &files,
+        tasks: &tasks,
+        active: 0,
+        icons: &std::collections::HashMap::new(),
+        app_icons: &std::collections::HashMap::new(),
+        shortcut_ids: &std::collections::HashMap::new(),
+        hotkey: "",
+        clock: "",
+        date: "",
+        panel: Panel::Start,
+        session: false,
+        shared: false,
+        status: None,
+        searching: false,
+        file_search: true,
+        appearance: Appearance::default(),
+    };
+    let groups = menu_groups(&data, false, "APP", false, Scope::All);
+    let headings: Vec<_> = groups.iter().map(|group| group.label).collect();
+    assert_eq!(
+        headings,
+        ["Apps", "Open windows", "Settings and actions", "Places"]
+    );
+    let order: Vec<_> = groups[0]
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            MenuItem::Entry(entry) => Some(entry.label.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(order, ["App", "App Catalog", "Toolkit App"]);
+    let groups = menu_groups(&data, false, "APP", true, Scope::All);
+    assert_eq!(
+        groups.last().map(|group| group.label),
+        Some("Files and folders")
+    );
+    assert_eq!(
+        menu_groups(&data, true, "", true, Scope::All)[0].label,
+        "All apps"
+    );
+    for (scope, label) in [
+        (Scope::Apps, "Apps"),
+        (Scope::Places, "Places"),
+        (Scope::Windows, "Open windows"),
+        (Scope::Files, "Files and folders"),
+    ] {
+        let groups = menu_groups(&data, false, "APP", true, scope);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].label, label);
+    }
+    assert!(menu_groups(&data, false, "APP", false, Scope::Files).is_empty());
+}
+
+#[test]
+fn app_matching_accepts_initials_and_one_edit_without_outranking_exact_names() {
+    for initials in ["vsc", "vs code", "visual sc"] {
+        assert_eq!(
+            SearchQuery::new(initials).rank("Visual Studio Code", true),
+            Some(MatchRank::Initials)
+        );
+    }
+    for typo in ["sapcewiz", "spacewz", "spocewiz", "spacewiiz"] {
+        assert_eq!(
+            SearchQuery::new(typo).rank("SpaceWiz", true),
+            Some(MatchRank::Typo)
+        );
+    }
+    assert_eq!(
+        SearchQuery::new("spacewiz").rank("SpaceWiz", true),
+        Some(MatchRank::Exact)
+    );
+    assert_eq!(
+        SearchQuery::new("space").rank("SpaceWiz", true),
+        Some(MatchRank::Prefix)
+    );
+    assert_eq!(SearchQuery::new("spacwz").rank("SpaceWiz", true), None);
+    assert_eq!(SearchQuery::new("wzi").rank("Wiz", true), None);
+}
+
+#[test]
+fn explorer_queries_find_filewiz() {
+    let apps = [Entry {
+        label: "FileWiz".into(),
+        path: r"C:\Windows\explorer.exe".into(),
+        kind: Kind::App,
+    }];
+    for text in [
+        "FileWiz",
+        "Files",
+        "file explorer",
+        "windows explorer",
+        "explorer.exe",
+    ] {
+        assert_eq!(
+            matching("Apps", &apps, &[], &SearchQuery::new(text))
+                .items
+                .len(),
+            1
+        );
+    }
+}
+
+#[test]
+fn ranking_prefers_pinned_apps_for_equal_wiz_matches() {
+    let apps = ["FindWiz", "SearchWiz", "SpaceWiz"].map(|label| Entry {
+        label: label.into(),
+        path: format!("{label}.exe").into(),
+        kind: Kind::App,
+    });
+    let pins = [apps[1].clone(), apps[2].clone()];
+    let group = matching("Apps", &apps, &pins, &SearchQuery::new("wiz"));
+    let labels: Vec<_> = group
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            MenuItem::Entry(entry) => Some(entry.label.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels, ["SearchWiz", "SpaceWiz", "FindWiz"]);
+}
+
+#[test]
+fn shortened_file_location_keeps_the_drive_and_nearest_folders() {
+    let directory = r"C:\Users\Example\Documents\ShellWiz";
+    assert_eq!(
+        elide_path(directory, |text| text.chars().count() <= 24),
+        r"C:\…\Documents\ShellWiz"
+    );
+    assert_eq!(
+        elide_path(directory, |text| text.chars().count() <= 48),
+        directory
+    );
+}
+
+#[test]
+fn taskbar_appearance_compacts_the_strip_and_supports_all_search_styles() {
+    let surface = at(0.0, 0.0, 650.0, 48.0);
+    let appearance = Appearance {
+        left: false,
+        search: SearchStyle::Box,
+        ..Appearance::default()
+    };
+    let centered = taskbar_layout(surface, 420.0, appearance, 3);
+    assert!(centered.start.left() > 8.0);
+    assert_eq!(centered.search.unwrap().width(), 104.0);
+
+    let left = Appearance {
+        left: true,
+        ..appearance
+    };
+    let boxed = taskbar_layout(surface, 420.0, left, 6);
+    assert_eq!(boxed.start.left(), 8.0);
+    assert!(boxed.apps.right() <= 420.0);
+    let icon = taskbar_layout(
+        surface,
+        420.0,
+        Appearance {
+            search: SearchStyle::Icon,
+            ..left
+        },
+        6,
+    );
+    assert_eq!(icon.search.unwrap().width(), 37.0);
+    let hidden = taskbar_layout(
+        surface,
+        420.0,
+        Appearance {
+            search: SearchStyle::Hidden,
+            ..left
+        },
+        6,
+    );
+    assert!(hidden.search.is_none());
+    assert_eq!(hidden.apps.left(), hidden.start.right() + 4.0);
+}
+
+#[test]
+fn compact_centered_strip_uses_spare_space_before_scrolling() {
+    let surface = at(0., 0., 820., 48.);
+    let layout = taskbar_layout(surface, 607., Appearance::default(), 6);
+    assert!(layout.apps.width() >= 6. * TASK_PITCH);
+    assert_eq!(layout.apps.right(), 607.);
+    assert!(layout.start.left() >= 8.);
+    let sparse = taskbar_layout(surface, 607., Appearance::default(), 2);
+    assert_eq!(
+        (sparse.start.left() + sparse.apps.right()) * 0.5,
+        surface.center().x
+    );
+}
+
+#[test]
+fn taskbar_tray_keeps_full_clock_width_and_distinct_hit_targets() {
+    let context = egui::Context::default();
+    wiz_ui::configure_product_local(&context, Product::CoreWiz);
+    let _ = context.run_ui(egui::RawInput::default(), |ui| {
+        let painter = ui.painter();
+        let time = "11:59 AM";
+        let date = "Wed, 30 Sep";
+        let clock_width = taskbar_clock_width(painter, time, Some(date));
+        let time_width = painter
+            .layout_no_wrap(
+                time.to_owned(),
+                fonts::font(ui.ctx(), 14.0, fonts::LABEL),
+                colors().text,
+            )
+            .size()
+            .x;
+        let date_width = painter
+            .layout_no_wrap(
+                date.to_owned(),
+                fonts::font(ui.ctx(), 10.5, fonts::REGULAR),
+                colors().text,
+            )
+            .size()
+            .x;
+        assert!(clock_width >= time_width.max(date_width) + 18.0);
+
+        for width in [440.0, 650.0] {
+            let surface = at(0.0, 0.0, width, 48.0);
+            let right = taskbar_right(surface, clock_width, 88.0);
+            let controls = [
+                right.shortcuts,
+                right.status,
+                right.clock,
+                right.notifications,
+                right.desktop,
+            ];
+            assert!(controls.iter().all(|rect| surface.contains_rect(*rect)));
+            assert!(
+                controls
+                    .windows(2)
+                    .all(|pair| pair[0].right() < pair[1].left())
+            );
+            let left = taskbar_layout(
+                surface,
+                right.shortcuts.left() - 8.0,
+                Appearance::default(),
+                6,
+            );
+            assert!(left.start.right() < right.shortcuts.left());
+            assert!(left.apps.right() < right.shortcuts.left());
+        }
+    });
+}
+
+#[test]
+fn taskbar_combines_app_aliases_and_cycles_through_windows() {
+    let pins = [
+        Entry {
+            label: "ZipWiz".into(),
+            path: "zipwiz-desktop.exe".into(),
+            kind: Kind::App,
+        },
+        Entry {
+            label: "FileWiz".into(),
+            path: "explorer.exe".into(),
+            kind: Kind::App,
+        },
+        Entry {
+            label: "Notepad".into(),
+            path: "notepad.exe".into(),
+            kind: Kind::App,
+        },
+    ];
+    let tasks = [
+        Task {
+            id: 1,
+            pid: 1,
+            title: "First archive".into(),
+            app: "zipwiz-desktop".into(),
+            package: None,
+            sunset_id: None,
+            icon: None,
+            minimized: false,
+        },
+        Task {
+            id: 2,
+            pid: 1,
+            title: "Second archive".into(),
+            app: "ZipWiz".into(),
+            package: None,
+            sunset_id: None,
+            icon: None,
+            minimized: true,
+        },
+        Task {
+            id: 3,
+            pid: 1,
+            title: "FileWiz".into(),
+            app: "FileWiz".into(),
+            package: None,
+            sunset_id: None,
+            icon: None,
+            minimized: false,
+        },
+        Task {
+            id: 4,
+            pid: 1,
+            title: "Files".into(),
+            app: "Explorer".into(),
+            package: None,
+            sunset_id: None,
+            icon: None,
+            minimized: false,
+        },
+    ];
+    let data = View {
+        taskbar_pins: None,
+        apps: &[],
+        places: &[],
+        pins: &pins,
+        files: &[],
+        tasks: &tasks,
+        active: 0,
+        icons: &std::collections::HashMap::new(),
+        app_icons: &std::collections::HashMap::new(),
+        shortcut_ids: &std::collections::HashMap::new(),
+        hotkey: "",
+        clock: "",
+        date: "",
+        panel: Panel::Closed,
+        session: false,
+        shared: false,
+        status: None,
+        searching: false,
+        file_search: false,
+        appearance: Appearance {
+            show_pins: true,
+            ..Appearance::default()
+        },
+    };
+    let groups = bar_apps(&data);
+    assert_eq!(groups.len(), 4);
+    assert_eq!(groups[0].windows.len(), 2);
+    assert_eq!(
+        groups[0].window_to_activate(0).map(|window| window.id),
+        Some(1)
+    );
+    assert_eq!(
+        groups[0].window_to_activate(1).map(|window| window.id),
+        Some(2)
+    );
+    assert_eq!(groups[1].windows[0].id, 3);
+    assert_eq!(groups[2].pin.unwrap().label, "Notepad");
+    assert_eq!(groups[3].windows[0].id, 4);
+
+    let hidden_pins = View {
+        appearance: Appearance {
+            show_pins: false,
+            ..data.appearance
+        },
+        ..data
+    };
+    let groups = bar_apps(&hidden_pins);
+    assert_eq!(groups.len(), 3);
+    assert!(groups.iter().all(|group| !group.windows.is_empty()));
+    assert_eq!(groups[1].pin.unwrap().label, "FileWiz");
+}
+
+#[test]
+fn search_finds_settings_and_actions_by_other_words() {
+    let first = |text: &str| {
+        search::settings_and_actions(&search::SearchQuery::new(text), &[])
+            .first()
+            .map(|item| match item {
+                MenuItem::Command(command) => command.id,
+                MenuItem::Page(page) => page.id,
+                _ => "",
+            })
+    };
+    assert_eq!(first("mute"), Some("mute"));
+    assert_eq!(first("Settings"), Some("settings"));
+    assert_eq!(first("control panel"), Some("settings"));
+    assert_eq!(first("wallpaper"), Some("desktop"));
+    assert_eq!(first("themes"), Some("themes"));
+    assert_eq!(first("s"), None);
+    assert_eq!(first("zzzz"), None);
+    #[cfg(not(windows))]
+    assert_eq!(first("reboot"), Some("restart"));
+}
+
+#[cfg(not(windows))]
+#[test]
+fn ending_the_session_takes_more_than_typing_and_enter() {
+    let ends = |id: &str| {
+        let command = crate::commands::ALL.iter().find(|c| c.id == id).unwrap();
+        MenuItem::Command(command).needs_a_choice()
+    };
+    assert!(ends("restart") && ends("shut-down") && ends("sign-out"));
+    assert!(!ends("lock") && !ends("sleep") && !ends("mute"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn search_finds_single_options() {
+    let page = |id: &str| {
+        let mut pages = crate::pages::ALL.iter();
+        pages.find(|page| page.id == id).unwrap()
+    };
+    let choice = |id, card, title| crate::pages::Choice {
+        page: page(id),
+        place: crate::mark::Place { card, title },
+        near: "",
+    };
+    let choices: &'static [_] = Box::leak(Box::new([
+        choice("mouse", "Mouse", "Speed"),
+        choice("mouse", "Touchpad", "Speed"),
+        choice("display", "Night light", "Warmer colors at night"),
+        choice("display", "Night light", "Warmth"),
+    ]));
+    let found = |text: &str| -> Vec<_> {
+        search::settings_and_actions(&search::SearchQuery::new(text), choices)
+            .into_iter()
+            .filter_map(|item| match item {
+                MenuItem::Choice(choice) => Some((choice.place.card, choice.place.title)),
+                _ => None,
+            })
+            .collect()
+    };
+    // The page of both has "touchpad" in its name, but the card says it better.
+    assert_eq!(
+        found("touchpad speed"),
+        [("Touchpad", "Speed"), ("Mouse", "Speed")]
+    );
+    assert_eq!(
+        found("night light"),
+        [("Night light", "Warmer colors at night")]
+    );
+    assert_eq!(found("speed").len(), 2);
+    assert_eq!(found("wamrth"), [("Night light", "Warmth")]);
+    // "Right" is one letter from "night", and there are better answers.
+    let right = |item: &MenuItem| matches!(item, MenuItem::Command(c) if c.id == "snap-right");
+    let night = search::SearchQuery::new("night");
+    let answers = search::settings_and_actions(&night, choices);
+    assert!(!answers.iter().any(right));
+}

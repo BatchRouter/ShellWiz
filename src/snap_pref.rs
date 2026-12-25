@@ -1,17 +1,19 @@
 //! Keeps the shared desktop's Snap Assist prompt disabled only for this run.
 
+use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
-use std::io;
 use std::os::windows::ffi::OsStringExt;
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::ptr::{null, null_mut};
+use std::{fs, io};
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_SUCCESS, HANDLE, WAIT_ABANDONED_0,
-    WAIT_OBJECT_0, WAIT_TIMEOUT,
+    CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_SUCCESS, HANDLE, HWND, LPARAM,
+    LRESULT, WAIT_ABANDONED_0, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM,
 };
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_DWORD,
     REG_NOTIFY_CHANGE_LAST_SET, RegCloseKey, RegDeleteValueW, RegNotifyChangeKeyValue,
@@ -23,7 +25,9 @@ use windows_sys::Win32::System::Threading::{
     ReleaseMutex, WaitForMultipleObjects, WaitForSingleObject,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    HWND_BROADCAST, SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_SETTINGCHANGE,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, HWND_BROADCAST, MSG, MWMO_INPUTAVAILABLE,
+    MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, QS_ALLINPUT, RegisterClassW,
+    SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_ENDSESSION, WM_SETTINGCHANGE, WNDCLASSW,
 };
 use windows_sys::core::w;
 
@@ -69,14 +73,16 @@ pub fn run_guard() -> Result<(), String> {
     if !running(&parent)? {
         return Ok(());
     }
-    let Some(original) = apply(&mut registry)? else {
+    let saved = saved_path()?;
+    listen_for_sign_out()?;
+    let Some(original) = apply(&mut registry, &saved)? else {
         return Ok(());
     };
 
-    let observed = observe(&registry, &parent, &changed);
+    let observed = observe(&registry, &parent, &changed, &saved);
     let restored = match &observed {
         Ok(false) => Ok(false),
-        Ok(true) | Err(_) => restore(&mut registry, original),
+        Ok(true) | Err(_) => restore(&mut registry, &saved, original),
     };
     if matches!(restored, Ok(true)) {
         notify_settings_changed();
@@ -88,12 +94,60 @@ pub fn run_guard() -> Result<(), String> {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// Puts back a preference that a run left turned off.
+pub fn restore_saved() -> Result<(), String> {
+    if put_back()? {
+        notify_settings_changed();
+    }
+    Ok(())
+}
+
+/// Returns whether the preference changed.
+fn put_back() -> Result<bool, String> {
+    let path = saved_path()?;
+    match saved(&path) {
+        Some(original) => restore(&mut Registry::open()?, &path, original),
+        None => Ok(false),
+    }
+}
+
+/// Where the user's value is kept while ShellWiz has the preference turned off.
+fn saved_path() -> Result<PathBuf, String> {
+    shellwiz::settings_dir()
+        .map(|folder| folder.join("snap-assist.json"))
+        .ok_or_else(|| "Finding the ShellWiz settings folder.".into())
+}
+
+fn saved(path: &Path) -> Option<Original> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+fn save(path: &Path, original: &Original) -> Result<(), String> {
+    let write = || -> io::Result<()> {
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::write(path, serde_json::to_vec(original)?)
+    };
+    write().map_err(|error| format!("Keeping the Windows Snap Assist preference: {error}"))
+}
+
+fn forget(path: &Path) -> Result<(), String> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(format!(
+            "Removing the kept Windows Snap Assist preference: {error}"
+        )),
+        _ => Ok(()),
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 struct RawValue {
     kind: u32,
     bytes: Vec<u8>,
 }
 
+#[derive(Deserialize, Serialize)]
 struct Original(Option<RawValue>);
 
 trait Preference {
@@ -105,38 +159,52 @@ fn is_disabled(value: Option<&RawValue>) -> bool {
     value.is_some_and(|value| value.kind == REG_DWORD && value.bytes == [0; 4])
 }
 
-fn apply(preference: &mut impl Preference) -> Result<Option<Original>, String> {
-    let original = preference.read()?;
-    if is_disabled(original.as_ref()) {
-        return Ok(None);
+fn apply(preference: &mut impl Preference, path: &Path) -> Result<Option<Original>, String> {
+    let current = preference.read()?;
+    if is_disabled(current.as_ref()) {
+        // A saved value means that ShellWiz turned it off and could not put it back.
+        return Ok(saved(path));
     }
+    let original = Original(current);
+    save(path, &original)?;
     preference.write(Some(&RawValue {
         kind: REG_DWORD,
         bytes: vec![0; 4],
     }))?;
-    Ok(Some(Original(original)))
+    Ok(Some(original))
 }
 
-fn restore(preference: &mut impl Preference, original: Original) -> Result<bool, String> {
-    if !is_disabled(preference.read()?.as_ref()) {
-        return Ok(false);
+fn restore(
+    preference: &mut impl Preference,
+    path: &Path,
+    original: Original,
+) -> Result<bool, String> {
+    let ours = is_disabled(preference.read()?.as_ref());
+    if ours {
+        preference.write(original.0.as_ref())?;
     }
-    preference.write(original.0.as_ref())?;
-    Ok(true)
+    forget(path)?;
+    Ok(ours)
 }
 
-fn observe(registry: &Registry, parent: &Handle, changed: &Handle) -> Result<bool, String> {
+fn observe(
+    registry: &Registry,
+    parent: &Handle,
+    changed: &Handle,
+    saved: &Path,
+) -> Result<bool, String> {
     registry.watch(changed)?;
     notify_settings_changed();
     loop {
         if !is_disabled(registry.read()?.as_ref()) {
+            // The user's newer choice counts, also for later runs.
+            forget(saved)?;
             // Keep the run lock until the parent exits, even after handing the
             // preference back, so concurrent launches cannot undo the update.
             wait_for_exit(parent)?;
             return Ok(false);
         }
-        let handles = [parent.0, changed.0];
-        match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) } {
+        match wait(&[parent.0, changed.0]) {
             WAIT_OBJECT_0 => return Ok(true),
             1 => registry.watch(changed)?,
             _ => {
@@ -144,6 +212,80 @@ fn observe(registry: &Registry, parent: &Handle, changed: &Handle) -> Result<boo
                     "Waiting for ShellWiz to exit or Snap Assist to change",
                 ));
             }
+        }
+    }
+}
+
+/// Windows ends both processes at sign-out and shutdown. It tells windows first,
+/// so this one is how the guard gets to restore in time. It is never shown and
+/// lasts as long as the process.
+fn listen_for_sign_out() -> Result<(), String> {
+    let class = w!("ShellWizSnapGuard");
+    let window = unsafe {
+        let module = GetModuleHandleW(null());
+        RegisterClassW(&WNDCLASSW {
+            lpfnWndProc: Some(at_sign_out),
+            hInstance: module,
+            lpszClassName: class,
+            ..Default::default()
+        });
+        CreateWindowExW(
+            0,
+            class,
+            null(),
+            0,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            module,
+            null(),
+        )
+    };
+    if window.is_null() {
+        return Err(win_error("Preparing to restore Snap Assist at sign-out"));
+    }
+    Ok(())
+}
+
+unsafe extern "system" fn at_sign_out(
+    window: HWND,
+    message: u32,
+    ending: WPARAM,
+    data: LPARAM,
+) -> LRESULT {
+    if message == WM_ENDSESSION && ending != 0 {
+        // Windows may end the process as soon as this returns. The next start
+        // tries again if this fails.
+        if let Err(error) = put_back() {
+            crate::log(&error);
+        }
+        return 0;
+    }
+    unsafe { DefWindowProcW(window, message, ending, data) }
+}
+
+/// Waits for one of the handles and answers window messages meanwhile.
+fn wait(handles: &[HANDLE]) -> u32 {
+    let count = handles.len() as u32;
+    loop {
+        let status = unsafe {
+            MsgWaitForMultipleObjectsEx(
+                count,
+                handles.as_ptr(),
+                INFINITE,
+                QS_ALLINPUT,
+                MWMO_INPUTAVAILABLE,
+            )
+        };
+        if status != WAIT_OBJECT_0 + count {
+            return status;
+        }
+        let mut message = MSG::default();
+        while unsafe { PeekMessageW(&mut message, null_mut(), 0, 0, PM_REMOVE) } != 0 {
+            unsafe { DispatchMessageW(&message) };
         }
     }
 }
@@ -182,10 +324,8 @@ fn acquire_lock(parent: &Handle) -> Result<Option<RunLock>, String> {
     match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) } {
         WAIT_OBJECT_0 => Ok(None),
         1 => Ok(Some(RunLock(lock))),
-        status if status == WAIT_ABANDONED_0 + 1 => {
-            let _abandoned = RunLock(lock);
-            Err("The previous Snap Assist guard exited before releasing its settings lock.".into())
-        }
+        // The previous guard was ended. What it saved is still there.
+        status if status == WAIT_ABANDONED_0 + 1 => Ok(Some(RunLock(lock))),
         _ => Err(win_error("Waiting for the previous Snap Assist guard")),
     }
 }
@@ -232,7 +372,7 @@ pub(crate) fn running(parent: &Handle) -> Result<bool, String> {
 }
 
 fn wait_for_exit(parent: &Handle) -> Result<(), String> {
-    if unsafe { WaitForSingleObject(parent.0, INFINITE) } == WAIT_OBJECT_0 {
+    if wait(&[parent.0]) == WAIT_OBJECT_0 {
         Ok(())
     } else {
         Err(win_error("Waiting for ShellWiz to exit"))
@@ -413,12 +553,34 @@ mod tests {
         }
     }
 
+    fn kept(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("snap-{name}-{}.json", std::process::id()));
+        let _ = fs::remove_file(&path);
+        path
+    }
+
+    #[test]
+    fn a_later_run_restores_what_an_ended_one_left() {
+        let path = kept("ended");
+        let mut mock = Mock {
+            value: Some(dword(1)),
+            ..Default::default()
+        };
+        apply(&mut mock, &path).unwrap();
+        assert_eq!(mock.value, Some(dword(0)));
+        let original = apply(&mut mock, &path).unwrap().unwrap();
+        assert!(restore(&mut mock, &path, original).unwrap());
+        assert_eq!(mock.value, Some(dword(1)));
+        assert!(!path.exists());
+    }
+
     #[test]
     fn restores_absence() {
+        let path = kept("absence");
         let mut mock = Mock::default();
-        let original = apply(&mut mock).unwrap().unwrap();
+        let original = apply(&mut mock, &path).unwrap().unwrap();
         assert_eq!(mock.value, Some(dword(0)));
-        assert!(restore(&mut mock, original).unwrap());
+        assert!(restore(&mut mock, &path, original).unwrap());
         assert_eq!(mock.value, None);
         assert_eq!(mock.writes, 2);
     }
@@ -433,8 +595,9 @@ mod tests {
             value: Some(raw.clone()),
             ..Default::default()
         };
-        let original = apply(&mut mock).unwrap().unwrap();
-        assert!(restore(&mut mock, original).unwrap());
+        let path = kept("bytes");
+        let original = apply(&mut mock, &path).unwrap().unwrap();
+        assert!(restore(&mut mock, &path, original).unwrap());
         assert_eq!(mock.value, Some(raw));
     }
 
@@ -444,13 +607,14 @@ mod tests {
             value: Some(dword(0)),
             ..Default::default()
         };
-        assert!(apply(&mut mock).unwrap().is_none());
+        let path = kept("external");
+        assert!(apply(&mut mock, &path).unwrap().is_none());
         assert_eq!(mock.writes, 0);
 
         mock.value = Some(dword(1));
-        let original = apply(&mut mock).unwrap().unwrap();
+        let original = apply(&mut mock, &path).unwrap().unwrap();
         mock.value = Some(dword(2));
-        assert!(!restore(&mut mock, original).unwrap());
+        assert!(!restore(&mut mock, &path, original).unwrap());
         assert_eq!(mock.value, Some(dword(2)));
         assert_eq!(mock.writes, 1);
     }
@@ -461,18 +625,19 @@ mod tests {
             read_error: true,
             ..Default::default()
         };
-        assert!(apply(&mut mock).is_err());
+        let path = kept("errors");
+        assert!(apply(&mut mock, &path).is_err());
         assert_eq!(mock.writes, 0);
 
         mock.read_error = false;
         mock.write_error = true;
-        assert!(apply(&mut mock).is_err());
+        assert!(apply(&mut mock, &path).is_err());
         assert_eq!(mock.value, None);
 
         mock.write_error = false;
-        let original = apply(&mut mock).unwrap().unwrap();
+        let original = apply(&mut mock, &path).unwrap().unwrap();
         mock.read_error = true;
-        assert!(restore(&mut mock, original).is_err());
+        assert!(restore(&mut mock, &path, original).is_err());
         assert_eq!(mock.writes, 1);
     }
 }

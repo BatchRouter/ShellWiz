@@ -1,16 +1,22 @@
-//! Device overview and a short list of system pages that still need Windows.
+//! Device overview and a short list of system pages that open outside ShellWiz.
 use crate::{displays, native};
 use eframe::egui::{self, Align2, Rect, Sense, Ui, Vec2, vec2};
-use std::ptr::{null, null_mut};
-use windows_sys::Win32::{
-    System::{
-        Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW},
-        SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
-    },
-    UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
-};
-use windows_sys::core::w;
 use wiz_ui::{Icon, fonts, icons, settings::settings_card};
+
+#[cfg_attr(target_os = "linux", path = "linux/machine.rs")]
+mod native_pages;
+
+/// Windows has every page. A Linux desktop has the ones it installed.
+#[cfg(windows)]
+fn external() -> &'static [native_pages::Links] {
+    native_pages::EXTERNAL
+}
+#[cfg(windows)]
+fn has_page(_id: &str) -> bool {
+    true
+}
+#[cfg(target_os = "linux")]
+use native_pages::{external, has_page};
 
 #[derive(Default)]
 pub struct Machine {
@@ -24,9 +30,9 @@ pub struct Machine {
 
 const TILES: &[(&str, &str, &str, &str)] = &[
     ("taskbar", "Taskbar", "Start, pins and search", "widgets"),
-    ("themes", "Themes", "Shared Wiz colors", "paint"),
+    ("themes", "Themes", "Colors, icons and animations", "paint"),
     ("network", "Network", "Wi-Fi and Ethernet", "wifi"),
-    ("sound", "Audio mixer", "Outputs and app volume", "speaker"),
+    ("sound", "Sound", "Devices and app volume", "speaker"),
     (
         "display",
         "Display",
@@ -38,6 +44,12 @@ const TILES: &[(&str, &str, &str, &str)] = &[
         "Power & sleep",
         "Screen and sleep timers",
         "battery-charging",
+    ),
+    (
+        "clock",
+        "Date & time",
+        "Clock, format and time zone",
+        "clock",
     ),
     ("mouse", "Mouse", "Pointer, buttons and wheel", "mouse"),
     ("keyboard", "Keyboard", "Key repeat and delay", "keyboard"),
@@ -53,7 +65,16 @@ const TILES: &[(&str, &str, &str, &str)] = &[
         "Drive space and folders",
         "hard-drive",
     ),
-    ("shell", "Windows shell", "Startup and recovery", "settings"),
+    (
+        "shell",
+        if cfg!(windows) {
+            "Windows shell"
+        } else {
+            "Desktop shell"
+        },
+        "Startup and recovery",
+        "settings",
+    ),
     (
         "about",
         "About this PC",
@@ -212,7 +233,12 @@ impl Machine {
             }
         });
         self.display.show(ui);
-        if ui.button("Open Windows display settings").clicked() {
+        let label = if cfg!(windows) {
+            "Open Windows display settings"
+        } else {
+            "Open desktop display settings"
+        };
+        if has_page("display") && ui.button(label).clicked() {
             self.open("display");
         }
     }
@@ -227,7 +253,7 @@ impl Machine {
         for disk in drives.iter() {
             let used = disk.total.saturating_sub(disk.free);
             let progress = used as f32 / disk.total as f32;
-            settings_card(ui, &format!("Local disk ({}:)", disk.letter), None, |ui| {
+            settings_card(ui, &format!("Local disk ({})", disk.name), None, |ui| {
                 ui.add(
                     egui::ProgressBar::new(progress)
                         .desired_width(ui.available_width())
@@ -240,45 +266,39 @@ impl Machine {
                         gib(disk.total)
                     ));
                     if ui.button("Open in FileWiz").clicked() {
-                        self.error = crate::launch_files(std::path::Path::new(&format!(
-                            "{}:\\",
-                            disk.letter
-                        )))
-                        .err()
-                        .map(|_| "Could not open FileWiz.");
+                        self.error = crate::launch_files(&disk.path)
+                            .err()
+                            .map(|_| "Could not open FileWiz.");
                     }
                 });
             });
         }
-        if ui.button("Open Windows storage settings").clicked() {
+        let label = if cfg!(windows) {
+            "Open Windows storage settings"
+        } else {
+            "Open disk usage"
+        };
+        if has_page("storagesense") && ui.button(label).clicked() {
             self.open("storagesense");
         }
     }
 
     fn open(&mut self, id: &'static str) {
-        let uri: Vec<u16> = format!("ms-settings:{id}")
-            .encode_utf16()
-            .chain([0])
-            .collect();
-        let result = unsafe {
-            ShellExecuteW(
-                null_mut(),
-                w!("open"),
-                uri.as_ptr(),
-                null(),
-                null(),
-                SW_SHOWNORMAL,
-            )
-        };
-        self.error = ((result as isize) <= 32).then_some("Could not open this Windows page.");
+        self.error = (!native_pages::open(id)).then_some("Could not open this system page.");
     }
 
     fn handoffs(&mut self, ui: &mut Ui) {
-        ui.label("These controls still open in Windows Settings.");
-        for (group, links) in EXTERNAL {
+        ui.label(if external().is_empty() {
+            "No other tools were found."
+        } else if cfg!(windows) {
+            "These controls still open in Windows Settings."
+        } else {
+            "These open in a window of their own."
+        });
+        for (group, links) in external() {
             settings_card(ui, group, None, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    for &(name, uri) in *links {
+                    for &(name, uri) in links.iter() {
                         if ui.button(name).clicked() {
                             self.open(uri);
                         }
@@ -307,116 +327,13 @@ fn fit_boxes(boxes: &[Rect], bounds: Rect) -> Vec<Rect> {
 fn gib(bytes: u64) -> f64 {
     bytes as f64 / 1_073_741_824.
 }
-type Links = (&'static str, &'static [(&'static str, &'static str)]);
-const EXTERNAL: &[Links] = &[
-    (
-        "Devices",
-        &[
-            ("Bluetooth", "bluetooth"),
-            ("Printers", "printers"),
-            ("Sound & input", "sound"),
-            ("Display", "display"),
-            ("Touchpad", "devices-touchpad"),
-        ],
-    ),
-    (
-        "Network",
-        &[
-            ("Wi-Fi", "network-wifi"),
-            ("Ethernet", "network-ethernet"),
-            ("VPN", "network-vpn"),
-            ("Mobile hotspot", "network-mobilehotspot"),
-            ("Proxy", "network-proxy"),
-        ],
-    ),
-    (
-        "Apps & notifications",
-        &[
-            ("Installed apps", "appsfeatures"),
-            ("Default apps", "defaultapps"),
-            ("Startup apps", "startupapps"),
-            ("Notifications", "notifications"),
-        ],
-    ),
-    (
-        "Personalization & region",
-        &[
-            ("Background", "personalization-background"),
-            ("Colors", "colors"),
-            ("Date & time", "dateandtime"),
-            ("Language & region", "regionlanguage"),
-        ],
-    ),
-    (
-        "Accounts & protection",
-        &[
-            ("Your info", "yourinfo"),
-            ("Sign-in options", "signinoptions"),
-            ("Privacy", "privacy"),
-            ("Microphone", "privacy-microphone"),
-            ("Location", "privacy-location"),
-            ("Windows Security", "windowsdefender"),
-            ("Windows Update", "windowsupdate"),
-            ("Backup", "backup"),
-        ],
-    ),
-];
-
-fn value(key: &str, name: &str) -> Option<String> {
-    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
-    let mut buf = [0u16; 256];
-    let mut bytes = std::mem::size_of_val(&buf) as u32;
-    let status = unsafe {
-        RegGetValueW(
-            HKEY_LOCAL_MACHINE,
-            wide(key).as_ptr(),
-            wide(name).as_ptr(),
-            RRF_RT_REG_SZ,
-            null_mut(),
-            buf.as_mut_ptr().cast(),
-            &mut bytes,
-        )
-    };
-    if status != 0 {
-        return None;
-    }
-    Some(
-        String::from_utf16_lossy(&buf[..(bytes as usize / 2).min(buf.len())])
-            .trim_matches('\0')
-            .trim()
-            .to_owned(),
-    )
-}
 struct Specs {
     rows: Vec<(&'static str, String)>,
 }
 impl Specs {
     fn read() -> Self {
-        let key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
-        let mut rows = Vec::new();
-        if let Some(cpu) = value(
-            r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
-            "ProcessorNameString",
-        ) {
-            rows.push(("Processor", cpu));
-        }
-        let mut mem = MEMORYSTATUSEX {
-            dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
-            ..Default::default()
-        };
-        if unsafe { GlobalMemoryStatusEx(&mut mem) } != 0 {
-            rows.push(("Usable memory", format!("{:.1} GiB", gib(mem.ullTotalPhys))));
-        }
-        for (name, k) in [
-            ("Windows edition", "EditionID"),
-            ("Version", "DisplayVersion"),
-            ("OS build", "CurrentBuildNumber"),
-        ] {
-            if let Some(v) = value(key, k) {
-                rows.push((name, v));
-            }
-        }
-        rows.push(("ShellWiz", env!("CARGO_PKG_VERSION").to_owned()));
+        let mut rows = native_pages::specs();
+        rows.push(("ShellWiz version", env!("CARGO_PKG_VERSION").to_owned()));
         Self { rows }
     }
     fn show(&self, ui: &mut Ui) {

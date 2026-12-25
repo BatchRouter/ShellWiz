@@ -1,16 +1,22 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[cfg(windows)]
 #[path = "../setup/catalog.rs"]
 mod catalog;
+#[cfg(windows)]
 #[path = "../setup/download.rs"]
 mod download;
+#[cfg(windows)]
 #[path = "../setup/local.rs"]
 mod local;
+#[cfg(windows)]
 #[path = "../setup/ui.rs"]
 mod ui;
 
+#[cfg(windows)]
 use std::env;
 
+#[cfg(windows)]
 fn verify_downloads() -> Result<(), String> {
     for tool in catalog::TOOLS.iter().filter(|tool| tool.repo.is_some()) {
         let release = catalog::discover(tool)?;
@@ -31,6 +37,7 @@ fn verify_downloads() -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(windows)]
 fn run(mode: Option<&str>) -> Result<(), String> {
     match mode {
         Some("--verify-setup") => {
@@ -53,6 +60,13 @@ fn run(mode: Option<&str>) -> Result<(), String> {
     ui::run(source, mode == Some("--capture"))
 }
 
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("ShellWiz Setup installs the Windows version only.");
+    std::process::exit(1);
+}
+
+#[cfg(windows)]
 fn main() {
     let mode = env::args_os().nth(1);
     let result = match mode.as_deref() {

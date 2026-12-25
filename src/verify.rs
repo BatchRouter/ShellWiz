@@ -120,7 +120,7 @@ impl App {
             2 if t > 4700 => {
                 self.panel(Panel::Closed);
                 let path = std::env::current_dir().unwrap().join("src");
-                self.check.target = crate::launch_files(&path).ok();
+                self.check.target = crate::launch_files(&path).ok().flatten();
                 self.check.step = 3;
             }
             3 if t > 5900 => {

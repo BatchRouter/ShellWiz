@@ -1,0 +1,6 @@
+#!/bin/bash
+# Records what would run with administrator rights. Runs nothing.
+echo "pkexec $*" >> "$CALLS"
+[[ $1 == */chpasswd ]] && echo "stdin lines: $(wc -l)" >> "$CALLS"
+grep -qxF pkexec "${CALLS%/*}/refuse" 2>/dev/null && exit 126
+exit 0

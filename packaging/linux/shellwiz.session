@@ -1,0 +1,4 @@
+[Cinnamon Session]
+Name=ShellWiz
+RequiredComponents=shellwiz-windows;shellwiz-panel;org.cinnamon.ScreenSaver;
+DesktopName=X-Cinnamon

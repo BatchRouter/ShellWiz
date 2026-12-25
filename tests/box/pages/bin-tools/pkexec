@@ -1,0 +1,4 @@
+#!/bin/sh
+echo "pkexec $1 $2 .. $4 $5" >> "$CALLS"
+sleep .6
+[ "$5" != 60 ] || { echo "Not allowed." >&2; exit 126; }

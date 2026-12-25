@@ -1,0 +1,3 @@
+#!/bin/bash
+if [[ "$*" == *db:Status-Status* ]]; then [[ "$*" == *470* ]] && printf installed || exit 1; exit; fi
+printf 'editor\tamd64\teditor\nopenssl\tamd64\topenssl\n'

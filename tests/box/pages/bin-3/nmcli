@@ -1,0 +1,16 @@
+#!/bin/bash
+# Pretend connections kept in vpn.state (uuid:type:auto:state:name). Marker files: vpn.refused, vpn.absent.
+D=$(dirname "$(dirname "$(readlink -f "$0")")"); F=$D/vpn.state
+[ "$PAGE" = vpn ] || exit 0
+[ -e "$D/vpn.absent" ] && { echo "Error: NetworkManager is not running." >&2; exit 8; }
+if [[ "$*" == *"connection show"* ]]; then cat "$F"; exit; fi
+echo "nmcli $*" >> "$CALLS"
+[ "$1" = --wait ] && shift 2
+U=$4
+case "$2" in
+  up) [ -e "$D/vpn.refused" ] && { echo "Error: Connection activation failed: Secrets were required, but none were provided." >&2; exit 4; }; sed -i "/^$U:/s/^\([^:]*:[^:]*:[^:]*:\)[^:]*:/\1activated:/" "$F" ;;
+  down) sed -i "/^$U:/s/^\([^:]*:[^:]*:[^:]*:\)[^:]*:/\1:/" "$F" ;;
+  delete) sed -i "/^$U:/d" "$F" ;;
+  modify) sed -i "/^$U:/s/^\([^:]*:[^:]*:\)[^:]*:/\1$6:/" "$F" ;;
+  import) echo "Connection 'office' (33333333-3333-3333-3333-333333333333) successfully added."; echo '33333333-3333-3333-3333-333333333333:wireguard:yes:activated:office' >> "$F" ;;
+esac

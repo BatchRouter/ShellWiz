@@ -2,6 +2,8 @@
 //! title-bar drags when ShellWiz is running alongside Explorer.
 mod popup;
 
+use crate::layouts;
+pub use crate::layouts::Command;
 use std::collections::VecDeque;
 use std::mem::size_of;
 use std::ptr::null_mut;
@@ -36,24 +38,6 @@ const RECENCY: Duration = Duration::from_secs(12);
 const AUTO_POLL: Duration = Duration::from_millis(32);
 const RELEASE_TIMEOUT: Duration = Duration::from_millis(220);
 const SAVED_LIMIT: usize = 64;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Command {
-    Picker,
-    Left,
-    Right,
-    TopLeft,
-    TopRight,
-    BottomLeft,
-    BottomRight,
-    LeftThird,
-    CenterThird,
-    RightThird,
-    WideLeft,
-    WideRight,
-    Maximize,
-    Restore,
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Target {
@@ -660,32 +644,14 @@ fn workspace_rect(rect: RECT, monitor: Monitor) -> RECT {
 }
 
 fn layout_rect(command: Command, work: RECT) -> Option<RECT> {
-    let (begin, end, divisions) = match command {
-        Command::Left | Command::TopLeft | Command::BottomLeft => (0, 1, 2),
-        Command::Right | Command::TopRight | Command::BottomRight => (1, 2, 2),
-        Command::LeftThird => (0, 1, 3),
-        Command::CenterThird => (1, 2, 3),
-        Command::RightThird => (2, 3, 3),
-        Command::WideLeft => (0, 2, 3),
-        Command::WideRight => (1, 3, 3),
-        Command::Maximize => return Some(work),
-        _ => return None,
-    };
-    let at = |units: i32| {
-        work.left + (i64::from(width(work)) * i64::from(units) / i64::from(divisions)) as i32
-    };
-    let mid_y = work.top + height(work) / 2;
-    let mut result = RECT {
-        left: at(begin),
-        right: at(end),
-        ..work
-    };
-    match command {
-        Command::TopLeft | Command::TopRight => result.bottom = mid_y,
-        Command::BottomLeft | Command::BottomRight => result.top = mid_y,
-        _ => {}
-    }
-    Some(result)
+    let [left, top, right, bottom] =
+        layouts::zone(command, [work.left, work.top, work.right, work.bottom])?;
+    Some(RECT {
+        left,
+        top,
+        right,
+        bottom,
+    })
 }
 
 fn in_top_band(point: POINT, screen: RECT, dpi: i32) -> bool {
