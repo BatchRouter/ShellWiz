@@ -1,5 +1,5 @@
 //! Window list, window actions and displays through EWMH and RandR.
-use super::{Bounds, Window, WindowManager};
+use super::{Bounds, Place, Window, WindowManager, nearest};
 use crate::{displays::Display, layouts, native::RECT, snap, window::Op};
 use std::{
     collections::HashMap,
@@ -28,6 +28,9 @@ x11rb::atom_manager! {
         _NET_CLIENT_LIST,
         _NET_CLIENT_LIST_STACKING,
         _NET_CLOSE_WINDOW,
+        _NET_CURRENT_DESKTOP,
+        _NET_NUMBER_OF_DESKTOPS,
+        _NET_WM_DESKTOP,
         _GTK_FRAME_EXTENTS,
         _NET_FRAME_EXTENTS,
         _NET_MOVERESIZE_WINDOW,
@@ -51,6 +54,8 @@ x11rb::atom_manager! {
 /// Requests from a taskbar carry this source, so focus stealing rules allow them.
 const FROM_PAGER: u32 = 2;
 const ICONIC: u32 = 3;
+/// A window with this workspace is on all of them.
+const EVERYWHERE: u32 = u32::MAX;
 const MAX_ICON_UNITS: u32 = 4 * 1024 * 1024;
 
 type Icon = Option<Arc<eframe::egui::ColorImage>>;
@@ -292,6 +297,10 @@ impl Server {
             minimized: states.contains(&self.atoms._NET_WM_STATE_HIDDEN),
             maximized: states.contains(&self.atoms._NET_WM_STATE_MAXIMIZED_VERT)
                 && states.contains(&self.atoms._NET_WM_STATE_MAXIMIZED_HORZ),
+            workspace: self
+                .number(window, self.atoms._NET_WM_DESKTOP)
+                .filter(|&number| number != EVERYWHERE)
+                .map(|number| number as usize),
         })
     }
 
@@ -372,7 +381,56 @@ impl Server {
     }
 }
 
+impl Server {
+    fn number(&self, window: XWindow, name: u32) -> Option<u32> {
+        self.numbers(window, name, 1).first().copied()
+    }
+}
+
 impl WindowManager for Server {
+    fn stack(&self) -> Vec<isize> {
+        self.numbers(self.root, self.atoms._NET_CLIENT_LIST_STACKING, 4096)
+            .into_iter()
+            .map(|window| window as isize)
+            .collect()
+    }
+
+    fn workspaces(&self) -> (usize, usize) {
+        let count = self.number(self.root, self.atoms._NET_NUMBER_OF_DESKTOPS);
+        let now = self.number(self.root, self.atoms._NET_CURRENT_DESKTOP);
+        (
+            now.unwrap_or(0) as usize,
+            count.unwrap_or(1).max(1) as usize,
+        )
+    }
+
+    fn show_workspace(&self, number: usize) -> Result<(), String> {
+        let root = self.root as isize;
+        self.send(
+            root,
+            self.atoms._NET_CURRENT_DESKTOP,
+            [number as u32, 0, 0, 0, 0],
+        )
+    }
+
+    fn set_workspaces(&self, count: usize) -> Result<(), String> {
+        let root = self.root as isize;
+        self.send(
+            root,
+            self.atoms._NET_NUMBER_OF_DESKTOPS,
+            [count as u32, 0, 0, 0, 0],
+        )
+    }
+
+    fn move_to(&self, id: isize, workspace: Option<usize>) -> Result<(), String> {
+        let number = workspace.map_or(EVERYWHERE, |number| number as u32);
+        self.send(
+            id,
+            self.atoms._NET_WM_DESKTOP,
+            [number, FROM_PAGER, 0, 0, 0],
+        )
+    }
+
     fn windows(&self) -> Vec<Window> {
         let ids: Vec<isize> = self
             .numbers(self.root, self.atoms._NET_CLIENT_LIST, 4096)
@@ -462,6 +520,31 @@ impl WindowManager for Server {
             })
     }
 
+    fn free_around(&self, id: isize) -> Option<Bounds> {
+        let screens: Vec<_> = self
+            .displays()
+            .ok()?
+            .into_iter()
+            .map(|display| edges(display.bounds))
+            .collect();
+        nearest(&screens, self.frame(id)?).map(|screen| self.usable(screen))
+    }
+
+    fn place_of(&self, id: isize) -> Option<Place> {
+        Some(Place {
+            area: self.frame(id)?,
+            maximized: self.window(id)?.maximized,
+        })
+    }
+
+    fn put(&self, id: isize, place: Place) -> Result<(), String> {
+        self.maximize(id, place.maximized)?;
+        if place.maximized {
+            return Ok(());
+        }
+        self.place(id, place.area)
+    }
+
     fn snap(&self, id: isize, command: snap::Command) -> Result<(), String> {
         const GONE: &str = "The app window is no longer available for snapping.";
         let state = self.window(id).ok_or(GONE)?;
@@ -477,13 +560,10 @@ impl WindowManager for Server {
             }
             _ => {}
         }
-        let screens: Vec<_> = self
-            .displays()?
-            .into_iter()
-            .map(|display| edges(display.bounds))
-            .collect();
-        let screen = nearest(&screens, frame).ok_or("No display found for the app window.")?;
-        let bounds = layouts::zone(command, self.usable(screen)).ok_or("Choose a snap layout.")?;
+        let free = self
+            .free_around(id)
+            .ok_or("No display found for the app window.")?;
+        let bounds = layouts::zone(command, free).ok_or("Choose a snap layout.")?;
         if saved.is_none() && !state.maximized {
             self.snapped.lock().unwrap().insert(id, frame);
         }
@@ -494,15 +574,6 @@ impl WindowManager for Server {
 
 fn edges(r: RECT) -> Bounds {
     [r.left, r.top, r.right, r.bottom]
-}
-
-/// The screen under the middle of a window, or the closest one.
-fn nearest(screens: &[Bounds], [left, top, right, bottom]: Bounds) -> Option<Bounds> {
-    let (x, y) = ((left + right) / 2, (top + bottom) / 2);
-    screens.iter().copied().min_by_key(|&[l, t, r, b]| {
-        let (dx, dy) = (x - x.clamp(l, r - 1), y - y.clamp(t, b - 1));
-        i64::from(dx).pow(2) + i64::from(dy).pow(2)
-    })
 }
 
 /// A screen without the panels that reserve space on it. Struts are measured

@@ -27,6 +27,12 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | F-05 | Done. `tests/box/run.sh` |
 | F-06 | Done. `tests/box/compare.sh` |
 | F-07 | Partly. Shortcuts, the command line and search use the list in `src/commands.rs`. Gestures and screen corners do not exist yet |
+| H-01 | Done. Checked on Linux. Nobody has looked at it on a real Windows or macOS screen |
+| H-02 | Done. Every Wiz app has the same bar |
+| H-03 | Done |
+| H-04 | Done in our own window manager |
+| H-05 | Done. Smithay, for the reasons in [linux.md](linux.md#wayland-and-our-own-window-manager) |
+| H-06 | Works in the test box and on a small virtual computer. Not yet used as a real session |
 | H-10 | Partly. One command compares the bars. It does not run on every change yet |
 | M-05 | Partly. "More options" opens smoothly on every page. Questions still appear at once |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
@@ -34,11 +40,15 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
 | M-12 | Done |
 | T-05 | Done. Middle click and the wheel can be changed under Taskbar |
+| Q-04 | Done on Linux: groups by app, actions and replies also from the list |
+| Q-05 | Done on Linux |
 | S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
 | S-15 | Done. Linux is tested in the box. Windows compiles and has not been tried on a real screen yet |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |
 | S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
+| W-01, W-02, W-03, W-04, W-07, W-09, W-10, W-11 | Built in our own window manager and tested in the box. Not yet used in a real session |
+| L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
@@ -58,7 +68,7 @@ The header is one piece of our own code in `wiz-ui`. How far it reaches depends 
 | Other apps that let the system draw the bar | Our header, drawn by our own window manager (H-06) | Windows draws the bar. We can only match its colors (H-08) | macOS draws the bar. There is no official way to change it |
 | Other apps that draw their own bar, such as browsers | The app decides. Many have a setting for the system's bar (H-07) | The app decides | The app decides |
 
-Until H-06 is ready, other Linux apps get our colors, bar height and buttons through an ordinary theme. The app icon and the name on the left need the window manager.
+In the X11 session, other Linux apps get our colors, bar height and buttons through an ordinary theme. The app icon and the name on the left need our own window manager.
 
 ## 1. Shared parts
 

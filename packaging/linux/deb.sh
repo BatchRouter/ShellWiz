@@ -1,18 +1,31 @@
 #!/bin/sh
-# Builds a Debian package: deb.sh <shellwiz binary> <output folder>
+# Builds a Debian package:
+#   deb.sh <shellwiz binary> <output folder> [wiz-windows binary] [wiz-lock binary]
 #
-# The ShellWiz session uses the window manager, session manager and settings
+# The X11 session uses the window manager, session manager and settings
 # services of the Cinnamon project, which Debian, Ubuntu and Mint all carry.
+# The Wayland session uses wiz-windows and is only there when it is given. Its
+# lock screen is wiz-lock, which stays off until the person turns it on.
 set -eu
-binary=$1 output=$2
+binary=$1 output=$2 windows=${3:-} lock=${4:-}
 here=$(cd "$(dirname "$0")" && pwd)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/../../Cargo.toml" | head -n 1)
 architecture=$(dpkg --print-architecture)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 chmod 755 "$root"
-"$here/stage.sh" "$binary" "$root"
-mkdir "$root/DEBIAN"
+"$here/stage.sh" "$binary" "$root" "$windows" "$lock"
+needs= wants=
+if [ -n "$lock" ]; then
+    needs=", libpam0g"
+    # A change of the rules by an administrator survives an update.
+    mkdir "$root/DEBIAN"
+    echo /etc/pam.d/wiz-lock > "$root/DEBIAN/conffiles"
+fi
+if [ -n "$windows" ]; then
+    needs="$needs, libseat1, libinput10, libgbm1, libudev1" wants=", xwayland"
+fi
+mkdir -p "$root/DEBIAN"
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: shellwiz
 Version: $version
@@ -22,8 +35,8 @@ Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Section: x11
 Priority: optional
 Homepage: https://github.com/BatchRouter/ShellWiz
-Depends: libc6 (>= 2.39), libgl1, libegl1, libx11-6, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, xdg-utils
-Recommends: muffin, cinnamon-session, cinnamon-settings-daemon, cinnamon-screensaver, policykit-1-gnome, network-manager, pulseaudio-utils, upower
+Depends: libc6 (>= 2.39), libgl1, libegl1, libx11-6, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, xdg-utils$needs
+Recommends: muffin, cinnamon-session, cinnamon-settings-daemon, cinnamon-screensaver, policykit-1-gnome, network-manager, pulseaudio-utils, upower$wants
 Description: Taskbar, Start and desktop session from the Wiz family
  ShellWiz adds a taskbar with Start, search, snap layouts, sound, network and
  power controls. Run it next to an X11 desktop, or choose ShellWiz on the

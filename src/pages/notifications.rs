@@ -13,10 +13,16 @@ use wiz_ui::{Button, Icon, radio_value, settings::settings_card};
 pub const PAGE: super::Page = super::Page {
     id: "notifications",
     title: "Notifications",
-    words: "do not disturb pop-ups banners alerts messages sounds",
-    rows: &["Do not disturb", "Show each one for"],
+    words: "quiet mode do not disturb pop-ups banners alerts messages sounds",
+    rows: &[
+        "Quiet mode",
+        "Quiet from",
+        "Quiet while an app fills the screen",
+        "Show each one for",
+    ],
     show: |ui, shown| {
-        shown.state::<Notifications>().show(ui);
+        let twelve = shown.model.appearance.clock_12h;
+        shown.state::<Notifications>().show(ui, twelve);
         shown.options(ui);
     },
 };
@@ -31,7 +37,7 @@ pub struct Notifications {
 }
 
 impl Notifications {
-    pub fn show(&mut self, ui: &mut Ui) {
+    pub fn show(&mut self, ui: &mut Ui, twelve: bool) {
         if let Some(values) = self.read.finished() {
             self.values = Some(values);
         }
@@ -48,23 +54,11 @@ impl Notifications {
         if let Some(error) = &self.error {
             center::warning(ui, error);
         }
-        settings_card(ui, "Pop-ups", None, |ui| {
-            if native::serving() {
-                let mut quiet = native::do_not_disturb();
-                switch_row(ui, "Do not disturb", &mut quiet);
-                if quiet != native::do_not_disturb()
-                    && let Err(error) = native::set_do_not_disturb(quiet)
-                {
-                    self.error = Some(error);
-                }
-                center::muted(
-                    ui,
-                    "Messages still arrive in the list by the clock. Urgent ones always pop up.",
-                );
-            } else {
-                self.desktop(ui);
-            }
-        });
+        if native::serving() {
+            quiet_cards(ui, twelve);
+        } else {
+            settings_card(ui, "Pop-ups", None, |ui| self.desktop(ui));
+        }
         settings_card(ui, "Try it", None, |ui| {
             if ui
                 .add_enabled(
@@ -143,6 +137,103 @@ impl Notifications {
     }
 }
 
+/// The choices for the pop-ups that we show ourselves.
+fn quiet_cards(ui: &mut Ui, twelve: bool) {
+    if let Some(problem) = native::problem() {
+        center::warning(ui, problem);
+    }
+    let now = native::quiet_choices();
+    let mut new = now.clone();
+    settings_card(ui, "Pop-ups", None, |ui| {
+        switch_row(ui, "Quiet mode", &mut new.on);
+        switch_row(ui, "Quiet at set times", &mut new.schedule);
+        ui.add_enabled_ui(new.schedule, |ui| {
+            // The last control added is the leftmost one.
+            center::row(ui, "Quiet from", "", |ui| {
+                time(ui, "quiet-to", &mut new.to, twelve);
+                ui.label("to");
+                time(ui, "quiet-from", &mut new.from, twelve);
+            });
+        });
+        switch_row(
+            ui,
+            "Quiet while an app fills the screen",
+            &mut new.fullscreen,
+        );
+        center::muted(
+            ui,
+            "Messages still arrive in the list by the clock. Urgent ones always pop up.",
+        );
+    });
+    settings_card(ui, "Always show", None, |ui| {
+        let apps = apps(&now);
+        if apps.is_empty() {
+            center::muted(ui, "Apps are listed here after they have sent something.");
+        }
+        for app in apps {
+            let mut always = new.always.contains(&app);
+            switch_row(ui, &app, &mut always);
+            new.always_show(&app, always);
+        }
+    });
+    let changed = (new.on, new.schedule, new.from, new.to, new.fullscreen)
+        != (now.on, now.schedule, now.from, now.to, now.fullscreen);
+    let apps_changed = apps(&now)
+        .iter()
+        .any(|app| new.always.contains(app) != now.always.contains(app));
+    if changed || apps_changed {
+        // Apps may have been added meanwhile, so only our own parts change.
+        native::change_quiet(|quiet| {
+            new.seen = std::mem::take(&mut quiet.seen);
+            *quiet = new;
+        });
+    }
+}
+
+/// Every app that has sent something, by name.
+fn apps(quiet: &native::Quiet) -> Vec<String> {
+    let mut apps: Vec<String> = quiet.seen.iter().chain(&quiet.always).cloned().collect();
+    apps.sort_by_key(|name| name.to_lowercase());
+    apps.dedup();
+    apps
+}
+
+fn time(ui: &mut Ui, id: &str, minute: &mut u16, twelve: bool) {
+    ComboBox::from_id_salt(id)
+        .selected_text(clock_text(*minute, twelve))
+        .show_ui(ui, |ui| {
+            for choice in (0..24 * 60).step_by(15) {
+                ui.selectable_value(minute, choice, clock_text(choice, twelve));
+            }
+        });
+}
+
+fn clock_text(minute: u16, twelve: bool) -> String {
+    let text = format!("{:02}:{:02}", minute / 60, minute % 60);
+    if twelve {
+        crate::clock::twelve_hour(&text)
+    } else {
+        text
+    }
+}
+
 fn length(seconds: u32) -> String {
     format!("{seconds} seconds")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apps_are_listed_once_and_times_follow_the_clock() {
+        let quiet = native::Quiet {
+            seen: vec!["mail".into(), "Chat".into()],
+            always: vec!["Chat".into()],
+            ..Default::default()
+        };
+        assert_eq!(apps(&quiet), ["Chat", "mail"]);
+        assert_eq!(clock_text(22 * 60, false), "22:00");
+        assert_eq!(clock_text(22 * 60 + 15, true), "10:15 PM");
+    }
 }

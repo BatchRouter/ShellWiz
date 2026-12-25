@@ -9,7 +9,7 @@ impl App {
         if self.mode == Mode::Preview {
             bounds.min.y += wiz_ui::header::HEIGHT;
         }
-        let (bar, popup) = layout(bounds, self.model.panel, self.model.appearance.left);
+        let (bar, mut popup) = layout(bounds, self.model.panel, self.model.appearance.left);
         if self.launcher_open() {
             return (bar, launcher_layout(bounds, bar, self.ui.launcher_height));
         }
@@ -29,10 +29,12 @@ impl App {
             return (bar, picker.rect(bar, bounds, &self.model.view()));
         }
         if self.model.panel == Panel::Quick {
-            let mut popup = popup;
             let room = bar.top() - bounds.top() - 20.;
             popup.min.y = popup.max.y - self.tray.quick_height().min(room);
-            return (bar, popup);
+        }
+        if self.model.panel == Panel::Notifications && self.model.notifications.many() {
+            let taller = popup.bottom() - 576.;
+            popup.min.y = taller.max(bounds.top() + 20.).min(popup.top());
         }
         (bar, popup)
     }

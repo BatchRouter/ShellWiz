@@ -2,7 +2,7 @@
 //! place, and whether an app asks for attention.
 use crate::{
     bar_hide::{self, Other},
-    wm::{self, x11},
+    wm::{self, ours, x11},
 };
 use std::{
     sync::{Mutex, PoisonError},
@@ -23,10 +23,36 @@ static PLACE: Mutex<Place> = Mutex::new(None);
 pub fn watch(place: Place) {
     static STARTED: std::sync::Once = std::sync::Once::new();
     *PLACE.lock().unwrap_or_else(PoisonError::into_inner) = place;
-    if place.is_some() {
+    if let Some(ours) = ours::get() {
+        // Our own window manager says it whenever something changes.
+        heard(&ours.desk());
+    } else if place.is_some() {
         STARTED.call_once(|| {
             std::thread::spawn(look);
         });
+    }
+}
+
+/// The windows as our own window manager tells them.
+pub fn heard(desk: &ours::Desk) {
+    let place = *PLACE.lock().unwrap_or_else(PoisonError::into_inner);
+    let others: Vec<_> = desk
+        .windows
+        .iter()
+        .map(|window| other(window, desk.workspace))
+        .collect();
+    let covered = place.is_some_and(|(screen, bar)| bar_hide::covers(screen, bar, &others));
+    if bar_hide::heard(covered, false) {
+        super::wake();
+    }
+}
+
+fn other(window: &ours::messages::Window, workspace: usize) -> Other {
+    let here = window.workspace.is_none_or(|own| own == workspace);
+    Other {
+        bounds: window.area,
+        maximized: window.maximized || window.fullscreen,
+        shown: here && !window.minimized,
     }
 }
 

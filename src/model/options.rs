@@ -84,6 +84,10 @@ options! {
         hide_bar: HideBar = HideBar::Never,
         /// Whether the windows of one app share a button.
         group_windows: Grouping = Grouping::Always,
+        /// Offers the other windows for the free side of the screen.
+        snap_assist: bool = true,
+        /// Locks with our own lock screen, where our window manager runs.
+        own_lock: bool = false,
     }
 }
 

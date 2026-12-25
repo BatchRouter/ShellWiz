@@ -12,6 +12,9 @@ mod app;
 #[path = "linux/app_theme.rs"]
 mod app_theme;
 mod art;
+#[cfg(target_os = "linux")]
+#[path = "linux/autostart.rs"]
+mod autostart;
 mod bar_hide;
 mod bar_keys;
 mod bar_size;
@@ -92,6 +95,7 @@ mod tasks;
 #[cfg(target_os = "linux")]
 #[path = "linux/themed_icon.rs"]
 mod themed_icon;
+mod tile;
 mod tray;
 mod tray_apps;
 #[cfg_attr(target_os = "linux", path = "linux/tray_guard.rs")]
@@ -564,6 +568,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 return_focus: None,
                 bindings,
                 current: Default::default(),
+                tiled: None,
                 snap: Default::default(),
                 launch_tx,
                 launch_rx,
@@ -575,6 +580,10 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 ui: Default::default(),
                 window_picker: None,
                 previews: None,
+                #[cfg(target_os = "linux")]
+                switcher: None,
+                #[cfg(target_os = "linux")]
+                window_menu: None,
                 app_menu: None,
                 hover: Default::default(),
                 tray: Default::default(),

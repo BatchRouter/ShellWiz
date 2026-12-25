@@ -175,6 +175,22 @@ impl App {
                     self.panel(Panel::Start)
                 }
             }
+            Action::TileAll => {
+                self.panel(Panel::Closed);
+                let open = self.model.tasks.iter().filter(|task| !task.minimized);
+                let open: Vec<_> = open.map(|task| (task.id, task.pid)).collect();
+                match tile::Tiled::all(&self.snap, &open) {
+                    // The first places stay known when it is done twice.
+                    Ok(new) => drop(self.tiled.get_or_insert(new)),
+                    Err(message) => self.model.message(message),
+                }
+            }
+            Action::TileUndo => {
+                self.panel(Panel::Closed);
+                if let Some(tiled) = self.tiled.take() {
+                    tiled.undo(&self.snap);
+                }
+            }
             Action::MinimizeAll => {
                 self.panel(Panel::Closed);
                 if self
@@ -206,9 +222,20 @@ impl App {
 
     pub(super) fn snap_window(&mut self, command: snap::Command) {
         self.panel(Panel::Closed);
-        if let Err(e) = self.snap.command(command) {
-            self.model.message(e);
-            self.panel(Panel::Start);
+        match self.snap.command(command) {
+            // Windows offers the other windows itself.
+            #[cfg(target_os = "linux")]
+            Ok(()) => {
+                if let Ok(id) = self.snap.target() {
+                    self.offer_beside(id, command);
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            Ok(()) => {}
+            Err(e) => {
+                self.model.message(e);
+                self.panel(Panel::Start);
+            }
         }
     }
 

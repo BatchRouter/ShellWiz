@@ -64,7 +64,7 @@ pub fn read() -> HashMap<Kind, Read> {
         add(Kind::NightLight, value == "true");
     }
     if crate::notices::serving() {
-        add(Kind::Quiet, crate::notices::do_not_disturb());
+        add(Kind::Quiet, crate::notices::quiet_choices().on);
     }
     if let Some((now, _)) = bus.as_ref().and_then(backlight) {
         add(Kind::KeyboardLight, now > 0);
@@ -90,7 +90,10 @@ pub fn set(kind: Kind, next: State) -> Result<(), String> {
                 control::set(schema, NIGHT, if next.on { "true" } else { "false" }).ok()
             })
             .ok_or_else(failed),
-        Kind::Quiet => crate::notices::set_do_not_disturb(next.on).map_err(|_| failed()),
+        Kind::Quiet => {
+            crate::notices::change_quiet(|quiet| quiet.on = next.on);
+            Ok(())
+        }
         Kind::Power => profile_of(next.label)
             .ok_or_else(failed)
             .and_then(|profile| crate::power::write_mode(profile).map_err(|_| failed())),

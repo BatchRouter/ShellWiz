@@ -10,7 +10,7 @@ mod server;
 #[cfg(target_os = "linux")]
 pub use {
     cards::banners,
-    server::{do_not_disturb, plain, serving, set_do_not_disturb, start},
+    server::{Quiet, change_quiet, plain, problem, quiet_choices, serving, start},
 };
 
 #[cfg(windows)]
@@ -45,6 +45,14 @@ impl History {
             order: server::order(),
         });
         self.0.truncate(40);
+    }
+    /// More than fits into the small panel.
+    pub fn many(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        let apps = server::inbox().notes.len();
+        #[cfg(not(target_os = "linux"))]
+        let apps = 0;
+        self.0.len() + apps > 1
     }
     #[cfg(target_os = "linux")]
     pub fn show(&mut self, ui: &mut Ui) {

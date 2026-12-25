@@ -1,6 +1,6 @@
 //! Drawings for choices that the system keeps: how the background picture
 //! fits, where title bar buttons are, where windows open and how they switch.
-use super::{BAR, Part, Pen, SCREEN};
+use super::{Part, Pen, SCREEN, bar_height};
 use eframe::egui::{
     Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, vec2,
 };
@@ -162,7 +162,8 @@ impl Pen<'_> {
 
     fn placement(&self, value: &str) {
         self.background();
-        self.fill((0.0, SCREEN.y - BAR, SCREEN.x, BAR), 0.0, self.colors.bg);
+        let bar = bar_height(&crate::model::Appearance::default());
+        self.fill((0.0, SCREEN.y - bar, SCREEN.x, bar), 0.0, self.colors.bg);
         self.window((10.0, 10.0, 62.0, 44.0), false);
         match value {
             "center" => self.window((50.0, 22.0, 60.0, 42.0), true),
