@@ -33,8 +33,12 @@ impl Personalization {
 
     fn click(&mut self, label: &str) {
         let mut position = button_center(&self.frame([]), label);
-        // Scroll to controls below the visible part of a long page.
-        if position.x > 180.0 && (380.0..5000.0).contains(&position.y) && self.scrolls(position) {
+        // Scroll to controls outside the visible part of a long page.
+        let outside = !(130.0..340.0).contains(&position.y);
+        // The buttons at the bottom stay where they are.
+        let fixed = ["Reset appearance", "Restore pins"].contains(&label);
+        if position.x > 180.0 && outside && !fixed {
+            self.scroll(250.0 - position.y);
             position = button_center(&self.frame([]), label);
         }
         self.frame([Event::PointerMoved(position)]);
@@ -42,22 +46,17 @@ impl Personalization {
         self.frame([pointer_button(position, false)]);
     }
 
-    fn scrolls(&mut self, position: Pos2) -> bool {
-        // The buttons at the bottom stay where they are.
-        if position.y < 460.0 && position.y > 415.0 {
-            return false;
-        }
+    fn scroll(&mut self, way: f32) {
         self.frame([Event::PointerMoved(pos2(400.0, 250.0))]);
         self.frame([Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,
             phase: egui::TouchPhase::Move,
-            delta: vec2(0.0, 250.0 - position.y),
+            delta: vec2(0.0, way),
             modifiers: Modifiers::NONE,
         }]);
         for _ in 0..30 {
             self.frame([]);
         }
-        true
     }
 
     /// Finds a page by searching, because the sidebar is longer than the window.
@@ -148,13 +147,14 @@ fn choosing_the_launcher_hides_the_start_button_until_it_is_wanted() {
     settings.open("Taskbar");
     settings.click("Open apps from: Launcher in the middle");
     let look = settings.model.appearance;
-    assert!(look.launcher == Launcher::Middle && !look.start_button);
+    assert!(look.launcher == crate::model::Launcher::Middle && !look.start_button);
     settings.click("Show the Start button");
     assert!(settings.model.appearance.start_button);
     settings.click("Show the Start button");
     settings.click("Open apps from: Start at the taskbar");
     let look = settings.model.appearance;
-    assert!(look.launcher == Launcher::Start && look.start_button);
+    let found = (look.launcher, look.start_button);
+    assert_eq!(found, (crate::model::Launcher::Start, true));
 }
 
 #[test]
