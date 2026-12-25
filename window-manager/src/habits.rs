@@ -240,7 +240,19 @@ impl State {
     }
 
     /// Where a new window of this size opens.
-    pub fn opens_at(&self, free: Area, size: Size<i32, Logical>) -> Point<i32, Logical> {
+    pub fn opens_at(
+        &self,
+        index: usize,
+        free: Area,
+        size: Size<i32, Logical>,
+    ) -> Point<i32, Logical> {
+        let owner = self.above_of(index).map(|owner| &self.windows[owner]);
+        if let Some(owner) = owner.filter(|owner| owner.visible()) {
+            // A question stands over the window that asks it.
+            let own = owner.outer().to_f64();
+            let middle = own.loc + own.size.downscale(2.0).to_point();
+            return layout::open_around(free, size, middle);
+        }
         let others = self.windows.iter().filter(|other| other.visible());
         match self.chosen.opening {
             Opening::Middle => layout::open_at(free, size, others.count()),

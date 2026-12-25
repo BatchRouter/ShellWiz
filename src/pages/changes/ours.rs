@@ -107,6 +107,10 @@ pub const OWN: &[Own] = &[
     own(PAINTING, "desktop", "Painting"),
     own("desktop_files", "desktop", "Files, drives and Trash"),
     own("desktop_shortcuts", "desktop", "Folder shortcuts"),
+    own("icon_size", "desktop", "Icon size"),
+    own("icon_sort", "desktop", "Sort icons")
+        .names(&[("ByHand", "By hand"), ("Changed", "Date changed")]),
+    own("icon_stacks", "desktop", "Stack by kind"),
     own("desktop_clock", "desktop", "Clock"),
     own("desktop_system", "desktop", "System load"),
     own("storage", "desktop", "Storage space"),

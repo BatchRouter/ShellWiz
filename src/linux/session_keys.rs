@@ -10,6 +10,7 @@ use crate::{
     pages::{self, monitors::Light, shortcut_keys as shortcuts},
     panels::players::Command as Press,
     session,
+    shots::Take,
     window::Op,
     wm::ours::{
         self, Ask,
@@ -66,6 +67,12 @@ fn known(action: &str) -> Option<Do> {
         "kbd-brightness-up" => Deed::Light(Light::Keyboard, 10),
         "kbd-brightness-down" => Deed::Light(Light::Keyboard, -10),
         "kbd-brightness-toggle" => Deed::KeyboardLight,
+        "screenshot" => Deed::Shot(Take::Pick),
+        "area-screenshot" => Deed::Shot(Take::Area),
+        "window-screenshot" => Deed::Shot(Take::Window),
+        "screenshot-clip" => Deed::Shot(Take::CopyScreen),
+        "area-screenshot-clip" => Deed::Shot(Take::CopyArea),
+        "window-screenshot-clip" => Deed::Shot(Take::CopyWindow),
         "switch-to-workspace-left" => Deed::Workspace(Go::Back),
         "switch-to-workspace-right" => Deed::Workspace(Go::Next),
         "close" => return window(OnWindow::Op(Op::Close)),
@@ -138,6 +145,11 @@ fn built_in() -> Vec<(&'static str, Do)> {
         ("XF86KbdLightOnOff", Deed::KeyboardLight),
         ("<Super>Left", Deed::Window(OnWindow::Part(Part::Left))),
         ("<Super>Right", Deed::Window(OnWindow::Part(Part::Right))),
+        ("Print", Deed::Shot(Take::Pick)),
+        ("<Shift>Print", Deed::Shot(Take::Area)),
+        ("<Alt>Print", Deed::Shot(Take::Window)),
+        // With Alt held, some keyboards call the key this.
+        ("<Alt>Sys_Req", Deed::Shot(Take::Window)),
     ];
     let others = [
         ("XF86PowerOff", Do::PowerButton),
@@ -362,6 +374,8 @@ mod tests {
             assert_eq!(known(other), None, "{other}");
         }
         assert!(does("switch-input-source") && !does("eject"));
+        let window = Do::Deed(Deed::Shot(Take::Window));
+        assert_eq!(known("window-screenshot"), Some(window));
     }
 
     #[test]

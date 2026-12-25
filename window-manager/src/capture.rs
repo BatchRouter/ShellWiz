@@ -160,6 +160,10 @@ impl State {
     /// Leaves a picture in a file that only this person can read. It starts
     /// with the width and the height, four bytes each.
     pub fn picture_file(&mut self, area: Area, cursor: bool) -> Result<PathBuf, Box<dyn Error>> {
+        // Nobody takes a picture of a locked screen.
+        if self.locked.is_some() {
+            return Err("the screen is locked".into());
+        }
         let picture = self.picture_of(area, cursor)?;
         let folder = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is missing")?;
         self.next_file += 1;

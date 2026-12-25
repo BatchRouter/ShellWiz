@@ -25,6 +25,21 @@ pub struct Window {
     pub maximized: bool,
     /// Counted from 0. `None` when it is on all workspaces.
     pub workspace: Option<usize>,
+    /// It belongs to another window.
+    pub dialog: bool,
+}
+
+impl Window {
+    /// What the app of the window is known by. A web app has a name of its own
+    /// beside the one of its browser.
+    pub fn known_as(&self) -> &str {
+        let index = shellwiz::catalog::desktop_entry::index();
+        if index.for_instance(&self.instance).is_some() {
+            &self.instance
+        } else {
+            &self.app_id
+        }
+    }
 }
 
 pub use crate::layouts::Bounds;

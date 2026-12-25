@@ -33,6 +33,12 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_typing.sh` | Types with a Swedish and an American layout in our own window manager |
 | `pages/raw_keys.sh` | Presses volume, brightness and other special keys and shortcuts in our own session, also while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
 | `pages/raw_habits.sh` | Follows the settings for windows in our own session: clicks on a header, dragging with a key held, the window under the pointer, snapping, and where new windows open |
+| `pages/raw_shots_x11.sh` | Takes, draws on, saves, copies and keeps screenshots on X11, and picks a color |
+| `pages/raw_shots_session.sh` | The same with the Print keys in our own session, and nothing while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
+| `pages/clipboard.py` | Writes what is on the clipboard into a file |
+| `pages/raw_icons_*.sh` | The desktop icons: size, order and stacks, the Trash, easing after a drop, and dragging into other apps |
+| `pages/raw_window_sets.sh` | Saves two open windows as a set, moves one and closes the other, and opens the set again. Then an app that always opens in its own place, going from one header menu to the next, and a question over the window that asks it |
+| `pages/raw_window_sets_x11.sh` | The same sets and rules on a desktop with a window manager of its own |
 | `compare.sh` | Runs cases with an old and a new program and fails when a picture differs |
 | `compare.py` | Compares two pictures, two folders, or areas of one picture |
 | `ignore.txt` | Areas that may differ, such as the clock |

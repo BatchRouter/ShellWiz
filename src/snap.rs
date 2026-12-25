@@ -2,8 +2,9 @@
 //! title-bar drags when ShellWiz is running alongside Explorer.
 mod popup;
 
-use crate::layouts;
 pub use crate::layouts::Command;
+use crate::layouts::{self, Manner};
+use crate::window_sets;
 use std::collections::VecDeque;
 use std::mem::size_of;
 use std::ptr::null_mut;
@@ -28,7 +29,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetCursorPos, GetDesktopWindow, GetForegroundWindow, GetGUIThreadInfo,
     GetShellWindow, GetSystemMetrics, GetWindow, GetWindowLongW, GetWindowPlacement, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed,
-    MONITORINFOF_PRIMARY, SM_SWAPBUTTON, SW_MAXIMIZE, SW_RESTORE, SW_SHOWNORMAL,
+    MONITORINFOF_PRIMARY, SM_SWAPBUTTON, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL,
     SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPlacement,
     SetWindowPos, ShowWindowAsync, WINDOWPLACEMENT, WPF_ASYNCWINDOWPLACEMENT, WS_EX_APPWINDOW,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_THICKFRAME,
@@ -160,6 +161,15 @@ struct Saved {
     fullscreen: Option<WINDOWPLACEMENT>,
 }
 
+/// Windows places new windows itself, so they are moved afterwards.
+pub fn keep_rules(_rules: &[window_sets::Rule]) -> bool {
+    false
+}
+
+pub fn expect(_app: &str, _manner: &Manner) -> bool {
+    false
+}
+
 #[derive(Default)]
 pub struct Snap {
     recent: Option<(Target, Instant)>,
@@ -200,6 +210,53 @@ impl Snap {
             bottom,
         };
         place_rect(hwnd, monitor, area)
+    }
+
+    /// Only Windows itself knows which window is above which.
+    pub fn stack(&self) -> Vec<isize> {
+        Vec::new()
+    }
+
+    /// How this window would open again.
+    pub fn manner_of(&self, id: isize, pid: u32) -> Option<Manner> {
+        let hwnd = Target { id, pid }.recheck().ok()?;
+        let (minimized, maximized) = unsafe { (IsIconic(hwnd) != 0, IsZoomed(hwnd) != 0) };
+        let place = if minimized {
+            placement(hwnd).ok()?.rcNormalPosition
+        } else {
+            visible_rect(hwnd)?
+        };
+        let area = [place.left, place.top, place.right, place.bottom];
+        let free = self.free_around(id, pid);
+        let mut manner = window_sets::manner(area, free, &window_sets::screens());
+        if maximized {
+            (manner.maximized, manner.area, manner.part) = (true, None, None);
+        }
+        manner.minimized = minimized;
+        Some(manner)
+    }
+
+    /// Puts an open window where it belongs.
+    pub fn settle(&self, id: isize, pid: u32, manner: &Manner) -> Result<(), String> {
+        let hwnd = Target { id, pid }.recheck()?;
+        let now = visible_rect(hwnd).ok_or("Windows could not find the app window.")?;
+        let now = [now.left, now.top, now.right, now.bottom];
+        let (free, screens) = (self.free_around(id, pid), window_sets::screens());
+        if let Some(area) = window_sets::target(manner, now, free, &screens) {
+            self.fill(id, pid, area)?;
+        }
+        if manner.maximized {
+            show(hwnd, SW_MAXIMIZE)?;
+        }
+        if manner.minimized {
+            show(hwnd, SW_MINIMIZE)?;
+        }
+        Ok(())
+    }
+
+    /// Workspaces belong to Windows.
+    pub fn have_workspaces(&self, _count: usize) -> Result<(), String> {
+        Ok(())
     }
 
     pub fn put_back(&self, id: isize, pid: u32, place: Place) -> Result<(), String> {

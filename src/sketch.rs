@@ -1,6 +1,8 @@
 //! Small drawings of the desktop that show what an option does. They are drawn
 //! from the options themselves, so a picture always fits what will happen.
 #[cfg(target_os = "linux")]
+mod icons;
+#[cfg(target_os = "linux")]
 mod scenes;
 
 use crate::{
@@ -13,6 +15,8 @@ use eframe::egui::{
 };
 use wiz_ui::{Palette, fonts, palette::blend};
 
+#[cfg(target_os = "linux")]
+pub use icons::choice;
 #[cfg(target_os = "linux")]
 pub use scenes::Scene;
 
@@ -38,6 +42,9 @@ pub enum Part {
     Hide,
     /// Buttons with names.
     Names,
+    /// Size, order and stacks of the desktop icons.
+    #[cfg(target_os = "linux")]
+    Icons,
 }
 
 /// The size of the drawing before it is scaled to its place.
@@ -445,6 +452,8 @@ impl Part {
             Self::Clock => (1.4, vec2(1.0, 0.0)),
             Self::Files | Self::Shortcuts => (1.4, vec2(0.0, 0.0)),
             Self::Load | Self::Storage | Self::Calendar => (1.4, vec2(1.0, 1.0)),
+            #[cfg(target_os = "linux")]
+            Self::Icons => (1.0, Vec2::ZERO),
         }
     }
 }
@@ -462,6 +471,11 @@ pub fn paint(painter: &Painter, place: Rect, look: &Appearance, part: Part) {
         part,
     };
     pen.background();
+    #[cfg(target_os = "linux")]
+    if part == Part::Icons {
+        pen.icons(look);
+        return;
+    }
     // A close look at the bar, or what is open, has no room for the rest.
     if closer < 1.5 && part != Part::Apps {
         pen.widgets(look);

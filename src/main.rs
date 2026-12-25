@@ -22,7 +22,8 @@ mod bar_size;
 mod bars;
 mod bindings;
 mod calculator;
-#[cfg(target_os = "linux")]
+// Other systems have only a few of the pages that use it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod center;
 mod clock;
 mod commands;
@@ -46,6 +47,8 @@ mod motion;
 mod network;
 mod notices;
 mod settings;
+#[cfg(target_os = "linux")]
+mod shots;
 #[cfg_attr(target_os = "linux", path = "linux/snap.rs")]
 mod snap;
 #[cfg(windows)]
@@ -123,6 +126,7 @@ mod widgets;
 #[cfg_attr(target_os = "linux", path = "linux/win_key.rs")]
 mod win_key;
 mod window;
+mod window_sets;
 #[cfg(target_os = "linux")]
 #[path = "linux/wm.rs"]
 mod wm;
@@ -336,6 +340,7 @@ fn dispatch() -> Result<(), String> {
             Mode::Current
         }
         Some("--files") => return browse(),
+        Some(shots::OPTION) => return shots::run(&arguments[1..]),
         Some(panel_guard::OPTION) => return panel_guard::run(),
         Some("--display-bar") => Mode::Secondary,
         Some("--backdrop") => {
@@ -590,6 +595,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 bindings,
                 current: Default::default(),
                 tiled: None,
+                waiting: Default::default(),
                 snap: Default::default(),
                 launch_tx,
                 launch_rx,

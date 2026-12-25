@@ -1,0 +1,193 @@
+//! Screenshots and the color picker. Each window of this is a process of its
+//! own, so the taskbar never waits for a picture and a crash takes nothing
+//! else with it.
+
+use std::{env, path::PathBuf, process::Command};
+
+#[path = "shots/choose.rs"]
+mod choose;
+#[path = "shots/color.rs"]
+mod color;
+#[path = "shots/edit.rs"]
+mod edit;
+#[path = "shots/float.rs"]
+mod float;
+#[path = "shots/marks.rs"]
+mod marks;
+#[path = "linux/shots.rs"]
+mod native;
+#[path = "shots/pick.rs"]
+mod pick;
+#[path = "shots/picture.rs"]
+mod picture;
+#[path = "shots/save.rs"]
+mod save;
+#[path = "shots/window.rs"]
+mod window;
+
+use picture::Picture;
+
+/// The first word after this asks for one of these windows.
+pub const OPTION: &str = "--shot";
+
+/// What a command or a key asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Take {
+    /// The picker, which starts with an area.
+    Pick,
+    Area,
+    /// The window in use, at once.
+    Window,
+    /// The screen in use, at once.
+    Screen,
+    CopyArea,
+    CopyWindow,
+    CopyScreen,
+    Color,
+}
+
+impl Take {
+    const ALL: [(Self, &'static str); 8] = [
+        (Self::Pick, "pick"),
+        (Self::Area, "area"),
+        (Self::Window, "window"),
+        (Self::Screen, "screen"),
+        (Self::CopyArea, "copy-area"),
+        (Self::CopyWindow, "copy-window"),
+        (Self::CopyScreen, "copy-screen"),
+        (Self::Color, "color"),
+    ];
+
+    fn word(self) -> &'static str {
+        let mut all = Self::ALL.iter();
+        all.find(|(take, _)| *take == self)
+            .map_or("pick", |(_, word)| word)
+    }
+
+    fn of(word: &str) -> Option<Self> {
+        let mut all = Self::ALL.iter();
+        all.find(|(_, known)| *known == word).map(|(take, _)| *take)
+    }
+}
+
+/// What this process is asked to do.
+#[derive(Debug, PartialEq, Eq)]
+enum Job {
+    Take(Take),
+    Edit(PathBuf),
+    Float(PathBuf),
+    Hold { mime: &'static str, file: PathBuf },
+}
+
+fn job(words: &[String]) -> Option<Job> {
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    Some(match words[..] {
+        ["edit", file] => Job::Edit(file.into()),
+        ["float", file] => Job::Float(file.into()),
+        ["hold", "image", file] => Job::Hold {
+            mime: native::IMAGE,
+            file: file.into(),
+        },
+        ["hold", "text", file] => Job::Hold {
+            mime: native::TEXT,
+            file: file.into(),
+        },
+        [take] => Job::Take(Take::of(take)?),
+        _ => return None,
+    })
+}
+
+/// Runs the process that was started with `OPTION`.
+pub fn run(words: &[String]) -> Result<(), String> {
+    match job(words).ok_or("Unknown screenshot request.")? {
+        Job::Take(take) => begin(take).inspect_err(|error| {
+            // Nothing opens over a locked screen.
+            if !native::locked() {
+                window::notice(error);
+            }
+        }),
+        Job::Edit(file) => edit::run(Picture::take_from(&file)?),
+        Job::Float(file) => float::run(Picture::take_from(&file)?),
+        Job::Hold { mime, file } => {
+            let data = std::fs::read(&file).map_err(|error| error.to_string());
+            let _ = std::fs::remove_file(&file);
+            native::hold(mime, data?)
+        }
+    }
+}
+
+fn begin(take: Take) -> Result<(), String> {
+    let scene = native::capture()?;
+    let at_once = |area: Option<choose::Area>| -> Result<Picture, String> {
+        let area = area.ok_or("There is no window to take a picture of.")?;
+        scene
+            .picture
+            .part(area)
+            .ok_or("Nothing to see there.".into())
+    };
+    match take {
+        Take::Pick | Take::Area => pick::run(scene, false),
+        Take::CopyArea => pick::run(scene, true),
+        Take::Window => show(at_once(scene.active)?),
+        Take::Screen => show(at_once(scene.here())?),
+        Take::CopyWindow => copy(&at_once(scene.active)?),
+        Take::CopyScreen => copy(&at_once(scene.here())?),
+        Take::Color => color::run(scene),
+    }
+}
+
+/// Starts another process of this program for one of these windows.
+fn spawn(words: &[&str]) -> Result<(), String> {
+    let program = env::current_exe().map_err(|error| error.to_string())?;
+    let mut command = Command::new(program);
+    command.arg(OPTION).args(words);
+    crate::catalog::detach(command)
+}
+
+/// Asked by a command or a key in the running taskbar.
+pub fn start(take: Take) -> Result<(), String> {
+    spawn(&[take.word()])
+}
+
+/// Hands a picture to a new process through a file that it deletes.
+fn pass_on(to: &str, picture: &Picture) -> Result<(), String> {
+    let file = save::runtime_file(&picture.raw())?;
+    spawn(&[to, &file.to_string_lossy()])
+}
+
+/// Opens the window that shows what was taken.
+fn show(picture: Picture) -> Result<(), String> {
+    pass_on("edit", &picture)
+}
+
+/// Keeps the picture on the clipboard after our windows close.
+fn copy(picture: &Picture) -> Result<(), String> {
+    let file = save::runtime_file(&picture.png()?)?;
+    spawn(&["hold", "image", &file.to_string_lossy()])
+}
+
+fn copy_text(text: &str) -> Result<(), String> {
+    let file = save::runtime_file(text.as_bytes())?;
+    spawn(&["hold", "text", &file.to_string_lossy()])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(text: &str) -> Vec<String> {
+        text.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn only_known_requests_are_taken() {
+        for (take, word) in Take::ALL {
+            assert_eq!(Take::of(word), Some(take));
+            assert_eq!(job(&words(word)), Some(Job::Take(take)));
+        }
+        assert_eq!(job(&words("edit /a")), Some(Job::Edit("/a".into())));
+        for wrong in ["", "all", "area now", "hold sound /a", "edit"] {
+            assert_eq!(job(&words(wrong)), None, "{wrong}");
+        }
+    }
+}

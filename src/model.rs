@@ -34,6 +34,8 @@ pub use options::{
     StartSize,
 };
 #[cfg(target_os = "linux")]
+pub use options::{IconSize, IconSort};
+#[cfg(target_os = "linux")]
 pub use options::{LockNotes, NewWindows};
 mod preferences;
 use preferences::{DesktopSettings, PinEdit, PreferenceEdits, Preferences, StoredPin, config_path};
@@ -89,6 +91,8 @@ pub enum Action {
     TileAll,
     /// Takes that back.
     TileUndo,
+    /// Sets of windows, and rules for how windows open.
+    Windows(crate::window_sets::Wish),
     Exit,
     Settings,
     SettingsPage(&'static str),
@@ -147,6 +151,8 @@ pub struct Model {
     taskbar_pins: Option<Vec<Entry>>,
     pub files: Vec<Entry>,
     pub tasks: Vec<Task>,
+    /// Whether `tasks` was read already.
+    pub tasks_known: bool,
     pub active: isize,
     pub icons: HashMap<isize, NativeIcon>,
     pub searching: bool,
