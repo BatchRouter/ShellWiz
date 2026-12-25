@@ -115,7 +115,8 @@ pub(super) const WINDOW_PAGE: &[Card] = &[
                     ("pointer", "At the pointer"),
                     ("manual", "Where you put them"),
                 ]),
-            ),
+            )
+            .drawn(Scene::Placement),
             row(
                 "Move a window from anywhere while holding",
                 WINDOWS,
@@ -164,7 +165,8 @@ pub(super) const WINDOW_PAGE: &[Card] = &[
                     ("close:", "Only close, on the left"),
                     ("close:minimize,maximize", "Close on the left, others right"),
                 ]),
-            ),
+            )
+            .drawn(Scene::Buttons),
             row(
                 "Double click",
                 WINDOWS,
@@ -256,7 +258,8 @@ pub(super) const WINDOW_PAGE: &[Card] = &[
                     ("coverflow", "A row of windows"),
                     ("timeline", "A stack of windows"),
                 ]),
-            ),
+            )
+            .drawn(Scene::Switcher),
             row(
                 "Windows of all workspaces",
                 CINNAMON,

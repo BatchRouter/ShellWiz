@@ -1,5 +1,8 @@
 //! Small drawings of the desktop that show what an option does. They are drawn
 //! from the options themselves, so a picture always fits what will happen.
+#[cfg(target_os = "linux")]
+mod scenes;
+
 use crate::{
     art, desktop,
     model::{Appearance, Launcher, SearchStyle},
@@ -9,6 +12,9 @@ use eframe::egui::{
     vec2,
 };
 use wiz_ui::{Palette, fonts, palette::blend};
+
+#[cfg(target_os = "linux")]
+pub use scenes::Scene;
 
 /// The part of the desktop that the option is about. It has the accent color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

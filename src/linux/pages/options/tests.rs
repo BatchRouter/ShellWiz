@@ -126,6 +126,7 @@ fn a_change_keeps_the_kind_of_the_old_value() {
         schema,
         key,
         kind: Kind::Switch,
+        scene: None,
         needs: None,
     };
     let mut page = page(&[
@@ -211,6 +212,7 @@ fn a_list_keeps_names_that_others_added() {
         schema: "timer",
         key: "list",
         kind: Kind::Members(names),
+        scene: None,
         needs: None,
     };
     let mut page = page(&[("timer list", "['other', 'b']")]);

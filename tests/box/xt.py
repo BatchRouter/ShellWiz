@@ -41,6 +41,12 @@ while a:
             T.XTestFakeKeyEvent(d,code,1,0); T.XTestFakeKeyEvent(d,code,0,0)
             if shift: T.XTestFakeKeyEvent(d,X.XKeysymToKeycode(d,0xffe1),0,0)
             f()
+    elif c=='wheel':
+        # Down with a number above zero, up with one below.
+        turns=int(a.pop(0))
+        for _ in range(abs(turns)):
+            for down in (1,0): T.XTestFakeButtonEvent(d,5 if turns>0 else 4,down,0)
+            f(); time.sleep(.02)
     elif c=='key': key(a.pop(0))
     elif c=='sleep': time.sleep(float(a.pop(0)))
     elif c=='still':

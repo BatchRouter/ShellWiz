@@ -14,7 +14,7 @@ default-run = "shellwiz"
 [dependencies]
 wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "012f27d4b07d74f66b9180c3fa627867ffd4e2fe", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "aa20f1e2e8da3836d1f7e671610d677516eafe48" }
+wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "e1db151c5db48637aaf31fdee87b65f75121269c" }
 keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "e6afa7d9e8b694659ea0d3d6a496dfd8fa289aeb" }
 filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "ed6b9a2b35cc85ae2f1987385edc5dfb6082bdf1" }
 raw-window-handle = "0.6"
@@ -66,4 +66,4 @@ strip = "symbols"
 
 # Keeps the scale of the screen on Linux. See third-party/README.md in CoreWiz.
 [patch.crates-io]
-winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "aa20f1e2e8da3836d1f7e671610d677516eafe48" }
+winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "e1db151c5db48637aaf31fdee87b65f75121269c" }
