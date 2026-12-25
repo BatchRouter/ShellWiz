@@ -22,7 +22,7 @@ and power controls. It can also be the whole desktop."""
 
 [linux]
 # For the window manager in window-manager/ and the lock screen of LoginWiz.
-build = ["libegl-dev", "libgbm-dev", "libinput-dev", "libpam0g-dev", "libseat-dev", "libudev-dev"]
+build = ["libegl-dev", "libgbm-dev", "libinput-dev", "libpam0g-dev", "libseat-dev", "libsystemd-dev", "libudev-dev"]
 
 [windows]
 program = "ShellWiz.exe"
