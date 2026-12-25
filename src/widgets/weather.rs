@@ -197,6 +197,10 @@ impl Weather {
         {
             self.fetching = None;
             self.read = None;
+            // A reading that began before the answer came is out of date.
+            if !self.writing {
+                self.reading = None;
+            }
         }
         // Tests draw without reading the files of whoever runs them.
         let stale = self.read.is_none_or(|read| read.elapsed() > OLD);
@@ -274,7 +278,10 @@ impl Weather {
                     view::named(ui.painter(), rect);
                 }
             }
-            Some(true) => view::forecast(ui.painter(), rect, size, &seen, twelve),
+            Some(true) => {
+                let asking = self.fetching.is_some();
+                view::forecast(ui.painter(), rect, size, &seen, asking, twelve);
+            }
         }
         if self.failed {
             view::warning(ui.painter(), rect, "The choice could not be saved.");

@@ -209,17 +209,22 @@ fn hour_of(time: i64, offset: i64, twelve: bool) -> String {
     }
 }
 
-pub fn forecast(painter: &Painter, rect: Rect, size: Size, seen: &Seen, twelve: bool) {
+pub fn forecast(
+    painter: &Painter,
+    rect: Rect,
+    size: Size,
+    seen: &Seen,
+    asking: bool,
+    twelve: bool,
+) {
     let now = super::now();
     let offset = seen.offset.unwrap_or_else(|| own_offset(now as i64));
     let nothing = |what: &str| words(painter, body(rect), what, 12., colors().muted);
     let Some(cached) = seen.cached.as_ref().filter(|c| !c.hours.is_empty()) else {
         let what = match &seen.cached {
             Some(cached) if cached.no_tool => "This computer has no tool to fetch the weather.",
-            // Still on its way.
-            Some(cached) if now < cached.asked + 30 => "Fetching the weather.",
-            Some(_) => "The weather could not be fetched.",
-            None => "Fetching the weather.",
+            Some(_) if !asking => "The weather could not be fetched.",
+            _ => "Fetching the weather.",
         };
         return nothing(what);
     };

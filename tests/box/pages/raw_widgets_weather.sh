@@ -8,7 +8,7 @@ export PATH=$T/bin-weather:$PATH
 source "$T/widgets_made_up.sh"
 made_up_weather
 : >"$CALLS"
-start() { desktop; app=$!; "$XT" move 100 800 sleep 1; }
+start() { desktop; app=$!; "$XT" move 100 800 sleep 2 still; }
 stop() { kill $app; wait $app 2>/dev/null; }
 for size in small large medium; do
     layout "$size" weather:400:100
@@ -52,7 +52,7 @@ done
 rm "$T/no-network"
 # The edit mode: city, unit and, in the large size, who the weather is from.
 for size in small large; do
-    layout "$size" weather:400:100
+    layout "$size" weather:400:200
     start
     "$XT" rclick 100 300 sleep .6 click 150 577 sleep 1.5 move 100 800; picture "10-edit-$size"
     stop
@@ -60,10 +60,12 @@ done
 # Fahrenheit, and without animations.
 gsettings set org.cinnamon.desktop.interface enable-animations false
 sed -i 's/"unit": "[a-z]*"/"unit": "fahrenheit"/' "$config/weather.json"
+rm "$config/weather-data.json"
 layout large weather:400:100
-start; "$XT" sleep 2 still; picture 11-fahrenheit-still; stop
+start; "$XT" sleep 3 still; picture 11-fahrenheit-still; stop
 # The switch of the Privacy page takes the place and the data away.
-"$BIN" --settings privacy; sleep 2
+start
+"$BIN" --settings privacy; "$XT" sleep 4 still
 "$XT" still shot "$T/widgets_weather-12-privacy.png"
 eval "$(xwininfo -name Settings 2>/dev/null |
     awk '/Absolute upper-left X/{print "WX="$NF} /Absolute upper-left Y/{print "WY="$NF}')"

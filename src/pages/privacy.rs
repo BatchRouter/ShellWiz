@@ -6,7 +6,7 @@ pub const PAGE: super::Page = super::Page {
     words: "recent files history forget internet check search learn chosen weather place",
     rows: &[
         "Learn from what I choose",
-        WEATHER,
+        "Get the weather",
         "Left-out folders",
         "Kept at the top",
     ],
