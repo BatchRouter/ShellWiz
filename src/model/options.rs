@@ -110,6 +110,8 @@ options! {
         meter_memory: bool = false,
         meter_graphics: bool = false,
         meter_network: bool = false,
+        /// Keeps the bytes of each network and day.
+        count_data: bool = true,
     }
 }
 

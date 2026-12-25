@@ -50,6 +50,8 @@ mod multitasking;
 mod network;
 #[cfg(target_os = "linux")]
 mod notifications;
+#[cfg(target_os = "linux")]
+mod permissions;
 mod power;
 #[cfg(target_os = "linux")]
 mod printers;
@@ -67,6 +69,9 @@ mod themes;
 mod updates;
 #[cfg(target_os = "linux")]
 mod vpn;
+mod welcome;
+#[cfg(target_os = "linux")]
+pub use welcome::first::take as first_start;
 
 // Parts that only some systems have inside a page.
 #[cfg(target_os = "linux")]
@@ -75,6 +80,8 @@ mod background;
 mod batteries;
 #[cfg(target_os = "linux")]
 mod connections;
+#[cfg(target_os = "linux")]
+mod data_used;
 #[cfg(target_os = "linux")]
 mod date_time;
 #[cfg(target_os = "linux")]
@@ -400,6 +407,8 @@ pages! {
         #[cfg(target_os = "linux")]
         privacy,
         #[cfg(target_os = "linux")]
+        permissions,
+        #[cfg(target_os = "linux")]
         language,
         date,
         accessibility,
@@ -419,6 +428,7 @@ pages! {
         changes,
         shell,
         more_tools,
+        welcome,
         about,
     ],
 }
