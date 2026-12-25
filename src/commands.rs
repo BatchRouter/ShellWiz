@@ -114,6 +114,20 @@ pub static ALL: &[Command] = &[
     )
     .found_by("minimize minimise all windows hide")
     .key(Key::ShowDesktop),
+    Command::new(
+        "tile",
+        "All windows side by side",
+        Icon::Grid,
+        Action::TileAll,
+    )
+    .found_by("tile arrange grid order"),
+    Command::new(
+        "tile-undo",
+        "Windows back to their places",
+        Icon::Recovery,
+        Action::TileUndo,
+    )
+    .found_by("tile undo arrange untile"),
     Command::new("snap", "Window layouts", Icon::Grid, Action::SnapLayouts)
         .found_by("snap tile arrange split side")
         .key(Key::SnapLayouts),

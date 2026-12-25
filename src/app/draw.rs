@@ -170,6 +170,8 @@ impl App {
         self.host
             .check(self.mode.floating(), self.mode.background());
         motion::follow(&ctx, self.verify || self.capture);
+        #[cfg(target_os = "linux")]
+        session::use_own_lock(self.model.appearance.own_lock);
         let prepare_sample = self.capture && !self.model.loaded;
         self.model.poll(&ctx, self.host.handle);
         if prepare_sample && self.model.loaded {
@@ -260,6 +262,11 @@ impl App {
                 }
                 self.model.active = 1;
             }
+        }
+        #[cfg(target_os = "linux")]
+        if self.mode == Mode::Current {
+            self.switch_windows(&ctx);
+            self.show_window_menu(&ctx);
         }
         if self.mode == Mode::Current && native::win_start_requested() {
             self.action(Action::Toggle, &ctx);

@@ -11,7 +11,7 @@ use crate::{native, tasks::ops::Op};
 
 #[cfg_attr(target_os = "linux", path = "../linux/thumbnail.rs")]
 mod thumbnail;
-use thumbnail::Thumbnail;
+pub(super) use thumbnail::Thumbnail;
 
 const INSET: f32 = 8.0;
 const GAP: f32 = 8.0;
@@ -22,7 +22,7 @@ const CARD_HEIGHT: f32 = 150.0;
 const TITLE_HEIGHT: f32 = 34.0;
 const PAGER_HEIGHT: f32 = 30.0;
 
-type WindowId = (isize, u32);
+pub(super) type WindowId = (isize, u32);
 
 /// A pointer-opened gallery. Thumbnails live only while their cards are visible.
 pub(crate) struct Previews {
@@ -111,11 +111,7 @@ impl Previews {
 
         let first = self.page * columns;
         let visible = &app.windows[first..(first + columns).min(count)];
-        let client_size = if destination == 0 {
-            (0, 0)
-        } else {
-            native::dim(destination)
-        };
+        let client_size = native::dim(destination);
         self.thumbnails
             .retain(|&(id, pid), _| visible.iter().any(|task| task.id == id && task.pid == pid));
         let width = (cards.width() - (columns - 1) as f32 * GAP).max(0.0) / columns as f32;
@@ -243,7 +239,7 @@ fn page_controls(ui: &mut Ui, rect: Rect, page: usize, pages: usize) -> usize {
     page
 }
 
-fn thumbnail_area(card: Rect) -> Rect {
+pub(super) fn thumbnail_area(card: Rect) -> Rect {
     let pad = (INSET * 0.75).min(card.width() * 0.08);
     Rect::from_min_max(
         card.left_top() + vec2(pad, TITLE_HEIGHT.min(card.height())),
@@ -251,12 +247,12 @@ fn thumbnail_area(card: Rect) -> Rect {
     )
 }
 
-enum Choice {
+pub(super) enum Choice {
     Window(Op),
     Menu,
 }
 
-fn window_card(
+pub(super) fn window_card(
     ui: &Ui,
     rect: Rect,
     thumb: Rect,

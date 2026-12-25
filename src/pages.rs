@@ -30,7 +30,7 @@ mod keyboard;
 #[cfg(target_os = "linux")]
 mod language;
 #[cfg(target_os = "linux")]
-mod lock_screen;
+pub(crate) mod lock_screen;
 mod more_tools;
 mod mouse;
 #[cfg(target_os = "linux")]

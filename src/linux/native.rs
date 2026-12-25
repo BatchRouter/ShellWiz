@@ -10,7 +10,10 @@ use std::{
         atomic::{AtomicI32, Ordering},
     },
 };
-use wm::x11;
+use wm::{
+    ours::{self, Ask, Role},
+    x11,
+};
 use x11rb::{
     connection::Connection,
     protocol::{
@@ -95,6 +98,9 @@ fn space(path: &std::path::Path) -> Option<(u64, u64)> {
 
 /// The desktop scale before a window exists.
 pub fn dpi() -> f32 {
+    if ours::get().is_some() {
+        return 1.0;
+    }
     x11::server()
         .and_then(|server| {
             x11rb::resource_manager::new_from_default(&server.connection)
@@ -146,10 +152,16 @@ pub fn work() -> RECT {
 }
 
 pub fn owner(window: isize) -> u32 {
+    if let Some(ours) = ours::get() {
+        return ours.pid(window);
+    }
     x11::server().map_or(0, |server| server.pid(window))
 }
 
 pub fn alive(window: isize, pid: u32) -> bool {
+    if let Some(ours) = ours::get() {
+        return pid != 0 && ours.pid(window) == pid;
+    }
     x11::server().is_some_and(|server| server.exists(window) && server.pid(window) == pid)
 }
 
@@ -231,7 +243,37 @@ pub fn follow_desktop_look(ctx: &eframe::egui::Context) {
     });
 }
 
+/// Puts another window of this program in front of everything, at `place`.
+/// Only our own window manager needs to be told.
+pub fn dress_panel(title: &'static str, place: egui::Rect) {
+    let Some(ours) = ours::get() else { return };
+    let area = [place.min.x, place.min.y, place.max.x, place.max.y].map(|side| side.round() as i32);
+    let dress = Ask::Dress {
+        title: title.to_owned(),
+        role: Role::Panel,
+        area: Some(area),
+        reserve: 0,
+    };
+    if let Err(error) = ours.ask(&dress) {
+        crate::log(&error);
+    }
+}
+
+/// Gives the taskbar the keyboard, or gives it back to the last app.
+pub fn keyboard(on: bool) -> bool {
+    let title = TASKBAR.to_owned();
+    ours::get().is_some_and(|ours| ours.ask(&Ask::Keyboard { title, on }).is_ok())
+}
+
 pub fn focus(window: isize) -> bool {
+    if ours::get().is_some() {
+        // Windows of this program have no number there.
+        return if window == 0 {
+            keyboard(true)
+        } else {
+            wm::get().apply(crate::window::Op::Activate, window).is_ok()
+        };
+    }
     let Some(server) = x11::server() else {
         return false;
     };
@@ -248,6 +290,11 @@ pub fn shared_bar(window: isize) -> bool {
 }
 
 pub fn dim(window: isize) -> (i32, i32) {
+    if ours::get().is_some() {
+        // Our bars are as wide as their screen, and it knows the rest.
+        let screen = primary();
+        return (screen.right - screen.left, screen.bottom - screen.top);
+    }
     x11::server()
         .and_then(|server| server.geometry(window))
         .map_or((0, 0), |[left, top, right, bottom]| {
@@ -270,6 +317,10 @@ pub fn tooltip_bounds(ctx: &egui::Context) -> Option<egui::Rect> {
     })
 }
 
+/// The titles of the windows in `main.rs`.
+pub const TASKBAR: &str = "ShellWiz Taskbar";
+const DESKTOP: &str = "ShellWiz Desktop";
+
 pub struct Host {
     pub handle: isize,
     display: Option<crate::displays::Display>,
@@ -277,9 +328,13 @@ pub struct Host {
     pub reserved: bool,
     pub session: bool,
     floating: bool,
+    /// Our own window manager knows windows by their title.
+    title: &'static str,
     scale: f32,
     last_shape: Option<Vec<[i32; 4]>>,
     opaque: [u32; 4],
+    /// The last place that our own window manager was told.
+    dressed: Option<[i32; 4]>,
 }
 
 impl Host {
@@ -287,7 +342,7 @@ impl Host {
         handle: isize,
         floating: bool,
         session: bool,
-        _background: bool,
+        background: bool,
         _bind: bool,
         _shared: bool,
         display: Option<crate::displays::Display>,
@@ -303,8 +358,10 @@ impl Host {
             reserved: false,
             session,
             floating,
+            title: if background { DESKTOP } else { TASKBAR },
             last_shape: None,
             opaque: [0; 4],
+            dressed: None,
         };
         host.clear_background();
         host.reposition();
@@ -339,6 +396,7 @@ impl Host {
             .is_none_or(|old| old.bounds != display.bounds);
         self.display = Some(display);
         let moved = self.floating
+            && ours::get().is_none()
             && x11::server().is_some_and(|server| {
                 server
                     .geometry(self.handle)
@@ -371,6 +429,9 @@ impl Host {
 
     /// The mouse position in this window, even between egui's own events.
     pub fn pointer(&self, scale: f32) -> Option<egui::Pos2> {
+        if ours::get().is_some() {
+            return CONTEXT.get()?.pointer_hover_pos();
+        }
         let server = x11::server()?;
         let reply = server
             .connection
@@ -389,6 +450,10 @@ impl Host {
     }
 
     pub fn raise_without_focus(&self) {
+        // Our own window manager keeps a bar in front by itself.
+        if ours::get().is_some() {
+            return;
+        }
         if let Some(server) = x11::server() {
             let raise = ConfigureWindowAux::new().stack_mode(StackMode::ABOVE);
             let _ = server
@@ -401,6 +466,9 @@ impl Host {
     /// The desktop's own icons are in a window like this one. It has to stay
     /// below, also when it is made again for a new display.
     pub fn cover_other_desktops(&mut self) {
+        if ours::get().is_some() {
+            return;
+        }
         let Some(server) = x11::server() else { return };
         let top = server
             .numbers(server.root, server.atoms._NET_CLIENT_LIST_STACKING, 4096)
@@ -438,6 +506,14 @@ impl Host {
     pub fn cover_desktop(&mut self) {
         let screen = virtual_screen();
         let [left, top, right, bottom] = [screen.left, screen.top, screen.right, screen.bottom];
+        if let Some(ours) = ours::get() {
+            let area = [left, top, right, bottom];
+            if self.dressed != Some(area) {
+                self.dressed = Some(area);
+                self.dress(ours, Role::Desktop, area, 0);
+            }
+            return;
+        }
         if let Some(server) = x11::server()
             && server.geometry(self.handle) != Some([left, top, right, bottom])
         {
@@ -445,9 +521,32 @@ impl Host {
         }
     }
 
+    fn dress(&self, ours: &ours::Ours, role: Role, area: [i32; 4], reserve: i32) {
+        let title = self.title.to_owned();
+        let dress = Ask::Dress {
+            title,
+            role,
+            area: Some(area),
+            reserve,
+        };
+        if let Err(error) = ours.ask(&dress) {
+            crate::log(&error);
+        }
+    }
+
     /// Fills the display's width at the bottom edge and reserves the bar's
     /// height there. The window itself is taller, to hold open panels.
     fn reposition(&mut self) {
+        if let Some(ours) = ours::get().filter(|_| self.floating) {
+            // Everything is in units there, whatever the scale of the screen.
+            self.scale = 1.0;
+            let area = self.place();
+            self.dressed = Some(area);
+            self.dress(ours, Role::Bar, area, crate::BAR_H.round() as i32);
+            self.reserved = true;
+            self.last_shape = None;
+            return;
+        }
         let Some(server) = x11::server().filter(|_| self.floating && self.handle != 0) else {
             return;
         };
@@ -481,6 +580,49 @@ impl Host {
         self.last_shape = None;
     }
 
+    /// The parts of the window that take clicks.
+    fn shape_ours(
+        &mut self,
+        ours: &ours::Ours,
+        panel: Panel,
+        popup: egui::Rect,
+        extra: impl IntoIterator<Item = egui::Rect>,
+    ) {
+        let [left, top, right, bottom] = self.place();
+        let whole = egui::Rect::from_min_max(
+            egui::Pos2::ZERO,
+            egui::pos2((right - left) as f32, (bottom - top) as f32),
+        );
+        let bar = egui::Rect::from_min_max(
+            egui::pos2(0., whole.bottom() - crate::BAR_H.round()),
+            whole.max,
+        );
+        let popup = (panel != Panel::Closed).then_some(popup);
+        let shape: Vec<[i32; 4]> = std::iter::once(bar)
+            .chain(popup)
+            .chain(extra)
+            .map(|part| part.intersect(whole))
+            .map(|part| {
+                [
+                    part.left().floor() as i32,
+                    part.top().floor() as i32,
+                    part.right().ceil() as i32,
+                    part.bottom().ceil() as i32,
+                ]
+            })
+            .collect();
+        if self.last_shape.as_ref() != Some(&shape) {
+            let title = self.title.to_owned();
+            match ours.ask(&Ask::Shape {
+                title,
+                parts: shape.clone(),
+            }) {
+                Ok(()) => self.last_shape = Some(shape),
+                Err(error) => crate::log(&error),
+            }
+        }
+    }
+
     pub fn yield_to_app(&mut self, _panel: Panel, _active: Option<isize>, _px: f32) {}
 
     /// Clicks outside the bar and its open panel go to the windows below.
@@ -491,6 +633,9 @@ impl Host {
         px: f32,
         extra: impl IntoIterator<Item = egui::Rect>,
     ) {
+        if let Some(ours) = ours::get() {
+            return self.shape_ours(ours, panel, popup, extra);
+        }
         let Some(server) = x11::server() else {
             return;
         };

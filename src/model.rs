@@ -72,6 +72,10 @@ pub enum Action {
     CloseGroup(Vec<(isize, u32)>),
     Task(isize),
     MinimizeAll,
+    /// Puts all open windows beside each other.
+    TileAll,
+    /// Takes that back.
+    TileUndo,
     Exit,
     Settings,
     SettingsPage(&'static str),

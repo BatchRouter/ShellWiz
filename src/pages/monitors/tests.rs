@@ -60,6 +60,7 @@ fn two() -> State {
         one_scale: true,
         can_mirror: true,
         layout_mode: None,
+        trial: false,
     }
 }
 

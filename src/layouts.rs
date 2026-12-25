@@ -3,7 +3,8 @@
 /// A rectangle in physical pixels: left, top, right, bottom.
 pub type Bounds = [i32; 4];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Command {
     Picker,
     Left,
@@ -37,6 +38,20 @@ pub const OPTIONS: [(Command, &str); 13] = [
     (Command::CenterThird, "Center third"),
     (Command::RightThird, "Right third"),
 ];
+
+/// The part next to this one, when one other window can fill the rest.
+#[cfg(target_os = "linux")]
+pub fn rest(command: Command) -> Option<Command> {
+    Some(match command {
+        Command::Left => Command::Right,
+        Command::Right => Command::Left,
+        Command::WideLeft => Command::RightThird,
+        Command::WideRight => Command::LeftThird,
+        Command::LeftThird => Command::WideRight,
+        Command::RightThird => Command::WideLeft,
+        _ => return None,
+    })
+}
 
 /// The part of a work area that a layout covers.
 pub fn zone(command: Command, work: Bounds) -> Option<Bounds> {
