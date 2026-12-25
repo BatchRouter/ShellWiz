@@ -43,6 +43,18 @@ pub enum Command {
     Next,
 }
 
+/// The players as they are at this moment, for those without a panel.
+#[cfg(target_os = "linux")]
+pub(crate) fn now() -> Vec<Player> {
+    let mut players = native::read();
+    order(&mut players);
+    players
+}
+
+/// Presses a button of a player, and waits for its answer.
+#[cfg(target_os = "linux")]
+pub(crate) use native::press;
+
 /// The ones that play come first. Otherwise they keep the order of their ids,
 /// so nothing jumps around.
 fn order(players: &mut [Player]) {
