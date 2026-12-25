@@ -127,7 +127,10 @@ impl App {
                 self.panel(Panel::Closed);
             }
             Action::Pin(entry) => self.model.pin(entry),
-            Action::MovePin(from, to) => self.model.move_pin(from, to),
+            Action::MovePin(from, to) => match surfaces::drag::on_bar(from) {
+                Some(from) => self.move_bar_pin(from, to),
+                None => self.model.move_pin(from, to),
+            },
             Action::Session => {
                 if self.mode.session() {
                     return;
@@ -206,6 +209,15 @@ impl App {
             }
         }
         ctx.request_repaint();
+    }
+
+    fn move_bar_pin(&mut self, from: usize, to: usize) {
+        let entries = surfaces::drag::repins(&self.model.view(), from, to);
+        for entry in entries {
+            // Off and on again puts it at the end, and the model saves both.
+            self.model.pin_taskbar(entry.clone());
+            self.model.pin_taskbar(entry);
+        }
     }
 
     pub(super) fn snap_window(&mut self, command: snap::Command) {

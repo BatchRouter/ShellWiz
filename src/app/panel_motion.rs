@@ -97,7 +97,7 @@ struct State {
     /// Counts openings, so that a new one does not glide from the last one.
     openings: u32,
     target: Rect,
-    button: Option<f32>,
+    from: From,
     click: Option<(f32, f64)>,
     /// The shapes of the last frame in which the panel was open.
     kept: Vec<ClippedShape>,
@@ -119,7 +119,7 @@ impl Default for State {
             changes: 0,
             openings: 0,
             target: Rect::NOTHING,
-            button: None,
+            from: From::Bar(None),
             click: None,
             kept: Vec::new(),
             widened: false,
@@ -144,7 +144,7 @@ impl State {
         &mut self,
         context: &Context,
         open: Option<(Content, Rect)>,
-        button: Option<f32>,
+        from: From,
         leaves: bool,
     ) -> Option<Shot> {
         let opening = open.is_some();
@@ -174,7 +174,7 @@ impl State {
                 if self.content.is_some() {
                     self.changes = self.changes.wrapping_add(1);
                 }
-                self.button = button;
+                self.from = from;
                 self.content = Some(content);
             }
             self.target = target;
@@ -193,15 +193,27 @@ impl State {
     }
 }
 
+/// Where a panel comes from and goes to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum From {
+    /// The button on the taskbar, when it was opened by one.
+    Bar(Option<f32>),
+    /// Nowhere on the screen: it grows in its place.
+    Middle,
+}
+
 /// Shrinks towards the button that opened the panel, along its bottom edge, so
 /// that it never leaves the sides of its final place.
-fn transform(look: Look, frame: Rect, button: Option<f32>) -> TSTransform {
-    let x = button.unwrap_or(frame.center().x);
-    let anchor = vec2(x.clamp(frame.left(), frame.right()), frame.bottom());
-    TSTransform::new(
-        anchor * (1.0 - look.scale) + vec2(0.0, look.drop),
-        look.scale,
-    )
+fn transform(look: Look, frame: Rect, from: From) -> TSTransform {
+    let (anchor, drop) = match from {
+        From::Bar(button) => {
+            let x = button.unwrap_or(frame.center().x);
+            let x = x.clamp(frame.left(), frame.right());
+            (vec2(x, frame.bottom()), look.drop)
+        }
+        From::Middle => (frame.center().to_vec2(), 0.0),
+    };
+    TSTransform::new(anchor * (1.0 - look.scale) + vec2(0.0, drop), look.scale)
 }
 
 /// Text is only sharp on whole pixels.
@@ -289,6 +301,11 @@ impl App {
             .as_ref()
             .map(surfaces::Previews::center_x)
             .or_else(|| state.click_at(now));
+        let from = if self.launcher_open() {
+            From::Middle
+        } else {
+            From::Bar(button)
+        };
         // Where nothing shows through, the window is cut to the panel instead.
         let solid = self.mode.floating() && !crate::motion::blends();
         let mut drawn = Drawn {
@@ -296,8 +313,8 @@ impl App {
             shaped: popup,
             also: None,
         };
-        if let Some(shot) = state.advance(&context, open, button, !solid) {
-            let moved = transform(shot.look, shot.frame, state.button);
+        if let Some(shot) = state.advance(&context, open, from, !solid) {
+            let moved = transform(shot.look, shot.frame, state.from);
             let on_screen = moved.mul_rect(shot.frame);
             drawn.action = self.paint_panel(ui, &mut state, &shot, moved, solid);
             if solid {

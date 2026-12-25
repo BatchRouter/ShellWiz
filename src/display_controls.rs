@@ -224,8 +224,8 @@ impl DisplayControls {
         resolutions.dedup();
 
         let old_mode = *mode;
-        ui.label("Resolution");
-        ComboBox::from_id_salt("display_resolution")
+        let name = ui.label("Resolution");
+        let choice = ComboBox::from_id_salt("display_resolution")
             .selected_text(mode.resolution.label())
             .width(160.0)
             .show_ui(ui, |ui| {
@@ -233,6 +233,8 @@ impl DisplayControls {
                     ui.selectable_value(&mut mode.resolution, resolution, resolution.label());
                 }
             });
+        let area = name.rect.union(choice.response.rect);
+        crate::mark::show(ui, "", "Resolution", area);
 
         let rates = self
             .modes
@@ -252,8 +254,8 @@ impl DisplayControls {
             mode.hz = *hz;
         }
 
-        ui.label("Refresh rate");
-        ComboBox::from_id_salt("display_refresh")
+        let name = ui.label("Refresh rate");
+        let choice = ComboBox::from_id_salt("display_refresh")
             .selected_text(mode.refresh_label())
             .width(160.0)
             .show_ui(ui, |ui| {
@@ -262,6 +264,8 @@ impl DisplayControls {
                     ui.selectable_value(&mut mode.hz, hz, label);
                 }
             });
+        let area = name.rect.union(choice.response.rect);
+        crate::mark::show(ui, "", "Refresh rate", area);
     }
 
     fn poll_preview(&mut self) {

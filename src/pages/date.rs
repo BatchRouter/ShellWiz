@@ -1,6 +1,6 @@
 //! Clock, date and time zone.
 use super::Shown;
-use crate::desktop::switch_row;
+use crate::sketch::{self, Part};
 use eframe::egui::Ui;
 use wiz_ui::settings::settings_card;
 
@@ -24,7 +24,10 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         |ui| {
             #[cfg(target_os = "linux")]
             let before = shown.model.appearance.clock_12h;
-            switch_row(ui, "Show date", &mut shown.model.appearance.show_date);
+            let look = &mut shown.model.appearance;
+            sketch::switch_row(ui, "Show date", look, Part::Date, |look| {
+                &mut look.show_date
+            });
             ui.horizontal_wrapped(|ui| {
                 wiz_ui::radio_value(ui, &mut shown.model.appearance.clock_12h, true, "12 hours");
                 wiz_ui::radio_value(ui, &mut shown.model.appearance.clock_12h, false, "24 hours");

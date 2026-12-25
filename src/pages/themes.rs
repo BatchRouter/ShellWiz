@@ -46,7 +46,7 @@ const THEMES: [(Product, &str); 8] = [
 fn themes(ui: &mut Ui, m: &mut Model) {
     let selected = wiz_ui::theme::selected(ui.ctx());
     if let Some(error) = &m.theme_error {
-        ui.colored_label(ui.visuals().error_fg_color, error);
+        ui.colored_label(wiz_ui::palette::DANGER, error);
     }
     settings_card(ui, "Movement", None, |ui| {
         let mut moving = wiz_ui::theme::animations(ui.ctx());

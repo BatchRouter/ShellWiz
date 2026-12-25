@@ -19,8 +19,8 @@ use std::{
 
 #[path = "../../window-manager/src/messages.rs"]
 pub mod messages;
-use messages::{Arranged, Desk, News, Refused, SOCKET};
-pub use messages::{Ask, Key, Role, Spot};
+use messages::{Arranged, News, Refused, SOCKET};
+pub use messages::{Ask, Desk, Key, Role, Spot};
 
 /// Hears the ID of a shortcut, or nothing for the Super key.
 pub static PRESSED: OnceLock<fn(Option<i32>)> = OnceLock::new();
@@ -109,6 +109,11 @@ fn connect() -> Option<Ours> {
 }
 
 impl Ours {
+    /// All windows as they are now.
+    pub fn desk(&self) -> Desk {
+        self.news().desk.clone()
+    }
+
     fn news(&self) -> std::sync::MutexGuard<'_, Latest> {
         self.news.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -165,6 +170,7 @@ impl Ours {
                 }
                 Ok(News::Super) => PRESSED.get().into_iter().for_each(|hear| hear(None)),
                 Ok(News::Desk(desk)) => {
+                    crate::native::covered::heard(&desk);
                     let mut news = self.news();
                     news.desk = desk;
                     news.count += 1;

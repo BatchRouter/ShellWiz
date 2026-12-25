@@ -15,6 +15,8 @@ mod backup;
 mod bluetooth;
 mod date;
 mod desktop;
+#[cfg(target_os = "linux")]
+mod disks;
 mod display;
 #[cfg(target_os = "linux")]
 mod firewall;
@@ -152,7 +154,8 @@ pub fn groups() -> &'static [(&'static str, &'static [SettingsPage<'static>])] {
     })
 }
 
-/// The option on a page that a search most likely means.
+/// The option on a page that a search most likely means. None when it is the
+/// name of the page, which then opens at its top.
 pub fn meant(choices: &[Choice], page: &str, query: &str) -> Option<Place> {
     let query = query.trim().to_lowercase();
     if query.chars().count() < 3 {
@@ -166,6 +169,10 @@ pub fn meant(choices: &[Choice], page: &str, query: &str) -> Option<Place> {
         let count = terms().filter(|term| title.contains(term)).count();
         (all && count > 0).then_some((count, title.starts_with(&query)))
     };
+    let mut own = choices.iter().filter(|choice| choice.page.id == page);
+    if own.any(|choice| choice.page.title.to_lowercase().starts_with(&query)) {
+        return None;
+    }
     let mut best: Option<((usize, bool), Place)> = None;
     for choice in choices.iter().filter(|choice| choice.page.id == page) {
         if let Some(found) = score(choice)
@@ -354,6 +361,8 @@ pages! {
         updates,
         storage,
         #[cfg(target_os = "linux")]
+        disks,
+        #[cfg(target_os = "linux")]
         backup,
         shell,
         more_tools,
@@ -428,6 +437,11 @@ mod tests {
         assert_eq!(card("touchpad"), None);
         assert_eq!(card("sp"), None);
         assert_eq!(meant(&choices, "sound", "speed"), None);
+        // The name of the page means the page, not an option that starts with it.
+        let title = page.title.split_whitespace().next().unwrap();
+        let wheel = [choice("", "Mouse wheel")];
+        assert_eq!(meant(&wheel, "mouse", title), None);
+        assert!(meant(&wheel, "mouse", "wheel").is_some());
     }
 
     #[test]

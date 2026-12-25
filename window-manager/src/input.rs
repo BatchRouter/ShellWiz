@@ -326,7 +326,13 @@ impl State {
             self.drag_to(at);
             return;
         }
-        let under = self.under(at);
+        // A header keeps the pointer from the press to the release, also when a
+        // quick move leaves it at once.
+        let held = self.windows.iter().find(|managed| managed.frame.held());
+        let under = match held {
+            Some(managed) => Under::Header(managed.window.clone()),
+            None => self.under(at),
+        };
         self.hover(&under);
         let focus = match &under {
             Under::Surface(surface, place, _) => Some((surface.clone(), *place)),

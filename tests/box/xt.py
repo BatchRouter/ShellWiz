@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""xt.py click X Y | rclick X Y | move X Y | dclick X Y | drag X Y X2 Y2 [hold FILE] | type TEXT | key NAME | shot FILE | still [LONGEST] | sleep S  (any sequence), on $DISPLAY via XTEST"""
+"""xt.py click X Y | rclick X Y | move X Y | dclick X Y | drag X Y X2 Y2 [hold FILE] | type TEXT | key NAME | shot FILE | still [LONGEST] | focus | sleep S  (any sequence), on $DISPLAY via XTEST"""
 import ctypes as C, sys, time, subprocess
 X=C.CDLL('libX11.so.6'); T=C.CDLL('libXtst.so.6')
 X.XOpenDisplay.restype=C.c_void_p; X.XStringToKeysym.restype=C.c_ulong; X.XStringToKeysym.argtypes=[C.c_char_p]; X.XKeysymToKeycode.argtypes=[C.c_void_p,C.c_ulong]; X.XKeysymToKeycode.restype=C.c_ubyte
@@ -41,7 +41,17 @@ while a:
             T.XTestFakeKeyEvent(d,code,1,0); T.XTestFakeKeyEvent(d,code,0,0)
             if shift: T.XTestFakeKeyEvent(d,X.XKeysymToKeycode(d,0xffe1),0,0)
             f()
+    elif c=='wheel':
+        # Down with a number above zero, up with one below.
+        turns=int(a.pop(0))
+        for _ in range(abs(turns)):
+            for down in (1,0): T.XTestFakeButtonEvent(d,5 if turns>0 else 4,down,0)
+            f(); time.sleep(.02)
     elif c=='key': key(a.pop(0))
+    elif c=='focus':
+        # Gives the keyboard to the uppermost window. Nothing else does that in the box.
+        n=C.c_uint(); r=C.c_ulong(); p=C.c_ulong(); k=C.POINTER(C.c_ulong)(); X.XQueryTree(d,C.c_ulong(X.XDefaultRootWindow(d)),C.byref(r),C.byref(p),C.byref(k),C.byref(n))
+        if n.value: X.XSetInputFocus(d,C.c_ulong(k[n.value-1]),1,C.c_ulong(0)); f()
     elif c=='sleep': time.sleep(float(a.pop(0)))
     elif c=='still':
         # Until nothing has changed for a while, so that pictures do not depend on how busy the computer is.

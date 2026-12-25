@@ -10,6 +10,9 @@ impl App {
             bounds.min.y += wiz_ui::header::HEIGHT;
         }
         let (bar, mut popup) = layout(bounds, self.model.panel, self.model.appearance.left);
+        if self.launcher_open() {
+            return (bar, launcher_layout(bounds, bar, self.ui.launcher_height));
+        }
         if self.model.panel == Panel::TaskMenu
             && let Some(menu) = &self.app_menu
         {
@@ -25,11 +28,21 @@ impl App {
         {
             return (bar, picker.rect(bar, bounds, &self.model.view()));
         }
+        if self.model.panel == Panel::Quick {
+            let room = bar.top() - bounds.top() - 20.;
+            popup.min.y = popup.max.y - self.tray.quick_height().min(room);
+        }
         if self.model.panel == Panel::Notifications && self.model.notifications.many() {
             let taller = popup.bottom() - 576.;
             popup.min.y = taller.max(bounds.top() + 20.).min(popup.top());
         }
         (bar, popup)
+    }
+
+    /// Start opens in the middle of the screen.
+    pub(super) fn launcher_open(&self) -> bool {
+        self.model.panel == Panel::Start
+            && self.model.appearance.launcher == model::Launcher::Middle
     }
 
     pub(crate) fn panel(&mut self, new: Panel) {
@@ -57,6 +70,9 @@ impl App {
                     self.return_focus = Some((origin, native::owner(origin)));
                 }
             }
+        }
+        if new != Panel::Quick {
+            self.tray.quick_closed();
         }
         if new != Panel::Windows {
             self.window_picker = None;
@@ -151,5 +167,30 @@ impl App {
         } else {
             panel
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_launcher_keeps_its_top_and_stays_above_the_bar() {
+        use eframe::egui::{Pos2, vec2};
+        for (screen, height) in [
+            (vec2(1920., 1080.), 560.),
+            (vec2(1366., 768.), 560.),
+            (vec2(1024., 600.), 560.),
+            (vec2(480., 800.), 300.),
+        ] {
+            let bounds = Rect::from_min_size(Pos2::ZERO, screen);
+            let bar = layout(bounds, Panel::Start, false).0;
+            let tall = launcher_layout(bounds, bar, height);
+            let short = launcher_layout(bounds, bar, 180.);
+            assert_eq!(tall.left_top(), short.left_top());
+            assert!(tall.bottom() < bar.top(), "{screen:?} {tall:?}");
+            assert!(bounds.contains_rect(tall));
+            assert_eq!(tall.center().x, screen.x / 2.);
+        }
     }
 }

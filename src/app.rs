@@ -70,11 +70,11 @@ pub(crate) fn region(ui: &mut Ui, r: Rect, name: &str) -> Ui {
 
 pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
     let bar = Rect::from_min_max(
-        pos2(r.left(), (r.bottom() - BAR_H).max(r.top())),
+        pos2(r.left(), (r.bottom() - bar_h()).max(r.top())),
         r.right_bottom(),
     );
     let (width, height) = match panel {
-        Panel::Quick => (355f32, 260f32),
+        Panel::Quick => (355f32, 580f32),
         Panel::Mixer | Panel::Network => (412., 576.),
         Panel::TrayApps => (412., 546.),
         Panel::Shortcuts => (356., 252.),
@@ -108,4 +108,16 @@ pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
     };
     let popup = Rect::from_min_size(pos2(x, bar.top() - 10. - size.y), size);
     (bar, popup)
+}
+
+/// The launcher. Its top stays where it is while the results change.
+pub(super) fn launcher_layout(r: Rect, bar: Rect, height: f32) -> Rect {
+    let room = (bar.top() - r.top()).max(0.);
+    let above = (room * 0.18).round();
+    let size = vec2(
+        surfaces::LAUNCHER_W.min(r.width() - 24.),
+        height.min(room - above - 20.).max(0.),
+    );
+    let left = (r.center().x - size.x / 2.).round();
+    Rect::from_min_size(pos2(left, r.top() + above), size)
 }

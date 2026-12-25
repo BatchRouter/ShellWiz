@@ -2,6 +2,7 @@
 //!
 //! A new option is one line in `options!`, with its type and what it is until
 //! somebody changes it.
+use crate::surfaces::wheel::MiddleClick;
 use serde::{Deserialize, Deserializer, Serialize};
 
 macro_rules! options {
@@ -52,6 +53,10 @@ macro_rules! options {
 options! {
     Appearance {
         left: bool = false,
+        /// Where apps are found: at the taskbar or in the middle.
+        launcher: Launcher = Launcher::Start,
+        /// The Win key opens Start and the launcher without it as well.
+        start_button: bool = true,
         start_mark: StartMark = StartMark::Tiles,
         search: SearchStyle = SearchStyle::Box,
         show_pins: bool = true,
@@ -70,11 +75,29 @@ options! {
         desktop_files: bool = true,
         /// The person's own picture instead of a Wiz wallpaper.
         own_picture: bool = true,
+        /// What the middle button does on an app of the taskbar.
+        middle_click: MiddleClick = MiddleClick::Open,
+        /// The wheel over an app changes its windows.
+        scroll_windows: bool = true,
+        bar_size: BarSize = BarSize::Normal,
+        /// The taskbar leaves the screen until the pointer asks for it.
+        hide_bar: HideBar = HideBar::Never,
+        /// Whether the windows of one app share a button.
+        group_windows: Grouping = Grouping::Always,
         /// Offers the other windows for the free side of the screen.
         snap_assist: bool = true,
         /// Locks with our own lock screen, where our window manager runs.
         own_lock: bool = false,
     }
+}
+
+/// What the Win key opens.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Launcher {
+    #[default]
+    Start,
+    /// A search field in the middle of the screen.
+    Middle,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -83,6 +106,33 @@ pub enum StartMark {
     Tiles,
     Spark,
     Wiz,
+}
+
+/// How high the taskbar is.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum BarSize {
+    Compact,
+    #[default]
+    Normal,
+    Large,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum HideBar {
+    #[default]
+    Never,
+    Always,
+    /// Only while a window is maximized or in the bar's place.
+    Covered,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Grouping {
+    #[default]
+    Always,
+    WhenFull,
+    /// Every window has a button with its name.
+    Never,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -115,6 +165,8 @@ impl Appearance {
             | (usize::from(self.own_picture) << 10)
             | (usize::from(self.desktop_system) << 11)
             | (usize::from(self.desktop_calendar) << 12)
+            // The desktop keeps its widgets above the bar.
+            | ((self.bar_size as usize) << 13)
     }
     pub fn apply_wallpaper_message(&mut self, value: usize) -> usize {
         self.desktop_clock = value & 4 != 0;
@@ -127,6 +179,11 @@ impl Appearance {
             self.own_picture = value & 0x400 != 0;
             self.desktop_system = value & 0x800 != 0;
             self.desktop_calendar = value & 0x1000 != 0;
+            self.bar_size = match value >> 13 & 3 {
+                0 => BarSize::Compact,
+                2 => BarSize::Large,
+                _ => BarSize::Normal,
+            };
         }
         (value & 3).min(2)
     }
@@ -158,9 +215,30 @@ mod tests {
         let look = Appearance {
             search: SearchStyle::Hidden,
             start_mark: StartMark::Spark,
+            launcher: Launcher::Middle,
+            start_button: false,
             desktop_calendar: true,
+            middle_click: MiddleClick::Close,
+            scroll_windows: false,
+            bar_size: BarSize::Large,
+            hide_bar: HideBar::Covered,
+            group_windows: Grouping::Never,
             ..Appearance::default()
         };
         assert_eq!(read(&serde_json::to_string(&look).unwrap()), look);
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn the_desktop_hears_how_high_the_bar_is() {
+        for bar_size in [BarSize::Compact, BarSize::Normal, BarSize::Large] {
+            let sent = Appearance {
+                bar_size,
+                ..Appearance::default()
+            };
+            let mut got = Appearance::default();
+            got.apply_wallpaper_message(sent.wallpaper_message(0));
+            assert_eq!(got.bar_size, bar_size);
+        }
     }
 }

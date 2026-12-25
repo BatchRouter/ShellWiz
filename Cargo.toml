@@ -1,6 +1,6 @@
 [package]
 name = "shellwiz"
-version = "0.1.15"
+version = "0.1.16"
 edition = "2024"
 description = "An experimental Wiz desktop for Windows and Linux"
 license = "Apache-2.0"
@@ -14,9 +14,9 @@ default-run = "shellwiz"
 [dependencies]
 wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "012f27d4b07d74f66b9180c3fa627867ffd4e2fe", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "09b7876b3645b09a0f748239898bad141bd1ba1d" }
-keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "d0bc4f93cb8290e2aea493ca0c6fa078536e1b3d" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "eb41d7b2359ead4e9ebb4421b494118f4548088c" }
+wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "88a321cd643efb5a602453bf31d7c1ddab7afe04" }
+keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "ee0187b28e3b51b43df41b7352e1974b91253adf" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "5384b736f8f692134fb06e67672546c972ad7812" }
 raw-window-handle = "0.6"
 serde = {version = "1", features = ["derive"]}
 serde_json = "1"
@@ -66,4 +66,4 @@ strip = "symbols"
 
 # Keeps the scale of the screen on Linux. See third-party/README.md in CoreWiz.
 [patch.crates-io]
-winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "09b7876b3645b09a0f748239898bad141bd1ba1d" }
+winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "88a321cd643efb5a602453bf31d7c1ddab7afe04" }

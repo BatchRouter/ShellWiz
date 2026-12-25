@@ -12,7 +12,10 @@ use wiz_ui::{
     icons::{self, Icon},
 };
 
-use crate::Action;
+use crate::{
+    Action,
+    panels::{battery::Battery as Batteries, players::Players, tiles::Tiles},
+};
 
 #[cfg_attr(target_os = "linux", path = "linux/tray_status.rs")]
 mod native;
@@ -42,6 +45,11 @@ pub struct Tray {
     live_volume_wheel: bool,
     wheel_fraction: f32,
     volume_feedback_until: f64,
+    tiles: Tiles,
+    players: Players,
+    batteries: Batteries,
+    /// How high the quick panel was drawn last.
+    quick_content: f32,
 }
 
 impl Tray {
@@ -68,6 +76,8 @@ impl Tray {
     }
 
     pub fn indicators(&mut self, ui: &mut Ui, rect: Rect) -> String {
+        self.tiles.start(ui.ctx());
+        self.batteries.start(ui.ctx());
         let mut status = self.worker(ui.ctx()).snapshot();
         let center = rect.center();
         let count = if status.battery.is_some() { 3.0 } else { 2.0 };

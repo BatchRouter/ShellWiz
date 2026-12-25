@@ -28,7 +28,9 @@ use smithay::{
     input::pointer::{CursorImageStatus, CursorImageSurfaceData},
     reexports::{
         calloop::{
-            EventLoop, Interest, LoopHandle, Mode as PollMode, PostAction, generic::Generic,
+            EventLoop, Interest, LoopHandle, Mode as PollMode, PostAction,
+            generic::Generic,
+            timer::{TimeoutAction, Timer},
         },
         wayland_server::Display,
         winit::{dpi::LogicalSize, window::Window as HostWindow},
@@ -209,6 +211,11 @@ fn open_window(
         .with_inner_size(LogicalSize::new(size.0, size.1));
     let (window, source) = winit::init_from_attributes::<GlesRenderer>(look)?;
     handle.insert_source(source, |event, _, state| state.host_event(event))?;
+    // Drawing reads input into a list that wakes nobody. Going around the loop
+    // empties it.
+    handle.insert_source(Timer::immediate(), |_, _, _| {
+        TimeoutAction::ToDuration(Duration::from_millis(10))
+    })?;
     Ok(window)
 }
 

@@ -5,6 +5,7 @@ mod native;
 use crate::{
     center::{self, Job},
     desktop::switch_row,
+    sketch::Scene,
 };
 use eframe::egui::{
     self, ComboBox, Rect, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, pos2, vec2,
@@ -14,7 +15,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
 };
-use wiz_ui::{Button, Icon, palette, settings::settings_card};
+use wiz_ui::{Button, Icon, fonts, palette, pictures, settings::settings_card};
 
 const COLUMNS: usize = 4;
 const SHAPE: f32 = 10. / 16.;
@@ -170,24 +171,14 @@ impl Background {
     }
 
     fn fit(&mut self, ui: &mut Ui, status: &Status) {
-        let current = FITS
-            .iter()
-            .find(|(id, _)| *id == status.fit)
-            .map_or("No picture", |(_, label)| label);
-        let mut change = None;
-        center::row(ui, "Size", "", |ui| {
-            ComboBox::from_id_salt("background-fit")
-                .selected_text(current)
-                .show_ui(ui, |ui| {
-                    for (id, label) in FITS {
-                        if ui.selectable_label(id == status.fit, label).clicked() {
-                            change = Some(id);
-                        }
-                    }
-                });
+        let known = FITS.iter().find(|(id, _)| *id == status.fit);
+        let mut fit = known.map_or("", |(id, _)| id);
+        ui.label(fonts::weight(ui.ctx(), "Size", 600.));
+        let answer = pictures(ui, "Size", &mut fit, &FITS, |painter, place, fit| {
+            Scene::Fit.paint(painter, place, fit);
         });
-        if let Some(id) = change {
-            self.apply(ui, Change::Fit(id));
+        if answer.changed() {
+            self.apply(ui, Change::Fit(fit));
         }
     }
 

@@ -30,7 +30,7 @@ fn frame(
     let (mut wanted, mut shot) = (Some(wanted), None);
     let output = context.run_ui(input, |ui| {
         if let Some(wanted) = wanted.take() {
-            shot = state.advance(ui.ctx(), wanted, Some(150.0), true);
+            shot = state.advance(ui.ctx(), wanted, From::Bar(Some(150.0)), true);
         }
     });
     let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
@@ -133,17 +133,29 @@ fn without_animations_everything_is_in_place_at_once() {
 fn a_panel_grows_out_of_its_button_and_stays_between_its_sides() {
     let frame = place_of(100.0);
     for button in [None, Some(120.0), Some(-50.0), Some(5000.0)] {
-        let start = transform(UNBORN, frame, button).mul_rect(frame);
+        let start = transform(UNBORN, frame, From::Bar(button)).mul_rect(frame);
         assert!((start.width() - 400.0 * SMALL).abs() < 0.01);
         assert!((start.bottom() - frame.bottom() - OPEN_DROP).abs() < 0.01);
         assert!(
             start.left() >= 99.99 && start.right() <= 500.01,
             "{start:?}"
         );
-        assert_eq!(transform(REST, frame, button), TSTransform::IDENTITY);
+        assert_eq!(
+            transform(REST, frame, From::Bar(button)),
+            TSTransform::IDENTITY
+        );
     }
-    let left = transform(UNBORN, frame, Some(100.0)).mul_rect(frame);
+    let left = transform(UNBORN, frame, From::Bar(Some(100.0))).mul_rect(frame);
     assert!((left.left() - 100.0).abs() < 0.01);
+}
+
+#[test]
+fn the_launcher_grows_in_its_place() {
+    let frame = Rect::from_min_size(pos2(300.0, 100.0), vec2(600.0, 400.0));
+    let start = transform(UNBORN, frame, From::Middle).mul_rect(frame);
+    assert_eq!(start.center(), frame.center());
+    assert!(frame.contains_rect(start) && start.width() < frame.width());
+    assert_eq!(transform(REST, frame, From::Middle), TSTransform::IDENTITY);
 }
 
 #[test]
