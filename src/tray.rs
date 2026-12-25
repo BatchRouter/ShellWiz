@@ -12,7 +12,10 @@ use wiz_ui::{
     icons::{self, Icon},
 };
 
-use crate::{Action, panels::tiles::Tiles};
+use crate::{
+    Action,
+    panels::{players::Players, tiles::Tiles},
+};
 
 #[cfg_attr(target_os = "linux", path = "linux/tray_status.rs")]
 mod native;
@@ -43,6 +46,7 @@ pub struct Tray {
     wheel_fraction: f32,
     volume_feedback_until: f64,
     tiles: Tiles,
+    players: Players,
     /// How high the quick panel was drawn last.
     quick_content: f32,
 }

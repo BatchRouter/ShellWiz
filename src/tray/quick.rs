@@ -16,11 +16,14 @@ impl Tray {
 
     pub fn quick_closed(&mut self) {
         self.tiles.set_open(false);
+        self.players.set_open(false);
     }
 
     pub fn quick(&mut self, ui: &mut Ui) -> Option<Action> {
         self.tiles.start(ui.ctx());
         self.tiles.set_open(true);
+        self.players.start(ui.ctx());
+        self.players.set_open(true);
         self.worker(ui.ctx());
         let Some(worker) = &self.worker else {
             return None;
@@ -84,6 +87,7 @@ impl Tray {
                     let cards = Rect::from_min_size(origin, vec2(inside.width(), CARDS));
                     ui.allocate_rect(cards, Sense::hover());
                     action = cards_of(ui, cards, worker, &mut status);
+                    self.players.show(ui);
                     if self.tiles.any() {
                         ui.add_space(6.0);
                         action = self.tiles.show(ui).or(action.take());
