@@ -1,6 +1,12 @@
 //! Linux basics shared by the desktop and its library code.
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::path::PathBuf;
+use std::{
+    fs::File,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
+};
+
+const MAX_LOG: u64 = 1024 * 1024;
 
 /// The X11 window ID, or 0 when the window lives on Wayland.
 pub fn hwnd(frame: &impl HasWindowHandle) -> isize {
@@ -58,6 +64,29 @@ pub fn settings_base() -> Option<PathBuf> {
     absolute("XDG_CONFIG_HOME").or_else(|| absolute("HOME").map(|home| home.join(".config")))
 }
 
+/// The log stays in the person's own state folder, not in the shared /tmp.
+pub fn log_file() -> Option<File> {
+    let state = absolute("XDG_STATE_HOME")
+        .or_else(|| absolute("HOME").map(|home| home.join(".local/state")))?;
+    open_log(&state.join("ShellWiz")).ok()
+}
+
+/// Only the person can read it, because it can contain names of files.
+fn open_log(folder: &Path) -> std::io::Result<File> {
+    std::fs::create_dir_all(folder)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(folder.join("ShellWiz.log"))?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    // Nothing empties this folder, so a long log starts over.
+    if file.metadata()?.len() > MAX_LOG {
+        file.set_len(0)?;
+    }
+    Ok(file)
+}
+
 /// An environment variable that holds an absolute path.
 pub fn absolute(name: &str) -> Option<PathBuf> {
     std::env::var_os(name)
@@ -97,7 +126,24 @@ fn full_name(description: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::full_name;
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn only_the_person_can_read_the_log() {
+        let folder = std::env::temp_dir().join(format!("shellwiz-log-{}", std::process::id()));
+        let path = folder.join("ShellWiz.log");
+        let mode = || path.metadata().unwrap().permissions().mode() & 0o777;
+        writeln!(open_log(&folder).unwrap(), "one").unwrap();
+        assert_eq!(mode(), 0o600);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        writeln!(open_log(&folder).unwrap(), "two").unwrap();
+        assert_eq!(mode(), 0o600);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "one\ntwo\n");
+        open_log(&folder).unwrap().set_len(MAX_LOG + 1).unwrap();
+        assert_eq!(open_log(&folder).unwrap().metadata().unwrap().len(), 0);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn the_full_name_is_the_first_field() {

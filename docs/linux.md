@@ -27,7 +27,9 @@ packaging/linux/deb.sh target/release/shellwiz package
 sudo apt install ./package/shellwiz_*.deb
 ```
 
-Remove it with `sudo apt remove shellwiz`.
+Other Linux apps may be using the ShellWiz theme. Turn it off under **Settings → Themes** first, so the theme from before returns. Then remove ShellWiz with `sudo apt remove shellwiz`.
+
+ShellWiz writes its log to `~/.local/state/ShellWiz/ShellWiz.log`. Only your account can read it.
 
 To try only the taskbar without installing, run `packaging/linux/ewz.sh target/release/shellwiz package` with [ExeWiz](https://batchrouter.github.io/ExeWiz/) installed and open the file it makes.
 

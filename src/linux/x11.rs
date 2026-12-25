@@ -10,6 +10,7 @@ use x11rb::{
     properties::WmSizeHints,
     protocol::{
         randr::ConnectionExt as _,
+        res::{ClientIdMask, ClientIdSpec, ConnectionExt as _},
         xproto::{
             Atom, AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, EventMask,
             InputFocus, PropMode, Window as XWindow,
@@ -89,6 +90,26 @@ pub fn server() -> Option<&'static Server> {
     SERVER.get_or_init(|| Server::connect().ok()).as_ref()
 }
 
+fn host() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .map(|name| name.trim().to_owned())
+        .unwrap_or_default()
+}
+
+/// A window can claim any process ID, and an app on another computer has a
+/// number that means nothing here. The X server knows who connected, so its
+/// answer (`known`) counts. An old server without that answer leaves the claim.
+fn local_pid(machine: &[u8], host: &[u8], known: Option<Option<u32>>, claimed: Option<u32>) -> u32 {
+    let machine = machine.strip_suffix(&[0]).unwrap_or(machine);
+    let here = machine == host;
+    let pid = match known {
+        Some(pid) if here || machine.is_empty() => pid,
+        None if here => claimed,
+        _ => None,
+    };
+    pid.unwrap_or(0)
+}
+
 impl Server {
     pub fn connect() -> Result<Self, String> {
         let (connection, screen) = x11rb::connect(None).map_err(text)?;
@@ -123,11 +144,22 @@ impl Server {
             .unwrap_or_default()
     }
 
+    /// The process on this computer that opened the window, or 0.
     pub fn pid(&self, window: isize) -> u32 {
-        self.numbers(window as XWindow, self.atoms._NET_WM_PID, 1)
-            .first()
-            .copied()
-            .unwrap_or(0)
+        let window = window as XWindow;
+        let machine = self.bytes(window, AtomEnum::WM_CLIENT_MACHINE);
+        let claimed = self.numbers(window, self.atoms._NET_WM_PID, 1);
+        let asked = ClientIdSpec {
+            client: window,
+            mask: ClientIdMask::LOCAL_CLIENT_PID,
+        };
+        let known = self
+            .connection
+            .res_query_client_ids(&[asked])
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .map(|reply| reply.ids.iter().find_map(|id| id.value.first().copied()));
+        local_pid(&machine, host().as_bytes(), known, claimed.first().copied())
     }
 
     pub fn exists(&self, window: isize) -> bool {
@@ -548,6 +580,59 @@ fn decode_icon(units: &[u32]) -> Option<eframe::egui::ColorImage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_process_id_comes_from_this_computer_and_the_x_server() {
+        let known = Some(Some(7));
+        assert_eq!(local_pid(b"here", b"here", known, Some(9)), 7);
+        assert_eq!(local_pid(b"here\0", b"here", known, Some(9)), 7);
+        assert_eq!(local_pid(b"", b"here", known, Some(9)), 7);
+        assert_eq!(local_pid(b"there", b"here", known, Some(9)), 0);
+        assert_eq!(local_pid(b"here", b"here", Some(None), Some(9)), 0);
+        // Without an answer from the server.
+        assert_eq!(local_pid(b"here", b"here", None, Some(9)), 9);
+        assert_eq!(local_pid(b"there", b"here", None, Some(9)), 0);
+        assert_eq!(local_pid(b"", b"here", None, Some(9)), 0);
+    }
+
+    /// `xvfb-run -a cargo test the_x_server_names -- --ignored`
+    #[test]
+    #[ignore = "opens a window on the X server in DISPLAY"]
+    fn the_x_server_names_the_process_of_a_window() {
+        let server = Server::connect().unwrap();
+        let window = server.connection.generate_id().unwrap();
+        server
+            .connection
+            .create_window(
+                0,
+                window,
+                server.root,
+                0,
+                0,
+                9,
+                9,
+                0,
+                x11rb::protocol::xproto::WindowClass::INPUT_OUTPUT,
+                0,
+                &Default::default(),
+            )
+            .unwrap();
+        let claim = |machine: &str| {
+            let connection = &server.connection;
+            let (pid, kind) = (server.atoms._NET_WM_PID, AtomEnum::CARDINAL);
+            connection
+                .change_property32(PropMode::REPLACE, window, pid, kind, &[1234])
+                .unwrap();
+            let (name, kind) = (AtomEnum::WM_CLIENT_MACHINE, AtomEnum::STRING);
+            connection
+                .change_property8(PropMode::REPLACE, window, name, kind, machine.as_bytes())
+                .unwrap();
+        };
+        claim(&host());
+        assert_eq!(server.pid(window as isize), std::process::id());
+        claim("another-computer.example");
+        assert_eq!(server.pid(window as isize), 0);
+    }
 
     #[test]
     fn work_area_leaves_out_only_the_panels_on_that_screen() {

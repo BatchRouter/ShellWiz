@@ -31,6 +31,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-05 | Partly. "More options" opens smoothly on every page. Questions still appear at once |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
+| Q-04 | Done on Linux: groups by app, actions and replies also from the list |
+| Q-05 | Done on Linux |
 | S-01 | Done on Linux, in Start and inside Settings. On Windows only the options of our own pages are known |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |
 | S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |

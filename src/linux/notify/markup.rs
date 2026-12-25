@@ -2,6 +2,7 @@
 
 /// Longer results are cut anyway, so reading stops early.
 const MOST: usize = 4000;
+const MAX_TAG: usize = 4096;
 
 /// The allowed body markup as plain text. Anything else stays as written.
 pub fn plain(text: &str) -> String {
@@ -12,7 +13,8 @@ pub fn plain(text: &str) -> String {
             break;
         }
         if c == '<'
-            && let Some(end) = rest.find('>')
+            // A tag is short. Looking further each time is slow in a huge body.
+            && let Some(end) = rest.bytes().take(MAX_TAG).position(|byte| byte == b'>')
             && let Some(replacement) = tag(&rest[1..end])
         {
             out.push_str(&replacement);
