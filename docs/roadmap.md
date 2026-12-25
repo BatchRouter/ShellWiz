@@ -96,6 +96,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
 | C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
 | C-07, C-08, C-09 | Done on Linux with made-up devices. Not tried with real ones |
+| C-10 | Done for computers that start with GRUB, tested on a made-up one and with the real tools on a server of GitHub, where a copy of the drive started from the new list. A new list replaces the old one only after it was looked over. Nobody has restarted their own computer with it yet. Other start programs, such as systemd-boot, are not covered |
 | C-12 | Done on Linux with a made-up store and made-up apps. "Last use" only exists for location, and camera and microphone show "In use now". Ordinary packages cannot be limited. Not tried on real apps |
 | C-13 | Done on Linux |
 | C-14 | Done on Linux |
