@@ -10,13 +10,16 @@ pub(super) use extra::{Extra, extra_button};
 mod native;
 mod programs;
 mod quick;
+mod recent;
+pub(super) use recent::Recent;
+pub(crate) use recent::forget as forget_recent;
 mod results;
 pub(super) use results::results;
 mod marks;
 mod state;
 pub(super) use marks::{drawn, glide};
 use marks::{mark, mark_id};
-pub(super) use state::State;
+pub(super) use state::{Shows, State};
 mod rank;
 pub(super) use rank::{MatchRank, SearchQuery};
 mod sources;
@@ -218,6 +221,8 @@ pub(super) fn move_selection(
 #[derive(Clone, Copy)]
 pub(super) enum MenuItem<'a> {
     Entry(&'a Entry),
+    /// What was installed or used lately.
+    Recent(&'a Recent),
     Task(&'a Task),
     /// The result of a sum or a conversion.
     Answer(&'a str),
@@ -236,6 +241,7 @@ impl MenuItem<'_> {
         let id = Id::new(group);
         match self {
             Self::Entry(entry) => id.with((&entry.path, &entry.label)),
+            Self::Recent(recent) => id.with(("recent", &recent.entry.path)),
             Self::Task(task) => id.with(("window", task.id, task.pid)),
             Self::Answer(answer) => id.with(("answer", answer)),
             Self::Command(command) => id.with(("command", command.id)),
@@ -252,6 +258,8 @@ impl MenuItem<'_> {
         match (self, pin) {
             (Self::Entry(entry), false) => Some(Action::Launch(entry.clone())),
             (Self::Entry(entry), true) => Some(Action::Pin(entry.clone())),
+            (Self::Recent(recent), false) => Some(Action::Launch(recent.entry.clone())),
+            (Self::Recent(recent), true) => Some(Action::Pin(recent.entry.clone())),
             (Self::Task(task), false) => Some(Action::Task(task.id)),
             (Self::Answer(answer), false) => Some(Action::Copy(answer.to_owned())),
             (Self::Command(command), false) => Some(command.action.clone()),

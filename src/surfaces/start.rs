@@ -48,7 +48,9 @@ impl Surfaces {
         let finished = self.begin_search(ui.ctx(), data);
         let keys = self.search(ui, data, search, launcher);
         let query_present = !self.query.trim().is_empty();
-        if !query_present {
+        // Actions take the place of all of it, under their own heading.
+        let asking = self.work.asking();
+        if !query_present && !asking {
             self.scope = Scope::All;
             let (label, icon) = if self.all_apps {
                 ("Back", Icon::Back)
@@ -91,7 +93,7 @@ impl Surfaces {
                 self.reset_scroll = true;
                 ui.ctx().request_repaint();
             }
-        } else {
+        } else if !asking {
             text(
                 ui.painter(),
                 pos2(left + 2.0, top + 91.0),
@@ -113,7 +115,7 @@ impl Surfaces {
             self.scope,
             &found,
         );
-        let searchable = self.all_apps || !query.is_empty();
+        let searchable = self.all_apps || !query.is_empty() || found.only;
         let searching = !found.only
             && self.scope.includes(Scope::Files)
             && data.file_search
@@ -144,7 +146,10 @@ impl Surfaces {
         match selected.and_then(item) {
             Some(MenuItem::Extra(row)) if keys.launch => asked.row = Some(row.clone()),
             Some(MenuItem::Entry(entry)) if keys.actions && query_present => {
-                asked.actions_of = Some(entry.clone());
+                asked.show = Some(search::Shows::Actions(entry.clone()));
+            }
+            Some(MenuItem::Recent(recent)) if keys.actions => {
+                asked.show = Some(search::Shows::Recent(recent.entry.clone()));
             }
             _ => {}
         }
@@ -246,8 +251,8 @@ impl Surfaces {
         }
         if let Some(row) = asked.row {
             action = self.perform(ui.ctx(), data, row.does);
-        } else if let Some(entry) = asked.actions_of {
-            self.show_actions(ui.ctx(), entry);
+        } else if let Some(view) = asked.show {
+            self.show_actions(ui.ctx(), view);
         }
         let action = finished.or(action);
         let footer = if launcher {

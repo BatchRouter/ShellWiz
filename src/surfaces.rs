@@ -49,7 +49,9 @@ use entries::{
 };
 mod moves;
 mod names;
+mod pins;
 mod search;
+pub(crate) use search::forget_recent;
 mod slide;
 use search::{Group, GroupLayout, MenuItem, menu_groups, move_selection};
 mod start;

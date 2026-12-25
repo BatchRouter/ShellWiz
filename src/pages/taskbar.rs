@@ -14,6 +14,8 @@ use wiz_ui::{
     settings::settings_card,
 };
 
+mod start;
+
 pub const PAGE: super::Page = super::Page {
     id: "taskbar",
     title: "Taskbar",
@@ -28,6 +30,8 @@ pub const PAGE: super::Page = super::Page {
         "Group windows",
         "Taskbar search",
         "Show pinned apps",
+        #[cfg(target_os = "linux")]
+        "Show recent apps and files",
         #[cfg(target_os = "linux")]
         "Processor meter",
         #[cfg(target_os = "linux")]
@@ -105,6 +109,8 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         });
         crate::mark::show(ui, "", "Taskbar search", answer.rect);
     });
+    #[cfg(target_os = "linux")]
+    start::recent(ui, look);
     settings_card(ui, "Pinned apps", None, |ui| {
         sketch::switch_row(ui, "Show pinned apps", look, Part::Pins, |look| {
             &mut look.show_pins

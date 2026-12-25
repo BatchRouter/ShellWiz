@@ -7,6 +7,9 @@ pub mod icon_theme;
 mod open_files;
 pub use open_files::open_files;
 use open_files::{launch_line, run_entry};
+#[path = "catalog/recent.rs"]
+mod recent;
+pub use recent::{installed, recent_files};
 #[path = "catalog/menu_extras.rs"]
 mod menu_extras;
 pub use menu_extras::{menu_extras, run_task};

@@ -106,6 +106,9 @@ options! {
         meter_memory: bool = false,
         meter_graphics: bool = false,
         meter_network: bool = false,
+        /// Apps installed lately and files used last, in Start. Off, nothing
+        /// of it is read or kept.
+        show_recent: bool = true,
     }
 }
 

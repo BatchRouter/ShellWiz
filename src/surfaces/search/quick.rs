@@ -96,24 +96,39 @@ pub(super) fn still_running(program: &Program) -> Vec<Extra> {
     ]
 }
 
+fn show_in_folder(entry: &Entry) -> Option<Extra> {
+    let folder = entry.path.parent().filter(|_| entry.path.is_absolute())?;
+    let place = Entry {
+        label: "Folder".into(),
+        path: folder.to_owned(),
+        kind: Kind::Folder,
+    };
+    Some(Extra::new(
+        Icon::Folder,
+        "Show in folder",
+        folder.display().to_string(),
+        Do::Action(Action::Launch(place)),
+    ))
+}
+
+/// What can be done with an entry under Recent.
+pub(super) fn recent_actions(entry: &Entry) -> Vec<Extra> {
+    let open = Do::Open(entry.clone());
+    let mut rows = vec![Extra::new(Icon::Forward, "Open", entry.label.clone(), open)];
+    // Where its launcher lies says nothing about an app.
+    if entry.kind != Kind::App {
+        rows.extend(show_in_folder(entry));
+    }
+    let does = Do::Forget(entry.path.clone());
+    rows.push(Extra::new(Icon::Close, "Remove from this list", "", does));
+    rows
+}
+
 /// What can be done with an app, file or folder.
 pub(super) fn actions(entry: &Entry, pinned: bool) -> Vec<Extra> {
     let open = Do::Open(entry.clone());
     let mut rows = vec![Extra::new(Icon::Forward, "Open", entry.label.clone(), open)];
-    let folder = entry.path.parent().filter(|_| entry.path.is_absolute());
-    if let Some(folder) = folder {
-        let place = Entry {
-            label: "Folder".into(),
-            path: folder.to_owned(),
-            kind: Kind::Folder,
-        };
-        rows.push(Extra::new(
-            Icon::Folder,
-            "Show in folder",
-            folder.display().to_string(),
-            Do::Action(Action::Launch(place)),
-        ));
-    }
+    rows.extend(show_in_folder(entry));
     let pin = if pinned {
         "Unpin from Start"
     } else {
@@ -151,6 +166,24 @@ mod tests {
             assert!(rows.iter().all(|row| row.needs_pick));
         }
         assert_eq!(ask_trash(1)[0].title, "Delete 1 thing for good");
+    }
+
+    #[test]
+    fn a_recent_app_has_no_folder_to_show() {
+        let titles = |kind| {
+            let entry = Entry {
+                label: "x".into(),
+                path: std::env::temp_dir().join("x"),
+                kind,
+            };
+            let rows = recent_actions(&entry).into_iter();
+            rows.map(|row| row.title).collect::<Vec<_>>()
+        };
+        assert_eq!(titles(Kind::App), ["Open", "Remove from this list"]);
+        assert_eq!(
+            titles(Kind::File),
+            ["Open", "Show in folder", "Remove from this list"]
+        );
     }
 
     #[test]

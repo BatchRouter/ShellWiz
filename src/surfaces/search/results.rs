@@ -16,6 +16,14 @@ pub(in crate::surfaces) fn results<'a>(
     } else {
         menu_groups(data, all, query, files_current, scope)
     };
+    if query.is_empty() && !found.recent.is_empty() {
+        let group = Group {
+            label: "Recent",
+            layout: GroupLayout::Places,
+            items: found.recent.iter().map(MenuItem::Recent).collect(),
+        };
+        groups.insert(1.min(groups.len()), group);
+    }
     if data.appearance.learn_from_use {
         put_first(&mut groups, query, &crate::learned::known(query));
     }
