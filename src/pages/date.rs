@@ -4,14 +4,29 @@ use crate::sketch::{self, Part};
 use eframe::egui::Ui;
 use wiz_ui::settings::settings_card;
 
+mod second;
+
 pub const PAGE: super::Page = super::Page {
     id: "clock",
     title: "Date & time",
-    words: "clock taskbar time zone timezone city format 12 24 hours date automatic internet ntp",
+    words: "clock taskbar time zone timezone city format 12 24 hours date automatic internet ntp seconds weekday week number second world",
     rows: if cfg!(target_os = "linux") {
-        &["Show date", "Set the time automatically"]
+        &[
+            "Show date",
+            "Show seconds",
+            "Show the weekday",
+            "Show the week number",
+            "Second clock",
+            "Set the time automatically",
+        ]
     } else {
-        &["Show date"]
+        &[
+            "Show date",
+            "Show seconds",
+            "Show the weekday",
+            "Show the week number",
+            "Second clock",
+        ]
     },
     show,
 };
@@ -28,6 +43,11 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
             sketch::switch_row(ui, "Show date", look, Part::Date, |look| {
                 &mut look.show_date
             });
+            crate::desktop::switch_row(ui, "Show seconds", &mut look.clock_seconds);
+            ui.add_enabled_ui(look.show_date, |ui| {
+                crate::desktop::switch_row(ui, "Show the weekday", &mut look.show_weekday);
+                crate::desktop::switch_row(ui, "Show the week number", &mut look.week_number);
+            });
             ui.horizontal_wrapped(|ui| {
                 wiz_ui::radio_value(ui, &mut shown.model.appearance.clock_12h, true, "12 hours");
                 wiz_ui::radio_value(ui, &mut shown.model.appearance.clock_12h, false, "24 hours");
@@ -41,6 +61,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
             }
         },
     );
+    second::card(ui, &mut shown.model.appearance.second_zone);
     #[cfg(target_os = "linux")]
     {
         shown.state::<super::date_time::DateTime>().show(ui);

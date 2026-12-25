@@ -27,7 +27,9 @@ mod actions;
 mod loading;
 use loading::{Event, default_pins, stored_defaults};
 mod options;
-pub use options::{Appearance, BarSize, Grouping, HideBar, Launcher, SearchStyle, StartMark};
+pub use options::{
+    Appearance, BarSize, BatteryText, Grouping, HideBar, Launcher, SearchStyle, StartMark,
+};
 mod preferences;
 use preferences::{DesktopSettings, PinEdit, PreferenceEdits, Preferences, StoredPin, config_path};
 
@@ -63,6 +65,12 @@ pub enum Action {
     Toggle,
     Dismiss,
     Launch(Entry),
+    /// Opens these files in an app.
+    #[cfg(target_os = "linux")]
+    OpenWith(Entry, Vec<PathBuf>),
+    /// Starts one of an app's own tasks.
+    #[cfg(target_os = "linux")]
+    AppTask(Entry, String),
     Copy(String),
     Pin(Entry),
     MovePin(usize, usize),

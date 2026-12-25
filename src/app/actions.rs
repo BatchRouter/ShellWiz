@@ -155,6 +155,24 @@ impl App {
                 self.panel(Panel::Closed);
                 self.work(ctx, move || open_entry(&entry));
             }
+            #[cfg(target_os = "linux")]
+            Action::OpenWith(entry, files) => {
+                self.panel(Panel::Closed);
+                // Here the sentence must be seen: the bar has no focus after a
+                // drop, so a background launch would only keep it in the list.
+                if let Err(message) = catalog::open_files(&entry, &files) {
+                    self.model.message(message);
+                    self.panel(Panel::Notifications);
+                }
+            }
+            #[cfg(target_os = "linux")]
+            Action::AppTask(entry, task) => {
+                self.panel(Panel::Closed);
+                if let Err(message) = catalog::run_task(&entry, &task) {
+                    self.model.message(message);
+                    self.panel(Panel::Notifications);
+                }
+            }
             Action::Copy(text) => {
                 self.panel(Panel::Closed);
                 ctx.copy_text(text);

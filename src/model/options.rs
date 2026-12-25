@@ -2,6 +2,7 @@
 //!
 //! A new option is one line in `options!`, with its type and what it is until
 //! somebody changes it.
+use crate::clock::Zone;
 use crate::surfaces::wheel::MiddleClick;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -90,6 +91,14 @@ options! {
         own_lock: bool = false,
         /// Search puts first what was chosen for a word before.
         learn_from_use: bool = true,
+        /// Seconds in the clock of the taskbar.
+        clock_seconds: bool = false,
+        show_weekday: bool = true,
+        week_number: bool = false,
+        /// A second clock beside the first one.
+        second_zone: Zone = Zone::NONE,
+        /// What the taskbar writes beside its battery.
+        battery_text: BatteryText = BatteryText::None,
     }
 }
 
@@ -108,6 +117,15 @@ pub enum StartMark {
     Tiles,
     Spark,
     Wiz,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum BatteryText {
+    #[default]
+    None,
+    Percent,
+    /// Until the battery is empty or full.
+    TimeLeft,
 }
 
 /// How high the taskbar is.
