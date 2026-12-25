@@ -2,7 +2,7 @@
 # app pulled out, all of it again with the keys alone, and after a restart.
 window_manager
 source "$T/raw_start_common.sh"
-picture() { "$XT" still shot "$T/folders-$1.png"; }
+picture() { "$XT" still 1.5 shot "$T/folders-$1.png"; }
 away() { "$XT" move 1430 300 sleep .3; }
 # The middle of the first pinned tiles.
 one=482 two=575 three=668 row=388

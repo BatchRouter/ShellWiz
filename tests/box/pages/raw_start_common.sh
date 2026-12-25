@@ -11,5 +11,5 @@ for name in Atlas Brush Chart Dial Easel; do
 done
 saved=$XDG_CONFIG_HOME/ShellWiz/desktop.json
 echo "{\"pins\":[${pins%,}]}" >"$saved"
-open() { "$XT" key Super_L sleep .9 still; }
+open() { "$XT" key Super_L sleep .9 still 1.5; }
 close() { "$XT" key Escape sleep .3 key Escape sleep .3 key Escape sleep .6; }

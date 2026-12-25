@@ -2,7 +2,7 @@
 # and the switch for recent apps and files.
 window_manager
 source "$T/raw_start_common.sh"
-picture() { "$XT" still shot "$T/sizes-$1.png"; }
+picture() { "$XT" still 1.5 shot "$T/sizes-$1.png"; }
 away() { "$XT" move 1430 300 sleep .3; }
 with() {
     [ -n "${app-}" ] && { kill $app; wait $app 2>/dev/null; }

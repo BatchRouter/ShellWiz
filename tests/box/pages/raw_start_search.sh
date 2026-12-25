@@ -2,7 +2,7 @@
 # keys, and the list on the settings page that takes each back.
 window_manager
 source "$T/raw_start_common.sh"
-picture() { "$XT" still shot "$T/search-$1.png"; }
+picture() { "$XT" still 1.5 shot "$T/search-$1.png"; }
 mkdir -p "$T/bin" "$HOME/foo/old"
 for file in foo/notes-one.txt foo/old/notes-old.txt foobar/notes-two.txt; do
     echo note >"$HOME/$file"

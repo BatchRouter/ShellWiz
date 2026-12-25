@@ -2,7 +2,7 @@
 # list, and switched off.
 window_manager
 source "$T/raw_start_common.sh"
-picture() { "$XT" move 1430 300 still shot "$T/lists-$1.png"; }
+picture() { "$XT" move 1430 300 still 1.5 shot "$T/lists-$1.png"; }
 echo trip >"$HOME/Documents/Trips/plan.txt"
 echo sum >"$HOME/Documents/budget.ods"
 used() {
