@@ -28,6 +28,8 @@ mod previews;
 pub(crate) use previews::Previews;
 mod app_menu;
 #[cfg(target_os = "linux")]
+pub(crate) mod drop_files;
+#[cfg(target_os = "linux")]
 pub(crate) mod switcher;
 #[cfg(target_os = "linux")]
 pub(crate) mod window_menu;

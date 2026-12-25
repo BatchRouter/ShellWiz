@@ -1,7 +1,8 @@
 //! Network, sound and battery state, read away from the screen.
 use super::*;
+/// How far the network reaches.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum Network {
+pub(crate) enum Reach {
     Online,
     Local,
     Limited,
@@ -10,8 +11,8 @@ pub(super) enum Network {
     Unknown,
 }
 
-impl Network {
-    pub(super) fn label(self) -> &'static str {
+impl Reach {
+    fn label(self) -> &'static str {
         match self {
             Self::Online => "Internet connected",
             Self::Local => "Local network only",
@@ -19,6 +20,49 @@ impl Network {
             Self::Offline => "Offline",
             Self::Unknown => "Status unavailable",
         }
+    }
+}
+
+/// What the connection goes over, where the system tells.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Link {
+    #[default]
+    Other,
+    // Windows says only how far its network reaches.
+    #[cfg_attr(windows, allow(dead_code))]
+    Cable,
+    /// Signal from one to three arcs.
+    #[cfg_attr(windows, allow(dead_code))]
+    Wifi(u8),
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Network {
+    pub(crate) reach: Reach,
+    pub(crate) link: Link,
+    pub(crate) vpn: bool,
+}
+
+impl From<Reach> for Network {
+    fn from(reach: Reach) -> Self {
+        Self {
+            reach,
+            ..Self::default()
+        }
+    }
+}
+
+impl Network {
+    pub(crate) fn label(self) -> String {
+        let link = match self.link {
+            Link::Other => "",
+            Link::Cable => "Cable, ",
+            Link::Wifi(1) => "Wi-Fi with a weak signal, ",
+            Link::Wifi(2) => "Wi-Fi with a fair signal, ",
+            Link::Wifi(_) => "Wi-Fi with a good signal, ",
+        };
+        let vpn = if self.vpn { ", VPN on" } else { "" };
+        format!("{link}{}{vpn}", self.reach.label())
     }
 }
 
@@ -40,9 +84,25 @@ pub(super) enum BatteryPower {
 pub(super) struct Battery {
     pub(super) percent: Option<u8>,
     pub(super) power: BatteryPower,
+    /// Until empty, or until full while it charges.
+    pub(super) minutes: Option<u32>,
 }
 
 impl Battery {
+    /// One short text for all batteries together.
+    pub(super) fn text(self, wanted: BatteryText) -> Option<String> {
+        let percent = || self.percent.map(|percent| format!("{percent}%"));
+        match wanted {
+            BatteryText::None => None,
+            BatteryText::Percent => percent(),
+            // A full battery, or one just unplugged, has no time.
+            BatteryText::TimeLeft => self
+                .minutes
+                .map(|minutes| format!("{}:{:02}", minutes / 60, minutes % 60))
+                .or_else(percent),
+        }
+    }
+
     pub(super) fn detail(self) -> String {
         let level = self.percent.map_or_else(
             || "Level unavailable".to_owned(),

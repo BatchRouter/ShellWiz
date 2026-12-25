@@ -408,6 +408,8 @@ impl App {
         let mut moving = (popup, None);
         if !self.mode.background() {
             let mut strip = region(ui, bar, "taskbar");
+            #[cfg(target_os = "linux")]
+            crate::surfaces::drop_files::seen(&ctx, || self.host.pointer(ctx.pixels_per_point()));
             self.tray
                 .set_live_volume_wheel(self.mode.overlay() && !self.verify && !self.capture);
             action = self

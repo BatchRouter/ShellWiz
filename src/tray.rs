@@ -14,6 +14,7 @@ use wiz_ui::{
 
 use crate::{
     Action,
+    model::BatteryText,
     panels::{battery::Battery as Batteries, players::Players, tiles::Tiles},
 };
 
@@ -27,16 +28,22 @@ const AMBER: Color32 = Color32::from_rgb(242, 194, 123);
 pub const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const VOLUME_FEEDBACK_SECONDS: f64 = 1.0;
 const VOLUME_WHEEL_STEP: i32 = 2;
+/// The room of one sign where there are three.
+pub(crate) const SIGN: f32 = 88.0 / 3.0;
+const TEXT_SIZE: f32 = 11.5;
 
 mod calendar;
 use calendar::Date;
 #[cfg(any(test, target_os = "linux"))]
 pub use calendar::Month;
 mod glyphs;
-use glyphs::{battery_icon, chevron, network_icon, speaker_icon};
+use glyphs::{battery_icon, chevron, speaker_icon};
+mod network_glyph;
+use network_glyph::network_icon;
 mod quick;
 mod status;
-use status::{Audio, AudioChanges, Battery, BatteryPower, Network, StatusWorker};
+use status::{Audio, AudioChanges, Battery, BatteryPower, StatusWorker};
+pub(crate) use status::{Link, Network, Reach};
 
 #[derive(Default)]
 pub struct Tray {
@@ -48,6 +55,7 @@ pub struct Tray {
     tiles: Tiles,
     players: Players,
     batteries: Batteries,
+    battery_text: BatteryText,
     /// How high the quick panel was drawn last.
     quick_content: f32,
 }
@@ -67,12 +75,18 @@ impl Tray {
             worker.set_mute(!audio.muted);
         }
     }
-    pub fn indicator_width(&mut self, ctx: &Context) -> f32 {
-        if self.worker(ctx).snapshot().battery.is_some() {
-            88.0
-        } else {
-            64.0
-        }
+    pub fn indicator_width(&mut self, ctx: &Context, battery_text: BatteryText) -> f32 {
+        self.battery_text = battery_text;
+        let Some(battery) = self.worker(ctx).snapshot().battery else {
+            return 64.0;
+        };
+        let words = battery.text(battery_text).map_or(0.0, |words| {
+            let font = fonts::font(ctx, TEXT_SIZE, fonts::LABEL);
+            let color = colors().text;
+            let galley = ctx.fonts_mut(|fonts| fonts.layout_no_wrap(words, font, color));
+            galley.size().x.ceil() + 4.0
+        });
+        88.0 + words
     }
 
     pub fn indicators(&mut self, ui: &mut Ui, rect: Rect) -> String {
@@ -81,8 +95,13 @@ impl Tray {
         let mut status = self.worker(ui.ctx()).snapshot();
         let center = rect.center();
         let count = if status.battery.is_some() { 3.0 } else { 2.0 };
-        let pitch = rect.width() / count;
-        let first = center - vec2(pitch * (count - 1.0) * 0.5, 0.0);
+        // Text beside the battery widens only the room of the battery.
+        let pitch = if count > 2.0 {
+            SIGN
+        } else {
+            rect.width() / 2.0
+        };
+        let first = pos2(rect.left() + pitch * 0.5, center.y);
         let speaker = first + vec2(pitch, 0.0);
         let speaker_hit =
             Rect::from_center_size(speaker, vec2(pitch.min(20.0), 24.0)).intersect(rect);
@@ -120,7 +139,19 @@ impl Tray {
             speaker_icon(ui.painter(), speaker, 18.0, status.audio);
         }
         if let Some(battery) = status.battery {
-            battery_icon(ui.painter(), first + vec2(2.0 * pitch, 0.0), 18.0, battery);
+            let place = first + vec2(2.0 * pitch, 0.0);
+            battery_icon(ui.painter(), place, 18.0, battery);
+            if let Some(words) = battery.text(self.battery_text) {
+                text(
+                    ui.painter(),
+                    place + vec2(13.0, 0.0),
+                    Align2::LEFT_CENTER,
+                    words,
+                    TEXT_SIZE,
+                    fonts::LABEL,
+                    colors().text,
+                );
+            }
         }
         let mut hint = status.hover_label();
         if self.live_volume_wheel && status.audio.is_some() {

@@ -3,6 +3,13 @@
 pub mod desktop_entry;
 #[path = "icon_theme.rs"]
 pub mod icon_theme;
+#[path = "catalog/open_files.rs"]
+mod open_files;
+pub use open_files::open_files;
+use open_files::{launch_line, run_entry};
+#[path = "catalog/menu_extras.rs"]
+mod menu_extras;
+pub use menu_extras::{menu_extras, run_task};
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -340,34 +347,7 @@ pub fn launch(entry: &Entry) -> Result<(), String> {
         )
     })?;
     let line = launch_line(&desktop, &env.path)?;
-    let mut command = Command::new(&line[0]);
-    command.args(&line[1..]);
-    if let Some(folder) = [Some(PathBuf::from(&desktop.working_dir)), home()]
-        .into_iter()
-        .flatten()
-        .find(|folder| folder.is_absolute() && folder.is_dir())
-    {
-        command.current_dir(folder);
-    }
-    start(command, &entry.label).map(drop)
-}
-
-/// The full program path and arguments, inside a terminal when the app needs one.
-fn launch_line(desktop: &DesktopEntry, path: &[PathBuf]) -> Result<Vec<String>, String> {
-    let name = &desktop.name;
-    let mut line = desktop_entry::command_line(desktop)?;
-    let program = find_program(&line[0], path).ok_or_else(|| {
-        let missing = line[0].rsplit('/').next().unwrap_or_default();
-        format!("{name} could not start. The program “{missing}” is not installed.")
-    })?;
-    line[0] = program.to_string_lossy().into_owned();
-    if desktop.terminal {
-        let mut terminal = terminal(path)
-            .ok_or_else(|| format!("{name} needs a terminal, and none was found."))?;
-        terminal.append(&mut line);
-        line = terminal;
-    }
-    Ok(line)
+    run_entry(&desktop, line, &entry.label)
 }
 
 /// Where Cinnamon and its relatives keep the terminal that was chosen.

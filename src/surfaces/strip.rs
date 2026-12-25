@@ -247,6 +247,10 @@ pub(super) fn bar_app(
     if moves.drag.moving() {
         return None;
     }
+    #[cfg(target_os = "linux")]
+    if let Some(action) = drop_files::on(ui, rect, app, data) {
+        return Some(action);
+    }
     if data.appearance.scroll_windows && response.hovered() && !app.windows.is_empty() {
         let turned = ui.input(wheel::turned);
         // The row of apps must not scroll along.

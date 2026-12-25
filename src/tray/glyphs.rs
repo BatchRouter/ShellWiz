@@ -1,4 +1,4 @@
-//! The network, speaker and battery pictures.
+//! The speaker and battery pictures.
 use super::*;
 pub(super) fn chevron(painter: &Painter, center: Pos2, direction: f32) {
     painter.add(Shape::line(
@@ -9,46 +9,6 @@ pub(super) fn chevron(painter: &Painter, center: Pos2, direction: f32) {
         ],
         Stroke::new(1.6_f32, colors().text),
     ));
-}
-
-pub(super) fn network_icon(painter: &Painter, center: Pos2, size: f32, state: Network) {
-    let scale = size / 20.0;
-    let point = |x, y| center + vec2(x, y) * scale;
-    let color = match state {
-        Network::Online => colors().accent,
-        Network::Local | Network::Limited => colors().accent,
-        Network::Offline | Network::Unknown => colors().muted,
-    };
-    let stroke = Stroke::new(1.45 * scale, color);
-    painter.circle_stroke(center, 7.8 * scale, stroke);
-    if state == Network::Unknown {
-        unknown_mark(painter, center, scale * 0.95, color);
-        return;
-    }
-    let inner = Stroke::new(1.1 * scale, color);
-    painter.line_segment([point(-7.5, 0.0), point(7.5, 0.0)], inner);
-    for direction in [-1.0, 1.0] {
-        painter.add(Shape::line(
-            vec![
-                point(0.0, -7.7),
-                point(direction * 2.3, -5.7),
-                point(direction * 3.2, -3.1),
-                point(direction * 3.5, 0.0),
-                point(direction * 3.2, 3.1),
-                point(direction * 2.3, 5.7),
-                point(0.0, 7.7),
-            ],
-            inner,
-        ));
-    }
-    if state == Network::Offline {
-        painter.line_segment(
-            [point(-8.4, 8.4), point(8.4, -8.4)],
-            Stroke::new(1.8 * scale, colors().muted),
-        );
-    } else if matches!(state, Network::Local | Network::Limited) {
-        painter.circle_filled(point(6.5, 6.1), 2.0 * scale, AMBER);
-    }
 }
 
 pub(super) fn speaker_icon(painter: &Painter, center: Pos2, size: f32, audio: Option<Audio>) {
@@ -104,7 +64,7 @@ pub(super) fn speaker_icon(painter: &Painter, center: Pos2, size: f32, audio: Op
     }
 }
 
-fn unknown_mark(painter: &Painter, center: Pos2, scale: f32, color: Color32) {
+pub(super) fn unknown_mark(painter: &Painter, center: Pos2, scale: f32, color: Color32) {
     let point = |x, y| center + vec2(x, y) * scale;
     painter.add(Shape::line(
         vec![

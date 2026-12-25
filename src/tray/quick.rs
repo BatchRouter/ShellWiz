@@ -231,6 +231,7 @@ fn badge(ui: &mut Ui, batteries: &mut Batteries, own: Option<Battery>, right: f3
     let shown = own.unwrap_or(Battery {
         percent: None,
         power: BatteryPower::Unknown,
+        minutes: None,
     });
     battery_icon(
         ui.painter(),
