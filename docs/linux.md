@@ -63,6 +63,10 @@ Start and the search inside Settings find pages and single options, such as "nig
 
 With nothing typed, Start shows the pinned apps and, below them, apps of the last seven days and the files used last. This can be switched off, and the list stays without files when the system keeps none. Dropping one pinned app on the middle of another makes a folder, and the right-click menu does the same with the keyboard. A right click on a result can keep it at the top or leave its folder out; both are listed with a way back under **Settings → Privacy**. Start can be compact, normal or cover the screen, chosen on the **Taskbar** page.
 
+Each display has its own taskbar, which shows all windows or only those of its display. In the session with its own window manager, resting the pointer on a window's preview shows only that window. Both are chosen on the **Taskbar** page.
+
+Left of the tray, a sign shows while a USB drive or memory card is connected, to open it or remove it safely, and while the microphone, camera or screen is in use, with the app's name and a button that mutes the microphone. Sharing of the screen is only seen where it goes through the sound and video service, and cannot be stopped from here. The sign needs `pw-dump`, which tells about changes by itself, so nothing is asked again and again. The calendar of the taskbar can show week numbers by the rules of the region and the clocks of up to four cities from the world clock. These choices are on the **Taskbar** and **Date & time** pages.
+
 **App permissions** reads and changes the permission store of the desktop portals, and limits Flatpak apps with `flatpak override --user`. A guide with a few choices opens on the first start and again from **About this PC**; debug builds only open it by themselves with `SHELLWIZ_FIRST_START` set. **Network** shows the data used per network for 60 days, counted once a minute from the kernel's counters and saved every ten minutes in `data-used.json` in the settings folder. Turning the count off deletes the file.
 
 **More tools** still opens the system's own window for app sources, drivers, disks, restoring a snapshot and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
@@ -164,7 +168,7 @@ How the parts fit:
 - **Always open like this** in the menu of a window or of an app in the taskbar keeps its place, size, display, workspace and look for the next time the app opens. **Forget how it opens** takes that back.
 - **Save the open windows as a set** in search, or **Settings → Windows & workspaces**, keeps which windows are open and where. Choosing the set in search moves the windows that are open and starts the apps that are not. Workspaces are kept on every Linux desktop that has them. See-through windows and staying on top are kept only with our own window manager.
 - A question or a dialog opens over the window it belongs to.
-- A change that could leave you without a picture, a network or a way to point and type asks **Keep this change?** and comes back after 15 seconds without an answer. Closing Settings does not keep it.
+- A change that could leave you without a picture, a way to point and type, or the old addresses asks **Keep this change?** and comes back after 15 seconds without an answer. Closing Settings does not keep it. From another computer, turning off Wi-Fi or turning on the firewall asks too.
 - Shortcuts come from **Settings → Shortcuts**. The shell reads them and tells the window manager, which hands every press back. Special keys for volume, brightness and music work without being chosen, and a small bar shows what they changed. While the screen is locked, only those keys and the power button work. The power button asks first, unless **Settings → Power & sleep** says otherwise.
 - `wiz-windows --window 1280x800` runs it in a window, for trying a change.
 - Other shells and tools can use the usual protocols for window lists and screenshots.

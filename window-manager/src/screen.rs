@@ -183,6 +183,7 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
         state.update_list();
         state.update_displays();
         state.update_link();
+        state.update_peek();
         state.update_idle();
         let everywhere = std::mem::take(&mut state.dirty);
         let mut drawn = Vec::new();
@@ -365,8 +366,9 @@ impl State {
         let background = if dark { BLACK } else { background() };
         let now = Instant::now();
         self.closing.retain(|closing| closing.moves(now));
-        let moving =
-            !self.closing.is_empty() || self.windows.iter().any(|managed| managed.goes_on(now));
+        let moving = !self.closing.is_empty()
+            || self.peek.is_some_and(|peek| peek.fades(now))
+            || self.windows.iter().any(|managed| managed.goes_on(now));
         let Self {
             screen, monitors, ..
         } = self;
@@ -443,7 +445,8 @@ impl State {
     ) -> Result<Vec<Elements>, Box<dyn std::error::Error>> {
         let full = self.full_window(index).is_some();
         let now = Instant::now();
-        let order = self.drawn_order(index, now);
+        let order = self.peeked_order(index, self.drawn_order(index, now));
+        let peek = self.peek;
         let Self {
             screen,
             windows,
@@ -552,12 +555,19 @@ impl State {
                 }
             }
             let managed = &mut windows[place];
-            let (shown, moving) = managed.shown(now);
-            if moving {
+            let (mut shown, moving) = managed.shown(now);
+            let peeked = peek.is_some_and(|peek| peek.shows(managed.id));
+            let faint = peek
+                .filter(|_| managed.role == Role::App)
+                .map_or(1.0, |peek| peek.faint(managed.id, now));
+            if moving && !peeked {
+                shown.solid *= faint;
                 all.extend(moving_window(renderer, managed, shown, here.loc, scale)?);
             } else {
-                managed.motion = None;
-                let (at, solid) = (managed.area.loc - here.loc, managed.solid);
+                if !moving {
+                    managed.motion = None;
+                }
+                let (at, solid) = (managed.area.loc - here.loc, managed.solid * faint);
                 all.extend(parts(whole_window(renderer, managed, at, scale, solid)?));
             }
             if let Some(hint) = hint.filter(|_| below == Some(&managed.window)) {

@@ -12,6 +12,16 @@ mod view;
 #[path = "disks/words.rs"]
 mod words;
 
+/// What the tray's list of drives uses as well.
+pub(crate) mod shared {
+    pub use super::native::{open, read, run, watch};
+    pub use super::protect::{Why, identity, protection};
+    #[cfg(test)]
+    pub use super::types::Drive;
+    pub use super::types::{Block, Content, Disks, Kind, What};
+    pub use super::words::size;
+}
+
 use crate::center::{self, Job};
 use eframe::egui::Ui;
 use erase::{Answer, Erase};
@@ -128,7 +138,7 @@ impl Page {
     fn update(&mut self, ui: &Ui) {
         let ctx = ui.ctx().clone();
         let viewport = ctx.viewport_id();
-        native::watch(move || ctx.request_repaint_of(viewport));
+        native::watch("page", move || ctx.request_repaint_of(viewport));
         if let Some(result) = self.change.finished() {
             self.failed = result.err().map(|error| (self.doing.0.clone(), error));
             // An answer from before the change would show the old state.

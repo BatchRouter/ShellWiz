@@ -20,7 +20,7 @@ mod color;
 mod date;
 mod desktop;
 #[cfg(target_os = "linux")]
-mod disks;
+pub(crate) mod disks;
 mod display;
 #[cfg(target_os = "linux")]
 mod docks;
@@ -52,7 +52,7 @@ mod network;
 #[cfg(target_os = "linux")]
 mod notifications;
 #[cfg(target_os = "linux")]
-mod permissions;
+pub(crate) mod permissions;
 mod power;
 #[cfg(target_os = "linux")]
 mod printers;
@@ -60,7 +60,6 @@ mod printers;
 mod privacy;
 mod shell;
 mod shortcuts;
-mod slide;
 mod sound;
 mod storage;
 #[cfg(target_os = "linux")]
@@ -311,8 +310,8 @@ impl States {
 
 /// Draws a page.
 pub fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
-    if let Some(place) = ALL.iter().position(|page| page.id == shown.id) {
-        slide::show(ui, place, |ui| (ALL[place].show)(ui, shown));
+    if let Some(page) = ALL.iter().find(|page| page.id == shown.id) {
+        (page.show)(ui, shown);
     }
     #[cfg(target_os = "linux")]
     keep::show(ui);

@@ -29,6 +29,8 @@ impl Surfaces {
         self.hovered_group = None;
         crate::bar_size::choose(data.appearance.bar_size);
         let measures = data.appearance.bar_size.measures();
+        #[cfg(target_os = "linux")]
+        crate::bars::follow_windows(data.appearance.bar_own_windows);
         let apps = bar_apps(data);
         let asked = self.asked_by_number(ui.ctx(), &apps, data.active);
         let (surface, gone) = self.slid(ui, data);
@@ -62,8 +64,12 @@ impl Surfaces {
         };
         let (tray_icons, tray_asked) = self.shelf.begin(ui, around);
         let meters = self.meters.begin(ui.ctx(), &data.appearance);
+        #[cfg(target_os = "linux")]
+        let signs = crate::tray::signs::width(ui.ctx(), &data.appearance);
+        #[cfg(not(target_os = "linux"))]
+        let signs = 0.0;
         let painter = ui.painter();
-        let row_right = right.shortcuts.left() - 8.0 - tray_icons - meters;
+        let row_right = right.shortcuts.left() - 8.0 - tray_icons - meters - signs;
         let room = taskbar_layout_for(surface, row_right, data.appearance, f32::MAX);
         let (mut buttons, widths) = names::buttons(
             &apps,
@@ -157,7 +163,14 @@ impl Surfaces {
         }
         action = asked.or(moved).or(tray_asked).or(action);
         self.shelf.show(ui, around);
-        let meters_right = right.shortcuts.left() - 4.0 - tray_icons;
+        #[cfg(target_os = "linux")]
+        {
+            let end = right.shortcuts.left() - 4.0 - tray_icons;
+            let y = right.shortcuts.center().y;
+            let open = data.panel == Panel::Signs;
+            action = crate::tray::signs::show(ui, &data.appearance, end, y, open).or(action);
+        }
+        let meters_right = right.shortcuts.left() - 4.0 - tray_icons - signs;
         if self
             .meters
             .show(ui, meters_right, right.shortcuts.center().y)

@@ -34,12 +34,14 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | H-05 | Done. Smithay, for the reasons in [linux.md](linux.md#wayland-and-our-own-window-manager) |
 | H-06 | Works in the test box and on a small virtual computer. Not yet used as a real session |
 | H-10 | Partly. One command compares the bars. It does not run on every change yet |
+| H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
 | M-04 | Done. A settings page comes in from the side it is on in the list. The case `page_motion` films it |
 | M-05 | Done for "More options" and the questions on settings pages |
-| C-19 | Partly. Displays in our own window manager, Wi-Fi, airplane mode, addresses, firewall, proxy, touchpad, main button and the layout in use come back after 15 seconds. Disconnecting from the list of nearby networks does not ask yet |
+| C-19 | Done on Linux. Displays in our own window manager, addresses, touchpad, main button and the layout in use come back after 15 seconds. Wi-Fi, airplane mode and the firewall only do so for someone who uses the computer from another one, because anyone else can switch them back. Not tried with real displays or from another computer |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
+| M-10 | Done on Linux with made-up apps. Swiping was tried with the mouse, not with a finger |
 | M-12 | Done |
 | M-13 | Done on Linux. Filmed with and without animations and with 100 icons |
 | M-14 | Done in our own window manager, for volume, brightness, the microphone, Caps Lock, Num Lock and the layout. Other desktops show their own bar |
@@ -64,7 +66,10 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | Q-03 | Done on Linux |
 | Q-04 | Done on Linux: groups by app, actions and replies also from the list |
 | Q-05 | Done on Linux |
+| Q-07 | Done on Linux. Windows counts weeks the ISO way, and the number in the taskbar still does too |
 | Q-08 | Partly. Batteries, time left and the power mode are there. What uses the most is missing |
+| Q-09 | Done on Linux with a made-up disk service. Not tried on real drives |
+| Q-10 | Partly. Signs, names and muting work with a made-up sound service. Sharing of the screen cannot be stopped, and nothing was tried on a real one |
 | S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
 | S-15 | Done. Linux is tested in the box, and Windows with pictures of the built program |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |
@@ -102,6 +107,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
 | L-02 | Done in our own window manager with a made-up player and made-up apps. The text of a message is hidden until it is allowed |
 | L-03 | Built, and tested on a small virtual computer. The package of LoginWiz sets it up and brings back the old screen when ours fails. Off until someone outside has reviewed it |
+| T-07 | Done in our own session: the other windows fade while the pointer rests on a preview. Other window managers do not let us fade them |
+| T-12 | Done on Linux, with the choice of windows for each bar. Two displays were only tried as two halves of one X11 screen. Windows has a bar on each display, without the choice |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |

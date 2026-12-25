@@ -102,6 +102,14 @@ options! {
         lock_notes: LockNotes = LockNotes::Apps,
         /// Search puts first what was chosen for a word before.
         learn_from_use: bool = true,
+        /// A tray sign while a drive can be removed.
+        drive_sign: bool = true,
+        /// A tray sign while the microphone, camera or screen is in use.
+        use_sign: bool = true,
+        /// Week numbers in the calendar of the taskbar.
+        calendar_weeks: bool = false,
+        /// The clocks of other cities below the calendar.
+        calendar_cities: bool = false,
         /// Seconds in the clock of the taskbar.
         clock_seconds: bool = false,
         show_weekday: bool = true,
@@ -129,6 +137,10 @@ options! {
         icon_sort: IconSort = IconSort::ByHand,
         /// Files of one kind share one desktop icon.
         icon_stacks: bool = false,
+        /// Resting on a preview shows only that window.
+        peek: bool = true,
+        /// A taskbar shows only the windows of its own display.
+        bar_own_windows: bool = false,
     }
 }
 

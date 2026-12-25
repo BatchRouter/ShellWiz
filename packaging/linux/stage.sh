@@ -22,6 +22,22 @@ install -Dm644 "$here/shellwiz.session" "$share/cinnamon-session/sessions/shellw
 for icon in shellwiz shellwiz-files; do
     install -Dm644 "$here/$icon.png" "$share/icons/hicolor/256x256/apps/$icon.png"
 done
+project=$here/../..
 for text in LICENSE NOTICE; do
-    install -Dm644 "$here/../../$text" "$share/doc/shellwiz/$text"
+    install -Dm644 "$project/$text" "$share/doc/shellwiz/$text"
 done
+for text in "$project"/notices/*.txt; do
+    install -Dm644 "$text" "$share/doc/shellwiz/notices/${text##*/}"
+done
+# The name, version, license and source of everything inside the programs.
+# Folders of this computer and marks for repeated lines are left out.
+parts() {
+    (cd "$1" && shift && cargo tree "$@" --locked --prefix none --edges normal --format '{p}  {l}  {r}') |
+        sed -E -e 's/ \(\*\)$//; s/^([^ ]+) v([^ ]+)( \([^)]*\))*/\1 \2/; /^$/d' \
+            -e 's/^([^ ]+ [^ ]+)    /\1  license file in its source  /'
+}
+{
+    parts "$project"
+    if [ -n "$windows" ]; then parts "$project/window-manager"; fi
+    if [ -n "$login" ]; then parts "$login" --package wiz-lock; fi
+} | LC_ALL=C sort -u > "$share/doc/shellwiz/notices/dependency-versions.txt"

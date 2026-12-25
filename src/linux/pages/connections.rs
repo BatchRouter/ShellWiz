@@ -449,11 +449,10 @@ pub fn changing() -> Result<Nm, String> {
     control::asking_bus().map(Nm).map_err(said)
 }
 
-/// The desktop's airplane switch, if its service is running.
-/// Turns Wi-Fi on or off, and asks about turning it off.
+/// Turns Wi-Fi on or off. Someone at another computer may be cut off by it.
 pub fn switch_wifi(on: bool) -> Result<(), String> {
     changing()?.set_wifi(on)?;
-    if !on {
+    if !on && keep::remote() {
         keep::start(Undo::new(
             "wifi",
             "Wi-Fi could not be turned on again.",
@@ -466,7 +465,7 @@ pub fn switch_wifi(on: bool) -> Result<(), String> {
 /// The same for airplane mode, which turns Wi-Fi off.
 pub fn switch_airplane(on: bool) -> Result<(), String> {
     set_airplane(on)?;
-    if on {
+    if on && keep::remote() {
         keep::start(Undo::new(
             "airplane mode",
             "Airplane mode could not be turned off again.",
@@ -523,6 +522,7 @@ pub fn use_now(profile: &str, device: &str, before: Option<Addresses>) -> Result
     result
 }
 
+/// The desktop's airplane switch, if its service is running.
 fn desktop_airplane() -> Option<(Airplane, &'static str, &'static str)> {
     let bus = control::session_bus().ok()?;
     RFKILL.iter().find_map(|&(service, object)| {

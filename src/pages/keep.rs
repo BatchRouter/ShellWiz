@@ -4,7 +4,7 @@
 use eframe::egui::{self, Id, Ui};
 use std::{
     sync::{
-        Mutex, MutexGuard,
+        Mutex, MutexGuard, OnceLock,
         atomic::{AtomicU64, Ordering},
     },
     thread,
@@ -112,6 +112,26 @@ static UNDONE: AtomicU64 = AtomicU64::new(0);
 
 fn waiting() -> MutexGuard<'static, Waiting> {
     WAITING.lock().unwrap_or_else(|held| held.into_inner())
+}
+
+/// Whether the person uses this computer from another one. A change of the
+/// network can then cut them off, and nobody is here to take it back.
+pub fn remote() -> bool {
+    static REMOTE: OnceLock<bool> = OnceLock::new();
+    *REMOTE.get_or_init(|| {
+        std::env::var_os("SSH_CONNECTION").is_some()
+            || crate::control::system_bus()
+                .and_then(|bus| {
+                    zbus::blocking::Proxy::new(
+                        &bus,
+                        "org.freedesktop.login1",
+                        "/org/freedesktop/login1/session/auto",
+                        "org.freedesktop.login1.Session",
+                    )?
+                    .get_property("Remote")
+                })
+                .unwrap_or(false)
+    })
 }
 
 /// Call after a risky change that worked.
