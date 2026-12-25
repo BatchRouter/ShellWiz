@@ -34,19 +34,19 @@ on() {
     printf '{"appearance":{"meter_processor":%s,"meter_memory":%s,"meter_graphics":%s,"meter_network":%s}}' \
         $1 $1 $1 $1 >"$XDG_CONFIG_HOME/ShellWiz/desktop.json"
 }
-for round in 1; do
-    for state in false true; do
-        on $state
-        desktop
-        app=$!
-        "$XT" move 700 300 sleep 35 still
-        echo "meters $state, round $round:"; spent
-        [ $state = true ] && "$XT" still shot "$T/meters-1-on.png"
-        kill $app; wait $app 2>/dev/null
-    done
+for state in false true; do
+    on $state
+    desktop
+    app=$!
+    "$XT" move 700 300 sleep 35 still
+    echo "meters $state:"; spent
+    [ $state = true ] && "$XT" still shot "$T/meters-1-on.png"
+    kill $app; wait $app 2>/dev/null
 done
+on true
 desktop
-app=$!
-"$XT" move ${METER:-1070} 875 sleep 2 still shot "$T/meters-2-tooltip.png"
-"$BIN" --settings taskbar; "$XT" sleep 3 still shot "$T/meters-3-settings.png"
+"$XT" sleep 8 move ${METER:-1093} 875 sleep 3 shot "$T/meters-2-tooltip.png"
+"$BIN" --settings taskbar
+"$XT" sleep 4 move 720 450 wheel 12 sleep 2 still shot "$T/meters-3-settings.png"
+"$XT" wheel 6 sleep 1 still shot "$T/meters-4-settings.png"
 grep -i panic "$T/shell.log"
