@@ -13,6 +13,7 @@ use wiz_ui::{
 use crate::{
     Action, View,
     art::start_mark,
+    bar_edge::Dock,
     catalog::{Entry, Kind},
     commands::Command,
     model::{Appearance, Launcher, Panel, SearchStyle},
@@ -37,6 +38,8 @@ pub(crate) mod switcher;
 pub(crate) mod window_menu;
 pub(crate) use app_menu::AppMenu;
 mod bar;
+mod bar_layout;
+mod column;
 mod draw;
 use draw::{
     at, clipped_text, control, control_with_sense, focus_ring, hover, icon, icon_control,
@@ -90,6 +93,8 @@ pub struct Surfaces {
     folder: Option<std::path::PathBuf>,
     /// Whether the taskbar is off the screen.
     hider: crate::bar_hide::Hider,
+    /// How long a floating taskbar was drawn last. Zero before the first time.
+    length: f32,
     /// What the launcher needs for all it shows. It stays between openings.
     pub launcher_height: f32,
     /// The tray icons that are on the bar.
@@ -111,6 +116,7 @@ impl Default for Surfaces {
             work: Default::default(),
             folder: None,
             hider: Default::default(),
+            length: 0.0,
             launcher_height: 420.0,
             shelf: Default::default(),
             meters: Default::default(),
@@ -123,10 +129,21 @@ impl Surfaces {
         *self = Self {
             launcher_height: self.launcher_height,
             hider: std::mem::take(&mut self.hider),
+            length: self.length,
             shelf: std::mem::take(&mut self.shelf),
             meters: std::mem::take(&mut self.meters),
             ..Self::default()
         };
+    }
+
+    /// Where the taskbar is on `screen`.
+    pub fn bar_rect(&self, screen: Rect, dock: Dock) -> Rect {
+        let length = if self.length > 0.0 {
+            self.length
+        } else {
+            f32::MAX
+        };
+        dock.bar(screen, length)
     }
 
     pub fn file_query(&self) -> &str {

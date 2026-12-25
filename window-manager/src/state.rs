@@ -50,7 +50,7 @@ use crate::{
     list::List,
     login::Login,
     manners::Manners,
-    messages::Role,
+    messages::{Role, Side},
     monitors::Monitor,
     motion::Motion,
     peek::Peek,
@@ -495,6 +495,7 @@ impl State {
         };
         managed.role = dress.role;
         managed.reserve = dress.reserve;
+        managed.edge = dress.edge;
         if dress.role != Role::App {
             managed.workspace = None;
             managed.away = false;
@@ -568,16 +569,16 @@ impl State {
         managed.minimized = true;
     }
 
-    /// Where a minimized window goes: its button, or else the lower edge.
+    /// Where a minimized window goes: its button, or else the bar's edge.
     pub fn button_of(&self, managed: &Managed) -> Area {
         managed.button.unwrap_or_else(|| {
-            let screen = self.whole(self.monitor_of(managed.area));
-            let size = (screen.size.w / 12, screen.size.h / 12);
-            let x = managed.area.loc.x + (managed.area.size.w - size.0) / 2;
-            Area::new(
-                (x, screen.loc.y + screen.size.h - size.1).into(),
-                size.into(),
-            )
+            let monitor = self.monitor_of(managed.area);
+            let bar = self
+                .windows
+                .iter()
+                .find(|other| other.role == Role::Bar && self.monitor_of(other.area) == monitor);
+            let edge = bar.map_or_else(Side::default, |bar| bar.edge);
+            layout::toward(self.whole(monitor), managed.area, edge)
         })
     }
 

@@ -1,6 +1,8 @@
 //! How much room Start takes with each size, and how big its tiles are.
 use super::*;
+use crate::bar_edge::Dock;
 use crate::model::StartSize;
+use eframe::egui::Align;
 
 const COMPACT: Vec2 = vec2(400.0, 470.0);
 /// The content of a full screen is no larger than this.
@@ -20,23 +22,16 @@ pub(in crate::surfaces) fn full(look: Appearance) -> bool {
     of(look) == StartSize::Full
 }
 
-/// Where Start is, above `bar` on a display of `bounds`. `normal` is where it
+/// Where Start is, beside `bar` on a display of `bounds`. `normal` is where it
 /// is in its usual size.
 pub(crate) fn rect(look: Appearance, bounds: Rect, bar: Rect, normal: Rect) -> Rect {
     match of(look) {
         StartSize::Normal => normal,
-        StartSize::Full => Rect::from_min_max(bounds.min, pos2(bounds.right(), bar.top())),
+        StartSize::Full => Dock::of(&look).room(bounds, bar, 0.0),
         StartSize::Compact => {
-            let size = vec2(
-                COMPACT.x.min(bounds.width() - 24.0),
-                COMPACT.y.min(bar.top() - bounds.top() - 20.0),
-            );
-            let x = if look.left {
-                bounds.left() + 12.0
-            } else {
-                (bounds.center().x - size.x / 2.0).round()
-            };
-            Rect::from_min_size(pos2(x, bar.top() - 10.0 - size.y), size)
+            let dock = Dock::of(&look);
+            let align = if look.left { Align::Min } else { Align::Center };
+            dock.panel(bounds, bar, COMPACT, align)
         }
     }
 }

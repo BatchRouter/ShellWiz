@@ -81,6 +81,9 @@ options! {
         /// The wheel over an app changes its windows.
         scroll_windows: bool = true,
         bar_size: BarSize = BarSize::Normal,
+        /// The edge of the screen that the taskbar is on.
+        bar_position: BarPosition = BarPosition::Bottom,
+        bar_shape: BarShape = BarShape::Full,
         /// The taskbar leaves the screen until the pointer asks for it.
         hide_bar: HideBar = HideBar::Never,
         /// Whether the windows of one app share a button.
@@ -226,6 +229,35 @@ pub enum BarSize {
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum BarPosition {
+    #[default]
+    Bottom,
+    Top,
+    /// On the left and the right the taskbar is a column.
+    Left,
+    Right,
+}
+
+impl BarPosition {
+    pub fn from_number(number: usize) -> Self {
+        match number {
+            1 => Self::Top,
+            2 => Self::Left,
+            3 => Self::Right,
+            _ => Self::Bottom,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum BarShape {
+    #[default]
+    Full,
+    /// Only as long as what is on it.
+    Floating,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum HideBar {
     #[default]
     Never,
@@ -285,6 +317,8 @@ impl Appearance {
             | (usize::from(self.desktop_calendar) << 12)
             // The desktop keeps its widgets above the bar.
             | ((self.bar_size as usize) << 13)
+            | ((self.bar_position as usize) << 15)
+            | ((self.bar_shape as usize) << 17)
     }
     pub fn apply_wallpaper_message(&mut self, value: usize) -> usize {
         self.desktop_clock = value & 4 != 0;
@@ -301,6 +335,12 @@ impl Appearance {
                 0 => BarSize::Compact,
                 2 => BarSize::Large,
                 _ => BarSize::Normal,
+            };
+            self.bar_position = BarPosition::from_number(value >> 15 & 3);
+            self.bar_shape = if value & 1 << 17 != 0 {
+                BarShape::Floating
+            } else {
+                BarShape::Full
             };
         }
         (value & 3).min(2)
@@ -340,10 +380,27 @@ mod tests {
             scroll_windows: false,
             bar_size: BarSize::Large,
             hide_bar: HideBar::Covered,
+            bar_position: BarPosition::Left,
+            bar_shape: BarShape::Floating,
             group_windows: Grouping::Never,
             ..Appearance::default()
         };
         assert_eq!(read(&serde_json::to_string(&look).unwrap()), look);
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn the_desktop_hears_where_the_bar_is() {
+        for number in 0..4 {
+            let sent = Appearance {
+                bar_position: BarPosition::from_number(number),
+                bar_shape: BarShape::Floating,
+                ..Appearance::default()
+            };
+            let mut got = Appearance::default();
+            got.apply_wallpaper_message(sent.wallpaper_message(0));
+            assert_eq!(got, sent);
+        }
     }
 
     #[test]

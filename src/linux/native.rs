@@ -1,5 +1,10 @@
 //! The taskbar window on Linux.
-use crate::{Panel, wm};
+use crate::{
+    Panel, SIDE_ROOM,
+    bar_edge::{self, Dock},
+    model::BarPosition,
+    wm,
+};
 use eframe::egui;
 pub use shellwiz::native::{hwnd, init_dpi};
 use std::{
@@ -11,7 +16,7 @@ use std::{
     },
 };
 use wm::{
-    ours::{self, Ask, Role},
+    ours::{self, Ask, Role, Side},
     x11,
 };
 use x11rb::{
@@ -267,6 +272,7 @@ fn dress(title: &'static str, role: Role, place: egui::Rect) {
         role,
         area: Some(area),
         reserve: 0,
+        edge: Side::default(),
     };
     if let Err(error) = ours.ask(&dress) {
         crate::log(&error);
@@ -332,12 +338,9 @@ pub fn tooltip_bounds(ctx: &egui::Context) -> Option<egui::Rect> {
 }
 
 /// Keeps other windows off the bar. False when the desktop refused it.
-fn reserve(server: &x11::Server, window: XWindow, screen: RECT, bar: i32) -> bool {
-    // Struts are measured from the edge of the whole X screen.
-    let bottom = virtual_screen().bottom;
-    let depth = (bottom - screen.bottom + bar).max(0) as u32;
-    let (first, last) = (screen.left as u32, screen.right as u32 - 1);
-    let strut = [0, 0, 0, depth, 0, 0, 0, 0, 0, 0, first, last];
+fn reserve(server: &x11::Server, window: XWindow, screen: RECT, dock: Dock, depth: i32) -> bool {
+    // Struts are measured from the edges of the whole X screen.
+    let strut = dock.strut(sides(screen), sides(virtual_screen()), depth);
     [
         (server.atoms._NET_WM_STRUT_PARTIAL, &strut[..]),
         (server.atoms._NET_WM_STRUT, &strut[..4]),
@@ -355,6 +358,10 @@ fn reserve(server: &x11::Server, window: XWindow, screen: RECT, bar: i32) -> boo
             )
             .is_ok_and(|cookie| cookie.check().is_ok())
     })
+}
+
+fn sides(screen: RECT) -> [i32; 4] {
+    [screen.left, screen.top, screen.right, screen.bottom]
 }
 /// The titles of the windows in `main.rs`.
 pub const TASKBAR: &str = "ShellWiz Taskbar";
@@ -378,13 +385,13 @@ pub struct Host {
     last_shape: Option<Vec<[i32; 4]>>,
     opaque: [u32; 4],
     room: f32,
-    /// The height of the bar and whether its room is free, as last placed.
-    bar: (f32, Option<bool>),
+    /// Where the bar is and whether its room is free, as last placed.
+    bar: (Dock, Option<bool>),
     /// The last place that our own window manager was told.
     dressed: Option<[i32; 4]>,
-    /// The lower edge of all displays together, from which the desktop measures
+    /// The edges of all displays together, from which the desktop measures
     /// the room of the bar.
-    edge: i32,
+    edge: [i32; 4],
 }
 
 impl Host {
@@ -412,9 +419,9 @@ impl Host {
             last_shape: None,
             opaque: [0; 4],
             room: crate::PANEL_ROOM,
-            bar: (crate::bar_h(), None),
+            bar: (bar_edge::chosen(), None),
             dressed: None,
-            edge: 0,
+            edge: [0; 4],
         };
         host.clear_background();
         host.reposition();
@@ -449,7 +456,11 @@ impl Host {
             .is_none_or(|old| old.bounds != display.bounds);
         self.display = Some(display);
         let theirs = self.floating && ours::get().is_none();
-        let edge = if theirs { virtual_screen().bottom } else { 0 };
+        let edge = if theirs {
+            sides(virtual_screen())
+        } else {
+            [0; 4]
+        };
         let changed = changed || self.edge != edge;
         self.edge = edge;
         let moved = theirs
@@ -463,17 +474,17 @@ impl Host {
         }
     }
 
-    /// The bar and the room above it for open panels.
+    /// The bar and the room beside it for open panels.
     fn place(&self) -> [i32; 4] {
-        let screen = self.screen();
-        let height = (((self.room + crate::bar_h()) * self.scale).round() as i32)
-            .min(screen.bottom - screen.top);
-        [
-            screen.left,
-            screen.bottom - height,
-            screen.right,
-            screen.bottom,
-        ]
+        let dock = bar_edge::chosen();
+        // A column needs the width of the widest panel, not its height.
+        let room = if dock.vertical() && self.room.is_finite() {
+            SIDE_ROOM
+        } else {
+            self.room
+        };
+        let breadth = ((room + dock.depth()) * self.scale).round() as i32;
+        dock.window(sides(self.screen()), breadth)
     }
 
     /// How much room panels need above the bar. The launcher needs all of it.
@@ -587,11 +598,18 @@ impl Host {
 
     fn dress(&self, ours: &ours::Ours, role: Role, area: [i32; 4], reserve: i32) {
         let title = self.title.to_owned();
+        let edge = match bar_edge::chosen().edge {
+            BarPosition::Bottom => Side::Bottom,
+            BarPosition::Top => Side::Top,
+            BarPosition::Left => Side::Left,
+            BarPosition::Right => Side::Right,
+        };
         let dress = Ask::Dress {
             title,
             role,
             area: Some(area),
             reserve,
+            edge,
         };
         if let Err(error) = ours.ask(&dress) {
             crate::log(&error);
@@ -609,15 +627,12 @@ impl Host {
             if self.title == TASKBAR {
                 *CORNER.lock().unwrap_or_else(PoisonError::into_inner) = Some((area[0], area[1]));
             }
-            let bar = crate::bar_h().round() as i32;
+            let dock = bar_edge::chosen();
+            let depth = dock.depth().round() as i32;
             let hides = self.bar.1 == Some(true);
-            self.dress(ours, Role::Bar, area, if hides { 0 } else { bar });
-            let [left, _, right, bottom] = area;
-            let screen = self.screen();
-            covered::watch(hides.then_some((
-                [left, screen.top, right, bottom],
-                [left, bottom - bar, right, bottom],
-            )));
+            self.dress(ours, Role::Bar, area, if hides { 0 } else { depth });
+            let screen = sides(self.screen());
+            covered::watch(hides.then(|| (screen, dock.window(screen, depth))));
             self.reserved = !hides;
             self.last_shape = None;
             return;
@@ -627,24 +642,15 @@ impl Host {
         };
         let scale = self.scale;
         let screen = self.screen();
-        let bar = (crate::bar_h() * scale).round() as i32;
+        let dock = bar_edge::chosen();
+        let depth = (dock.depth() * scale).round() as i32;
         let window = self.handle as XWindow;
         server.resize(self.handle, self.place());
         // Nothing is known about hiding before the bar was drawn once.
         if let Some(frees) = self.bar.1 {
-            covered::watch(frees.then(|| {
-                let place = [
-                    screen.left,
-                    screen.bottom - bar,
-                    screen.right,
-                    screen.bottom,
-                ];
-                (
-                    [screen.left, screen.top, screen.right, screen.bottom],
-                    place,
-                )
-            }));
-            self.reserved = !frees && reserve(server, window, screen, bar);
+            let whole = sides(screen);
+            covered::watch(frees.then(|| (whole, dock.window(whole, depth))));
+            self.reserved = !frees && reserve(server, window, screen, dock, depth);
             if frees {
                 for property in [
                     server.atoms._NET_WM_STRUT_PARTIAL,
@@ -666,7 +672,7 @@ impl Host {
         popup: egui::Rect,
         extra: impl IntoIterator<Item = egui::Rect>,
     ) {
-        let now = (crate::bar_h(), crate::bar_hide::frees_space());
+        let now = (bar_edge::chosen(), crate::bar_hide::frees_space());
         if self.bar != now {
             self.bar = now;
             self.reposition();
@@ -676,10 +682,7 @@ impl Host {
             egui::Pos2::ZERO,
             egui::pos2((right - left) as f32, (bottom - top) as f32),
         );
-        let bar = egui::Rect::from_min_max(
-            egui::pos2(0., whole.bottom() - crate::bar_hide::visible().round()),
-            whole.max,
-        );
+        let bar = crate::bar_hide::reach(whole);
         let popup = (panel != Panel::Closed).then_some(popup);
         let shape: Vec<[i32; 4]> = std::iter::once(bar)
             .chain(popup)
@@ -723,7 +726,7 @@ impl Host {
             return;
         };
         // The scale is a guess until egui has drawn a frame.
-        let now = (crate::bar_h(), crate::bar_hide::frees_space());
+        let now = (bar_edge::chosen(), crate::bar_hide::frees_space());
         if (self.scale - px).abs() > 0.01 || self.bar != now {
             (self.scale, self.bar) = (px, now);
             self.reposition();
@@ -745,17 +748,15 @@ impl Host {
             ]
         };
         // Only the edge of a hidden bar takes the pointer and can be seen.
-        let bar = (crate::bar_hide::visible() * px).round().min(height as f32);
-        let mut shape = vec![rectangle(
-            egui::Rect::from_min_max(
-                egui::pos2(0., height as f32 - bar),
-                egui::pos2(width as f32, height as f32),
-            ) / px,
-        )];
+        let window = egui::vec2(width as f32, height as f32) / px;
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
+        let mut shape = vec![rectangle(crate::bar_hide::place(window))];
         if panel != Panel::Closed {
             shape.push(rectangle(popup));
         }
         shape.extend(extra.into_iter().map(rectangle));
+        // The gap of a floating bar that hides takes the pointer unseen.
+        shape.push(rectangle(crate::bar_hide::reach(window)));
         if self.last_shape.as_ref() == Some(&shape) {
             return;
         }
@@ -768,9 +769,13 @@ impl Host {
                 height: (bottom - top).max(0) as u16,
             })
             .collect();
+        let seen = &rectangles[..rectangles.len() - 1];
         // Cutting the empty part off, as on Windows, also works on desktops
         // that cannot blend windows.
-        for kind in [shape::SK::INPUT, shape::SK::BOUNDING] {
+        for (kind, parts) in [
+            (shape::SK::INPUT, &rectangles[..]),
+            (shape::SK::BOUNDING, seen),
+        ] {
             let _ = server.connection.shape_rectangles(
                 shape::SO::SET,
                 kind,
@@ -778,7 +783,7 @@ impl Host {
                 self.handle as XWindow,
                 0,
                 0,
-                &rectangles,
+                parts,
             );
         }
         if server.connection.flush().is_ok() {

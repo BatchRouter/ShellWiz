@@ -1,17 +1,28 @@
 //! Which panel is open, where it is and when it closes.
 use super::*;
+use crate::bar_edge::Dock;
 
 #[path = "panel_motion.rs"]
 pub(super) mod panel_motion;
 
 impl App {
-    pub(super) fn panel_layout(&self, mut bounds: Rect) -> (Rect, Rect) {
+    /// The part of the window that the bar and its panels are placed in.
+    pub(super) fn bar_bounds(&self, mut window: Rect) -> Rect {
         if self.mode == Mode::Preview {
-            bounds.min.y += wiz_ui::header::HEIGHT;
+            window.min.y += wiz_ui::header::HEIGHT;
         }
-        let (bar, mut popup) = layout(bounds, self.model.panel, self.model.appearance.left);
+        window
+    }
+
+    pub(super) fn panel_layout(&self, window: Rect) -> (Rect, Rect) {
+        let bounds = self.bar_bounds(window);
+        let dock = Dock::of(&self.model.appearance);
+        let bar = self.ui.bar_rect(bounds, dock);
+        let left = self.model.appearance.left;
+        let mut popup = layout(bounds, bar, dock, self.model.panel, left);
         if self.launcher_open() {
-            return (bar, launcher_layout(bounds, bar, self.ui.launcher_height));
+            let height = self.ui.launcher_height;
+            return (bar, launcher_layout(bounds, bar, dock, height));
         }
         if self.model.panel == Panel::Start {
             let look = self.model.appearance;
@@ -32,18 +43,17 @@ impl App {
         {
             return (bar, picker.rect(bar, bounds, &self.model.view()));
         }
+        let most = dock.most(bounds, dock.room(bounds, bar, 10.0)).y;
         if self.model.panel == Panel::Quick {
-            let room = bar.top() - bounds.top() - 20.;
-            popup.min.y = popup.max.y - self.tray.quick_height().min(room);
+            popup = dock.grow(popup, self.tray.quick_height().min(most));
         }
         if self.model.panel == Panel::Calendar {
-            let room = bar.top() - bounds.top() - 20.;
             let wanted = self.tray.calendar_height(&self.model.appearance);
-            popup.min.y = popup.max.y - wanted.min(room);
+            popup = dock.grow(popup, wanted.min(most));
         }
         if self.model.panel == Panel::Notifications && self.model.notifications.many() {
-            let taller = popup.bottom() - 576.;
-            popup.min.y = taller.max(bounds.top() + 20.).min(popup.top());
+            let height = 576f32.min(most - 10.).max(popup.height());
+            popup = dock.grow(popup, height);
         }
         (bar, popup)
     }
@@ -197,9 +207,10 @@ mod tests {
             (vec2(480., 800.), 300.),
         ] {
             let bounds = Rect::from_min_size(Pos2::ZERO, screen);
-            let bar = layout(bounds, Panel::Start, false).0;
-            let tall = launcher_layout(bounds, bar, height);
-            let short = launcher_layout(bounds, bar, 180.);
+            let dock = Dock::default();
+            let bar = dock.bar(bounds, 0.0);
+            let tall = launcher_layout(bounds, bar, dock, height);
+            let short = launcher_layout(bounds, bar, dock, 180.);
             assert_eq!(tall.left_top(), short.left_top());
             assert!(tall.bottom() < bar.top(), "{screen:?} {tall:?}");
             assert!(bounds.contains_rect(tall));

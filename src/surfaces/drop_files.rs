@@ -12,6 +12,10 @@ fn id() -> Id {
 pub(crate) fn seen(ctx: &egui::Context, pointer: impl FnOnce() -> Option<Pos2>) {
     let any = ctx
         .input(|input| !input.raw.hovered_files.is_empty() || !input.raw.dropped_files.is_empty());
+    if any {
+        // Nothing tells us that the files moved on.
+        ctx.request_repaint_after(std::time::Duration::from_millis(60));
+    }
     let at = any.then(pointer).flatten();
     ctx.data_mut(|data| {
         data.remove::<Pos2>(id());

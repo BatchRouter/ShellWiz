@@ -1,5 +1,8 @@
 //! One frame: what has arrived is taken in, then everything is drawn.
 use super::*;
+use crate::bar_edge::Dock;
+#[cfg(target_os = "linux")]
+use crate::model::BarPosition;
 
 impl App {
     fn desktop_area(&mut self, ui: &mut Ui, area: Rect) -> Option<Action> {
@@ -29,8 +32,9 @@ impl App {
                 d.paint(ui, area);
                 d.paint(ui, surface);
             }
-            let bar = self.model.appearance.bar_size.measures().height;
-            surface.max.y -= bar * native::dpi() / px;
+            let dock = Dock::of(&self.model.appearance);
+            let kept = dock.band(surface, dock.depth() * native::dpi() / px);
+            surface = dock.room(surface, kept, 0.0);
         } else {
             d.paint(ui, area)
         }
@@ -179,8 +183,14 @@ impl App {
             let middle = self.model.appearance.launcher == model::Launcher::Middle;
             // A full screen Start needs the whole height as well.
             let full = self.model.appearance.start_size == model::StartSize::Full;
+            // Pop-ups belong in the lower corner of the screen, which the
+            // window of a bar at the top or on the left does not reach.
             #[cfg(target_os = "linux")]
-            let full = full || notices::tall_stack();
+            let full = {
+                let edge = Dock::of(&self.model.appearance).edge;
+                let far = matches!(edge, BarPosition::Top | BarPosition::Left);
+                full || notices::tall_stack() || (self.popped_up && far)
+            };
             let room = if middle || full {
                 f32::INFINITY
             } else {
@@ -383,6 +393,8 @@ impl App {
             }
         }
         let (bar, popup) = self.panel_layout(r);
+        let dock = Dock::of(&self.model.appearance);
+        let bounds = self.bar_bounds(r);
         let popup = panels::panel_motion::whole_pixels(popup, ctx.pixels_per_point());
         let showing = self.model.panel != Panel::Closed;
         if showing && !self.capture && !self.verify {
@@ -427,17 +439,14 @@ impl App {
             let area = if self.mode.background() {
                 r
             } else {
-                Rect::from_min_max(
-                    pos2(r.min.x, r.min.y + wiz_ui::header::HEIGHT),
-                    bar.right_top(),
-                )
+                dock.room(bounds, bar, 0.0)
             };
             action = self.desktop_area(ui, area);
         }
         // Where the panel takes clicks, and where else it can be seen.
         let mut moving = (popup, None);
         if !self.mode.background() {
-            let mut strip = region(ui, bar, "taskbar");
+            let mut strip = region(ui, dock.band(bounds, dock.depth()), "taskbar");
             #[cfg(target_os = "linux")]
             crate::surfaces::drop_files::seen(&ctx, || self.host.pointer(ctx.pixels_per_point()));
             self.tray
@@ -457,8 +466,15 @@ impl App {
         }
         #[cfg(target_os = "linux")]
         let banner = (!self.mode.background())
-            .then(|| notices::banners(&ctx, Rect::from_min_max(r.min, bar.right_top())))
+            .then(|| notices::banners(&ctx, dock.room(r, bar, 0.0)))
             .flatten();
+        #[cfg(target_os = "linux")]
+        {
+            if self.popped_up != banner.is_some() {
+                self.popped_up = banner.is_some();
+                ctx.request_repaint();
+            }
+        }
         #[cfg(target_os = "linux")]
         let action = action.or_else(|| notices::take_more_asked().then_some(Action::Notifications));
         if self.mode.floating() {
@@ -499,17 +515,18 @@ impl App {
         if self.mode == Mode::Shell && self.ready && has("--timed") {
             self.demo(&ctx)
         }
+        let settled = cfg!(target_os = "linux") && self.started.elapsed().as_secs() > 15;
         ctx.request_repaint_after(Duration::from_millis(if self.mode.background() {
             // Widgets are slow, and changes in the settings wake the desktop.
-            if cfg!(target_os = "linux") && self.started.elapsed().as_secs() > 15 {
-                2000
-            } else {
-                700
-            }
+            if settled { 2000 } else { 700 }
         } else if self.capture || self.verify {
             70
         } else if self.model.panel != Panel::Closed {
             100
+        } else if settled && !self.settings.open {
+            // Windows, keys, signs and saved settings all wake the taskbar.
+            // This only keeps the clock and the displays right.
+            1000
         } else {
             210
         }));

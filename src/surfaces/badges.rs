@@ -1,6 +1,7 @@
 //! Counts and progress that apps report for their icon, and which apps have a
 //! music player. Apps are told apart by their desktop file.
 use super::*;
+use crate::bar_edge::Dock;
 use std::sync::{Arc, Mutex, MutexGuard, mpsc::Receiver};
 use std::time::Duration;
 
@@ -237,15 +238,17 @@ fn count_label(count: i64) -> String {
     }
 }
 
-/// A thin bar at the bottom of the button.
-pub(super) fn paint_progress(painter: &Painter, rect: Rect, part: f32) {
-    let track = Rect::from_min_max(
-        pos2(rect.left() + 6.0, rect.bottom() - 4.0),
-        pos2(rect.right() - 6.0, rect.bottom() - 1.0),
-    );
+/// A thin bar on the side of the button that is at the screen edge.
+pub(super) fn paint_progress(painter: &Painter, rect: Rect, part: f32, dock: Dock) {
+    let middle = dock.along(rect.center());
+    let track = dock.line(rect, middle, dock.length(rect) - 12.0, 1.0, 3.0);
     painter.rect_filled(track, 1.5, colors().line);
     let mut done = track;
-    done.set_width(track.width() * part);
+    if dock.vertical() {
+        done.set_height(track.height() * part);
+    } else {
+        done.set_width(track.width() * part);
+    }
     painter.rect_filled(done, 1.5, colors().accent);
 }
 

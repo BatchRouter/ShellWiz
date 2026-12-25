@@ -75,18 +75,17 @@ impl Model {
         if !self.persist || !(self.shared || self.session) {
             return;
         }
-        let now = Instant::now();
-        if now < self.next_prefs_refresh {
-            ctx.request_repaint_after(self.next_prefs_refresh - now);
+        let Some(path) = config_path() else { return };
+        // Another window or program can change them.
+        let watch = || wiz_ui::watch::Files::new(ctx, vec![path.clone()]);
+        self.prefs_due |= self.prefs_file.get_or_insert_with(watch).changed();
+        if !self.prefs_due {
             return;
         }
-        self.next_prefs_refresh = now + PREFS_REFRESH;
-        ctx.request_repaint_after(PREFS_REFRESH);
-
-        let Some(bytes) = config_path().and_then(|path| Preferences::load(&path).ok().flatten())
-        else {
+        let Some(bytes) = Preferences::load(&path).ok().flatten() else {
             return;
         };
+        self.prefs_due = false;
         if self.prefs_bytes.as_ref() == Some(&bytes) {
             return;
         }
