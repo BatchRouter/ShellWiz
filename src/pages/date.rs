@@ -30,7 +30,6 @@ pub const PAGE: super::Page = super::Page {
             "Show the week number",
             "Second clock",
             "Week numbers in the calendar",
-            "Other cities in the calendar",
         ]
     },
     show,

@@ -1,21 +1,32 @@
 //! What the calendar of the taskbar shows besides the days.
-use crate::{clock, desktop::colors, model::Appearance, widgets::cities};
-use eframe::egui::{RichText, Ui};
-use wiz_ui::{Button, Icon, settings::settings_card};
+use crate::model::Appearance;
+#[cfg(target_os = "linux")]
+use crate::{clock, desktop::colors, widgets::cities};
+#[cfg(target_os = "linux")]
+use eframe::egui::RichText;
+use eframe::egui::Ui;
+use wiz_ui::settings::settings_card;
+#[cfg(target_os = "linux")]
+use wiz_ui::{Button, Icon};
 
 pub fn card(ui: &mut Ui, look: &mut Appearance) {
-    let hint = "The world clock on the desktop shows the same cities.";
-    settings_card(ui, "Calendar of the taskbar", Some(hint), |ui| {
+    let hint = cfg!(target_os = "linux")
+        .then_some("The world clock on the desktop shows the same cities.");
+    settings_card(ui, "Calendar of the taskbar", hint, |ui| {
         let weeks = "Week numbers in the calendar";
         crate::desktop::switch_row(ui, weeks, &mut look.calendar_weeks);
-        let others = "Other cities in the calendar";
-        crate::desktop::switch_row(ui, others, &mut look.calendar_cities);
-        if look.calendar_cities {
-            list(ui);
+        #[cfg(target_os = "linux")]
+        {
+            let others = "Other cities in the calendar";
+            crate::desktop::switch_row(ui, others, &mut look.calendar_cities);
+            if look.calendar_cities {
+                list(ui);
+            }
         }
     });
 }
 
+#[cfg(target_os = "linux")]
 fn list(ui: &mut Ui) {
     let Some(mut chosen) = cities::latest(ui.ctx()) else {
         ui.ctx()
@@ -43,6 +54,7 @@ fn list(ui: &mut Ui) {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn add(ui: &mut Ui, chosen: &mut Vec<String>) {
     let id = ui.make_persistent_id("calendar city search");
     let mut query: String = ui.data_mut(|data| data.get_temp(id).unwrap_or_default());

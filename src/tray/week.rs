@@ -1,5 +1,7 @@
 //! The weeks of the calendar by the rules of the region.
+#[cfg(target_os = "linux")]
 use std::sync::Mutex;
+#[cfg(target_os = "linux")]
 use std::time::{Duration, Instant};
 
 /// Monday is 0.
@@ -103,13 +105,13 @@ fn read() -> Option<Rules> {
 
 /// The rules of this computer's region. Read beside the screen, and again when
 /// they are asked for after a while.
+#[cfg(target_os = "linux")]
 pub fn rules(ctx: &eframe::egui::Context) -> Rules {
     static KNOWN: Mutex<(Option<Rules>, Option<Instant>)> = Mutex::new((None, None));
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     let stale = known
         .1
         .is_none_or(|asked| asked.elapsed() > Duration::from_secs(5));
-    #[cfg(target_os = "linux")]
     if stale && !cfg!(test) {
         known.1 = Some(Instant::now());
         let ctx = ctx.clone();
@@ -122,9 +124,13 @@ pub fn rules(ctx: &eframe::egui::Context) -> Rules {
             }
         });
     }
-    #[cfg(not(target_os = "linux"))]
-    let _ = (ctx, stale);
     known.0.unwrap_or_default()
+}
+
+/// Elsewhere the region is not asked yet.
+#[cfg(not(target_os = "linux"))]
+pub fn rules(_: &eframe::egui::Context) -> Rules {
+    Rules::default()
 }
 
 #[cfg(test)]

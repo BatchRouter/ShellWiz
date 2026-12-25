@@ -31,6 +31,26 @@ fn cities_height(count: usize) -> f32 {
     }
 }
 
+/// The cities that get a clock. With a context the list is read again when it
+/// is old.
+#[cfg(target_os = "linux")]
+fn cities(look: &Appearance, ctx: Option<&Context>) -> Vec<String> {
+    use crate::widgets::cities;
+    let known = look.calendar_cities.then(|| match ctx {
+        Some(ctx) => cities::latest(ctx),
+        None => cities::peek(),
+    });
+    let mut list = known.flatten().unwrap_or_default();
+    list.truncate(CITIES);
+    list
+}
+
+/// The world clock is only there on Linux so far.
+#[cfg(not(target_os = "linux"))]
+fn cities(_: &Appearance, _: Option<&Context>) -> Vec<String> {
+    Vec::new()
+}
+
 /// How many days of the month before are shown in the first week.
 fn leading(month: Month, rules: week::Rules) -> usize {
     (month.first_weekday() + 7 - usize::from(rules.first_day)) % 7
@@ -38,18 +58,12 @@ fn leading(month: Month, rules: week::Rules) -> usize {
 
 impl Tray {
     pub fn calendar_height(&self, look: &Appearance) -> f32 {
-        let known = look.calendar_cities.then(crate::widgets::cities::peek);
-        let count = known.flatten().map_or(0, |cities| cities.len());
-        HEIGHT + cities_height(count)
+        HEIGHT + cities_height(cities(look, None).len())
     }
 
     pub fn calendar(&mut self, ui: &mut Ui, look: &Appearance) {
         let rules = week::rules(ui.ctx());
-        let known = look
-            .calendar_cities
-            .then(|| crate::widgets::cities::latest(ui.ctx()));
-        let mut cities = known.flatten().unwrap_or_default();
-        cities.truncate(CITIES);
+        let cities = cities(look, Some(ui.ctx()));
         let now = shellwiz::native::local_time();
         let today = Date {
             month: Month {
@@ -273,7 +287,10 @@ impl Tray {
                 below,
                 Stroke::new(1.0_f32, colors().line),
             );
+            #[cfg(target_os = "linux")]
             let times = self.clocks.of(ui.ctx(), &cities, look.clock_12h);
+            #[cfg(not(target_os = "linux"))]
+            let times: [(String, String); 0] = [];
             for (row, (city, time)) in times.iter().enumerate() {
                 let y = below + 6.0 + (row as f32 + 0.5) * CITY;
                 let put = |x, align, value: &str, color| {

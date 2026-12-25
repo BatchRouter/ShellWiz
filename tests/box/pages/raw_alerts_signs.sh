@@ -44,5 +44,11 @@ desktop
 "$XT" click 1180 668 sleep 1.5; picture 8-muted
 "$XT" key Escape sleep .5
 rm "$T/recording"; "$XT" sleep 3; picture 9-nothing
+# The switches are on the page of the taskbar.
+"$BIN" --settings taskbar; sleep 1.5
+eval "$(xwininfo -name Settings 2>/dev/null |
+    awk '/Absolute upper-left X/{print "WX="$NF} /Absolute upper-left Y/{print "WY="$NF}')"
+"$XT" move $((WX + 600)) $((WY + 400)) wheel 40 sleep 1 wheel -3 sleep 1; picture 10-page
+"$XT" click $((WX + 947)) $((WY + 605)) sleep 2; picture 11-turned-off
 echo "calls:"; cat "$CALLS"
 grep -i panic "$T/shell.log"

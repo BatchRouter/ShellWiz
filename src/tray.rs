@@ -33,6 +33,7 @@ pub(crate) const SIGN: f32 = 88.0 / 3.0;
 const TEXT_SIZE: f32 = 11.5;
 
 mod calendar;
+#[cfg(target_os = "linux")]
 pub use calendar::CITIES;
 use calendar::Date;
 mod week;
@@ -53,6 +54,7 @@ pub(crate) use status::{Link, Network, Reach};
 pub struct Tray {
     worker: Option<StatusWorker>,
     calendar_selection: Option<Date>,
+    #[cfg(target_os = "linux")]
     clocks: crate::widgets::cities::Clocks,
     live_volume_wheel: bool,
     wheel_fraction: f32,
