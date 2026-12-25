@@ -45,7 +45,8 @@ open; picture 1-previews
 film 2-fading; one; filmed 2-fading
 picture 3-one
 two; "$XT" sleep .15 shot "$T/peek-4-two.png"
-"$XT" move 700 300 sleep .15 shot "$T/peek-5-left.png"
+film 5-back; "$XT" move 700 300; filmed 5-back
+picture 5-left
 ask "{\"do\":\"minimize\",\"id\":$(number One)}"; sleep .5
 open; one; "$XT" sleep 1 still 2 shot "$T/peek-6-minimized.png"
 desk is One minimized

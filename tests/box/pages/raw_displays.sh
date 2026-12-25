@@ -47,6 +47,13 @@ xrandr --delmonitor Right
 sleep 4; say unplugged; picture 4-unplugged
 xrandr --setmonitor Right "$half/254x$high/238+$half+0" none
 sleep 5; say plugged; picture 5-plugged
+# The first display is less high: the room of its bar is measured from the
+# lower edge of the other one, for as long as that is there.
+xrandr --delmonitor Left
+xrandr --setmonitor '*Left' "$half/254x$((high - 200))/238+0+0" "$output"
+sleep 4; say lower
+xrandr --delmonitor Right
+sleep 4; say "lower alone"
 grep -i panic "$T/shell.log"
 # The two choices on the page of the taskbar.
 "$BIN" --settings taskbar; sleep 2
