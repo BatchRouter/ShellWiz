@@ -73,7 +73,7 @@ Left of the tray, a sign shows while a USB drive or memory card is connected, to
 
 **App sources**, on computers with apt, lists what is set up in `/etc/apt`, turns sources on and off, removes and adds them, and measures other servers with `curl` or `wget`. A source that is turned on, added or moved is first read by itself with `apt-get update` and lists of its own; if that fails, nothing changes. The files from before the last change stay in `/var/backups/shellwiz-sources` for one undo. A debug build reads a made-up computer in `SHELLWIZ_SOURCES_ROOT`.
 
-**Backup** goes back to a snapshot with `timeshift --restore --snapshot <name> --skip-grub --scripted --yes`, so the boot loader stays as it is. It needs the drive with the snapshots, and power from the wall or over 30 % battery. It has only run against a made-up program.
+**Backup** goes back to a snapshot with `timeshift --restore --snapshot <name> --skip-grub --scripted --yes`, so the boot loader stays as it is. It needs the drive with the snapshots, and power from the wall or over 30 % battery. It cannot start where `/etc/fstab` names the drives by label, because Timeshift then finds no drive. How often snapshots are saved is changed in `/etc/timeshift/timeshift.json`, and Timeshift sets its own timers by it. `tests/restore` does all of this on a small virtual computer.
 
 **More tools** still opens the system's own window for the app store, disks and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
 

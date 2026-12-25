@@ -36,6 +36,7 @@ pub struct Backup {
     restoring: Option<Restore>,
     /// How often was changed here and not saved yet.
     schedule: Option<Vec<Regular>>,
+    saving: bool,
     error: Option<String>,
 }
 
@@ -53,6 +54,15 @@ impl Backup {
             self.read.start(ui, native::setup);
         }
         let state = native::state();
+        if self.saving && state.doing.is_none() {
+            self.saving = false;
+            if state.error.is_none()
+                && let Some(Setup::Ready { schedule, .. }) = &mut self.setup
+                && let Some(saved) = self.schedule.take()
+            {
+                *schedule = saved;
+            }
+        }
         ui.ctx().request_repaint_after(if state.doing.is_some() {
             TICK
         } else {
@@ -239,15 +249,18 @@ impl Backup {
                     });
                 }
             });
-            // Saving is over once the file says the same.
             self.schedule = (wanted != *schedule).then_some(wanted);
-            center::question(ui, "how often", self.schedule.is_some() && !busy, |ui| {
+            let changed = self.schedule.is_some() && !busy;
+            center::question(ui, "how often", changed, |ui| {
+                if !changed {
+                    return;
+                }
                 ui.horizontal(|ui| {
                     if ui.add(Button::primary(Icon::Check, "Save")).clicked()
                         && let Some(wanted) = &self.schedule
                     {
                         native::keep(wanted);
-                        self.last_read = None;
+                        self.saving = true;
                     }
                     if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
                         self.schedule = None;

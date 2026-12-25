@@ -33,6 +33,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_typing.sh` | Types with a Swedish and an American layout in our own window manager |
 | `pages/raw_page_motion.sh` | Films settings pages that slide in, also several in a row and without animations |
 | `pages/case_sources.sh` | App sources with made-up sources: off, undo, faster servers, adding with a key and an error, removing and a refused password |
+| `pages/case_schedule.sh` | Changes how often snapshots are saved |
 | `pages/case_restore.sh` | Goes back to a made-up snapshot: too little battery, a refused password and a failed run. Run with `LIMIT=80` |
 | `pages/case_keep.sh` | Turns Wi-Fi off and swaps the mouse buttons, and lets the old values come back, also with Settings closed |
 | `pages/raw_keys.sh` | Presses volume, brightness and other special keys and shortcuts in our own session, also while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
