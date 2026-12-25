@@ -110,7 +110,7 @@ The [roadmap](roadmap.md) lists every feature with the test that proves it is do
 
 ### Lock screen and security keys
 
-[LoginWiz](https://github.com/BatchRouter/LoginWiz) holds the lock screen and will hold the sign-in screen. ShellWiz ships one fixed version of it. What a program may replace differs a lot, and the [plan of LoginWiz](https://github.com/BatchRouter/LoginWiz/blob/dev/docs/plan.md) has the details.
+[LoginWiz](https://github.com/BatchRouter/LoginWiz) holds the lock screen and the sign-in screen. ShellWiz ships one fixed version of the lock screen. The sign-in screen has its own package there. What a program may replace differs a lot, and the [plan of LoginWiz](https://github.com/BatchRouter/LoginWiz/blob/dev/docs/plan.md) has the details.
 
 | | Lock screen | Sign-in screen | Security key such as a YubiKey |
 | --- | --- | --- | --- |
@@ -151,7 +151,7 @@ How the parts fit:
 - `wiz-windows --window 1280x800` runs it in a window, for trying a change.
 - Other shells and tools can use the usual protocols for window lists and screenshots.
 
-`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, and `tests/vm/run.sh lock` locks that computer. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
+`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, `tests/vm/run.sh lock` locks that computer, and `tests/vm/run.sh sign_in` signs in there through the login service greetd. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
 
 Not done: screen sharing, input methods for Chinese and Japanese, gestures and drawing tablets. Several displays and sharp displays are only covered by unit tests.
 

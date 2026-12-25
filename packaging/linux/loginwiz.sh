@@ -1,9 +1,9 @@
 #!/bin/sh
-# Gets the LoginWiz that belongs to this version, for its lock screen:
+# Gets the LoginWiz that belongs to this version, for its lock and sign-in screens:
 #   loginwiz.sh [folder]
 # Build it there with cargo afterwards.
 set -eu
-revision=80eec3625ba1cd704d123c8e3be6b0e43e2507bf
+revision=00407011aba8121290b2247444899aebca75e568
 folder=${1:-$(dirname "$0")/../../target/loginwiz}
 [ "$(git -C "$folder" rev-parse --verify --quiet HEAD 2>/dev/null)" = "$revision" ] && [ -e "$folder/.git" ] && exit 0
 mkdir -p "$folder"

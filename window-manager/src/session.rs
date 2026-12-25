@@ -39,6 +39,9 @@ pub struct Shell {
     display: Option<u32>,
     starts: Vec<Instant>,
     ended: Option<Sender<ExitStatus>>,
+    /// Why the session ends, when it was not the wish of the person. Then
+    /// whoever started it can show something else.
+    pub broken: Option<String>,
 }
 
 /// Whether the shell gets another try, given when it was started before.
@@ -65,6 +68,7 @@ impl State {
             display,
             starts: Vec::new(),
             ended: Some(ended),
+            broken: None,
         };
         self.tell_services(display);
         self.run_shell();
@@ -85,8 +89,7 @@ impl State {
                 });
             }
             (Err(error), _) => {
-                eprintln!("{} does not start: {error}", name.display());
-                self.running = false;
+                self.give_up(format!("{} does not start: {error}", name.display()));
             }
             _ => {}
         }
@@ -101,9 +104,13 @@ impl State {
         if again(&mut self.desktop.starts, Instant::now()) {
             self.run_shell();
         } else {
-            eprintln!("It broke {TRIES} times in a row. The session ends.");
-            self.running = false;
+            self.give_up(format!("The shell broke {TRIES} times in a row"));
         }
+    }
+
+    fn give_up(&mut self, why: String) {
+        self.desktop.broken = Some(why);
+        self.running = false;
     }
 
     /// Asks all apps to close, and ends once they are gone. An app that asks
