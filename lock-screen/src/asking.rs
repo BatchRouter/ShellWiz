@@ -37,12 +37,14 @@ impl Kind {
 
     pub fn from_pam(style: i32) -> Option<Self> {
         let mut all = Self::ALL.iter();
-        all.find(|(_, own, _)| *own == style).map(|(kind, ..)| *kind)
+        all.find(|(_, own, _)| *own == style)
+            .map(|(kind, ..)| *kind)
     }
 
     pub fn word(self) -> &'static str {
         let mut all = Self::ALL.iter();
-        all.find(|(kind, ..)| *kind == self).map_or("", |(.., word)| word)
+        all.find(|(kind, ..)| *kind == self)
+            .map_or("", |(.., word)| word)
     }
 
     pub fn asks(self) -> bool {
@@ -162,7 +164,10 @@ mod tests {
 
     #[test]
     fn a_text_is_one_short_line() {
-        assert_eq!(clean("  Touch\u{1b}[2J the\nkey \u{202e}"), "Touch [2J the key");
+        assert_eq!(
+            clean("  Touch\u{1b}[2J the\nkey \u{202e}"),
+            "Touch [2J the key"
+        );
         assert_eq!(clean(&"å".repeat(500)).chars().count(), LONGEST);
     }
 

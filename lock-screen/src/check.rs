@@ -87,12 +87,7 @@ fn ask(login: &CStr) -> c_int {
     // SAFETY: all texts and the conversation live until `pam_end`, and the
     // handle is only used when PAM gave one.
     unsafe {
-        let started = pam_start(
-            SERVICE.as_ptr(),
-            login.as_ptr(),
-            &conversation,
-            &mut handle,
-        );
+        let started = pam_start(SERVICE.as_ptr(), login.as_ptr(), &conversation, &mut handle);
         if started != SUCCESS || handle.is_null() {
             return NO_TALK;
         }
