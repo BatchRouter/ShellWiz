@@ -1,26 +1,38 @@
 //! Shared services for ShellWiz and its installer.
+#[cfg_attr(target_os = "linux", path = "linux/catalog.rs")]
 pub mod catalog;
+pub mod entry;
+#[cfg_attr(target_os = "linux", path = "linux/signin.rs")]
 pub mod signin;
 pub use filewiz::{files, ops_probe};
 pub use keywiz;
 mod logo_pixels;
 
-pub mod native {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use windows_sys::Win32::UI::HiDpi::*;
+#[cfg_attr(target_os = "linux", path = "linux/base.rs")]
+#[cfg_attr(windows, path = "native_base.rs")]
+pub mod native;
 
-    pub fn hwnd(frame: &impl HasWindowHandle) -> isize {
-        match frame.window_handle().map(|h| h.as_raw()) {
-            Ok(RawWindowHandle::Win32(handle)) => handle.hwnd.get(),
-            _ => 0,
-        }
-    }
+/// Wall clock time in the user's time zone. `weekday` counts from Sunday.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LocalTime {
+    pub year: i32,
+    pub month: u16,
+    pub day: u16,
+    pub weekday: u16,
+    pub hour: u16,
+    pub minute: u16,
+    pub second: u16,
+}
 
-    pub fn init_dpi() {
-        unsafe {
-            SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        }
-    }
+/// Where ShellWiz keeps its own preferences.
+pub fn settings_dir() -> Option<std::path::PathBuf> {
+    native::settings_base().map(|base| base.join("ShellWiz"))
+}
+
+/// The name of the person who is signed in.
+pub fn person() -> &'static str {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NAME.get_or_init(native::person)
 }
 
 pub fn configure_ui(context: &eframe::egui::Context, isolated: bool) {
@@ -31,22 +43,23 @@ pub fn configure_ui(context: &eframe::egui::Context, isolated: bool) {
     }
 }
 
+/// The operating system's name in shared text.
+pub const OS: &str = if cfg!(windows) { "Windows" } else { "Linux" };
+
 pub fn log(message: &str) {
     use std::io::Write;
-    use windows_sys::Win32::{Foundation::SYSTEMTIME, System::SystemInformation::GetLocalTime};
     let path = std::env::temp_dir().join("ShellWiz-prototype.log");
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
     {
-        let mut time = SYSTEMTIME::default();
-        unsafe { GetLocalTime(&mut time) };
+        let time = native::local_time();
         let line = format!(
             "{:02}:{:02}:{:02}  [{}] {}\n",
-            time.wHour,
-            time.wMinute,
-            time.wSecond,
+            time.hour,
+            time.minute,
+            time.second,
             std::process::id(),
             message
         );

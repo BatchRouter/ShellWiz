@@ -6,11 +6,12 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Ui};
 use wiz_ui::fonts;
 
+#[cfg_attr(target_os = "linux", path = "linux/mixer_audio.rs")]
 mod audio;
 
 const REFRESH_INTERVAL: Duration = Duration::from_millis(300);
 
-/// Lazily opens the Windows playback mixer when its content is shown.
+/// Lazily opens the playback mixer when its content is shown.
 #[derive(Default)]
 pub struct Mixer {
     worker: Option<Worker>,
@@ -69,8 +70,8 @@ enum OutputView {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Target {
     endpoint: String,
-    // The Windows session instance identifier distinguishes sessions that share a
-    // process, app name or session identifier.
+    // The session identifier distinguishes sessions that share a process or app
+    // name.
     session_instance: Option<String>,
 }
 
@@ -292,7 +293,7 @@ fn show_content(ui: &mut Ui, selection: Selection<'_>) -> Vec<Action> {
                 return;
             };
             if snapshot.unavailable {
-                ui.label("Windows audio is unavailable.");
+                ui.label(unavailable_text());
                 return;
             }
 
@@ -334,7 +335,7 @@ fn show_content(ui: &mut Ui, selection: Selection<'_>) -> Vec<Action> {
             if selection.edit_failed {
                 ui.colored_label(
                     palette.muted,
-                    "Windows could not apply the last adjustment.",
+                    format!("{} could not apply the last adjustment.", shellwiz::OS),
                 );
             }
 
@@ -365,6 +366,14 @@ fn show_content(ui: &mut Ui, selection: Selection<'_>) -> Vec<Action> {
             }
         });
     actions
+}
+
+fn unavailable_text() -> String {
+    #[cfg(target_os = "linux")]
+    if let Some(problem) = crate::sound::problem() {
+        return problem.into();
+    }
+    format!("{} audio is unavailable.", shellwiz::OS)
 }
 
 fn output_picker(ui: &mut Ui, view: &OutputView, snapshot: &Snapshot) -> Option<OutputView> {
@@ -415,6 +424,16 @@ fn output_picker(ui: &mut Ui, view: &OutputView, snapshot: &Snapshot) -> Option<
     choice.filter(|choice| choice != view)
 }
 
+/// The end of a volume slider that now shows `volume`. A level from somewhere
+/// else can be above the limit, and must not be lowered by only showing it.
+pub fn loudest(volume: u8) -> u8 {
+    #[cfg(target_os = "linux")]
+    let limit = crate::sound::limit();
+    #[cfg(not(target_os = "linux"))]
+    let limit = 100;
+    limit.max(volume)
+}
+
 fn volume_card(
     ui: &mut Ui,
     target: Target,
@@ -446,27 +465,32 @@ fn volume_card(
                     )
                     .on_hover_text(name);
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().slider_width =
-                        (ui.available_width() - 102.0 - 2.0 * ui.spacing().item_spacing.x).max(0.0);
-                    ui.visuals_mut().selection.bg_fill = palette.accent;
+                    // Wide enough for "100%" and "Unmute".
+                    let (percent_width, mute_width) = (42.0, 80.0);
+                    let width = ui.available_width()
+                        - percent_width
+                        - mute_width
+                        - 2.0 * ui.spacing().item_spacing.x;
                     ui.add(
-                        egui::Slider::new(&mut volume, 0..=100)
-                            .show_value(false)
-                            .trailing_fill(true)
-                            .smart_aim(false),
+                        wiz_ui::Slider::new(&mut volume, 0..=loudest(level.volume)).width(width),
                     )
                     .labelled_by(heading.id);
                     ui.add_sized(
-                        [34.0, wiz_ui::CONTROL_HEIGHT],
+                        [percent_width, wiz_ui::CONTROL_HEIGHT],
                         egui::Label::new(
                             egui::RichText::new(format!("{volume}%")).color(palette.muted),
                         ),
                     );
-                    let mute_label = if muted { "Unmute" } else { "Mute" };
+                    let (mute_label, mute_color) = if muted {
+                        ("Unmute", palette.ink)
+                    } else {
+                        ("Mute", palette.text)
+                    };
                     if ui
                         .add_sized(
-                            [68.0, wiz_ui::CONTROL_HEIGHT],
-                            egui::Button::new(mute_label).selected(muted),
+                            [mute_width, wiz_ui::CONTROL_HEIGHT],
+                            egui::Button::new(egui::RichText::new(mute_label).color(mute_color))
+                                .selected(muted),
                         )
                         .labelled_by(heading.id)
                         .clicked()

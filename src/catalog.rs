@@ -11,6 +11,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+pub use crate::entry::{Entry, Kind};
 use serde::Deserialize;
 use windows_sys::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED, ERROR_FILE_NOT_FOUND,
@@ -123,20 +124,6 @@ pub fn desktop_command(path: &Path) -> Command {
         command.args(arguments).creation_flags(CREATE_NO_WINDOW);
     }
     command
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Entry {
-    pub label: String,
-    pub path: PathBuf,
-    pub kind: Kind,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum Kind {
-    App,
-    Folder,
-    File,
 }
 
 pub fn apps() -> Vec<Entry> {

@@ -1,0 +1,65 @@
+//! Snap layouts shared by every system.
+
+/// A rectangle in physical pixels: left, top, right, bottom.
+pub type Bounds = [i32; 4];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    Picker,
+    Left,
+    Right,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+    LeftThird,
+    CenterThird,
+    RightThird,
+    WideLeft,
+    WideRight,
+    Maximize,
+    Restore,
+}
+
+/// The choices in the snap picker, in reading order.
+pub const OPTIONS: [(Command, &str); 13] = [
+    (Command::Left, "Left half"),
+    (Command::Right, "Right half"),
+    (Command::WideLeft, "Left ⅔"),
+    (Command::WideRight, "Right ⅔"),
+    (Command::Maximize, "Maximize"),
+    (Command::TopLeft, "Top left"),
+    (Command::TopRight, "Top right"),
+    (Command::BottomLeft, "Bottom left"),
+    (Command::BottomRight, "Bottom right"),
+    (Command::Restore, "Restore"),
+    (Command::LeftThird, "Left third"),
+    (Command::CenterThird, "Center third"),
+    (Command::RightThird, "Right third"),
+];
+
+/// The part of a work area that a layout covers.
+pub fn zone(command: Command, work: Bounds) -> Option<Bounds> {
+    let [left, top, right, bottom] = work;
+    let (begin, end, divisions) = match command {
+        Command::Left | Command::TopLeft | Command::BottomLeft => (0, 1, 2),
+        Command::Right | Command::TopRight | Command::BottomRight => (1, 2, 2),
+        Command::LeftThird => (0, 1, 3),
+        Command::CenterThird => (1, 2, 3),
+        Command::RightThird => (2, 3, 3),
+        Command::WideLeft => (0, 2, 3),
+        Command::WideRight => (1, 3, 3),
+        Command::Maximize => return Some(work),
+        Command::Picker | Command::Restore => return None,
+    };
+    let at = |units: i32| {
+        left + (i64::from(right - left) * i64::from(units) / i64::from(divisions)) as i32
+    };
+    let middle = top + (bottom - top) / 2;
+    let (top, bottom) = match command {
+        Command::TopLeft | Command::TopRight => (top, middle),
+        Command::BottomLeft | Command::BottomRight => (middle, bottom),
+        _ => (top, bottom),
+    };
+    Some([at(begin), top, at(end), bottom])
+}

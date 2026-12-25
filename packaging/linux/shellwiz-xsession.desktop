@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ShellWiz
+Comment=Sign in to the ShellWiz desktop
+Exec=shellwiz --sign-in
+TryExec=shellwiz
+Icon=shellwiz
+DesktopNames=X-Cinnamon

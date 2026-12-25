@@ -1,0 +1,2 @@
+#!/bin/bash
+echo "gkbd-keyboard-display $*" >> "$CALLS"

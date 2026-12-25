@@ -50,6 +50,34 @@ jobs:
           overwrite: true
           retention-days: 3
 
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up stable Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Lint
+        run: |
+          cargo +stable fmt --all --check
+          cargo +stable clippy --locked --all-targets -- -D warnings
+      - name: Test
+        run: cargo +stable test --locked
+      - name: Build the package
+        run: |
+          cargo +stable build --release --locked
+          packaging/linux/deb.sh target/release/shellwiz package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-preview
+          path: package/*.deb
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 3
+
   checks:
     needs: windows
     runs-on: ubuntu-24.04

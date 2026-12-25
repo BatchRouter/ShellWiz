@@ -3,10 +3,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use eframe::egui::Context;
-use windows_sys::Win32::Graphics::Gdi::DEVMODEW;
+use shellwiz::OS;
 
 use super::Mode;
-use super::native::{self, Change, ModeState, Screen, Target};
+use super::native::{self, Change, ModeState, NativeMode, Screen, Target};
 
 const PREVIEW_LENGTH: Duration = Duration::from_secs(15);
 
@@ -95,7 +95,9 @@ fn run_preview(
         native::set_mode(target, candidate, Change::Preview)?;
         let preview = native::snapshot()?;
         if !matches_preview(desktop, &preview, target, expected) {
-            return Err("Windows changed the display layout during the preview.".into());
+            return Err(format!(
+                "{OS} changed the display layout during the preview."
+            ));
         }
         report(Update::Active(deadline));
         let decision = decisions
@@ -168,7 +170,7 @@ fn can_keep(decision: Option<Decision>, now: Instant, deadline: Instant) -> bool
 
 fn restore(
     target: &Target,
-    previous: DEVMODEW,
+    previous: NativeMode,
     expected: ModeState,
     saved: ModeState,
 ) -> Result<(), String> {
@@ -181,7 +183,9 @@ fn restore(
         }
         native::set_mode(target, previous, Change::Restore)?;
         if native::state(&native::current_mode(target)?) != previous_state {
-            return Err("Windows did not report the previous mode after restoring it.".into());
+            return Err(format!(
+                "{OS} did not report the previous mode after restoring it."
+            ));
         }
         Ok(())
     };
@@ -200,7 +204,11 @@ fn restore_needed(
         return Ok(false);
     }
     if current != previewed || stored != saved {
-        return Err("Windows now reports different display settings.");
+        return Err(if cfg!(windows) {
+            "Windows now reports different display settings."
+        } else {
+            "The system now reports different display settings."
+        });
     }
     Ok(true)
 }
@@ -226,14 +234,7 @@ mod tests {
 
     #[test]
     fn rollback_restores_only_the_mode_owned_by_the_preview() {
-        let fake_mode = |width| {
-            native::state(&DEVMODEW {
-                dmPelsWidth: width,
-                dmPelsHeight: 1080,
-                dmDisplayFrequency: 60,
-                ..Default::default()
-            })
-        };
+        let fake_mode = |width| native::state(&native::fixture(width));
         let previous = fake_mode(1920);
         let previewed = fake_mode(1600);
         let external = fake_mode(1440);

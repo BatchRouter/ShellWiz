@@ -1,0 +1,516 @@
+//! The search box, and which apps, windows and files Start lists for it.
+use super::*;
+use crate::mark::Place;
+
+impl Surfaces {
+    pub(super) fn search(&mut self, ui: &mut Ui, data: &View<'_>, rect: Rect) -> SearchKeys {
+        let id = ui.make_persistent_id("launcher_search");
+        if std::mem::take(&mut self.focus_search) {
+            ui.memory_mut(|memory| memory.request_focus(id));
+        }
+        let focused = ui.memory(|memory| memory.has_focus(id));
+        let mut keys = if focused {
+            ui.input_mut(|input| {
+                let up = input.count_and_consume_key(Modifiers::NONE, Key::ArrowUp) as isize;
+                let down = input.count_and_consume_key(Modifiers::NONE, Key::ArrowDown) as isize;
+                let pin = input.consume_key(Modifiers::CTRL, Key::Enter);
+                let launch = input.consume_key(Modifiers::NONE, Key::Enter);
+                SearchKeys {
+                    move_by: down - up,
+                    launch,
+                    pin,
+                    changed: false,
+                }
+            })
+        } else {
+            SearchKeys::default()
+        };
+        panel(
+            ui.painter(),
+            rect,
+            22.0,
+            colors().bg,
+            if focused {
+                colors().accent
+            } else {
+                colors().line
+            },
+        );
+        icon(
+            ui.painter(),
+            pos2(rect.left() + 22.0, rect.center().y),
+            18.0,
+            Icon::Search,
+            if focused {
+                colors().accent
+            } else {
+                colors().muted
+            },
+        );
+
+        let right = rect.right() - if self.query.is_empty() { 12.0 } else { 38.0 };
+        let edit_rect = Rect::from_min_max(
+            pos2(rect.left() + 41.0, rect.top() + 2.0),
+            pos2(right, rect.bottom() - 2.0),
+        );
+        let font = fonts::font(ui.ctx(), 14.0, fonts::REGULAR);
+        let hint = if data.file_search {
+            "Search apps, windows and files"
+        } else {
+            "Search apps, windows and places"
+        };
+        let response = ui.place(
+            edit_rect,
+            egui::TextEdit::singleline(&mut self.query)
+                .id(id)
+                .font(font)
+                .text_color(colors().text)
+                .hint_text(egui::RichText::new(hint).color(colors().muted))
+                .frame(egui::Frame::NONE)
+                .margin(egui::Margin::ZERO)
+                .vertical_align(Align::Center)
+                .desired_width(edit_rect.width())
+                .min_size(edit_rect.size())
+                .return_key(None),
+        );
+        let clear = at(rect.right() - 34.0, rect.top() + 8.0, 27.0, 28.0);
+        let cleared = !self.query.is_empty()
+            && icon_control(
+                ui,
+                clear,
+                "clear_search",
+                "Clear search",
+                Icon::Close,
+                colors().muted,
+            )
+            .clicked();
+        if cleared {
+            self.query.clear();
+            response.request_focus();
+        }
+        keys.changed = response.changed() || cleared;
+        if keys.changed {
+            crate::rainbow::hear(ui.ctx(), &self.query);
+            self.selected = None;
+            self.reset_scroll = true;
+        }
+        keys
+    }
+}
+
+#[derive(Default)]
+pub(super) struct SearchKeys {
+    pub(super) move_by: isize,
+    pub(super) launch: bool,
+    pub(super) pin: bool,
+    pub(super) changed: bool,
+}
+
+pub(super) fn move_selection(
+    selected: Option<usize>,
+    count: usize,
+    delta: isize,
+    preselect: bool,
+) -> Option<usize> {
+    if count == 0 || (selected.is_none() && delta == 0 && !preselect) {
+        return None;
+    }
+    let start = selected.map_or(if delta > 0 { -1 } else { 0 }, |index| {
+        index.min(count - 1) as isize
+    });
+    Some((start + delta).rem_euclid(count as isize) as usize)
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum MenuItem<'a> {
+    Entry(&'a Entry),
+    Task(&'a Task),
+    /// The result of a sum or a conversion.
+    Answer(&'a str),
+    Command(&'static Command),
+    /// A page of the settings.
+    Page(&'static Page),
+    /// An option on such a page.
+    Choice(&'static Choice),
+}
+
+impl MenuItem<'_> {
+    pub(super) fn action(self, pin: bool) -> Option<Action> {
+        match (self, pin) {
+            (Self::Entry(entry), false) => Some(Action::Launch(entry.clone())),
+            (Self::Entry(entry), true) => Some(Action::Pin(entry.clone())),
+            (Self::Task(task), false) => Some(Action::Task(task.id)),
+            (Self::Answer(answer), false) => Some(Action::Copy(answer.to_owned())),
+            (Self::Command(command), false) => Some(command.action.clone()),
+            (Self::Page(page), false) => Some(Action::SettingsPage(page.id)),
+            (Self::Choice(choice), false) => {
+                Some(Action::SettingsOption(choice.page.id, choice.place))
+            }
+            (_, true) => None,
+        }
+    }
+
+    /// Whether typing and Enter are not enough to choose this.
+    pub(super) fn needs_a_choice(self) -> bool {
+        matches!(self, Self::Command(command) if command.ends_session())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum GroupLayout {
+    Tiles,
+    Places,
+    Rows,
+}
+
+pub(super) struct Group<'a> {
+    pub(super) label: &'static str,
+    pub(super) layout: GroupLayout,
+    pub(super) items: Vec<MenuItem<'a>>,
+}
+
+pub(super) fn menu_groups<'a>(
+    data: &View<'a>,
+    all: bool,
+    query: &str,
+    files_current: bool,
+    scope: Scope,
+) -> Vec<Group<'a>> {
+    let task_items = |query: Option<&SearchQuery>| {
+        data.tasks
+            .iter()
+            .filter(|task| {
+                query.is_none_or(|query| {
+                    query.rank(&task.app, true).is_some()
+                        || query
+                            .rank(&format!("{} {}", task.app, task.title), false)
+                            .is_some()
+                })
+            })
+            .map(MenuItem::Task)
+            .collect()
+    };
+    let mut groups = if query.is_empty() {
+        if all {
+            vec![group("All apps", GroupLayout::Rows, data.apps)]
+        } else {
+            vec![
+                group("Pinned", GroupLayout::Tiles, data.pins),
+                Group {
+                    label: "Places",
+                    layout: GroupLayout::Places,
+                    items: data
+                        .places
+                        .iter()
+                        .filter(|place| !data.pins.iter().any(|entry| entry.path == place.path))
+                        .map(MenuItem::Entry)
+                        .collect(),
+                },
+                Group {
+                    label: "Open windows",
+                    layout: GroupLayout::Rows,
+                    items: task_items(None),
+                },
+            ]
+        }
+    } else {
+        let query = SearchQuery::new(query);
+        let mut groups = Vec::new();
+        if scope.includes(Scope::Apps) {
+            groups.push(matching("Apps", data.apps, data.pins, &query));
+        }
+        if scope.includes(Scope::Windows) {
+            groups.push(Group {
+                label: "Open windows",
+                layout: GroupLayout::Rows,
+                items: task_items(Some(&query)),
+            });
+        }
+        if scope == Scope::All {
+            groups.push(Group {
+                label: "Settings and actions",
+                layout: GroupLayout::Rows,
+                items: settings_and_actions(&query, crate::pages::choices()),
+            });
+        }
+        if scope.includes(Scope::Places) {
+            groups.push(matching("Places", data.places, data.pins, &query));
+        }
+        if scope.includes(Scope::Files) && files_current && data.file_search {
+            groups.push(group("Files and folders", GroupLayout::Rows, data.files));
+        }
+        groups
+    };
+    groups.retain(|group| !group.items.is_empty() || group.layout == GroupLayout::Tiles);
+    groups
+}
+
+/// The best few, so that places and files stay in sight.
+pub(super) fn settings_and_actions<'a>(
+    query: &SearchQuery,
+    choices: &'static [Choice],
+) -> Vec<MenuItem<'a>> {
+    const MOST: usize = 6;
+    if query.compact.len() < 2 {
+        return Vec::new();
+    }
+    let commands = crate::commands::ALL
+        .iter()
+        .filter(|command| !command.words.is_empty())
+        .map(|command| (command.title, command.words, MenuItem::Command(command)));
+    // The first page is what the "Settings" command opens.
+    let pages = crate::pages::ALL
+        .iter()
+        .skip(1)
+        .map(|page| (page.title, page.words, MenuItem::Page(page)));
+    let mut found: Vec<_> = commands
+        .chain(pages)
+        .filter_map(|(title, words, item)| Some((query.rank_words(title, words)?, item)))
+        .collect();
+    found.extend(choices.iter().filter_map(|choice| {
+        let Place { card, title } = choice.place;
+        let near = format!("{title} {card}");
+        let words = format!("{near} {}", choice.page.title);
+        // Its card alone would bring everything that is on it.
+        if !query.touches(title) {
+            return None;
+        }
+        let rank = query.rank_words(title, &near).or_else(|| {
+            let found = query.rank_words(title, &words);
+            found.map(|_| MatchRank::Initials)
+        })?;
+        Some((rank, MenuItem::Choice(choice)))
+    }));
+    found.sort_by_key(|(rank, _)| *rank);
+    // Guess at typing mistakes only when nothing fits as it is written.
+    let guess = found
+        .first()
+        .is_some_and(|(rank, _)| *rank == MatchRank::Typo);
+    found
+        .into_iter()
+        .filter(|(rank, _)| guess || *rank != MatchRank::Typo)
+        .take(MOST)
+        .map(|(_, item)| item)
+        .collect()
+}
+
+fn group<'a>(label: &'static str, layout: GroupLayout, entries: &'a [Entry]) -> Group<'a> {
+    Group {
+        label,
+        layout,
+        items: entries.iter().map(MenuItem::Entry).collect(),
+    }
+}
+
+pub(super) fn matching<'a>(
+    label: &'static str,
+    entries: &'a [Entry],
+    pins: &[Entry],
+    query: &SearchQuery,
+) -> Group<'a> {
+    let mut scored: Vec<_> = entries
+        .iter()
+        .filter_map(|entry| {
+            let app = entry.kind == Kind::App;
+            let name_rank = query.rank(&entry.label, app);
+            let stem_rank = entry
+                .path
+                .file_stem()
+                .filter(|_| app)
+                .and_then(|stem| query.rank(&stem.to_string_lossy(), true));
+            // Users coming from the Windows shell often search for Explorer.
+            let aliases = if app
+                && (filewiz_named(&entry.label)
+                    || entry
+                        .path
+                        .file_name()
+                        .is_some_and(|s| s.eq_ignore_ascii_case("explorer.exe")))
+            {
+                &["Files", "File Explorer", "Windows Explorer", "explorer.exe"][..]
+            } else {
+                &[]
+            };
+            let rank = name_rank
+                .into_iter()
+                .chain(stem_rank)
+                .chain(aliases.iter().filter_map(|name| query.rank(name, false)))
+                .min()?;
+            let pin_order = pins
+                .iter()
+                .position(|pin| pin.path == entry.path)
+                .unwrap_or(usize::MAX);
+            Some(((rank, pin_order), MenuItem::Entry(entry)))
+        })
+        .collect();
+    scored.sort_by_key(|(rank, _)| *rank);
+    Group {
+        label,
+        layout: GroupLayout::Rows,
+        items: scored.into_iter().map(|(_, item)| item).collect(),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum MatchRank {
+    Exact,
+    Prefix,
+    WordPrefix,
+    Contains,
+    Initials,
+    Typo,
+}
+
+pub(super) struct SearchQuery {
+    text: String,
+    terms: Vec<String>,
+    compact: Vec<char>,
+}
+
+impl SearchQuery {
+    pub(super) fn new(query: &str) -> Self {
+        let text = query.to_lowercase();
+        let terms: Vec<String> = text
+            .split_whitespace()
+            .map(|term| {
+                term.chars()
+                    .filter(|character| character.is_alphanumeric())
+                    .collect()
+            })
+            .filter(|term: &String| !term.is_empty())
+            .collect();
+        let compact = terms.iter().flat_map(|term| term.chars()).collect();
+        Self {
+            text,
+            terms,
+            compact,
+        }
+    }
+
+    /// Whether a title has one of the words, or could be meant by them.
+    fn touches(&self, title: &str) -> bool {
+        self.rank(title, true).is_some()
+            || search_words(title).iter().any(|word| {
+                let starts = |term: &String| word.starts_with(term);
+                self.terms.iter().any(starts)
+            })
+    }
+
+    /// How well a title fits, or else other words for the same thing.
+    fn rank_words(&self, title: &str, words: &str) -> Option<MatchRank> {
+        self.rank(title, true).or_else(|| {
+            let words = words.to_lowercase();
+            self.text
+                .split_whitespace()
+                .all(|term| words.split_whitespace().any(|word| word.starts_with(term)))
+                .then_some(MatchRank::Contains)
+        })
+    }
+
+    pub(super) fn rank(&self, label: &str, fuzzy: bool) -> Option<MatchRank> {
+        let lowered = label.to_lowercase();
+        if lowered == self.text {
+            return Some(MatchRank::Exact);
+        }
+        if lowered.starts_with(&self.text) {
+            return Some(MatchRank::Prefix);
+        }
+        let words = search_words(label);
+        if !self.compact.is_empty()
+            && self
+                .compact
+                .iter()
+                .copied()
+                .eq(words.iter().flat_map(|word| word.chars()))
+        {
+            return Some(MatchRank::Exact);
+        }
+        if self.terms.len() == 1 && words.iter().any(|word| word.starts_with(&self.terms[0])) {
+            return Some(MatchRank::WordPrefix);
+        }
+        if self
+            .text
+            .split_whitespace()
+            .all(|word| lowered.contains(word))
+        {
+            return Some(MatchRank::Contains);
+        }
+        if !self.terms.is_empty() && ordered_terms(&self.terms, &words) {
+            return Some(MatchRank::Initials);
+        }
+        if fuzzy && self.compact.len() >= 4 {
+            let full_name: Vec<char> = words.iter().flat_map(|word| word.chars()).collect();
+            let candidates = lowered.split(|character: char| !character.is_alphanumeric());
+            if one_edit(&self.compact, &full_name)
+                || candidates
+                    .filter(|word| !word.is_empty())
+                    .any(|word| one_edit(&self.compact, &word.chars().collect::<Vec<_>>()))
+            {
+                return Some(MatchRank::Typo);
+            }
+        }
+        None
+    }
+}
+
+fn search_words(label: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut word = String::new();
+    let mut previous_lowercase = false;
+    for character in label.chars() {
+        if (!character.is_alphanumeric() || (character.is_uppercase() && previous_lowercase))
+            && !word.is_empty()
+        {
+            parts.push(std::mem::take(&mut word));
+        }
+        if character.is_alphanumeric() {
+            word.extend(character.to_lowercase());
+        }
+        previous_lowercase = character.is_lowercase() || character.is_numeric();
+    }
+    if !word.is_empty() {
+        parts.push(word);
+    }
+    parts
+}
+
+fn ordered_terms(terms: &[String], words: &[String]) -> bool {
+    let mut after = 0;
+    for term in terms {
+        let Some(next) = (after..words.len()).find_map(|start| {
+            if words[start].starts_with(term) {
+                return Some(start + 1);
+            }
+            let count = term.chars().count();
+            let initials = words.get(start..start + count)?;
+            (count > 1
+                && initials
+                    .iter()
+                    .zip(term.chars())
+                    .all(|(word, initial)| word.starts_with(initial)))
+            .then_some(start + count)
+        }) else {
+            return false;
+        };
+        after = next;
+    }
+    true
+}
+
+fn one_edit(a: &[char], b: &[char]) -> bool {
+    if a.len().min(b.len()) < 4 || a.len().abs_diff(b.len()) > 1 {
+        return false;
+    }
+    let first = a.iter().zip(b).take_while(|(a, b)| a == b).count();
+    match a.len().cmp(&b.len()) {
+        std::cmp::Ordering::Less => a[first..] == b[first + 1..],
+        std::cmp::Ordering::Greater => a[first + 1..] == b[first..],
+        std::cmp::Ordering::Equal => {
+            first == a.len()
+                || a[first + 1..] == b[first + 1..]
+                || (first + 1 < a.len()
+                    && a[first] == b[first + 1]
+                    && a[first + 1] == b[first]
+                    && a[first + 2..] == b[first + 2..])
+        }
+    }
+}

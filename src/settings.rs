@@ -2,12 +2,13 @@
 //! independent of the clipped, transient taskbar panels.
 use crate::{
     Action, App, Mode, Model, Panel, art, desktop, mixer::Mixer, native, network::Network,
-    system_controls::SystemControls,
 };
 use eframe::egui::{self, Align2, Context, Rect, Ui, ViewportCommand, ViewportId, pos2, vec2};
 use wiz_ui::{Icon, Product, fonts, icons};
 
-pub const TITLE: &str = "Settings · ShellWiz";
+pub const TITLE: &str = "Settings";
+/// The name of the settings window among the running apps.
+pub const APP: &str = "Settings";
 
 #[derive(Default)]
 pub struct Center {
@@ -22,8 +23,13 @@ pub struct Center {
 pub struct Views {
     mixer: Option<Mixer>,
     network: Option<Network>,
-    pub system: SystemControls,
+    #[cfg(not(target_os = "linux"))]
+    pub system: crate::system_controls::SystemControls,
     pub machine: crate::machine::Machine,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub pages: crate::pages::States,
+    /// What the search in the window pointed at last.
+    pub pointed: Option<crate::mark::Place>,
 }
 
 impl Views {
@@ -43,6 +49,17 @@ impl Views {
             self.mixer.get_or_insert_default().show(ui);
         }
     }
+    /// The company network the list was asked to sign in to.
+    #[cfg(target_os = "linux")]
+    pub fn wanted_company(&mut self) -> Option<Vec<u8>> {
+        self.network.as_mut()?.wanted_company()
+    }
+    #[cfg(target_os = "linux")]
+    pub fn radios_changed(&mut self) {
+        if let Some(network) = &mut self.network {
+            network.radios_changed();
+        }
+    }
 }
 
 impl App {
@@ -51,6 +68,9 @@ impl App {
             self.panel(Panel::Settings);
             return;
         }
+        #[cfg(target_os = "linux")]
+        let code = page.map_or(Some(2), crate::pages::code).unwrap_or(2);
+        #[cfg(not(target_os = "linux"))]
         let code = match page {
             Some("network") => 9,
             Some("sound") => 10,
@@ -100,9 +120,8 @@ impl Center {
                     (area.y - 96.).clamp(450., 724.),
                 );
                 let offset = (area - size) * 0.5;
-                egui::ViewportBuilder::default()
+                wiz_ui::frameless(egui::ViewportBuilder::default())
                     .with_title(TITLE)
-                    .with_decorations(true)
                     .with_taskbar(true)
                     .with_resizable(true)
                     .with_min_inner_size([632., 438.])

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=FileWiz
+GenericName=File Manager
+Comment=Browse folders in tabs and preview files
+Exec=shellwiz --files %f
+TryExec=shellwiz
+Icon=shellwiz-files
+Terminal=false
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;
+StartupWMClass=filewiz

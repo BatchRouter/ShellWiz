@@ -13,6 +13,8 @@ use crate::{
     surfaces::Surfaces,
 };
 
+mod personalization;
+
 fn test_context() -> Context {
     let context = Context::default();
     wiz_ui::configure_product_local(&context, wiz_ui::Product::CoreWiz);
@@ -284,7 +286,9 @@ fn arrow_flyout_switches_views_and_preserves_shortcuts_and_native_tray() {
         ));
         assert!(click("Tray apps").is_none());
         assert!(click("Windows Security").is_none());
-        assert!(matches!(click("Windows tray"), Some(Action::WindowsTray)));
+        if cfg!(windows) {
+            assert!(matches!(click("Windows tray"), Some(Action::WindowsTray)));
+        }
         assert!(matches!(click("Close"), Some(Action::Dismiss)));
     }
 }
@@ -408,7 +412,7 @@ fn desktop_shortcuts_resolve_apps_and_expose_native_tools_only_when_shared() {
         let exit = if session {
             "Return to Windows"
         } else {
-            "Exit ShellWiz"
+            "Exit taskbar"
         };
         let mut actions = vec![
             ("FileWiz", None),
@@ -419,7 +423,7 @@ fn desktop_shortcuts_resolve_apps_and_expose_native_tools_only_when_shared() {
             (exit, Some(Action::Exit)),
         ];
         let (_, output) = frame(vec![]);
-        if shared {
+        if shared && cfg!(windows) {
             actions.push(("Windows tray", Some(Action::WindowsTray)));
             actions.push(("Snap settings", Some(Action::Multitasking)));
             assert!(find_button_bounds(&output, "Task Manager").is_none());
@@ -610,215 +614,6 @@ fn dragging_a_start_pin_to_another_tile_requests_its_new_position() {
     );
 }
 
-struct Personalization {
-    context: Context,
-    model: Model,
-}
-
-impl Personalization {
-    fn new() -> Self {
-        let context = test_context();
-        let mut model = Model::new(&context, true, true, true);
-        model.panel = Panel::Settings;
-        model.loaded = true;
-        model.file_search = true;
-        Self { context, model }
-    }
-
-    fn frame(&mut self, events: impl IntoIterator<Item = Event>) -> FullOutput {
-        let bounds = Rect::from_min_size(Pos2::ZERO, vec2(616.0, 460.0));
-        self.context.run_ui(
-            RawInput {
-                screen_rect: Some(bounds),
-                events: events.into_iter().collect(),
-                ..RawInput::default()
-            },
-            |ui| {
-                let mut pane = crate::region(ui, bounds, "personalization");
-                let action = crate::desktop::options(&mut pane, &mut self.model);
-                assert!(action.is_none(), "Personalization triggered {action:?}");
-            },
-        )
-    }
-
-    fn click(&mut self, label: &str) {
-        let position = button_center(&self.frame([]), label);
-        self.frame([Event::PointerMoved(position)]);
-        self.frame([pointer_button(position, true)]);
-        self.frame([pointer_button(position, false)]);
-    }
-}
-
-#[test]
-fn taskbar_replacement_is_a_distinct_account_setting() {
-    let mut settings = Personalization::new();
-    settings.model.shared = true;
-    settings.model.session = false;
-    settings.model.shell_mode = crate::replacement::Status::Active;
-    settings.model.signin = Some(shellwiz::signin::SignInStatus {
-        install: Err("Test installation".into()),
-        policy: Ok(shellwiz::signin::PolicyState::Unset),
-    });
-    settings.click("Windows shell");
-    let frame = settings.frame([]);
-    assert!(find_button_bounds(&frame, "Exit ShellWiz").is_some());
-    assert!(find_button_bounds(&frame, "Copy installed path").is_none());
-    settings.click("Replace Windows taskbar");
-    assert!(!settings.model.appearance.replace_taskbar);
-    settings.click("Reset appearance");
-    assert!(!settings.model.appearance.replace_taskbar);
-    settings.click("Replace Windows taskbar");
-    assert!(settings.model.appearance.replace_taskbar);
-}
-
-#[test]
-fn personalization_can_restore_native_icons() {
-    let mut settings = Personalization::new();
-    assert!(settings.model.appearance.sunset_icons);
-    settings.click("Icons");
-    settings.click("Windows defaults");
-    assert!(!settings.model.appearance.sunset_icons);
-    settings.click("Wiz Sunset");
-    assert!(settings.model.appearance.sunset_icons);
-}
-
-#[test]
-fn compact_personalization_updates_start_alignment_and_search_mode() {
-    let mut settings = Personalization::new();
-    settings.click("Taskbar");
-    settings.click("Left");
-    assert!(settings.model.appearance.left);
-    settings.click("Center");
-    assert!(!settings.model.appearance.left);
-
-    for (label, mode) in [
-        ("Icon", SearchStyle::Icon),
-        ("Hidden", SearchStyle::Hidden),
-        ("Box", SearchStyle::Box),
-    ] {
-        settings.click(label);
-        assert_eq!(settings.model.appearance.search, mode);
-    }
-
-    for (label, mark) in [
-        ("Spark", StartMark::Spark),
-        ("Wiz", StartMark::Wiz),
-        ("Tiles", StartMark::Tiles),
-    ] {
-        settings.click(label);
-        assert_eq!(settings.model.appearance.start_mark, mark);
-    }
-}
-
-#[test]
-fn compact_personalization_updates_taskbar_and_desktop_toggles() {
-    let mut settings = Personalization::new();
-    settings.click("Taskbar");
-    settings.click("Show pinned apps");
-    assert!(!settings.model.appearance.show_pins);
-    settings.click("Clock");
-    settings.click("Show date");
-    assert!(!settings.model.appearance.show_date);
-    settings.click("12 hours");
-    assert!(settings.model.appearance.clock_12h);
-    settings.click("24 hours");
-    assert!(!settings.model.appearance.clock_12h);
-
-    settings.click("Desktop");
-    settings.click("Clock widget");
-    assert!(!settings.model.appearance.desktop_clock);
-    settings.click("Folder shortcuts");
-    assert!(!settings.model.appearance.desktop_shortcuts);
-    settings.click("Storage widget");
-    assert!(!settings.model.appearance.storage);
-    settings.click("Search settings");
-    settings.frame([Event::Text("hotkey".into())]);
-    settings.click("SearchWiz file results");
-    assert!(!settings.model.indexed);
-    settings.click("SearchWiz file results");
-    assert!(settings.model.indexed);
-}
-
-#[test]
-fn compact_personalization_resets_appearance_and_pins_separately() {
-    let mut settings = Personalization::new();
-    settings.model.apps.push(Entry {
-        label: "Notepad".into(),
-        path: "notepad.exe".into(),
-        kind: Kind::App,
-    });
-    settings.click("Desktop");
-    settings.click("Dusk");
-    assert_eq!(settings.model.theme, 1);
-    settings.click("Taskbar");
-    settings.click("Left");
-    settings.click("Hidden");
-    settings.click("Clock");
-    settings.click("Show date");
-    settings.click("Desktop");
-    settings.click("Clock widget");
-    settings.click("Search settings");
-    settings.frame([Event::Text("shortcuts keywiz".into())]);
-    settings.click("SearchWiz file results");
-
-    settings.click("Restore pins");
-    assert_eq!(settings.model.pins, settings.model.apps);
-    assert_eq!(settings.model.appearance.search, SearchStyle::Hidden);
-    assert_eq!(settings.model.theme, 1);
-
-    settings.click("Reset appearance");
-    assert_eq!(settings.model.appearance, Appearance::default());
-    assert_eq!(settings.model.theme, 0);
-    assert_eq!(settings.model.pins, settings.model.apps);
-    assert!(!settings.model.indexed);
-}
-
-#[test]
-fn theme_settings_change_the_shell_and_reset_without_persisting_a_test_profile() {
-    let mut settings = Personalization::new();
-    for (name, product) in [
-        ("Rose", wiz_ui::Product::WatchWiz),
-        ("Mint", wiz_ui::Product::SpaceWiz),
-        ("Amber", wiz_ui::Product::CopyWiz),
-    ] {
-        settings.click(name);
-        assert_eq!(wiz_ui::theme::selected(&settings.context), Some(product));
-        assert_eq!(wiz_ui::palette(&settings.context), product.palette());
-    }
-    settings.click("Use each app’s original colors");
-    assert_eq!(wiz_ui::theme::selected(&settings.context), None);
-    settings.click("Reset appearance");
-    assert_eq!(
-        wiz_ui::theme::selected(&settings.context),
-        Some(wiz_ui::Product::CoreWiz)
-    );
-}
-
-#[test]
-fn settings_search_reaches_shortcut_controls_and_recovers_from_an_empty_result() {
-    let mut settings = Personalization::new();
-    settings.click("Search settings");
-    let output = settings.frame([Event::Text("hotkey".into())]);
-    assert!(find_button_bounds(&output, "Open KeyWiz").is_some());
-    let empty = settings.frame([Event::Text("xyz".into())]);
-    assert!(find_button_bounds(&empty, "Open KeyWiz").is_none());
-    settings.click("Clear search");
-    settings.click("Themes");
-    assert!(find_button_bounds(&settings.frame([]), "Sky").is_some());
-}
-
-#[test]
-fn settings_home_routes_to_taskbar_and_filters_system_pages() {
-    let mut settings = Personalization::new();
-    settings.click("Home");
-    settings.click("Open Taskbar");
-    assert!(find_button_bounds(&settings.frame([]), "Show pinned apps").is_some());
-    settings.click("Search settings");
-    let filtered = settings.frame([Event::Text("visual effects".into())]);
-    assert!(find_button_bounds(&filtered, "Accessibility").is_some());
-    assert!(find_button_bounds(&filtered, "Show pinned apps").is_none());
-}
-
 fn button_center(output: &FullOutput, label: &str) -> Pos2 {
     button_bounds(output, label).center()
 }
@@ -847,4 +642,14 @@ fn pointer_button(position: Pos2, pressed: bool) -> Event {
         pressed,
         modifiers: Modifiers::NONE,
     }
+}
+
+#[test]
+fn a_sum_is_answered_first_and_enter_copies_it() {
+    let mut launcher = Launcher::new();
+    launcher.frame(Modifiers::NONE, []);
+    let out = launcher.type_text("15% of 80");
+    assert!(find_button_bounds(&out, "Copy 12").is_some());
+    let action = launcher.key(Key::Enter, Modifiers::NONE);
+    assert!(matches!(&action, Some(Action::Copy(answer)) if answer == "12"));
 }

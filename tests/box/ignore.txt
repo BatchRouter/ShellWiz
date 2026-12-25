@@ -1,0 +1,28 @@
+# Areas that may differ between two runs: picture (or * for all), x, y, width, height.
+# The clock in the taskbar.
+* 1306 856 76 40
+# The meters on the desktop that stick out next to the settings window.
+* 1222 550 218 262
+# The clock and the meters on the desktop.
+own_headers-1 1190 40 240 110
+own_headers-1 1150 550 290 262
+start-1 1190 40 240 110
+start-1 1150 550 290 262
+start-2 1190 40 240 110
+start-2 1150 550 290 262
+search-1 1190 40 240 110
+search-1 1150 550 290 262
+search-2 1190 40 240 110
+search-2 1150 550 290 262
+search-3 1190 40 240 110
+search-3 1150 550 290 262
+windows-1 1190 40 240 110
+windows-1 1150 550 290 262
+windows-2 1190 40 240 110
+windows-2 1150 550 290 262
+windows-3 1190 40 240 110
+windows-3 1150 550 290 262
+panels-7 1190 40 240 110
+panels-7 1150 550 290 262
+panels-8 1190 40 240 110
+panels-8 1150 550 290 262

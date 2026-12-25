@@ -1,0 +1,6 @@
+#!/bin/bash
+# Runs the save script against the made-up system of the box. Never the real one.
+echo "pkexec script for ${6}" >> "$CALLS"
+grep -qxF pkexec "${CALLS%/*}/refuse" 2>/dev/null && exit 126
+[[ $1 == /bin/sh && $5 == /tmp/* ]] || exit 1
+exec "$@"

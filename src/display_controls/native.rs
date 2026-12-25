@@ -13,6 +13,9 @@ use windows_sys::core::PCWSTR;
 
 use super::{Mode, Resolution, display_number};
 
+/// The complete mode Windows reported, kept to restore it exactly.
+pub(super) type NativeMode = DEVMODEW;
+
 const EDD_GET_DEVICE_INTERFACE_NAME: u32 = 1;
 const MODE_FIELDS: u32 = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
 
@@ -257,6 +260,16 @@ pub(super) fn current_mode(target: &Target) -> Result<DEVMODEW, String> {
 
 pub(super) fn state(mode: &DEVMODEW) -> ModeState {
     ModeState::from_native(mode)
+}
+
+#[cfg(test)]
+pub(super) fn fixture(width: u32) -> NativeMode {
+    NativeMode {
+        dmPelsWidth: width,
+        dmPelsHeight: 1080,
+        dmDisplayFrequency: 60,
+        ..Default::default()
+    }
 }
 
 pub(super) enum Change {

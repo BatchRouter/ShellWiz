@@ -1,0 +1,211 @@
+//! One taskbar process per screen, as on Windows. The primary one starts the
+//! others and owns the shortcuts and the command socket.
+use crate::{
+    current,
+    displays::{self, Display},
+    native, session,
+};
+use std::{
+    os::unix::process::CommandExt,
+    process::{Child, Command},
+    time::{Duration, Instant},
+};
+
+const REFRESH: Duration = Duration::from_secs(1);
+const RETRY: Duration = Duration::from_secs(8);
+pub const EXIT: usize = 7;
+pub const SHOW_DESKTOP: usize = 8;
+pub const STANDALONE_FLAG: &str = "--standalone-bar";
+pub const OVERLAY_FLAG: &str = "--overlay";
+const BACKDROP: &str = "--backdrop";
+
+/// A taskbar on another screen, or the wallpaper.
+struct Helper {
+    arguments: Vec<String>,
+    process: Child,
+}
+
+pub struct Bars {
+    /// The screen of a secondary taskbar. None on the primary one.
+    device: Option<String>,
+    children: Vec<Helper>,
+    retry: Vec<(Vec<String>, Instant)>,
+    next: Instant,
+    /// Draw the desktop as well, on systems that have one of their own.
+    pub desktop: bool,
+}
+
+impl Bars {
+    pub fn new(
+        helper: bool,
+        _standalone: bool,
+        _verify: bool,
+    ) -> Result<(Self, Option<Display>), String> {
+        let device = helper
+            .then(|| std::env::args().nth(2).ok_or("Missing display name"))
+            .transpose()?;
+        let bars = Self {
+            device,
+            children: Vec::new(),
+            retry: Vec::new(),
+            next: Instant::now(),
+            desktop: false,
+        };
+        let display = displays::all()
+            .ok()
+            .and_then(|displays| bars.own(&displays));
+        if helper && display.is_none() {
+            return Err("The display is no longer connected.".into());
+        }
+        Ok((bars, display))
+    }
+
+    fn own(&self, displays: &[Display]) -> Option<Display> {
+        displays
+            .iter()
+            .find(|display| match &self.device {
+                Some(device) => !display.primary && display.device == *device,
+                None => display.primary,
+            })
+            .cloned()
+    }
+
+    /// Sends an action to the primary taskbar. False when this is that one.
+    pub fn forward(&self, action: usize) -> bool {
+        if self.device.is_none() {
+            return false;
+        }
+        current::forward(action);
+        true
+    }
+
+    /// Follows display changes. False ends this taskbar.
+    pub fn poll(&mut self, host: &mut native::Host) -> bool {
+        let now = Instant::now();
+        if now < self.next {
+            return true;
+        }
+        self.next = now + REFRESH;
+        // Displays can disappear for a moment after sleep. Keep the bar.
+        let Some(displays) = displays::all().ok().filter(|displays| !displays.is_empty()) else {
+            return true;
+        };
+        let Some(own) = self.own(&displays) else {
+            return false;
+        };
+        host.set_display(own);
+        if self.device.is_some() {
+            return true;
+        }
+        self.retry.retain(|(_, until)| *until > now);
+        self.children.retain_mut(|helper| {
+            let Ok(Some(status)) = helper.process.try_wait() else {
+                return true;
+            };
+            // A bar leaves by itself when its screen is unplugged. Only a
+            // failure has to wait before the next attempt.
+            if !status.success() {
+                self.retry.push((helper.arguments.clone(), now + RETRY));
+            }
+            false
+        });
+        let wanted = helpers(&displays, session::own() || self.desktop);
+        // The desktop can be turned off in the settings.
+        self.children.retain_mut(|helper| {
+            let keep = helper.arguments != [BACKDROP] || wanted.contains(&helper.arguments);
+            if !keep {
+                let _ = helper.process.kill();
+                let _ = helper.process.wait();
+            }
+            keep
+        });
+        for arguments in wanted {
+            if self
+                .children
+                .iter()
+                .any(|child| child.arguments == arguments)
+                || self.retry.iter().any(|(failed, _)| *failed == arguments)
+            {
+                continue;
+            }
+            match start(&arguments) {
+                Ok(process) => self.children.push(Helper { arguments, process }),
+                Err(error) => {
+                    crate::log(&format!("Starting {}: {error}", arguments.join(" ")));
+                    self.retry.push((arguments, now + RETRY));
+                }
+            }
+        }
+        true
+    }
+}
+
+/// What the primary taskbar has to keep running.
+fn helpers(displays: &[Display], desktop: bool) -> Vec<Vec<String>> {
+    displays
+        .iter()
+        .filter(|display| !display.primary)
+        .map(|display| vec!["--display-bar".into(), display.device.clone()])
+        .chain(desktop.then(|| vec![BACKDROP.into()]))
+        .collect()
+}
+
+fn start(arguments: &[String]) -> std::io::Result<Child> {
+    let mut command = Command::new(std::env::current_exe()?);
+    command.args(arguments);
+    let parent = std::process::id();
+    // The kernel closes the extra bars if this process crashes.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if libc::getppid() as u32 != parent {
+                return Err(std::io::Error::from_raw_os_error(libc::ESRCH));
+            }
+            Ok(())
+        });
+    }
+    command.spawn()
+}
+
+impl Drop for Bars {
+    fn drop(&mut self) {
+        for helper in &mut self.children {
+            // These are ShellWiz's own processes and have nothing to save.
+            let _ = helper.process.kill();
+            let _ = helper.process.wait();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bar_follows_its_display_and_never_moves_to_another() {
+        let display = |device: &str, primary| Display {
+            device: device.into(),
+            bounds: Default::default(),
+            primary,
+            tray: 0,
+            dpi: 96,
+        };
+        let bars = |device: Option<&str>| Bars {
+            device: device.map(str::to_owned),
+            children: Vec::new(),
+            retry: Vec::new(),
+            next: Instant::now(),
+            desktop: false,
+        };
+        let screens = [display("HDMI-1", false), display("eDP-1", true)];
+        assert_eq!(bars(None).own(&screens).unwrap().device, "eDP-1");
+        assert_eq!(bars(Some("HDMI-1")).own(&screens).unwrap().device, "HDMI-1");
+        // It became the primary display, which already has a bar.
+        assert!(bars(Some("eDP-1")).own(&screens).is_none());
+        assert!(bars(Some("DP-3")).own(&screens).is_none());
+        assert_eq!(helpers(&screens, false), [["--display-bar", "HDMI-1"]]);
+        assert_eq!(helpers(&screens, true).last().unwrap(), &["--backdrop"]);
+    }
+}

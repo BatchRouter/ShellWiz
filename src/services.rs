@@ -1,4 +1,5 @@
-//! Read-only Windows services list for the tray flyout.
+//! Read-only services list for the tray flyout.
+#[cfg_attr(target_os = "linux", path = "linux/services.rs")]
 mod native;
 
 use std::io;
@@ -7,6 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align, Layout, RichText, Ui};
+use shellwiz::OS;
 use wiz_ui::{Button, fonts, icons::Icon};
 
 #[derive(Default)]
@@ -88,9 +90,7 @@ impl Services {
         };
         match pending.try_recv() {
             Ok(Ok(snapshot)) => self.snapshot = Some(snapshot),
-            Ok(Err(error)) => {
-                self.error = Some(format!("Could not read Windows services. {error}"))
-            }
+            Ok(Err(error)) => self.error = Some(format!("Could not read {OS} services. {error}")),
             Err(TryRecvError::Disconnected) => {
                 self.error = Some("The service scan ended early. Try Refresh.".into());
             }
@@ -133,7 +133,7 @@ impl Services {
                         if self.pending.is_some() {
                             ui.spinner();
                             if self.snapshot.is_none() {
-                                ui.colored_label(p.muted, "Reading Windows services…");
+                                ui.colored_label(p.muted, format!("Reading {OS} services…"));
                             }
                         }
                     });
