@@ -134,6 +134,28 @@ fn drivers_are_read_with_the_recommended_one_marked() {
     assert!(!valid_package("a b"));
     assert!(!valid_package("sudo-"));
     assert!(!valid_package("-y"));
+    assert!(devices[0].own && devices[0].added().is_empty());
+}
+
+#[test]
+fn what_runs_a_device_is_read_from_its_folder() {
+    let folder = std::env::temp_dir().join(format!("shellwiz-driver-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    assert_eq!(in_use(&folder), None);
+    std::os::unix::fs::symlink("../../bus/pci/drivers/nouveau", folder.join("driver")).unwrap();
+    assert_eq!(in_use(&folder).as_deref(), Some("nouveau"));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_driver_goes_with_what_came_along_and_nothing_else() {
+    let all = "Remv nvidia-driver-470 [470.1]\nRemv libold:i386 [1.0]\n\
+               Remv linux-image-old [6.1]\nRemv nvidia-dkms-470 [470.1]\n";
+    let unrelated = parse_plan("Remv linux-image-old [6.1]\n");
+    let changes = belonging(parse_plan(all), &unrelated);
+    let names = ["nvidia-driver-470", "libold:i386", "nvidia-dkms-470"];
+    assert_eq!(going(&changes), names);
+    assert!(belonging(unrelated.clone(), &unrelated).is_empty());
 }
 
 #[test]

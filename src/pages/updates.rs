@@ -11,6 +11,12 @@ use native::{Activity, Listing, Place, Restart, State, Target, Update};
 use std::time::Duration;
 use wiz_ui::{Button, Icon, settings::settings_card};
 
+/// For the page of the sources, where a change needs a new search.
+#[cfg(target_os = "linux")]
+pub(super) fn search() {
+    native::check();
+}
+
 pub const PAGE: super::Page = super::Page {
     id: "updates",
     title: "Updates",
@@ -297,17 +303,26 @@ impl Updates {
         settings_card(ui, "Drivers", None, |ui| {
             // Next to the button that was pressed, not at the top of the page.
             outcome(ui, state, Place::Drivers);
-            let asked = matches!(state.activity, Activity::Confirm(Target::Driver(_), _));
-            center::question(ui, "driver", asked, |ui| {
-                if let Activity::Confirm(target @ Target::Driver(packages), changes) =
-                    &state.activity
-                {
-                    ui.label(format!("Install {}?", packages.join(" and ")));
+            let question = match &state.activity {
+                Activity::Confirm(target, changes) if *target != Target::Updates => {
+                    Some((target, changes))
+                }
+                _ => None,
+            };
+            center::question(ui, "driver", question.is_some(), |ui| {
+                if let Some((target, changes)) = question {
+                    ui.label(driver_question(target));
                     confirm(ui, target, changes);
                 }
             });
+            if devices.is_empty() {
+                center::muted(ui, "This computer needs no other drivers.");
+            }
             for device in devices {
                 ui.label(&device.name);
+                if let Some(uses) = &device.uses {
+                    center::muted(ui, &format!("Runs with {uses} now"));
+                }
                 for driver in &device.drivers {
                     let mut about = vec![if driver.free {
                         "Open source"
@@ -330,6 +345,7 @@ impl Updates {
                         native::prepare_driver(driver.package.clone());
                     }
                 }
+                without_driver(ui, device, free);
             }
         });
     }
@@ -426,13 +442,42 @@ fn outcome(ui: &mut Ui, state: &State, place: Place) {
     }
 }
 
+fn driver_question(target: &Target) -> String {
+    match target {
+        Target::Driver(packages) => format!("Install {}?", packages.join(" and ")),
+        Target::NoDriver { own: true } => "Go back to the driver of the system?".into(),
+        _ => "Take this driver away? The device may stop working without it.".into(),
+    }
+}
+
+/// The way back from the drivers that were added.
+fn without_driver(ui: &mut Ui, device: &native::Device, free: bool) {
+    let added = !device.added().is_empty();
+    let (title, detail, button) = if device.own {
+        let button = Button::secondary(Icon::Back, "Go back to it");
+        ("Driver of the system", "Open source", button)
+    } else {
+        let button = Button::secondary(Icon::Trash, "Take away");
+        ("No added driver", "The device may stop working", button)
+    };
+    if !added && !device.own {
+        return;
+    }
+    let back = center::row(ui, title, detail, |ui| {
+        added && ui.add_enabled(free, button).clicked()
+    });
+    if back {
+        native::prepare_removal(device);
+    }
+}
+
 fn progress(ui: &mut Ui, activity: &Activity) {
     match activity {
         Activity::Checking => center::waiting(ui, "Checking for updates"),
         Activity::Preparing => center::waiting(ui, "Working out what will happen"),
         Activity::UpdatingApps => center::waiting(ui, "Updating apps"),
         Activity::InstallingDriver => {
-            center::waiting(ui, "Installing the driver. It may ask for your password.")
+            center::waiting(ui, "Changing the driver. It may ask for your password.")
         }
         Activity::Installing { waiting: true, .. } => center::waiting(
             ui,
@@ -453,7 +498,7 @@ fn progress(ui: &mut Ui, activity: &Activity) {
 }
 
 fn confirm(ui: &mut Ui, target: &Target, changes: &[Change]) {
-    if let Target::Driver(_) = target {
+    if *target != Target::Updates {
         center::muted(ui, "The computer must be restarted afterwards.");
     }
     // Removals first, because they are what can be lost.
@@ -481,12 +526,18 @@ fn confirm(ui: &mut Ui, target: &Target, changes: &[Change]) {
         center::muted(ui, &names.join(", "));
     }
     ui.horizontal(|ui| {
-        if ui.add(Button::primary(Icon::Check, "Install")).clicked() {
+        let yes = match target {
+            Target::Updates | Target::Driver(_) => Button::primary(Icon::Check, "Install"),
+            Target::NoDriver { own: true } => Button::primary(Icon::Back, "Go back"),
+            Target::NoDriver { own: false } => Button::primary(Icon::Trash, "Take away"),
+        };
+        if ui.add(yes).clicked() {
             match target {
                 Target::Updates => native::install_updates(changes.to_vec()),
                 Target::Driver(packages) => {
                     native::install_driver(packages.clone(), changes.to_vec());
                 }
+                Target::NoDriver { own } => native::remove_drivers(*own, changes.to_vec()),
             }
         }
         if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {

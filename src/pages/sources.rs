@@ -15,6 +15,7 @@ pub const PAGE: super::Page = super::Page {
     rows: &["Source code", "Test packages", "Add a source"],
     show: |ui, shown| {
         if shown.state::<Page>().show(ui) {
+            super::updates::search();
             shown.go = Some("updates");
         }
     },
@@ -168,10 +169,7 @@ impl Page {
             center::warning(ui, error);
         }
         if self.changed {
-            center::muted(
-                ui,
-                "Changed. New apps show after the next search for updates.",
-            );
+            center::muted(ui, "Changed. New apps show after a search for updates.");
         }
         if !self.changed && !setup.undo {
             return;
@@ -179,7 +177,7 @@ impl Page {
         ui.horizontal(|ui| {
             if self.changed
                 && ui
-                    .add(Button::secondary(Icon::Open, "Go to updates"))
+                    .add(Button::secondary(Icon::Search, "Search for updates"))
                     .clicked()
             {
                 *act = Some(Act::Updates);

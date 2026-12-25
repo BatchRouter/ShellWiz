@@ -98,7 +98,12 @@ save)
         [ ! -e "$root$keyto" ] || changed
         mkdir -p "$root${keyto%/*}"
         added_key=$root$keyto
-        cp -- "$key" "$added_key"
+        # With the rights of who chose it, so nothing else ends up there.
+        if [ -n "${PKEXEC_UID:-}" ]; then
+            setpriv --reuid="$PKEXEC_UID" --clear-groups cat -- "$key" >"$added_key"
+        else
+            cat -- "$key" >"$added_key"
+        fi
         chmod 644 "$added_key"
     fi
     # An address can hold a password, so only the administrator reads these.

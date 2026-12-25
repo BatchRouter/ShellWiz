@@ -35,12 +35,17 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | H-06 | Works in the test box and on a small virtual computer. Not yet used as a real session |
 | H-10 | Partly. One command compares the bars. It does not run on every change yet |
 | H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
+| M-01 | Partly. Start rises, fades in and leaves faster. A finished build needs about 90 ms from the key to the first picture on a laptop that was busy with other work, and the goal is 50 |
+| M-02 | Done. The case `panel_motion` films it |
+| M-03 | Done |
 | M-04 | Done. A settings page comes in from the side it is on in the list. The case `page_motion` films it |
 | M-05 | Done for "More options" and the questions on settings pages |
+| C-05 | Done on Linux where `ubuntu-drivers` is there. The Updates page shows the driver each device runs with, installs another one and goes back to the one of the system. Not tried on a computer with a graphics card that needs one |
 | C-19 | Done on Linux. Displays in our own window manager, addresses, touchpad, main button and the layout in use come back after 15 seconds. Wi-Fi, airplane mode and the firewall only do so for someone who uses the computer from another one, because anyone else can switch them back. Not tried with real displays or from another computer |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
+| M-09 | Done |
 | M-10 | Done on Linux with made-up apps. Swiping was tried with the mouse, not with a finger |
 | M-11 | Done in the shared library. An app gets it when it moves to the new version, so far this one, KeyWiz and FileWiz |
 | M-12 | Done |
@@ -56,18 +61,19 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | T-06 | Done on Linux, for the numbers that the desktop does not use itself. In our own window manager the numbers do not show while Super is held |
 | T-08 | Done on Linux with X11. Dropping files on the bar under Wayland is not tried |
 | T-09 | Done on Linux. Turned off together with recent files |
-| T-10 | Partly. A format of one's own is missing |
+| T-10 | Done. The date has six ways to be written and one of your own |
 | T-11 | Done. Two batteries count as one, as the system reports them. Not tried on a computer with two |
+| T-13 | Done on Linux, on X11 where no other tray is there and in our own session. Tried with a GTK 3 icon and a bare X11 window, not yet with a Wine or Java app. The short messages that such an icon can send are not shown |
 | T-14 | Done on Linux. Icons begin behind the arrow and can be dragged onto the bar |
 | T-15 | Done on Linux with made-up networks for all five states |
-| T-16 | Partly. The meters for processor, memory and network work. Nobody has seen the one for graphics on a computer that reports it, and what the meters cost is not measured in a finished build |
+| T-16 | Partly. The meters for processor, memory and network work. Nobody has seen the one for graphics on a computer that reports it, and the others cost under 0.2 % of one core in a finished build |
 | T-18 | Done on Linux with a made-up player |
 | Q-01 | Done. Tiles can be added, removed and moved. Tested with made-up services |
 | Q-02 | Done on Linux |
 | Q-03 | Done on Linux |
 | Q-04 | Done on Linux: groups by app, actions and replies also from the list |
 | Q-05 | Done on Linux |
-| Q-07 | Done on Linux. Windows counts weeks the ISO way, and the number in the taskbar still does too |
+| Q-07 | Done on Linux. Windows counts weeks the ISO way |
 | Q-08 | Partly. Batteries, time left and the power mode are there. What uses the most is missing |
 | Q-09 | Done on Linux with a made-up disk service. Not tried on real drives |
 | Q-10 | Partly. Signs, names and muting work with a made-up sound service. Sharing of the screen cannot be stopped, and nothing was tried on a real one |

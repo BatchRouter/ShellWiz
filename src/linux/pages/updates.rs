@@ -26,7 +26,10 @@ mod hardware;
 #[path = "updates/manager.rs"]
 mod manager;
 pub use flatpak::{App, apps, update_apps};
-pub use hardware::{Device, Firmware, drivers, firmware, install_driver, prepare_driver};
+pub use hardware::{
+    Device, Firmware, drivers, firmware, install_driver, prepare_driver, prepare_removal,
+    remove_drivers,
+};
 pub use manager::{
     ADD_ONS, APPS, Options, QUIET, SECURITY_ONLY, open_sources, options, set_automatic,
     set_check_every, set_flag, set_remove_old, set_skipped, valid_entry,
@@ -87,6 +90,11 @@ pub enum Target {
     Updates,
     /// The packages of a driver, as they go to `apt-get`.
     Driver(Vec<String>),
+    /// Taking the added drivers of a device away. `own` says whether the system
+    /// has one that takes over.
+    NoDriver {
+        own: bool,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -299,7 +307,7 @@ fn extras(changes: &[Change], listing: &Listing) -> Result<Vec<Change>, Failure>
         let key = (&change.name, &change.arch);
         if kept.contains(&key) {
             return Err(Failure::Other(format!(
-                "Installing these would also change {}, which is held back. Use the update manager for this.",
+                "Nothing was installed. This would also change {}, which is held back.",
                 change.name
             )));
         }

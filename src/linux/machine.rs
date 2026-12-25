@@ -25,7 +25,6 @@ macro_rules! pages {
 const CINNAMON: &[Page] = pages! {
     "Apps" {
         "App store" "apps" [["mintinstall"], ["gnome-software"]]
-        "Drivers" "drivers" [["mintdrivers"], ["cinnamon-driver-manager"]]
     }
     "Disks" {
         "Disks" "disks" [["gnome-disks"]]
