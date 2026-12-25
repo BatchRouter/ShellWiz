@@ -85,7 +85,7 @@ pub struct Notes {
 }
 
 /// `None` when there is a file that cannot be read as text.
-fn read(path: &std::path::Path) -> Option<String> {
+pub(super) fn read(path: &std::path::Path) -> Option<String> {
     match std::fs::read_to_string(path) {
         Ok(text) => Some(text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(String::new()),

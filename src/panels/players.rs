@@ -51,6 +51,13 @@ pub(crate) fn now() -> Vec<Player> {
     players
 }
 
+/// The cover that a player names, from this computer only, large enough for the
+/// desktop widget. It reads files, so not while drawing.
+#[cfg(target_os = "linux")]
+pub(crate) fn cover(address: &str) -> Option<eframe::egui::ColorImage> {
+    cover::sized(address, 384)
+}
+
 /// Presses a button of a player, and waits for its answer.
 #[cfg(target_os = "linux")]
 pub(crate) use native::press;

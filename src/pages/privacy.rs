@@ -3,9 +3,10 @@
 pub const PAGE: super::Page = super::Page {
     id: "privacy",
     title: "Privacy",
-    words: "recent files history forget internet check search learn chosen",
+    words: "recent files history forget internet check search learn chosen weather place",
     rows: &[
         "Learn from what I choose",
+        WEATHER,
         "Left-out folders",
         "Kept at the top",
     ],
@@ -13,10 +14,12 @@ pub const PAGE: super::Page = super::Page {
 };
 
 const LEARN: &str = "Learn from what I choose";
+const WEATHER: &str = "Get the weather";
 
 #[cfg(target_os = "linux")]
 fn show(ui: &mut eframe::egui::Ui, shown: &mut super::Shown<'_>) {
     learning(ui, shown);
+    weather(ui, shown);
     super::taskbar::rules::cards(ui);
     shown.options_page(ui, "This desktop does not have more of these settings.");
 }
@@ -60,6 +63,56 @@ fn learning(ui: &mut eframe::egui::Ui, shown: &mut super::Shown<'_>) {
         state.job.start(ui, crate::learned::forget);
     }
     shown.model.appearance.learn_from_use = on;
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct Weather {
+    read: crate::center::Job<(bool, Option<String>)>,
+    on: bool,
+    looked: Option<std::time::Instant>,
+    error: Option<String>,
+}
+
+/// The switch of the weather widget, which is off until the person has said
+/// yes, there or here.
+#[cfg(target_os = "linux")]
+fn weather(ui: &mut eframe::egui::Ui, shown: &mut super::Shown<'_>) {
+    use crate::{center, desktop::switch_row, widgets::weather};
+    use wiz_ui::settings::settings_card;
+
+    let state = shown.state::<Weather>();
+    if let Some((on, error)) = state.read.finished() {
+        state.on = on;
+        state.error = error;
+    }
+    // The widget on the desktop asks the same question.
+    let stale = state
+        .looked
+        .is_none_or(|looked| looked.elapsed().as_secs() >= 2);
+    if stale && !state.read.busy() && !cfg!(test) {
+        state.looked = Some(std::time::Instant::now());
+        state.read.start(ui, || (weather::allowed(), None));
+    }
+    let mut on = state.on;
+    settings_card(ui, "Weather", None, |ui| {
+        switch_row(ui, WEATHER, &mut on);
+        center::muted(
+            ui,
+            "The place you choose is sent to met.no, the Norwegian weather service, about once an hour. Off, nothing is sent, and the place and what was fetched are removed.",
+        );
+        if let Some(error) = &state.error {
+            center::warning(ui, error);
+        }
+    });
+    if on != state.on && !state.read.busy() {
+        state.on = on;
+        state.looked = Some(std::time::Instant::now());
+        state.read.start(ui, move || {
+            let error = weather::allow(on).err();
+            (weather::allowed(), error)
+        });
+    }
 }
 
 #[cfg(not(target_os = "linux"))]
