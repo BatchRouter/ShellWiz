@@ -1,6 +1,8 @@
 //! The disk service of the system, UDisks.
 #[path = "disks/act.rs"]
 mod act;
+#[path = "disks/format.rs"]
+mod format;
 #[path = "disks/read.rs"]
 mod read;
 #[path = "disks/system.rs"]
@@ -9,6 +11,7 @@ mod system;
 use super::types::Disks;
 use crate::control;
 pub use act::run;
+use shellwiz::catalog::Entry;
 use std::sync::atomic::{AtomicU64, Ordering};
 use zbus::blocking::{Connection, MessageIterator};
 
@@ -37,11 +40,22 @@ pub fn read() -> Result<Disks, String> {
 
 /// Shows a mounted folder in the files app.
 pub fn open(folder: &str) -> Result<(), String> {
-    shellwiz::catalog::launch(&shellwiz::catalog::Entry {
+    launch(&Entry {
         label: folder.to_owned(),
         path: folder.into(),
         kind: shellwiz::catalog::Kind::Folder,
     })
+}
+
+pub fn launch(entry: &Entry) -> Result<(), String> {
+    shellwiz::catalog::launch(entry)
+}
+
+/// The app for changing parts, when it is installed.
+pub fn partition_app() -> Option<Entry> {
+    shellwiz::catalog::apps()
+        .into_iter()
+        .find(|app| app.label.eq_ignore_ascii_case("DiskWiz"))
 }
 
 static CHANGES: AtomicU64 = AtomicU64::new(0);

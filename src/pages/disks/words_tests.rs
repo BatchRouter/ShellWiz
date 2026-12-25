@@ -78,6 +78,21 @@ fn a_protected_drive_offers_nothing_that_takes_it_away() {
         ..drive
     };
     assert!(!can_eject(&inside, None));
+    assert!(can_erase_drive(
+        &Drive {
+            kind: Kind::Usb,
+            ..inside.clone()
+        },
+        None
+    ));
+    assert!(!can_erase_drive(&inside, None));
+    let part = Block {
+        part: Some(1),
+        ..block
+    };
+    assert!(can(&part, Kind::BuiltIn, None).erase);
+    assert!(!can(&part, Kind::BuiltIn, Some(Why::Unsure)).erase);
+    assert!(!can(&part, Kind::Image, None).erase);
 }
 
 #[test]

@@ -18,6 +18,8 @@ pub struct Drive<'a> {
     pub busy: bool,
     pub note: Note<'a>,
     pub form: Option<&'a mut Form>,
+    /// Whether the app for changing parts is installed.
+    pub partitions: bool,
 }
 
 /// Whether a part has a line of its own.
@@ -79,7 +81,16 @@ impl Drive<'_> {
         }
         let eject = words::can_eject(self.drive, protected);
         let check = health.is_some_and(|health| health.testing.is_none());
-        if !eject && !check {
+        let erase = words::can_erase_drive(self.drive, protected);
+        let parts = protected.is_none() && self.drive.kind != Kind::Image;
+        if parts && !self.partitions {
+            center::muted(
+                ui,
+                "Parts can be changed with DiskWiz, which you can get in the store.",
+            );
+        }
+        let parts = parts && self.partitions;
+        if !eject && !check && !erase && !parts {
             return;
         }
         ui.add_enabled_ui(!self.busy, |ui| {
@@ -93,6 +104,17 @@ impl Drive<'_> {
                 }
                 if check && ui.add(Button::secondary(Icon::Test, "Check now")).clicked() {
                     *pressed = Some(Press::Do(What::CheckHealth));
+                }
+                if erase
+                    && ui
+                        .add(Button::secondary(Icon::Trash, "Erase drive"))
+                        .clicked()
+                {
+                    *pressed = Some(Press::Erase(None));
+                }
+                let label = "Change parts with DiskWiz";
+                if parts && ui.add(Button::secondary(Icon::Open, label)).clicked() {
+                    *pressed = Some(Press::Partitions);
                 }
             });
         });
@@ -144,6 +166,9 @@ impl Drive<'_> {
                 }
                 if button(ui, can.rename, Icon::Edit, "Change name") {
                     *pressed = Some(Press::Ask(name(), Ask::Rename(block.label.clone())));
+                }
+                if button(ui, can.erase, Icon::Trash, "Erase") {
+                    *pressed = Some(Press::Erase(Some(name())));
                 }
             });
             if can.at_start {

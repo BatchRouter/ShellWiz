@@ -174,6 +174,29 @@ impl Drop for Password {
     }
 }
 
+/// What a freshly erased part is made for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Portable {
+    Linux,
+    Everywhere,
+}
+
+impl Portable {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Linux => "For Linux only",
+            Self::Everywhere => "For Windows, Mac and Linux",
+        }
+    }
+
+    pub fn fs(self) -> &'static str {
+        match self {
+            Self::Linux => "ext4",
+            Self::Everywhere => "exfat",
+        }
+    }
+}
+
 /// Something the person asked for. Parts are meant by their kernel name.
 pub enum What {
     Connect(String),
@@ -184,4 +207,6 @@ pub enum What {
     AtStart(String, bool),
     Eject,
     CheckHealth,
+    /// One part, or the whole drive.
+    Format(Option<String>, Portable),
 }

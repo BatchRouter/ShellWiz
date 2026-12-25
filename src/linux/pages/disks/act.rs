@@ -3,7 +3,7 @@
 use super::super::protect;
 use super::super::types::{Block, Disks, What};
 use super::read::{self, BLOCK, ENCRYPTED, FILES, Item, LOOP, SERVICE};
-use super::{objects, system};
+use super::{format, objects, system};
 use crate::control;
 use std::collections::HashMap;
 use zbus::blocking::Connection;
@@ -11,7 +11,7 @@ use zbus::zvariant::{DynamicType, Value};
 
 type Options = HashMap<&'static str, Value<'static>>;
 
-enum Failure {
+pub(super) enum Failure {
     Service(zbus::Error),
     Said(String),
 }
@@ -22,7 +22,7 @@ impl From<zbus::Error> for Failure {
     }
 }
 
-fn call<B>(
+pub(super) fn call<B>(
     bus: &Connection,
     object: &str,
     interface: &str,
@@ -93,7 +93,7 @@ fn disconnect(bus: &Connection, block: &Block) -> Result<(), Failure> {
 }
 
 /// Disconnects what is on a block, locks it, and so on down.
-fn close(bus: &Connection, disks: &Disks, block: &Block) -> Result<(), Failure> {
+pub(super) fn close(bus: &Connection, disks: &Disks, block: &Block) -> Result<(), Failure> {
     for above in disks.above(&block.name) {
         close(bus, disks, above)?;
     }
@@ -182,7 +182,13 @@ fn at_start(bus: &Connection, block: &Block, on: bool) -> Result<(), Failure> {
     Ok(())
 }
 
-fn perform(bus: &Connection, disks: &Disks, drive: &str, what: What) -> Result<(), Failure> {
+fn perform(
+    bus: &Connection,
+    disks: &Disks,
+    seen: &protect::Identity,
+    drive: &str,
+    what: What,
+) -> Result<(), Failure> {
     let part = |name: &str| {
         disks
             .block(name)
@@ -223,6 +229,7 @@ fn perform(bus: &Connection, disks: &Disks, drive: &str, what: What) -> Result<(
                 &("short", options),
             )?;
         }
+        What::Format(part, fs) => format::erase(bus, disks, seen, drive, part.as_deref(), fs)?,
     }
     Ok(())
 }
@@ -231,7 +238,7 @@ pub fn run(seen: &protect::Identity, drive: &str, what: What) -> Result<(), Stri
     let now = super::read()?;
     protect::guard(&what, seen, &now, drive)?;
     let bus = control::asking_bus().map_err(|error| explain(&error))?;
-    perform(&bus, &now, drive, what).map_err(|failure| match failure {
+    perform(&bus, &now, seen, drive, what).map_err(|failure| match failure {
         Failure::Service(error) => explain(&error),
         Failure::Said(sentence) => sentence,
     })

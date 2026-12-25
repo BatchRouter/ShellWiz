@@ -39,9 +39,10 @@ fn whole(name: &str) -> Block {
 fn computer(others: Vec<Block>) -> Disks {
     let mut blocks = vec![whole("sys"), at(part("sys1", "sys", Content::Files), "/")];
     blocks.extend(others);
-    let drives = blocks
-        .iter()
-        .filter_map(|block| block.drive.clone())
+    let mut ids: Vec<String> = blocks.iter().filter_map(|b| b.drive.clone()).collect();
+    ids.dedup();
+    let drives = ids
+        .into_iter()
         .map(|id| Drive {
             name: "Disk".into(),
             serial: format!("serial {id}"),

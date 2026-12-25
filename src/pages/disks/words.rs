@@ -109,6 +109,7 @@ pub fn doing(what: &What) -> &'static str {
         What::AtStart(..) => "Saving. It may ask for your password.",
         What::Eject => "Making it ready to take out",
         What::CheckHealth => "Starting the check",
+        What::Format(..) => "Erasing. This can take a while.",
     }
 }
 
@@ -122,6 +123,7 @@ pub struct Can {
     pub unlock: bool,
     pub lock: bool,
     pub at_start: bool,
+    pub erase: bool,
 }
 
 pub fn can(block: &Block, kind: Kind, protected: Option<Why>) -> Can {
@@ -136,6 +138,11 @@ pub fn can(block: &Block, kind: Kind, protected: Option<Why>) -> Can {
         unlock: block.content == Content::Locked,
         lock: block.content == Content::Open && free,
         at_start: files && free && kind != Kind::Image && !block.uuid.is_empty(),
+        // Whole drives have their own button, and dividing is not done here.
+        erase: free
+            && kind != Kind::Image
+            && block.part.is_some()
+            && block.content != Content::Table,
     }
 }
 
@@ -144,6 +151,11 @@ pub fn can_eject(drive: &Drive, protected: Option<Why>) -> bool {
     let able = drive.power_off || drive.ejectable || drive.kind == Kind::Image;
     // A locked part is no reason to keep a stick in the computer.
     movable && able && protected != Some(Why::System)
+}
+
+/// Whether the whole drive can be erased from here.
+pub fn can_erase_drive(drive: &Drive, protected: Option<Why>) -> bool {
+    matches!(drive.kind, Kind::Usb | Kind::Card) && protected.is_none()
 }
 
 /// The longest name each file system takes.

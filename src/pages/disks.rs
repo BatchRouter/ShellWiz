@@ -1,4 +1,6 @@
 //! Drives and their parts: connect, take out, rename, unlock and health.
+#[path = "disks/erase.rs"]
+mod erase;
 #[path = "../linux/pages/disks.rs"]
 mod native;
 #[path = "disks/protect.rs"]
@@ -12,6 +14,8 @@ mod words;
 
 use crate::center::{self, Job};
 use eframe::egui::Ui;
+use erase::{Answer, Erase};
+use shellwiz::catalog::Entry;
 use types::{Disks, Password, What};
 
 pub const PAGE: super::Page = super::Page {
@@ -43,12 +47,16 @@ enum Press {
     Ask(String, Ask),
     Send,
     Cancel,
+    Erase(Option<String>),
+    Partitions,
 }
 
 #[derive(Default)]
 pub struct Page {
     found: Option<Result<Disks, String>>,
-    read: Job<Result<Disks, String>>,
+    read: Job<(Result<Disks, String>, Option<Entry>)>,
+    /// The app for changing parts, when it is installed.
+    partitions: Option<Entry>,
     /// The count of changes when the last reading began.
     counted: Option<u64>,
     change: Job<Result<(), String>>,
@@ -57,6 +65,7 @@ pub struct Page {
     /// The drive the last failure belongs to, and its sentence.
     failed: Option<(String, String)>,
     form: Option<Form>,
+    erase: Option<Erase>,
 }
 
 impl Page {
@@ -93,9 +102,22 @@ impl Page {
                 busy,
                 note,
                 form,
+                partitions: self.partitions.is_some(),
             };
             if let Some(press) = view.show(ui) {
                 pressed = Some((drive.id.clone(), press));
+            }
+        }
+        if let Some(erase) = &mut self.erase {
+            match erase.show(ui, disks) {
+                Answer::Stay => {}
+                Answer::Close => self.erase = None,
+                Answer::Erase(what) => {
+                    if let Some(erase) = self.erase.take() {
+                        self.start(ui, erase.drive, erase.seen, what);
+                    }
+                    return;
+                }
             }
         }
         if let Some((drive, press)) = pressed {
@@ -113,8 +135,9 @@ impl Page {
             self.read = Job::default();
             self.counted = None;
         }
-        if let Some(found) = self.read.finished() {
+        if let Some((found, partitions)) = self.read.finished() {
             self.found = Some(found);
+            self.partitions = partitions;
             self.drop_old_form();
         }
         let changes = native::changes();
@@ -123,7 +146,7 @@ impl Page {
             self.read.start(ui, move || {
                 // Signals come in bursts.
                 std::thread::sleep(std::time::Duration::from_millis(150));
-                native::read()
+                (native::read(), native::partition_app())
             });
         }
     }
@@ -145,6 +168,18 @@ impl Page {
         self.failed = None;
         match press {
             Press::Cancel => self.form = None,
+            Press::Erase(part) => {
+                let name = disks.drive(&drive).map(|drive| drive.name.clone());
+                let name = name.unwrap_or_default();
+                self.erase = Some(Erase::new(drive, part, seen, name));
+            }
+            Press::Partitions => {
+                let Some(app) = self.partitions.clone() else {
+                    return;
+                };
+                self.doing = (drive, "Opening");
+                self.change.start(ui, move || native::launch(&app));
+            }
             Press::Ask(part, ask) => {
                 self.form = Some(Form {
                     drive,
