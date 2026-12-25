@@ -37,7 +37,12 @@ pub const PAGE: super::Page = super::Page {
 
 fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     #[cfg(target_os = "linux")]
-    if shown.state::<super::background::Background>().show(ui) {
+    let in_use = shown.model.appearance.own_picture;
+    #[cfg(target_os = "linux")]
+    if shown
+        .state::<super::background::Background>()
+        .show(ui, in_use)
+    {
         shown.model.appearance.own_picture = true;
     }
     #[cfg(target_os = "linux")]

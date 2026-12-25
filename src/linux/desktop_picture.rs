@@ -1,4 +1,6 @@
 //! The person's own background picture, drawn at the size of each display.
+#[path = "desktop_picture/ground.rs"]
+pub mod ground;
 #[path = "desktop_picture/own.rs"]
 mod own;
 pub use own::{Mode, Own, is_picture, pictures_in};
@@ -148,13 +150,22 @@ impl Picture {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let mut last = None;
+            let mut lock = None;
             while asked.recv().is_ok() {
                 while asked.recv_timeout(SETTLE).is_ok() {}
                 let state = state(schema);
+                let for_lock = Own::load().lock;
+                if Some(&state) == last.as_ref() && lock == Some(for_lock) {
+                    continue;
+                }
+                let pictures = draw_each(&state);
+                let first = pictures.first().filter(|_| for_lock);
+                ground::keep(first.map(|(_, picture)| picture));
+                lock = Some(for_lock);
                 if Some(&state) == last.as_ref() {
                     continue;
                 }
-                if sender.send(draw_each(&state)).is_err() {
+                if sender.send(pictures).is_err() {
                     return;
                 }
                 ctx.request_repaint();

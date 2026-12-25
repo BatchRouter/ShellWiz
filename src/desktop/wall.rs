@@ -85,8 +85,17 @@ impl Desktop {
             let (tx, rx) = std::sync::mpsc::channel();
             self.pending = Some(rx);
             let ctx = ctx.clone();
+            // Not when only pictures of the pages are made.
+            #[cfg(target_os = "linux")]
+            let keep = !self.capture;
             std::thread::spawn(move || {
-                let _ = tx.send((theme, art::wallpaper(theme)));
+                let painting = art::wallpaper(theme);
+                #[cfg(target_os = "linux")]
+                if keep {
+                    use crate::desktop_picture::{Own, ground};
+                    ground::keep(Own::load().lock.then_some(&painting));
+                }
+                let _ = tx.send((theme, painting));
                 ctx.request_repaint();
             });
         }

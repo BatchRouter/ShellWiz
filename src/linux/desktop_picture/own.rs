@@ -35,6 +35,8 @@ pub struct Own {
     pub minutes: u32,
     /// By the name of the connector.
     pub displays: BTreeMap<String, PathBuf>,
+    /// The lock screen shows a soft copy.
+    pub lock: bool,
 }
 
 impl Default for Own {
@@ -45,6 +47,7 @@ impl Default for Own {
             folder: None,
             minutes: 30,
             displays: BTreeMap::new(),
+            lock: true,
         }
     }
 }
@@ -70,6 +73,10 @@ impl Own {
                 .flatten()
                 .filter_map(|(name, path)| Some((name.clone(), path.as_str()?.into())))
                 .collect(),
+            lock: value
+                .get("lock")
+                .and_then(Value::as_bool)
+                .unwrap_or(first.lock),
         }
     }
 
@@ -80,6 +87,7 @@ impl Own {
             "color": self.color,
             "folder": self.folder.as_ref().and_then(|folder| folder.to_str()),
             "minutes": self.minutes,
+            "lock": self.lock,
             "displays": self
                 .displays
                 .iter()
