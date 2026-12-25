@@ -24,6 +24,11 @@ fn markup_is_removed_and_other_text_stays() {
         "Map"
     );
     assert_eq!(plain("<script>no</script>"), "<script>no</script>");
+    // Without a limit, each of these looked through the whole text.
+    let huge = "<".repeat(64 * 1024 * 1024);
+    let start = std::time::Instant::now();
+    assert!(plain(&huge).starts_with("<<<"));
+    assert!(start.elapsed() < std::time::Duration::from_secs(2));
 }
 
 #[test]

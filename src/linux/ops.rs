@@ -19,18 +19,29 @@ pub fn maximized(task: &Task) -> bool {
 pub struct PendingEnd {
     pid: i32,
     started: String,
+    /// The program's own file name, because a window can show any title.
+    pub program: String,
 }
 
 pub fn prepare_end(task: &Task) -> Result<PendingEnd, String> {
     let pid = i32::try_from(task.pid)
         .ok()
         .filter(|&pid| pid > 1)
-        .ok_or("This window does not say which app it belongs to.")?;
+        .ok_or("The app of this window is unknown, or runs on another computer.")?;
     if task.pid == std::process::id() {
         return Err("Use Close window for Settings. Ending it would stop the taskbar.".into());
     }
     let started = start_time(pid).ok_or("The app has already closed.")?;
-    Ok(PendingEnd { pid, started })
+    let program = std::fs::read_link(format!("/proc/{pid}/exe"))
+        .ok()
+        .and_then(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
+        .or_else(|| std::fs::read_to_string(format!("/proc/{pid}/comm")).ok())
+        .unwrap_or_default();
+    Ok(PendingEnd {
+        pid,
+        started,
+        program: program.trim().chars().take(40).collect(),
+    })
 }
 
 impl PendingEnd {
@@ -84,11 +95,18 @@ mod tests {
             .spawn()
             .unwrap();
         let mut pending = prepare_end(&task(child.id())).unwrap();
+        assert_eq!(pending.program, "sleep");
         let started = std::mem::replace(&mut pending.started, "other".into());
         assert!(pending.finish().is_err());
         assert!(child.try_wait().unwrap().is_none());
         let pid = child.id() as i32;
-        assert!(PendingEnd { pid, started }.finish().is_ok());
+        let program = String::new();
+        let pending = PendingEnd {
+            pid,
+            started,
+            program,
+        };
+        assert!(pending.finish().is_ok());
         assert!(!child.wait().unwrap().success());
     }
 }
