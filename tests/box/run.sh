@@ -55,7 +55,7 @@ timeout $((limit + 10)) bwrap --ro-bind / / --tmpfs /tmp \
     --setenv XDG_CACHE_HOME "/tmp/box/home/.cache" --setenv XDG_DATA_HOME "/tmp/box/home/.local/share" \
     --setenv GTK_USE_PORTAL 0 --setenv NO_AT_BRIDGE 1 --setenv GIO_USE_VFS local \
     --setenv WLR_BACKENDS headless --setenv WLR_RENDERER gles2 --setenv XDG_CONFIG_DIRS "$config" \
-    --setenv LD_LIBRARY_PATH "$libraries" -- \
+    --setenv LD_LIBRARY_PATH "$libraries" --setenv LABWC_ROOT "${LABWC_ROOT:-}" -- \
     timeout "$limit" dbus-run-session --config-file="$box/bus.conf" -- \
     "$labwc" -s "$box/inside.sh" >"$out/labwc.log" 2>&1
 cat "$out/out.txt" 2>/dev/null

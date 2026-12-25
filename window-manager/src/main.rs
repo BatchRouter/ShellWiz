@@ -1,0 +1,73 @@
+//! The window manager of the Wiz desktop on Linux.
+//!
+//! It draws the header of our own apps on every window that leaves its bar to
+//! the system, for new apps and for old X11 ones.
+
+#[cfg(target_os = "linux")]
+mod alive;
+#[cfg(target_os = "linux")]
+mod arrange;
+#[cfg(target_os = "linux")]
+mod capture;
+#[cfg(target_os = "linux")]
+mod displays;
+#[cfg(target_os = "linux")]
+mod frame;
+#[cfg(target_os = "linux")]
+mod handlers;
+#[cfg(target_os = "linux")]
+mod hardware;
+#[cfg(target_os = "linux")]
+mod icons;
+#[cfg(target_os = "linux")]
+mod input;
+#[cfg(target_os = "linux")]
+mod keeper;
+#[cfg(target_os = "linux")]
+mod label;
+#[cfg(target_os = "linux")]
+mod layout;
+#[cfg(target_os = "linux")]
+#[path = "../../src/layouts.rs"]
+#[allow(dead_code)] // The shell uses the rest.
+mod layouts;
+#[cfg(target_os = "linux")]
+mod link;
+#[cfg(target_os = "linux")]
+mod list;
+#[cfg(target_os = "linux")]
+mod login;
+#[cfg(target_os = "linux")]
+mod messages;
+#[cfg(target_os = "linux")]
+mod monitors;
+#[cfg(target_os = "linux")]
+mod motion;
+#[cfg(target_os = "linux")]
+mod pointers;
+#[cfg(target_os = "linux")]
+mod protocols;
+#[cfg(target_os = "linux")]
+mod raster;
+#[cfg(target_os = "linux")]
+mod screen;
+#[cfg(target_os = "linux")]
+mod session;
+#[cfg(target_os = "linux")]
+mod snap;
+#[cfg(target_os = "linux")]
+mod state;
+#[cfg(target_os = "linux")]
+mod windows;
+#[cfg(target_os = "linux")]
+mod x11;
+
+#[cfg(target_os = "linux")]
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    screen::run(std::env::args_os().skip(1).collect())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn main() {
+    eprintln!("Windows and macOS manage their windows themselves.");
+}

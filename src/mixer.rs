@@ -8,6 +8,8 @@ use wiz_ui::fonts;
 
 #[cfg_attr(target_os = "linux", path = "linux/mixer_audio.rs")]
 mod audio;
+mod devices;
+use devices::{Choices, Devices};
 
 const REFRESH_INTERVAL: Duration = Duration::from_millis(300);
 
@@ -36,16 +38,33 @@ impl Mixer {
             REFRESH_INTERVAL - now.duration_since(self.last_refresh.unwrap()),
         );
 
-        let (revision, view, snapshot, pending, failed) = {
-            let shared = worker.shared.lock().unwrap();
+        let (chosen, (revision, view, snapshot, pending, failed)) = {
+            let mut shared = worker.shared.lock().unwrap();
+            // The settings window has its own lists above this mixer.
+            let flyout = ui.ctx().viewport_id() == egui::ViewportId::ROOT;
+            let chosen = shared
+                .snapshot
+                .clone()
+                .filter(|_| flyout)
+                .and_then(|snapshot| {
+                    let (side, name) = devices::show(ui, &snapshot.devices, &shared.choices)?;
+                    shared.choices.choose(side, name);
+                    Some(())
+                });
             (
-                shared.revision,
-                shared.view.clone(),
-                shared.snapshot.clone(),
-                shared.pending.clone(),
-                shared.edit_failed,
+                chosen,
+                (
+                    shared.revision,
+                    shared.view.clone(),
+                    shared.snapshot.clone(),
+                    shared.pending.clone(),
+                    shared.edit_failed,
+                ),
             )
         };
+        if chosen.is_some() {
+            worker.refresh();
+        }
         let selection = Selection {
             view: &view,
             snapshot: snapshot.as_deref(),
@@ -114,6 +133,7 @@ struct Snapshot {
     outputs: Vec<Output>,
     mix: Option<DeviceMix>,
     unavailable: bool,
+    devices: Devices,
 }
 
 #[derive(Clone, Copy)]
@@ -163,6 +183,7 @@ struct Exchange {
     pending: HashMap<Target, Changes>,
     snapshot: Option<Arc<Snapshot>>,
     edit_failed: bool,
+    choices: Choices,
 }
 
 impl Exchange {
@@ -209,18 +230,25 @@ impl Worker {
                 let apartment = audio::Apartment::enter().ok();
                 let mut backend = None;
                 while requests.recv().is_ok() {
-                    let (view, revision, sequence, edits) = {
-                        let state = state.lock().unwrap();
+                    let (view, revision, sequence, edits, chosen) = {
+                        let mut state = state.lock().unwrap();
+                        let chosen = state.choices.take();
                         (
                             state.view.clone(),
                             state.revision,
                             state.sequence,
                             state.pending.clone(),
+                            chosen,
                         )
                     };
                     if apartment.is_some() && backend.is_none() {
                         backend = audio::Backend::new().ok();
                     }
+                    // Before the read, so it shows the new device.
+                    let done: Vec<_> = chosen
+                        .iter()
+                        .map(|(side, name)| (*side, devices::set(*side, name)))
+                        .collect();
                     let (mut snapshot, edit_failed) = if let Some(backend) = &backend {
                         let edit_failed = !edits.is_empty() && !backend.apply(&view, &edits);
                         (backend.snapshot(&view), edit_failed)
@@ -234,8 +262,10 @@ impl Worker {
                         )
                     };
                     snapshot.revision = revision;
+                    snapshot.devices = devices::read();
 
                     let mut state = state.lock().unwrap();
+                    state.choices.answered(&done);
                     if revision == state.revision {
                         state.snapshot = Some(Arc::new(snapshot));
                         state

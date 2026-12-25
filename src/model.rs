@@ -27,7 +27,7 @@ mod actions;
 mod loading;
 use loading::{Event, default_pins, stored_defaults};
 mod options;
-pub use options::{Appearance, SearchStyle, StartMark};
+pub use options::{Appearance, BarSize, Grouping, HideBar, Launcher, SearchStyle, StartMark};
 mod preferences;
 use preferences::{DesktopSettings, PinEdit, PreferenceEdits, Preferences, StoredPin, config_path};
 
@@ -72,6 +72,10 @@ pub enum Action {
     CloseGroup(Vec<(isize, u32)>),
     Task(isize),
     MinimizeAll,
+    /// Puts all open windows beside each other.
+    TileAll,
+    /// Takes that back.
+    TileUndo,
     Exit,
     Settings,
     SettingsPage(&'static str),

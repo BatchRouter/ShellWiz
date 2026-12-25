@@ -1,5 +1,6 @@
 //! Global shortcuts through X11 key grabs. On Wayland the window manager has
 //! the shortcuts and starts `shellwiz --toggle` and similar commands.
+use crate::wm::ours::{self, Ask, Key};
 use shellwiz::keywiz::Shortcut;
 use std::{
     sync::{
@@ -21,6 +22,11 @@ use x11rb::{
 const SUPER: [u32; 2] = [0xffeb, 0xffec];
 /// Longer presses are not a tap.
 const TAP: Duration = Duration::from_millis(700);
+/// The keys 1 to 9 and 0, which with Super start the apps of the bar.
+const NUMBERS: [u32; 10] = [0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x30];
+const SUPER_HELD: u16 = 1 << 6;
+/// Super is held this long before the apps show their numbers.
+const SHOW_AFTER: Duration = Duration::from_millis(400);
 /// Caps Lock and Num Lock must not disable a shortcut.
 const LOCKS: [u16; 4] = [0, 1 << 1, 1 << 4, 1 << 1 | 1 << 4];
 
@@ -34,14 +40,30 @@ struct Shared {
     connection: RustConnection,
     root: Window,
     grabs: Mutex<Vec<Grab>>,
+    /// The number keys that are ours, each with its place on the bar.
+    numbers: Mutex<Vec<(Keycode, usize)>>,
+    /// Which press of Super is waiting to show the numbers.
+    holding: Mutex<Hold>,
     /// The keyboard layout changed and key codes may have moved.
     outdated: AtomicBool,
 }
 
-pub struct Hotkeys(Option<Arc<Shared>>);
+pub struct Hotkeys(Option<Arc<Shared>>, Vec<Key>);
 
 impl Hotkeys {
     pub fn new(window: isize) -> Self {
+        if ours::get().is_some() {
+            let _ = ours::PRESSED.set(|id| {
+                match id {
+                    Some(id) if id < 0 => crate::bar_keys::ask((-1 - id) as usize),
+                    Some(id) if !super::accept(id as usize) => return,
+                    Some(_) => {}
+                    None => super::request(shellwiz::keywiz::Action::Start),
+                }
+                crate::native::wake();
+            });
+            return Self(None, Vec::new());
+        }
         // No X11 window means that this taskbar runs on Wayland.
         let shared = (window != 0).then(connect).and_then(|result| {
             result
@@ -51,10 +73,12 @@ impl Hotkeys {
         if let Some(shared) = shared.clone() {
             std::thread::spawn(move || listen(&shared));
         }
-        Self(shared)
+        Self(shared, Vec::new())
     }
 
     pub fn clear(&mut self) {
+        self.1.clear();
+        self.tell();
         let Some(shared) = &self.0 else { return };
         for grab in shared.grabs.lock().unwrap().drain(..) {
             shared.release(grab.key, grab.modifiers);
@@ -64,7 +88,24 @@ impl Hotkeys {
     }
 
     pub fn register(&mut self, id: i32, shortcut: Shortcut) -> bool {
-        // The Wayland window manager owns the shortcuts, so none is missing.
+        if ours::get().is_some() {
+            let Some(symbol) = keysym(shortcut.key) else {
+                return false;
+            };
+            let Shortcut {
+                shift, ctrl, alt, ..
+            } = shortcut;
+            self.1.push(Key {
+                id,
+                symbol,
+                shift,
+                ctrl,
+                alt,
+                logo: false,
+            });
+            return self.tell();
+        }
+        // Another Wayland window manager owns the shortcuts, so none is missing.
         let Some(shared) = &self.0 else { return true };
         let modifiers = [
             (shortcut.shift, 1),
@@ -86,6 +127,21 @@ impl Hotkeys {
             .unwrap()
             .push(Grab { id, key, modifiers });
         true
+    }
+
+    /// Names all shortcuts to our own window manager.
+    fn tell(&self) -> bool {
+        let mut keys = self.1.clone();
+        // Super with a number. Their own numbers are below zero.
+        keys.extend(NUMBERS.into_iter().zip(1..).map(|(symbol, place)| Key {
+            id: -place,
+            symbol,
+            shift: false,
+            ctrl: false,
+            alt: false,
+            logo: true,
+        }));
+        ours::get().is_some_and(|ours| ours.ask(&Ask::Keys { keys }).is_ok())
     }
 
     pub fn outdated(&self) -> bool {
@@ -122,6 +178,8 @@ fn connect() -> Result<Arc<Shared>, String> {
         connection,
         root,
         grabs: Mutex::default(),
+        numbers: Mutex::default(),
+        holding: Mutex::default(),
         outdated: AtomicBool::new(false),
     }))
 }
@@ -175,6 +233,59 @@ impl Shared {
         }
     }
 
+    /// Takes Super and the numbers. One that the desktop or another program
+    /// already has stays theirs.
+    fn take_numbers(&self) {
+        let mut ours = self.numbers.lock().unwrap();
+        for (key, _) in ours.drain(..) {
+            self.release(key, SUPER_HELD);
+        }
+        for (place, symbol) in NUMBERS.into_iter().enumerate() {
+            if let Some(key) = self.keycode(symbol)
+                && !self.desktop_has(key)
+                && self.take(key, SUPER_HELD)
+            {
+                ours.push((key, place));
+            }
+        }
+        let places = ours.iter().fold(0, |all, &(_, place)| all | 1 << place);
+        crate::bar_keys::take_over(places);
+        let _ = self.connection.flush();
+    }
+
+    /// Desktops grab through XInput, which a plain grab does not collide with,
+    /// so this asks the same way and lets go at once.
+    fn desktop_has(&self, key: Keycode) -> bool {
+        let modifiers = LOCKS.map(|locks| u32::from(SUPER_HELD | locks));
+        let every: u16 = xinput::Device::ALL_MASTER.into();
+        let grabbed = self
+            .connection
+            .xinput_xi_passive_grab_device(
+                x11rb::CURRENT_TIME,
+                self.root,
+                x11rb::NONE,
+                key.into(),
+                every,
+                xinput::GrabType::KEYCODE,
+                xinput::GrabMode22::ASYNC,
+                GrabMode::ASYNC,
+                xinput::GrabOwner::NO_OWNER,
+                &[u32::from(XIEventMask::KEY_PRESS)],
+                &modifiers,
+            )
+            .ok()
+            .and_then(|cookie| cookie.reply().ok());
+        let _ = self.connection.xinput_xi_passive_ungrab_device(
+            self.root,
+            key.into(),
+            every,
+            xinput::GrabType::KEYCODE,
+            &modifiers,
+        );
+        // Without an answer nothing is taken by force.
+        grabbed.is_none_or(|reply| !reply.modifiers.is_empty())
+    }
+
     /// Whether another program, such as the desktop's own menu, holds a key.
     fn taken_elsewhere(&self, key: Keycode) -> bool {
         if !self.grab(key, ModMask::ANY) {
@@ -186,7 +297,8 @@ impl Shared {
     }
 }
 
-fn listen(shared: &Shared) {
+fn listen(shared: &Arc<Shared>) {
+    shared.take_numbers();
     let mut keys = SUPER.map(|symbol| shared.keycode(symbol));
     let mut tap = Tap::default();
     let mut repeat = Repeat::default();
@@ -196,7 +308,20 @@ fn listen(shared: &Shared) {
                 if repeat.is_repeat(event.detail, event.time) {
                     continue;
                 }
-                let used = u16::from(event.state) & (1 | 1 << 2 | 1 << 3 | 1 << 6);
+                let used = u16::from(event.state) & (1 | 1 << 2 | 1 << 3 | SUPER_HELD);
+                let number = shared
+                    .numbers
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .find_map(|&(key, place)| {
+                        (key == event.detail && used == SUPER_HELD).then_some(place)
+                    });
+                if let Some(place) = number {
+                    crate::bar_keys::ask(place);
+                    crate::native::wake();
+                    continue;
+                }
                 let id = shared
                     .grabs
                     .lock()
@@ -214,9 +339,15 @@ fn listen(shared: &Shared) {
             Event::XinputRawKeyPress(event) => {
                 let key = event.detail as Keycode;
                 tap.pressed(key, keys.contains(&Some(key)), event.time);
+                if keys.contains(&Some(key)) {
+                    wait_for_numbers(shared, key);
+                }
             }
             Event::XinputRawKeyRelease(event) => {
                 let key = event.detail as Keycode;
+                if shared.holding.lock().unwrap().released(key) && crate::bar_keys::show(false) {
+                    crate::native::wake();
+                }
                 if tap.released(key, event.time) && !shared.taken_elsewhere(key) {
                     super::request(shellwiz::keywiz::Action::Start);
                     crate::native::wake();
@@ -225,10 +356,59 @@ fn listen(shared: &Shared) {
             Event::XinputRawButtonPress(_) => tap = Tap::default(),
             Event::MappingNotify(_) => {
                 keys = SUPER.map(|symbol| shared.keycode(symbol));
+                shared.take_numbers();
                 shared.outdated.store(true, Ordering::Release);
             }
             _ => {}
         }
+    }
+}
+
+fn wait_for_numbers(shared: &Arc<Shared>, key: Keycode) {
+    // Nothing to show when the desktop has all of the number keys.
+    if shared.numbers.lock().unwrap().is_empty() {
+        return;
+    }
+    let Some(turn) = shared.holding.lock().unwrap().pressed(key) else {
+        return;
+    };
+    let shared = shared.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(SHOW_AFTER);
+        if shared.holding.lock().unwrap().still(turn) && crate::bar_keys::show(true) {
+            crate::native::wake();
+        }
+    });
+}
+
+/// How long Super is down. Each press has a turn, so that an early release
+/// ends what an earlier press was waiting for.
+#[derive(Default)]
+struct Hold {
+    key: Option<Keycode>,
+    turn: u64,
+}
+
+impl Hold {
+    /// The turn of a new press. Nothing while the key is down already.
+    fn pressed(&mut self, key: Keycode) -> Option<u64> {
+        (self.key != Some(key)).then(|| {
+            self.key = Some(key);
+            self.turn += 1;
+            self.turn
+        })
+    }
+
+    fn released(&mut self, key: Keycode) -> bool {
+        let ours = self.key == Some(key);
+        if ours {
+            self.key = None;
+        }
+        ours
+    }
+
+    fn still(&self, turn: u64) -> bool {
+        self.key.is_some() && self.turn == turn
     }
 }
 
@@ -350,5 +530,19 @@ mod tests {
         assert!(repeat.is_repeat(40, 500));
         repeat.released(40, 600);
         assert!(!repeat.is_repeat(40, 900));
+    }
+
+    #[test]
+    fn numbers_show_only_while_the_same_press_of_super_lasts() {
+        let mut hold = Hold::default();
+        let first = hold.pressed(133).unwrap();
+        assert_eq!(hold.pressed(133), None);
+        assert!(hold.still(first));
+        assert!(!hold.released(26));
+        assert!(hold.released(133));
+        assert!(!hold.still(first));
+        // Pressed again within the wait of the first press.
+        let second = hold.pressed(133).unwrap();
+        assert!(!hold.still(first) && hold.still(second));
     }
 }

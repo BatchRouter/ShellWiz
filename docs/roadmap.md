@@ -27,15 +27,40 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | F-05 | Done. `tests/box/run.sh` |
 | F-06 | Done. `tests/box/compare.sh` |
 | F-07 | Partly. Shortcuts, the command line and search use the list in `src/commands.rs`. Gestures and screen corners do not exist yet |
+| H-01 | Done. Checked on Linux. Nobody has looked at it on a real Windows or macOS screen |
+| H-02 | Done. Every Wiz app has the same bar |
+| H-03 | Done |
+| H-04 | Done in our own window manager |
+| H-05 | Done. Smithay, for the reasons in [linux.md](linux.md#wayland-and-our-own-window-manager) |
+| H-06 | Works in the test box and on a small virtual computer. Not yet used as a real session |
 | H-10 | Partly. One command compares the bars. It does not run on every change yet |
 | M-05 | Partly. "More options" opens smoothly on every page. Questions still appear at once |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
-| S-01 | Done on Linux, in Start and inside Settings. On Windows only the options of our own pages are known |
+| M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
+| M-12 | Done |
+| T-01 | Done on Linux. Windows keeps its own way of hiding the taskbar |
+| T-02 | Done: 40, 48 or 56 high |
+| T-03 | Done. Windows of one app share a button always, only when it gets tight, or never |
+| T-05 | Done. Middle click and the wheel can be changed under Taskbar |
+| T-06 | Done on Linux, for the numbers that the desktop does not use itself. In our own window manager the numbers do not show while Super is held |
+| Q-01 | Done. Tiles can be added, removed and moved. Tested with made-up services |
+| Q-02 | Done on Linux |
+| Q-03 | Done on Linux |
+| Q-04 | Done on Linux: groups by app, actions and replies also from the list |
+| Q-05 | Done on Linux |
+| Q-08 | Partly. Batteries, time left and the power mode are there. What uses the most is missing |
+| S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
+| S-15 | Done. Linux is tested in the box, and Windows with pictures of the built program |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |
 | S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
+| W-01, W-02, W-03, W-04, W-07, W-09, W-10, W-11 | Built in our own window manager and tested in the box. Not yet used in a real session |
+| C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
+| C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
+| L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
+| G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
 
@@ -53,7 +78,7 @@ The header is one piece of our own code in `wiz-ui`. How far it reaches depends 
 | Other apps that let the system draw the bar | Our header, drawn by our own window manager (H-06) | Windows draws the bar. We can only match its colors (H-08) | macOS draws the bar. There is no official way to change it |
 | Other apps that draw their own bar, such as browsers | The app decides. Many have a setting for the system's bar (H-07) | The app decides | The app decides |
 
-Until H-06 is ready, other Linux apps get our colors, bar height and buttons through an ordinary theme. The app icon and the name on the left need the window manager.
+In the X11 session, other Linux apps get our colors, bar height and buttons through an ordinary theme. The app icon and the name on the left need our own window manager.
 
 ## 1. Shared parts
 
@@ -150,6 +175,7 @@ Fast and quiet: most movements take 80 to 160 ms. All of them follow the one swi
 | S-12 | Search the text inside files through GrepWiz | The first results come while it still searches, and plain text, PDF and office files work | 2 |
 | S-13 | Leave out folders, and keep a result at the top | Both can be done from the right-click menu of a result and undone in Settings | 2 |
 | S-14 | Short codes that become longer text | Works in other apps, stays off in password fields, and can be turned off per app | 5 |
+| S-15 | A launcher in the middle of the screen | The Win key opens it with search, settings, apps and files, and the Start button can be hidden | 1 |
 
 ## 6. Panels and notifications
 
@@ -316,6 +342,7 @@ Our own look, the same on every system. DesignWiz holds the values and the icons
 | G-11 | Our own wallpapers, in light and dark | Ten pictures that fit the palettes, sharp on large displays | 3 |
 | G-12 | A mouse pointer and sounds that fit | Both are choices, and both are off until chosen | 5 |
 | G-13 | Short design rules with pictures | Someone new can build a page that fits without asking | 3 |
+| G-14 | A small drawing beside every choice about how the desktop looks | It is drawn from the options themselves, so it shows what will really happen, and is the same on every system | 1 |
 
 ## Rules for every item
 

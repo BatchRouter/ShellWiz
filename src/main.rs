@@ -12,6 +12,12 @@ mod app;
 #[path = "linux/app_theme.rs"]
 mod app_theme;
 mod art;
+#[cfg(target_os = "linux")]
+#[path = "linux/autostart.rs"]
+mod autostart;
+mod bar_hide;
+mod bar_keys;
+mod bar_size;
 #[cfg_attr(target_os = "linux", path = "linux/bars.rs")]
 mod bars;
 mod bindings;
@@ -65,6 +71,7 @@ mod pages;
 #[cfg(target_os = "linux")]
 #[path = "linux/panel_guard.rs"]
 mod panel_guard;
+mod panels;
 #[cfg(target_os = "linux")]
 #[path = "linux/power.rs"]
 mod power;
@@ -78,6 +85,7 @@ mod services;
 mod session;
 #[cfg_attr(target_os = "linux", path = "linux/show_desktop.rs")]
 mod show_desktop;
+mod sketch;
 #[cfg(not(windows))]
 mod snap_picker;
 mod sunset;
@@ -87,6 +95,7 @@ mod tasks;
 #[cfg(target_os = "linux")]
 #[path = "linux/themed_icon.rs"]
 mod themed_icon;
+mod tile;
 mod tray;
 mod tray_apps;
 #[cfg_attr(target_os = "linux", path = "linux/tray_guard.rs")]
@@ -115,9 +124,14 @@ const KEYWIZ: &str = if cfg!(windows) {
 } else {
     "keywiz"
 };
-const BAR_H: f32 = 48.0;
+/// The height of the taskbar that was chosen.
+fn bar_h() -> f32 {
+    bar_size::chosen().measures().height
+}
 const MENU_H: f32 = 610.0;
 const MENU_W: f32 = 616.0;
+/// The part of the taskbar window above the bar, where panels open.
+const PANEL_ROOM: f32 = MENU_H + 22.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
     Current,
@@ -371,7 +385,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
     );
     let mut viewport = egui::ViewportBuilder::default().with_icon(art::icon());
     let title = if mode.floating() {
-        let h = (BAR_H + MENU_H + 22.).min(height);
+        let h = (bar_h() + PANEL_ROOM).min(height);
         let b = if mode.overlay() || matches!(mode, Mode::Shell | Mode::Keys) {
             screen.bottom as f32 / px
         } else {
@@ -554,6 +568,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 return_focus: None,
                 bindings,
                 current: Default::default(),
+                tiled: None,
                 snap: Default::default(),
                 launch_tx,
                 launch_rx,
@@ -565,6 +580,10 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 ui: Default::default(),
                 window_picker: None,
                 previews: None,
+                #[cfg(target_os = "linux")]
+                switcher: None,
+                #[cfg(target_os = "linux")]
+                window_menu: None,
                 app_menu: None,
                 hover: Default::default(),
                 tray: Default::default(),

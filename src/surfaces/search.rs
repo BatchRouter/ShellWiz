@@ -1,9 +1,107 @@
 //! The search box, and which apps, windows and files Start lists for it.
 use super::*;
 use crate::mark::Place;
+use eframe::egui::Context;
+use std::collections::HashMap;
+use wiz_ui::motion::{self, Speed};
+
+/// The heading over the body while something is searched for.
+pub(super) const RESULTS: &str = "Search results";
+
+/// Which result the person chose. Rows are known by their entry, so that the
+/// mark stays on it when the results change.
+#[derive(Clone, Copy, Default)]
+struct Mark {
+    chosen: Option<Id>,
+    /// Whether a row had the mark in the last frame.
+    marked: bool,
+    /// The chosen row may have left the sight.
+    follow: bool,
+}
+
+fn mark_id() -> Id {
+    Id::new("marked result")
+}
+
+fn mark(ctx: &Context) -> Mark {
+    ctx.data(|data| data.get_temp(mark_id()))
+        .unwrap_or_default()
+}
+
+/// Called with every result as it is drawn at `area`. Whether to bring it into
+/// sight.
+pub(super) fn drawn(ui: &Ui, key: Id, area: Rect, marked: bool, by_keys: bool) -> bool {
+    let mut mark = mark(ui.ctx());
+    mark.marked |= marked;
+    // Rows that glide under a pointer that rests are not pointed at.
+    let moved = |event: &egui::Event| matches!(event, egui::Event::PointerMoved(_));
+    let pointed =
+        ui.input(|input| input.events.iter().any(moved)) && ui.rect_contains_pointer(area);
+    if pointed || (marked && by_keys) {
+        if mark.chosen != Some(key) && !marked {
+            ui.ctx().request_repaint();
+        }
+        mark.chosen = Some(key);
+    }
+    let follow = marked && std::mem::take(&mut mark.follow);
+    ui.data_mut(|data| data.insert_temp(mark_id(), mark));
+    follow
+}
+
+#[derive(Clone, Default)]
+struct Rows {
+    pass: u64,
+    /// The rows of the last frame and of this one, each with the number of its
+    /// arrival, so that one that returns does not come from where it was.
+    before: HashMap<Id, u32>,
+    now: HashMap<Id, u32>,
+    arrivals: u32,
+}
+
+/// Where to draw a result whose place is `top`, counted from the top of the
+/// list, and how much of it has come in.
+pub(super) fn glide(ctx: &Context, key: Id, top: f32) -> (f32, f32) {
+    let pass = ctx.cumulative_pass_nr();
+    let id = Id::new("result rows");
+    let arrival = ctx.data_mut(|data| {
+        let rows = data.get_temp_mut_or_default::<Rows>(id);
+        if rows.pass != pass {
+            let now = std::mem::take(&mut rows.now);
+            rows.before = if rows.pass + 1 == pass {
+                now
+            } else {
+                HashMap::new()
+            };
+            rows.pass = pass;
+        }
+        let known = rows.before.get(&key).copied();
+        let arrival = known.unwrap_or_else(|| {
+            rows.arrivals += 1;
+            rows.arrivals
+        });
+        rows.now.insert(key, arrival);
+        (arrival, known.is_none(), rows.before.is_empty())
+    });
+    let (arrival, new, first) = arrival;
+    let id = ("result row", arrival);
+    if new {
+        // The first results do not move in.
+        motion::enter(ctx, id, first);
+    }
+    let place = motion::number(ctx, id, top, Speed::Panel);
+    (place, motion::enter(ctx, id, true))
+}
 
 impl Surfaces {
-    pub(super) fn search(&mut self, ui: &mut Ui, data: &View<'_>, rect: Rect) -> SearchKeys {
+    /// The search box. In the launcher it is as wide as the panel, with a line
+    /// below instead of a frame.
+    pub(super) fn search(
+        &mut self,
+        ui: &mut Ui,
+        data: &View<'_>,
+        rect: Rect,
+        launcher: bool,
+    ) -> SearchKeys {
         let id = ui.make_persistent_id("launcher_search");
         if std::mem::take(&mut self.focus_search) {
             ui.memory_mut(|memory| memory.request_focus(id));
@@ -25,21 +123,27 @@ impl Surfaces {
         } else {
             SearchKeys::default()
         };
-        panel(
-            ui.painter(),
-            rect,
-            22.0,
-            colors().bg,
-            if focused {
+        if launcher {
+            let line = Stroke::new(1.0_f32, colors().line);
+            ui.painter()
+                .hline(rect.shrink(1.0).x_range(), rect.bottom(), line);
+        } else {
+            let line = if focused {
                 colors().accent
             } else {
                 colors().line
-            },
-        );
+            };
+            panel(ui.painter(), rect, 22.0, colors().bg, line);
+        }
+        let (icon_at, icon_size, text_at, text_size) = if launcher {
+            (30.0, 22.0, 54.0, 19.0)
+        } else {
+            (22.0, 18.0, 41.0, 14.0)
+        };
         icon(
             ui.painter(),
-            pos2(rect.left() + 22.0, rect.center().y),
-            18.0,
+            pos2(rect.left() + icon_at, rect.center().y),
+            icon_size,
             Icon::Search,
             if focused {
                 colors().accent
@@ -48,16 +152,21 @@ impl Surfaces {
             },
         );
 
-        let right = rect.right() - if self.query.is_empty() { 12.0 } else { 38.0 };
+        let taken = match (self.query.is_empty(), launcher) {
+            (true, _) => 12.0,
+            (false, true) => 48.0,
+            (false, false) => 38.0,
+        };
+        let right = rect.right() - taken;
         let edit_rect = Rect::from_min_max(
-            pos2(rect.left() + 41.0, rect.top() + 2.0),
+            pos2(rect.left() + text_at, rect.top() + 2.0),
             pos2(right, rect.bottom() - 2.0),
         );
-        let font = fonts::font(ui.ctx(), 14.0, fonts::REGULAR);
+        let font = fonts::font(ui.ctx(), text_size, fonts::REGULAR);
         let hint = if data.file_search {
-            "Search apps, windows and files"
+            "Search apps, settings and files"
         } else {
-            "Search apps, windows and places"
+            "Search apps, settings and places"
         };
         let response = ui.place(
             edit_rect,
@@ -73,7 +182,8 @@ impl Surfaces {
                 .min_size(edit_rect.size())
                 .return_key(None),
         );
-        let clear = at(rect.right() - 34.0, rect.top() + 8.0, 27.0, 28.0);
+        let clear_at = rect.right() - if launcher { 44.0 } else { 34.0 };
+        let clear = at(clear_at, rect.center().y - 14.0, 27.0, 28.0);
         let cleared = !self.query.is_empty()
             && icon_control(
                 ui,
@@ -91,10 +201,54 @@ impl Surfaces {
         keys.changed = response.changed() || cleared;
         if keys.changed {
             crate::rainbow::hear(ui.ctx(), &self.query);
-            self.selected = None;
-            self.reset_scroll = true;
         }
+        self.keep_mark(ui.ctx(), data, keys.changed);
         keys
+    }
+
+    /// Moves the mark to where the chosen result is now. Without a choice the
+    /// best result has it.
+    pub(super) fn keep_mark(&mut self, ctx: &Context, data: &View<'_>, changed: bool) {
+        let mut mark = mark(ctx);
+        // Somebody else took the mark away, so the choice is gone too.
+        if (self.selected.is_none() && mark.marked) || self.query.trim().is_empty() {
+            mark.chosen = None;
+        }
+        mark.marked = false;
+        let found = mark
+            .chosen
+            .and_then(|key| self.listed(data, changed).position(|other| other == key));
+        if found.is_some() {
+            self.selected = found;
+            mark.follow |= changed;
+        } else {
+            mark.chosen = None;
+            if changed {
+                self.selected = None;
+                self.reset_scroll = true;
+            }
+        }
+        ctx.data_mut(|data| data.insert_temp(mark_id(), mark));
+    }
+
+    /// The results in the order in which `menu` numbers them.
+    fn listed(&self, data: &View<'_>, changed: bool) -> impl Iterator<Item = Id> + use<> {
+        let query = self.query.trim();
+        let mut answers = Vec::new();
+        if self.scope == Scope::All {
+            answers = crate::zones::answers(query, data.appearance.clock_12h);
+            if answers.is_empty() {
+                answers.extend(crate::calculator::answer(query));
+            }
+        }
+        let groups = menu_groups(data, self.all_apps, query, !changed, self.scope);
+        let answers = answers
+            .iter()
+            .map(|answer| MenuItem::Answer(answer).key("Result"));
+        let rows = groups
+            .iter()
+            .flat_map(|group| group.items.iter().map(|item| item.key(group.label)));
+        answers.chain(rows).collect::<Vec<_>>().into_iter()
     }
 }
 
@@ -135,6 +289,22 @@ pub(super) enum MenuItem<'a> {
 }
 
 impl MenuItem<'_> {
+    /// What tells a result from the others, wherever it stands.
+    pub(super) fn key(self, group: &str) -> Id {
+        let id = Id::new(group);
+        match self {
+            Self::Entry(entry) => id.with((&entry.path, &entry.label)),
+            Self::Task(task) => id.with(("window", task.id, task.pid)),
+            Self::Answer(answer) => id.with(("answer", answer)),
+            Self::Command(command) => id.with(("command", command.id)),
+            Self::Page(page) => id.with(("page", page.id)),
+            Self::Choice(choice) => {
+                let place = choice.place;
+                id.with((choice.page.id, place.card, place.title))
+            }
+        }
+    }
+
     pub(super) fn action(self, pin: bool) -> Option<Action> {
         match (self, pin) {
             (Self::Entry(entry), false) => Some(Action::Launch(entry.clone())),
@@ -226,11 +396,13 @@ pub(super) fn menu_groups<'a>(
                 items: task_items(Some(&query)),
             });
         }
-        if scope == Scope::All {
+        if scope.includes(Scope::Settings) {
+            // The best few, so that places and files stay in sight.
+            let most = if scope == Scope::All { 6 } else { 40 };
             groups.push(Group {
                 label: "Settings and actions",
                 layout: GroupLayout::Rows,
-                items: settings_and_actions(&query, crate::pages::choices()),
+                items: settings_and_actions(&query, crate::pages::choices(), most),
             });
         }
         if scope.includes(Scope::Places) {
@@ -245,12 +417,13 @@ pub(super) fn menu_groups<'a>(
     groups
 }
 
-/// The best few, so that places and files stay in sight.
+/// Pages, single options and commands. A page that is asked for by its name
+/// also shows what can be chosen there.
 pub(super) fn settings_and_actions<'a>(
     query: &SearchQuery,
     choices: &'static [Choice],
+    most: usize,
 ) -> Vec<MenuItem<'a>> {
-    const MOST: usize = 6;
     if query.compact.len() < 2 {
         return Vec::new();
     }
@@ -286,12 +459,35 @@ pub(super) fn settings_and_actions<'a>(
     let guess = found
         .first()
         .is_some_and(|(rank, _)| *rank == MatchRank::Typo);
-    found
+    let mut found: Vec<_> = found
         .into_iter()
         .filter(|(rank, _)| guess || *rank != MatchRank::Typo)
-        .take(MOST)
         .map(|(_, item)| item)
-        .collect()
+        .collect();
+    let named = found.iter().find_map(|item| match item {
+        MenuItem::Page(page) => {
+            let rank = query.rank(page.title, false)?;
+            (rank <= MatchRank::WordPrefix).then_some(*page)
+        }
+        _ => None,
+    });
+    if let Some(page) = named {
+        let listed = |choice: &Choice, found: &[MenuItem<'_>]| {
+            found
+                .iter()
+                .any(|item| matches!(item, MenuItem::Choice(other) if other.place == choice.place))
+        };
+        for choice in choices.iter().filter(|choice| choice.page.id == page.id) {
+            if found.len() >= most {
+                break;
+            }
+            if !listed(choice, &found) {
+                found.push(MenuItem::Choice(choice));
+            }
+        }
+    }
+    found.truncate(most);
+    found
 }
 
 fn group<'a>(label: &'static str, layout: GroupLayout, entries: &'a [Entry]) -> Group<'a> {

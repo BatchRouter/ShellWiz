@@ -8,6 +8,8 @@ pub const PAGE: super::Page = super::Page {
     words: "screen monitors resolution refresh scaling layout night light warm brightness rotate mirror projector",
     rows: if cfg!(target_os = "linux") {
         &["Resolution", "Refresh rate", "Scale", "Rotation"]
+    } else if cfg!(windows) {
+        &["Resolution", "Refresh rate"]
     } else {
         &[]
     },

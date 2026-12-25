@@ -4,18 +4,19 @@ ShellWiz is one codebase. Start, search, themes, Settings, the calendar and ever
 
 Status: preview. It runs on Linux Mint 22.3 (X11). There is no release yet.
 
-## Two ways to run it
+## Three ways to run it
 
 | Mode | How to start | What you get |
 | --- | --- | --- |
 | Taskbar on your current desktop | Run `shellwiz` | The taskbar, Start and Settings on an X11 desktop. On Cinnamon it takes the place of the bottom panel and the Super key |
 | ShellWiz session | Choose **ShellWiz** on the login screen | The whole desktop: wallpaper, taskbar, Start, tray, notifications and FileWiz |
+| ShellWiz session with its own window manager | Choose **ShellWiz (Wayland)** on the login screen, when the package has `wiz-windows` | The same desktop, where other apps get our header too. It is a preview that has only run in tests |
 
 On Cinnamon the panel and its menu key come back when you exit, also after a crash. The desktop layer shows your wallpaper, icons and widgets. Turn it off under **Settings → Desktop**, and the desktop from before returns. Other desktops keep their panel, so move it away from the bottom edge first.
 
 Your usual desktop stays on the login screen, so you can always go back to it.
 
-The session uses parts of the Cinnamon project that Mint, Ubuntu and Debian already carry: Muffin for windows, `cinnamon-session` for sign-in and sign-out, its settings services and its lock screen. ShellWiz does not write its own window manager. If the taskbar stops, the session starts it again and open apps keep running.
+The X11 session uses parts of the Cinnamon project that Mint, Ubuntu and Debian already carry: Muffin for windows, `cinnamon-session` for sign-in and sign-out, its settings services and its lock screen. If the taskbar stops, the session starts it again and open apps keep running.
 
 ## Build and install
 
@@ -130,12 +131,29 @@ Rules for security keys:
 
 ### Wayland and our own window manager
 
-X11 comes first because Muffin on Mint runs there today. The next session needs a window manager that draws our header for every app that leaves its bar to the system. Two bases are possible:
+`window-manager/` holds `wiz-windows`, a window manager and Wayland server in Rust. It is built on [Smithay](https://github.com/Smithay/smithay). The other candidate was [labwc](https://labwc.github.io/), an existing window manager.
 
-- [Smithay](https://github.com/Smithay/smithay), a Rust library for window managers. The header can come from the same code as in our apps, and old X11 apps run through Xwayland. It is the larger job.
-- [labwc](https://labwc.github.io/), an existing window manager. Its themes set the height, the buttons and the side of the name, but the bar stays its own drawing.
+| | Smithay | labwc |
+| --- | --- | --- |
+| Header of other apps | The same drawing code as in our apps, so it always matches | Its own drawing. A theme sets the height, the colors and the buttons |
+| Old X11 apps | Through Xwayland, connected by us | Through Xwayland |
+| Alt+Tab, overview, snap layouts, live pictures | Drawn by ShellWiz. The two programs talk over a private socket | Its own menus, or what the public Wayland protocols allow |
+| Work | All of it is ours: input, displays, sleep and wake | Mostly configuration |
 
-Item H-05 in the roadmap tries both before the choice.
+The header decided it. The bar of a text editor has to look and behave like the bar of a Wiz app, and only our own code can do that.
+
+How the parts fit:
+
+- `wiz-windows -- shellwiz --session` is the session. The window manager starts the shell and starts it again when it stops. Open apps stay.
+- `window-manager/src/messages.rs` lists everything the two say to each other. The shell reads the same file. The socket is in `XDG_RUNTIME_DIR`, which only the signed-in user can open.
+- `wiz-windows --window 1280x800` runs it in a window, for trying a change.
+- Other shells and tools can use the usual protocols for window lists and screenshots.
+
+`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, and `tests/vm/run.sh lock` locks that computer. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
+
+Not done: screen sharing, input methods for Chinese and Japanese, gestures and drawing tablets. Several displays and sharp displays are only covered by unit tests.
+
+`lock-screen/` holds `wiz-lock`, the lock screen of this session. It is off until you turn it on under **Settings → Lock screen**, because nobody outside the project has reviewed it yet. The window manager starts it with Super+L, after the idle time, when the login service asks for it (`loginctl lock-session`), and before the computer sleeps. The computer waits with sleeping until no app can be seen. If the lock screen stops, it is started again, and the screen stays locked in between. Only the program that the window manager started itself can lock and unlock. The password goes only to PAM, with the rules in `/etc/pam.d/wiz-lock`. The picture, the player and notifications are not done.
 
 ### macOS
 

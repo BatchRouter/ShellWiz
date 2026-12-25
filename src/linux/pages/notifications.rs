@@ -6,7 +6,7 @@ use zbus::zvariant::Value;
 const CINNAMON: &str = "org.cinnamon.desktop.notifications";
 const GNOME: &str = "org.gnome.desktop.notifications";
 
-pub use notices::{do_not_disturb, serving, set_do_not_disturb};
+pub use notices::{Quiet, change_quiet, problem, quiet_choices, serving};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Switch {

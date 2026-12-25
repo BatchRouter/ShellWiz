@@ -193,7 +193,7 @@ fn taskbar_appearance_compacts_the_strip_and_supports_all_search_styles() {
         ..Appearance::default()
     };
     let centered = taskbar_layout(surface, 420.0, appearance, 3);
-    assert!(centered.start.left() > 8.0);
+    assert!(centered.start.unwrap().left() > 8.0);
     assert_eq!(centered.search.unwrap().width(), 104.0);
 
     let left = Appearance {
@@ -201,7 +201,7 @@ fn taskbar_appearance_compacts_the_strip_and_supports_all_search_styles() {
         ..appearance
     };
     let boxed = taskbar_layout(surface, 420.0, left, 6);
-    assert_eq!(boxed.start.left(), 8.0);
+    assert_eq!(boxed.start.unwrap().left(), 8.0);
     assert!(boxed.apps.right() <= 420.0);
     let icon = taskbar_layout(
         surface,
@@ -223,7 +223,22 @@ fn taskbar_appearance_compacts_the_strip_and_supports_all_search_styles() {
         6,
     );
     assert!(hidden.search.is_none());
-    assert_eq!(hidden.apps.left(), hidden.start.right() + 4.0);
+    assert_eq!(hidden.apps.left(), hidden.start.unwrap().right() + 4.0);
+
+    let no_button = Appearance {
+        start_button: false,
+        ..left
+    };
+    let layout = taskbar_layout(surface, 420.0, no_button, 6);
+    assert!(layout.start.is_none());
+    assert_eq!(layout.search.unwrap().left(), 8.0);
+    let bare = Appearance {
+        search: SearchStyle::Hidden,
+        ..no_button
+    };
+    let layout = taskbar_layout(surface, 420.0, bare, 6);
+    assert_eq!(layout.apps.left(), 8.0);
+    assert!(layout.start.is_none() && layout.search.is_none());
 }
 
 #[test]
@@ -232,10 +247,10 @@ fn compact_centered_strip_uses_spare_space_before_scrolling() {
     let layout = taskbar_layout(surface, 607., Appearance::default(), 6);
     assert!(layout.apps.width() >= 6. * TASK_PITCH);
     assert_eq!(layout.apps.right(), 607.);
-    assert!(layout.start.left() >= 8.);
+    assert!(layout.start.unwrap().left() >= 8.);
     let sparse = taskbar_layout(surface, 607., Appearance::default(), 2);
     assert_eq!(
-        (sparse.start.left() + sparse.apps.right()) * 0.5,
+        (sparse.start.unwrap().left() + sparse.apps.right()) * 0.5,
         surface.center().x
     );
 }
@@ -289,7 +304,7 @@ fn taskbar_tray_keeps_full_clock_width_and_distinct_hit_targets() {
                 Appearance::default(),
                 6,
             );
-            assert!(left.start.right() < right.shortcuts.left());
+            assert!(left.start.unwrap().right() < right.shortcuts.left());
             assert!(left.apps.right() < right.shortcuts.left());
         }
     });
@@ -412,7 +427,7 @@ fn taskbar_combines_app_aliases_and_cycles_through_windows() {
 #[test]
 fn search_finds_settings_and_actions_by_other_words() {
     let first = |text: &str| {
-        search::settings_and_actions(&search::SearchQuery::new(text), &[])
+        search::settings_and_actions(&search::SearchQuery::new(text), &[], 6)
             .first()
             .map(|item| match item {
                 MenuItem::Command(command) => command.id,
@@ -461,7 +476,7 @@ fn search_finds_single_options() {
         choice("display", "Night light", "Warmth"),
     ]));
     let found = |text: &str| -> Vec<_> {
-        search::settings_and_actions(&search::SearchQuery::new(text), choices)
+        search::settings_and_actions(&search::SearchQuery::new(text), choices, 6)
             .into_iter()
             .filter_map(|item| match item {
                 MenuItem::Choice(choice) => Some((choice.place.card, choice.place.title)),
@@ -480,9 +495,273 @@ fn search_finds_single_options() {
     );
     assert_eq!(found("speed").len(), 2);
     assert_eq!(found("wamrth"), [("Night light", "Warmth")]);
+    // A page that is asked for by its name also shows its options.
+    assert_eq!(found("display").len(), 2);
+    assert_eq!(found("disp").len(), 2);
+    assert_eq!(found("resolution").len(), 0);
     // "Right" is one letter from "night", and there are better answers.
     let right = |item: &MenuItem| matches!(item, MenuItem::Command(c) if c.id == "snap-right");
     let night = search::SearchQuery::new("night");
-    let answers = search::settings_and_actions(&night, choices);
+    let answers = search::settings_and_actions(&night, choices, 6);
     assert!(!answers.iter().any(right));
+}
+
+pub(super) fn view<'a>(apps: &'a [Entry], tasks: &'a [Task], appearance: Appearance) -> View<'a> {
+    View {
+        taskbar_pins: None,
+        apps,
+        places: &[],
+        pins: &[],
+        files: &[],
+        tasks,
+        active: 2,
+        icons: Box::leak(Box::default()),
+        app_icons: Box::leak(Box::default()),
+        shortcut_ids: Box::leak(Box::default()),
+        hotkey: "",
+        clock: "",
+        date: "",
+        panel: Panel::Start,
+        session: false,
+        shared: false,
+        status: None,
+        searching: false,
+        file_search: false,
+        appearance,
+    }
+}
+
+pub(super) fn named(label: &str) -> Entry {
+    Entry {
+        label: label.to_owned(),
+        path: format!("{label}.exe").into(),
+        kind: Kind::App,
+    }
+}
+
+/// Start with a search box, fed one frame at a time.
+struct Menu {
+    context: egui::Context,
+    surfaces: Surfaces,
+    apps: [Entry; 3],
+    look: Appearance,
+    time: f64,
+}
+
+impl Menu {
+    fn new(length: f32) -> Self {
+        Self::with(length, Appearance::default())
+    }
+
+    fn with(length: f32, look: Appearance) -> Self {
+        let context = egui::Context::default();
+        wiz_ui::configure_product_local(&context, Product::CoreWiz);
+        context.enable_accesskit();
+        context.global_style_mut(|style| style.animation_time = length);
+        let mut menu = Self {
+            context,
+            surfaces: Surfaces::default(),
+            apps: ["Nova", "Notes", "Notepad"].map(named),
+            look,
+            time: 0.0,
+        };
+        // The box takes the keys from the second frame on.
+        menu.frame(1.0, []);
+        menu.frame(1.0, []);
+        menu
+    }
+
+    fn frame(
+        &mut self,
+        later: f64,
+        events: impl IntoIterator<Item = egui::Event>,
+    ) -> (Option<Action>, egui::FullOutput) {
+        self.time += later;
+        let data = view(&self.apps, &[], self.look);
+        let size = match self.look.launcher {
+            Launcher::Start => vec2(crate::MENU_W, crate::MENU_H),
+            Launcher::Middle => vec2(LAUNCHER_W, self.surfaces.launcher_height),
+        };
+        let surfaces = &mut self.surfaces;
+        let mut action = None;
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+            time: Some(self.time),
+            predicted_dt: 0.0,
+            events: events.into_iter().collect(),
+            ..Default::default()
+        };
+        let output = self.context.run_ui(input, |ui| {
+            egui::Frame::NONE.show(ui, |ui| {
+                action = surfaces.menu(ui, &data).or(action.take());
+            });
+        });
+        (action, output)
+    }
+
+    fn text(&mut self, text: &str) -> egui::FullOutput {
+        self.frame(1.0, [egui::Event::Text(text.to_owned())]).1
+    }
+
+    fn key(&mut self, key: Key) -> Option<Action> {
+        let event = egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(1.0, [event]).0
+    }
+
+    /// The top of the row with this name, as it is drawn now.
+    fn row(output: &egui::FullOutput, name: &str) -> Rect {
+        let update = output.platform_output.accesskit_update.as_ref().unwrap();
+        let bounds = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(name))
+            .and_then(|(_, node)| node.bounds())
+            .expect("a row");
+        Rect::from_min_max(
+            pos2(bounds.x0 as f32, bounds.y0 as f32),
+            pos2(bounds.x1 as f32, bounds.y1 as f32),
+        )
+    }
+}
+
+pub(super) fn launched(action: Option<Action>) -> String {
+    match action {
+        Some(Action::Launch(entry)) => entry.label,
+        other => format!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_mark_the_person_moved_stays_on_its_entry() {
+    let mut menu = Menu::new(wiz_ui::motion::LENGTH);
+    menu.text("no");
+    menu.key(Key::ArrowDown);
+    menu.text("t");
+    assert_eq!(menu.surfaces.selected, Some(0));
+    assert_eq!(launched(menu.key(Key::Enter)), "Notes");
+}
+
+#[test]
+fn a_mark_nobody_moved_follows_the_best_result() {
+    let mut menu = Menu::new(wiz_ui::motion::LENGTH);
+    menu.text("no");
+    menu.frame(1.0, []);
+    menu.text("t");
+    assert_eq!(launched(menu.key(Key::Enter)), "Notes");
+}
+
+#[test]
+fn a_pointed_at_row_keeps_the_mark() {
+    let mut menu = Menu::new(0.0);
+    menu.text("no");
+    let row = Menu::row(&menu.frame(1.0, []).1, "Notepad").center();
+    menu.frame(1.0, [egui::Event::PointerMoved(row)]);
+    menu.frame(1.0, []);
+    assert_eq!(menu.surfaces.selected, Some(2));
+    menu.text("t");
+    assert_eq!(launched(menu.key(Key::Enter)), "Notepad");
+}
+
+#[test]
+fn a_click_counts_for_the_row_that_is_seen_while_it_glides() {
+    let mut menu = Menu::new(wiz_ui::motion::LENGTH);
+    menu.text("no");
+    let before = Menu::row(&menu.frame(1.0, []).1, "Notes").top();
+    menu.text("t");
+    let seen = Menu::row(&menu.frame(0.02, []).1, "Notes");
+    let end = before - 48.0;
+    assert!(seen.top() < before && seen.top() > end, "{seen:?} {before}");
+    let click = |pressed| egui::Event::PointerButton {
+        pos: seen.center(),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    menu.frame(
+        0.005,
+        [egui::Event::PointerMoved(seen.center()), click(true)],
+    );
+    let action = menu.frame(0.005, [click(false)]).0;
+    assert_eq!(launched(action), "Notes");
+}
+
+#[test]
+fn rows_are_at_once_in_place_when_animations_are_off() {
+    let mut menu = Menu::new(0.0);
+    menu.text("no");
+    let before = Menu::row(&menu.frame(1.0, []).1, "Notes").top();
+    menu.text("t");
+    let after = Menu::row(&menu.frame(0.001, []).1, "Notes").top();
+    assert_eq!(before - after, 48.0);
+}
+
+fn launcher() -> Menu {
+    let look = Appearance {
+        launcher: Launcher::Middle,
+        start_button: false,
+        ..Appearance::default()
+    };
+    Menu::with(0.0, look)
+}
+
+#[test]
+fn the_launcher_is_as_tall_as_what_it_shows() {
+    let mut menu = launcher();
+    let mut height = |text: &str| {
+        menu.surfaces.query.clear();
+        menu.text(text);
+        // It is measured in one picture and right in the next.
+        menu.frame(1.0, []);
+        let found = menu.surfaces.launcher_height;
+        menu.frame(1.0, []);
+        assert_eq!(menu.surfaces.launcher_height, found, "{text}");
+        found
+    };
+    // The last one also finds settings.
+    let (none, two, many) = (height("qqqq"), height("e"), height("not"));
+    assert!(none.max(two) < many && none != two, "{none} {two} {many}");
+    assert!(many <= LAUNCHER_H);
+    // The next time it opens as tall as it was.
+    menu.surfaces.reset();
+    assert_eq!(menu.surfaces.launcher_height, many);
+}
+
+#[test]
+fn the_launcher_opens_what_is_marked() {
+    let mut menu = launcher();
+    menu.text("not");
+    menu.key(Key::ArrowDown);
+    assert_eq!(launched(menu.key(Key::Enter)), "Notepad");
+    menu.text("e");
+    menu.frame(1.0, []);
+    let last = Menu::row(&menu.frame(1.0, []).1, "Notes");
+    assert!(last.bottom() < menu.surfaces.launcher_height - 40.0);
+}
+
+#[test]
+fn an_action_and_a_page_of_the_same_name_are_two_results() {
+    let mut menu = launcher();
+    menu.text("notifications");
+    let output = menu.frame(1.0, []).1;
+    let texts: Vec<_> = output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) => Some(text.galley.text()),
+            _ => None,
+        })
+        .collect();
+    let named = texts.iter().filter(|text| **text == "Notifications");
+    // Windows keeps its own page for them.
+    let results = if cfg!(target_os = "linux") { 2 } else { 1 };
+    assert_eq!(named.count(), results, "{texts:?}");
+    // The toolkit writes over the picture when two of them share an ID.
+    let clash = texts.iter().find(|text| text.contains("use of widget ID"));
+    assert_eq!(clash, None);
 }

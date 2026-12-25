@@ -15,7 +15,7 @@ use crate::{
     art::start_mark,
     catalog::{Entry, Kind},
     commands::Command,
-    model::{Appearance, Panel, SearchStyle},
+    model::{Appearance, Launcher, Panel, SearchStyle},
     pages::{Choice, Page},
     tasks::Task,
 };
@@ -27,6 +27,10 @@ pub(crate) use window_picker::WindowPicker;
 mod previews;
 pub(crate) use previews::Previews;
 mod app_menu;
+#[cfg(target_os = "linux")]
+pub(crate) mod switcher;
+#[cfg(target_os = "linux")]
+pub(crate) mod window_menu;
 pub(crate) use app_menu::AppMenu;
 mod bar;
 mod draw;
@@ -34,24 +38,33 @@ use draw::{
     at, clipped_text, control, control_with_sense, focus_ring, hover, icon, icon_control,
     labeled_control, panel, quiet_background, rule, square, text,
 };
+pub(crate) mod drag;
 mod entries;
 use entries::{
     draw_group, entry_icon, entry_id, filewiz_named, product_named, row_background, task_icon,
 };
 mod moves;
+mod names;
 mod search;
+mod slide;
 use search::{Group, GroupLayout, MenuItem, menu_groups, move_selection};
 mod start;
 use start::body_note;
 mod strip;
+pub(crate) mod wheel;
 use strip::{BarApp, app_key, bar_app, bar_apps};
 
 fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
 }
 const RADIUS: f32 = 8.0;
+/// The launcher in the middle of the screen.
+pub const LAUNCHER_W: f32 = 680.0;
+const LAUNCHER_FIELD: f32 = 62.0;
+const LAUNCHER_H: f32 = 560.0;
+/// From one icon of a bar of the normal height to the next.
+#[cfg(test)]
 const TASK_PITCH: f32 = 42.0;
-const TASK_HEIGHT: f32 = 38.0;
 
 pub struct Surfaces {
     pub hovered_group: Option<(String, f32)>,
@@ -62,6 +75,10 @@ pub struct Surfaces {
     focus_search: bool,
     reset_scroll: bool,
     moves: moves::Moves,
+    /// Whether the taskbar is off the screen.
+    hider: crate::bar_hide::Hider,
+    /// What the launcher needs for all it shows. It stays between openings.
+    pub launcher_height: f32,
 }
 
 impl Default for Surfaces {
@@ -75,13 +92,19 @@ impl Default for Surfaces {
             focus_search: true,
             reset_scroll: true,
             moves: moves::Moves::default(),
+            hider: Default::default(),
+            launcher_height: 420.0,
         }
     }
 }
 
 impl Surfaces {
     pub fn reset(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            launcher_height: self.launcher_height,
+            hider: std::mem::take(&mut self.hider),
+            ..Self::default()
+        };
     }
 
     pub fn file_query(&self) -> &str {
@@ -90,6 +113,13 @@ impl Surfaces {
         } else {
             ""
         }
+    }
+
+    /// Goes on with a search that was begun somewhere else.
+    #[cfg(target_os = "linux")]
+    pub fn search_for(&mut self, text: String) {
+        self.reset();
+        self.query = text;
     }
 
     pub fn back_from_search(&mut self) -> bool {

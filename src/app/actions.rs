@@ -127,7 +127,10 @@ impl App {
                 self.panel(Panel::Closed);
             }
             Action::Pin(entry) => self.model.pin(entry),
-            Action::MovePin(from, to) => self.model.move_pin(from, to),
+            Action::MovePin(from, to) => match surfaces::drag::on_bar(from) {
+                Some(from) => self.move_bar_pin(from, to),
+                None => self.model.move_pin(from, to),
+            },
             Action::Session => {
                 if self.mode.session() {
                     return;
@@ -172,6 +175,22 @@ impl App {
                     self.panel(Panel::Start)
                 }
             }
+            Action::TileAll => {
+                self.panel(Panel::Closed);
+                let open = self.model.tasks.iter().filter(|task| !task.minimized);
+                let open: Vec<_> = open.map(|task| (task.id, task.pid)).collect();
+                match tile::Tiled::all(&self.snap, &open) {
+                    // The first places stay known when it is done twice.
+                    Ok(new) => drop(self.tiled.get_or_insert(new)),
+                    Err(message) => self.model.message(message),
+                }
+            }
+            Action::TileUndo => {
+                self.panel(Panel::Closed);
+                if let Some(tiled) = self.tiled.take() {
+                    tiled.undo(&self.snap);
+                }
+            }
             Action::MinimizeAll => {
                 self.panel(Panel::Closed);
                 if self
@@ -192,11 +211,31 @@ impl App {
         ctx.request_repaint();
     }
 
+    fn move_bar_pin(&mut self, from: usize, to: usize) {
+        let entries = surfaces::drag::repins(&self.model.view(), from, to);
+        for entry in entries {
+            // Off and on again puts it at the end, and the model saves both.
+            self.model.pin_taskbar(entry.clone());
+            self.model.pin_taskbar(entry);
+        }
+    }
+
     pub(super) fn snap_window(&mut self, command: snap::Command) {
         self.panel(Panel::Closed);
-        if let Err(e) = self.snap.command(command) {
-            self.model.message(e);
-            self.panel(Panel::Start);
+        match self.snap.command(command) {
+            // Windows offers the other windows itself.
+            #[cfg(target_os = "linux")]
+            Ok(()) => {
+                if let Ok(id) = self.snap.target() {
+                    self.offer_beside(id, command);
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            Ok(()) => {}
+            Err(e) => {
+                self.model.message(e);
+                self.panel(Panel::Start);
+            }
         }
     }
 

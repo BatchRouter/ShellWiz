@@ -10,7 +10,7 @@ use crate::{
 use eframe::egui::{ComboBox, DragValue, Id, ScrollArea, Sense, TextEdit, Ui, vec2};
 use native::{COMMAND, Change, Corner, Font, Gesture, Kind, Number, Page, Row};
 use std::collections::{HashMap, HashSet};
-use wiz_ui::{Button, CONTROL_HEIGHT, Icon, Slider, palette, settings::settings_card};
+use wiz_ui::{Button, CONTROL_HEIGHT, Icon, Slider, fonts, palette, settings::settings_card};
 
 const PICKER: f32 = 208.;
 
@@ -611,6 +611,20 @@ fn pick(
         .iter()
         .find(|(value, _)| *value == current)
         .map_or(current, |(_, name)| name);
+    if let Some(scene) = row.scene {
+        let choices: Vec<_> = choices
+            .iter()
+            .filter(|(value, _)| page.can(value))
+            .copied()
+            .collect();
+        ui.label(fonts::weight(ui.ctx(), row.title, 600.));
+        let mut wanted = current;
+        let answer = wiz_ui::pictures(ui, row.title, &mut wanted, &choices, {
+            |painter, place, value| scene.paint(painter, place, value)
+        });
+        let chosen = choices.iter().find(|(value, _)| *value == wanted);
+        return chosen.filter(|_| answer.changed()).map(|(value, _)| *value);
+    }
     center::row(ui, row.title, row.detail, |ui| {
         let mut chosen = None;
         ComboBox::from_id_salt("value")

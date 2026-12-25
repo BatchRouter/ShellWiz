@@ -1,0 +1,2 @@
+# How the lock screen checks who is there: the same way as signing in does.
+@include common-auth

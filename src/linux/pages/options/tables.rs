@@ -17,6 +17,7 @@ mod looks;
 mod power;
 #[path = "tables/windows.rs"]
 mod windows;
+use crate::sketch::Scene;
 use access::*;
 use input::*;
 pub use input::{CORNERS, GESTURES};
@@ -55,6 +56,7 @@ const fn row(title: &'static str, schema: &'static str, key: &'static str, kind:
         schema,
         key,
         kind,
+        scene: None,
         needs: None,
     }
 }
@@ -80,6 +82,11 @@ impl Row {
             key,
             values,
         });
+        self
+    }
+
+    const fn drawn(mut self, scene: Scene) -> Self {
+        self.scene = Some(scene);
         self
     }
 

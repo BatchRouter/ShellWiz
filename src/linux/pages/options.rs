@@ -5,6 +5,7 @@ mod tables;
 use crate::{
     control::{self, Desktop},
     power::{self, Source, Timeout},
+    sketch::Scene,
 };
 use std::{collections::HashMap, path::Path, time::Duration};
 
@@ -26,6 +27,8 @@ pub struct Row {
     schema: &'static str,
     pub key: &'static str,
     pub kind: Kind,
+    /// Draws what each value of a choice does.
+    pub scene: Option<Scene>,
     needs: Option<Need>,
 }
 
