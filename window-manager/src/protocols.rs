@@ -2,7 +2,13 @@
 //! card, sharp scales, cursors by name, being left alone while a film plays,
 //! and the lock screen.
 
-use std::time::Duration;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+    time::Duration,
+};
 
 use smithay::{
     backend::{
@@ -40,7 +46,11 @@ use smithay::{
     },
 };
 
-use crate::{handlers::Focus, screen::Screen, state::State};
+use crate::{
+    handlers::Focus,
+    screen::Screen,
+    state::{ClientState, State},
+};
 
 /// A permission to come to the front is good for this long.
 const RECENT: Duration = Duration::from_secs(10);
@@ -85,6 +95,7 @@ impl Protocols {
         display: &DisplayHandle,
         handle: &LoopHandle<'static, State>,
         screen: &mut Screen,
+        locker: Arc<AtomicU32>,
     ) -> Self {
         let mut buffers = DmabufState::new();
         if let Some(renderer) = screen.try_renderer() {
@@ -96,7 +107,11 @@ impl Protocols {
             idle: IdleNotifierState::new(display, handle.clone()),
             awake: Vec::new(),
             kept_awake: false,
-            lock: SessionLockManagerState::new::<State, _>(display, |_| true),
+            // Whoever locks can also unlock, so that is only for our own program.
+            lock: SessionLockManagerState::new::<State, _>(display, move |client| {
+                let pid = client.get_data::<ClientState>().map_or(0, |own| own.pid);
+                pid != 0 && pid == locker.load(Ordering::Acquire)
+            }),
             _others: (
                 CursorShapeManagerState::new::<State>(display),
                 FractionalScaleManagerState::new::<State>(display),

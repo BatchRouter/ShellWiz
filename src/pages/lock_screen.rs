@@ -36,12 +36,12 @@ fn own_lock(ui: &mut Ui, shown: &mut super::Shown<'_>) {
 }
 
 /// How long until the screen turns dark, and from then until it is locked, in
-/// seconds. `None` is never.
-pub fn idle() -> (Option<u32>, Option<u32>) {
-    native::read().map_or((Some(600), Some(0)), |status| idle_of(&status))
+/// seconds. `None` is never. Then whether it is locked before sleep.
+pub fn idle() -> (Option<u32>, Option<u32>, bool) {
+    native::read().map_or((Some(600), Some(0), true), |status| idle_of(&status))
 }
 
-fn idle_of(status: &Status) -> (Option<u32>, Option<u32>) {
+fn idle_of(status: &Status) -> (Option<u32>, Option<u32>, bool) {
     let seconds = |delay| {
         let mut timers = status.timers.iter();
         timers
@@ -50,7 +50,12 @@ fn idle_of(status: &Status) -> (Option<u32>, Option<u32>) {
     };
     let locks = status.switches.contains(&(Switch::Lock, true)) && !status.forbidden;
     let dark = seconds(Delay::Idle).filter(|seconds| *seconds > 0);
-    (dark, locks.then(|| seconds(Delay::Lock).unwrap_or(0)))
+    let sleep = !status.switches.contains(&(Switch::LockOnSleep, false)) && !status.forbidden;
+    (
+        dark,
+        locks.then(|| seconds(Delay::Lock).unwrap_or(0)),
+        sleep,
+    )
 }
 
 const READ_INTERVAL: Duration = Duration::from_secs(5);
@@ -416,14 +421,15 @@ mod tests {
                 .into(),
             ..Status::default()
         };
-        assert_eq!(idle_of(&status), (Some(300), Some(60)));
+        assert_eq!(idle_of(&status), (Some(300), Some(60), true));
         status.forbidden = true;
-        assert_eq!(idle_of(&status), (Some(300), None));
+        assert_eq!(idle_of(&status), (Some(300), None, false));
         status.forbidden = false;
         status.timers[0].seconds = 0;
-        assert_eq!(idle_of(&status), (None, Some(60)));
+        assert_eq!(idle_of(&status), (None, Some(60), true));
         status.switches[0].1 = false;
-        assert_eq!(idle_of(&status), (None, None));
+        status.switches.push((Switch::LockOnSleep, false));
+        assert_eq!(idle_of(&status), (None, None, false));
     }
 
     #[test]

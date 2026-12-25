@@ -150,7 +150,8 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
     let socket = ListeningSocketSource::new_auto()?;
     state.socket = socket.socket_name().to_owned();
     handle.insert_source(socket, |stream, _, state| {
-        if let Err(error) = state.display.insert_client(stream, client_state()) {
+        let own = client_state(&stream);
+        if let Err(error) = state.display.insert_client(stream, own) {
             eprintln!("An app could not connect: {error}");
         }
     })?;

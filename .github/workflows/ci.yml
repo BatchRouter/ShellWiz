@@ -158,7 +158,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends \
             libegl-dev libgbm-dev libinput-dev libpam0g-dev libseat-dev libudev-dev libxkbcommon-dev \
             busybox-static cpio dbus foot libegl-mesa0 libgl1-mesa-dri linux-image-generic \
-            python3-pil qemu-system-x86 x11-apps xwayland zstd
+            python3-dbus python3-gi python3-pil qemu-system-x86 x11-apps xwayland zstd
       - name: Set up stable Rust
         run: rustup toolchain install stable --profile minimal
       - name: Build the programs
@@ -184,7 +184,7 @@ jobs:
           sudo chmod a+rw /dev/kvm || echo "This computer cannot speed it up."
           sudo chmod a+r /boot/vmlinuz-*-generic
           export KERNEL=$(ls /boot/vmlinuz-*-generic | tail -1)
-          for case in screen lock; do
+          for case in screen lock sleep; do
             timeout 300 tests/vm/run.sh $case 240 ||
               echo "::warning::The small computer ended with an error"
             tail -n 40 target/vm/$case/*.txt

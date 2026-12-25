@@ -319,6 +319,7 @@ impl State {
             Ask::SignOut => self.leave(),
             Ask::Lock => self.lock_screen(),
             Ask::Idle { dark, lock } => self.set_idle(dark, lock),
+            Ask::Locking { on, sleep } => self.set_locking(on, sleep),
             Ask::Dress {
                 title,
                 role,

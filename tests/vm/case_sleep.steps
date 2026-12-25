@@ -1,0 +1,5 @@
+wait app
+shot 1-app
+wait locked
+sleep 3
+shot 2-locked

@@ -37,6 +37,7 @@ use crate::{
     layouts::Command as Part,
     link::Link,
     list::List,
+    login::Login,
     messages::Role,
     monitors::Monitor,
     motion::Motion,
@@ -79,6 +80,7 @@ pub struct State {
     pub protocols: Protocols,
     pub locked: Option<Locked>,
     pub keeper: Keeper,
+    pub login: Login,
     pub displays: Displays,
 
     /// From the lowest to the one on top.
@@ -122,6 +124,7 @@ impl State {
         handle: LoopHandle<'static, State>,
         mut screen: Screen,
     ) -> Result<Self, Box<dyn std::error::Error>> {
+        let keeper = Keeper::default();
         let mut seats = SeatState::new();
         let mut seat = seats.new_wl_seat(&display, "seat0");
         seat.add_keyboard(XkbConfig::default(), 400, 30)?;
@@ -143,9 +146,10 @@ impl State {
             seats,
             seat,
             _others: others,
-            protocols: Protocols::new(&display, &handle, &mut screen),
+            protocols: Protocols::new(&display, &handle, &mut screen, keeper.program.clone()),
             locked: None,
-            keeper: Keeper::default(),
+            keeper,
+            login: Login::default(),
             displays: Displays::default(),
             display,
             handle,
@@ -661,10 +665,16 @@ fn size_of(managed: &Managed) -> Size<i32, Logical> {
 #[derive(Default)]
 pub struct ClientState {
     pub compositor: smithay::wayland::compositor::CompositorClientState,
+    /// The number of the program on the other end, or 0.
+    pub pid: u32,
 }
 
 impl smithay::reexports::wayland_server::backend::ClientData for ClientState {}
 
-pub fn client_state() -> Arc<ClientState> {
-    Arc::new(ClientState::default())
+pub fn client_state(stream: &std::os::unix::net::UnixStream) -> Arc<ClientState> {
+    let peer = smithay::reexports::rustix::net::sockopt::socket_peercred(stream);
+    Arc::new(ClientState {
+        pid: peer.map_or(0, |peer| peer.pid.as_raw_nonzero().get().unsigned_abs()),
+        ..ClientState::default()
+    })
 }

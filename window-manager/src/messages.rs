@@ -267,6 +267,12 @@ pub enum Ask {
         dark: Option<u32>,
         lock: Option<u32>,
     },
+    /// Whether the system may have the screen locked, and whether that also
+    /// happens before the computer sleeps.
+    Locking {
+        on: bool,
+        sleep: bool,
+    },
     /// Minimizes all windows, or brings back the ones that were.
     ShowDesktop {
         on: bool,

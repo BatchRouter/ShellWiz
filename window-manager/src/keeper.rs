@@ -6,6 +6,10 @@
 use std::{
     ffi::OsString,
     process::ExitStatus,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -27,6 +31,8 @@ const LOCKED: Duration = Duration::from_secs(30);
 pub struct Keeper {
     /// The lock screen runs.
     running: bool,
+    /// The number of that program, or 0. No other program may lock or unlock.
+    pub program: Arc<AtomicU32>,
     ended: Option<Sender<Option<ExitStatus>>>,
     pub dark: bool,
     limits: Limits,
@@ -81,6 +87,7 @@ impl Default for Keeper {
     fn default() -> Self {
         Self {
             running: false,
+            program: Arc::default(),
             ended: None,
             dark: false,
             limits: Limits::default(),
@@ -113,6 +120,7 @@ impl State {
         match self.program(&name, None).spawn() {
             Ok(mut child) => {
                 self.keeper.running = true;
+                self.keeper.program.store(child.id(), Ordering::Release);
                 thread::spawn(move || {
                     let _ = ended.send(child.wait().ok());
                 });
@@ -144,6 +152,7 @@ impl State {
 
     fn lock_ended(&mut self, status: Option<ExitStatus>) {
         self.keeper.running = false;
+        self.keeper.program.store(0, Ordering::Release);
         if self.locked.is_some() {
             eprintln!("The lock screen broke ({status:?}). The screen stays locked.");
             self.dirty = true;
@@ -173,6 +182,7 @@ impl State {
     pub fn tell_locked(&mut self) {
         let on = self.locked.as_ref().is_some_and(Locked::hidden);
         self.tell_everyone(&News::Locked { on });
+        self.may_sleep();
     }
 
     /// Both are in seconds. Without the first one, the second one never starts.

@@ -153,7 +153,7 @@ How the parts fit:
 
 Not done: screen sharing, input methods for Chinese and Japanese, gestures and drawing tablets. Several displays and sharp displays are only covered by unit tests.
 
-`lock-screen/` holds `wiz-lock`, the lock screen of this session. It is off until you turn it on under **Settings → Lock screen**, because nobody outside the project has reviewed it yet. The window manager starts it with Super+L and after the idle time, and starts it again if it stops. The screen stays locked in between. The password goes only to PAM, with the rules in `/etc/pam.d/wiz-lock`. Locking before sleep and from other programs is not done, and neither are the picture, the player and notifications.
+`lock-screen/` holds `wiz-lock`, the lock screen of this session. It is off until you turn it on under **Settings → Lock screen**, because nobody outside the project has reviewed it yet. The window manager starts it with Super+L, after the idle time, when the login service asks for it (`loginctl lock-session`), and before the computer sleeps. The computer waits with sleeping until no app can be seen. If the lock screen stops, it is started again, and the screen stays locked in between. Only the program that the window manager started itself can lock and unlock. The password goes only to PAM, with the rules in `/etc/pam.d/wiz-lock`. The picture, the player and notifications are not done.
 
 ### macOS
 

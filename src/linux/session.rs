@@ -130,10 +130,13 @@ pub fn share_idle() {
         return;
     };
     std::thread::spawn(move || {
-        let (dark, lock) = crate::pages::lock_screen::idle();
-        let lock = lock.filter(|_| OWN_LOCK.load(Ordering::Acquire));
-        if let Err(error) = ours.ask(&Ask::Idle { dark, lock }) {
-            crate::log(&error);
+        let (dark, lock, sleep) = crate::pages::lock_screen::idle();
+        let on = OWN_LOCK.load(Ordering::Acquire);
+        let lock = lock.filter(|_| on);
+        for ask in [Ask::Idle { dark, lock }, Ask::Locking { on, sleep }] {
+            if let Err(error) = ours.ask(&ask) {
+                crate::log(&error);
+            }
         }
     });
 }
