@@ -238,6 +238,7 @@ impl Model {
         let saved_settings = prefs.settings();
         let latest = Arc::new(AtomicU64::new(0));
         let capture = std::env::args().nth(1).as_deref() == Some("--render");
+        let folders = Arc::new(prefs.shown_folders());
         let (pins, taskbar_pins) = (prefs.entries(), prefs.taskbar_entries());
         let pinned = taskbar_pins
             .iter()
@@ -276,6 +277,7 @@ impl Model {
             apps: vec![],
             places: vec![],
             pins,
+            folders,
             taskbar_pins,
             files: vec![],
             tasks: vec![],
@@ -301,6 +303,9 @@ impl Model {
 
     pub fn poll(&mut self, ctx: &egui::Context, host: isize) {
         self.refresh_preferences(ctx);
+        for edit in folders::asked(ctx) {
+            self.edit_folder(edit);
+        }
         if self
             .status
             .as_ref()
@@ -385,6 +390,7 @@ impl Model {
         } else {
             fg
         };
+        folders::publish(ctx, self.folders.clone());
         self.active = active_window(&self.tasks, self.active, fg, host);
         (self.clock, self.date, self.long_date) = crate::clock::text();
         if self.appearance.clock_12h {

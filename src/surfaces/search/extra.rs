@@ -13,6 +13,7 @@ pub(in crate::surfaces) enum Do {
     Open(Entry),
     /// Takes an entry off the list of recent ones.
     Forget(std::path::PathBuf),
+    Folder(crate::model::folders::FolderEdit),
     Action(Action),
     Start {
         line: Vec<String>,

@@ -1,5 +1,5 @@
 //! Rows and icons of apps, files and windows.
-use super::pins::{entry_button, recent_button};
+use super::pins::{Held, entry_button, folder_button, recent_button};
 use super::*;
 /// What was clicked that only the search itself can answer.
 #[derive(Default)]
@@ -7,6 +7,8 @@ pub(super) struct Asked {
     pub(super) row: Option<search::Extra>,
     /// What the actions were asked of.
     pub(super) show: Option<search::Shows>,
+    /// An app of the folder that is to be opened.
+    pub(super) folder: Option<std::path::PathBuf>,
 }
 
 pub(super) fn draw_group(
@@ -80,6 +82,14 @@ pub(super) fn draw_group(
             {
                 asked.show = Some(search::Shows::Actions((*entry).clone()));
             }
+            let pinned = group.label == "Pinned" || group.label == search::IN_FOLDER;
+            if pinned
+                && let MenuItem::Entry(entry) = item
+                && ui.rect_contains_pointer(rect)
+                && ui.input(|input| input.pointer.secondary_clicked())
+            {
+                asked.show = Some(search::Shows::Pin((*entry).clone()));
+            }
             if ui.is_rect_visible(rect) {
                 let result = match item {
                     MenuItem::Recent(recent) => {
@@ -89,16 +99,24 @@ pub(super) fn draw_group(
                         }
                         clicked.then(|| Action::Launch(recent.entry.clone()))
                     }
-                    MenuItem::Entry(entry) => entry_button(
-                        ui,
-                        rect,
-                        entry,
-                        group,
-                        data,
-                        selected,
-                        (group.layout == GroupLayout::Tiles && data.pins.len() > 1)
-                            .then_some(index),
-                    ),
+                    MenuItem::Entry(entry) => {
+                        let at = || data.pins.iter().position(|pin| pin.path == entry.path);
+                        let held = match group.label {
+                            _ if data.pins.len() < 2 => None,
+                            "Pinned" => at().map(Held::Grid),
+                            search::IN_FOLDER => at().map(Held::InFolder),
+                            _ => None,
+                        };
+                        let held = held.unwrap_or(Held::No);
+                        entry_button(ui, rect, entry, group, data, selected, held)
+                    }
+                    MenuItem::Folder(folder) => {
+                        let (clicked, moved) = folder_button(ui, rect, folder, data, selected);
+                        if clicked {
+                            asked.folder = Some(folder.apps[0].path.clone());
+                        }
+                        moved
+                    }
                     MenuItem::Task(task) => window_button(ui, rect, task, data, selected),
                     MenuItem::Answer(answer) => answer_button(ui, rect, answer, selected),
                     MenuItem::Command(command) => {

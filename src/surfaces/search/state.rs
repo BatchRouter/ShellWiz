@@ -4,7 +4,8 @@ use super::super::*;
 use super::extra::{Do, Extra};
 use super::programs::{self, Program};
 use super::recent::{self, Recent};
-use super::{command_line, native, quick};
+use super::{command_line, native, pinned, quick};
+use crate::model::folders::{self, Cell};
 use eframe::egui::Context;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -16,9 +17,22 @@ pub(in crate::surfaces) enum Shows {
     Actions(Entry),
     /// Of an entry under Recent.
     Recent(Entry),
+    /// Of a pinned one.
+    Pin(Entry),
+    /// Which folder it goes into.
+    Choose(Entry),
     Trash(usize),
     End(Program),
     Still(Program),
+}
+
+/// A folder of pinned apps as it is drawn.
+#[derive(Clone)]
+pub(in crate::surfaces) struct FolderTile {
+    /// As it was typed, for the field where it is edited.
+    pub(in crate::surfaces) name: String,
+    pub(in crate::surfaces) title: String,
+    pub(in crate::surfaces) apps: Vec<Entry>,
 }
 
 /// How work of the search ended.
@@ -108,6 +122,11 @@ pub(in crate::surfaces) struct Found {
     /// Nothing else is listed.
     pub only: bool,
     pub recent: Vec<Recent>,
+    /// The grid of pinned apps, when it has folders.
+    pub cells: Option<Vec<Cell>>,
+    pub folders: Vec<FolderTile>,
+    /// The folder that is shown in place of everything.
+    pub open: Option<FolderTile>,
 }
 
 impl Surfaces {
@@ -143,6 +162,9 @@ impl Surfaces {
     pub(in crate::surfaces) fn found(&mut self, ctx: &Context, data: &crate::View<'_>) -> Found {
         let query = self.query.trim().to_owned();
         let state = &mut self.work;
+        if !query.is_empty() {
+            self.folder = None;
+        }
         if state.query != self.query {
             state.query.clone_from(&self.query);
             state.view = Shows::Results;
@@ -161,6 +183,14 @@ impl Surfaces {
                 Some(("Actions", quick::actions(entry, pinned)))
             }
             Shows::Recent(entry) => Some(("Actions", quick::recent_actions(entry))),
+            Shows::Pin(entry) => {
+                let rows = pinned::actions(entry, data.pins, &folders::shown(ctx));
+                Some(("Actions", rows))
+            }
+            Shows::Choose(entry) => {
+                let rows = pinned::choose(entry, data.pins, &folders::shown(ctx));
+                Some(("Put in a folder", rows))
+            }
             Shows::Trash(count) => Some(("Please confirm", quick::ask_trash(*count))),
             Shows::End(program) => Some(("Please confirm", quick::ask_end(program))),
             Shows::Still(program) => Some(("Please confirm", quick::still_running(program))),
@@ -180,6 +210,12 @@ impl Surfaces {
             found.extras.push(("Programs", rows));
             found.only = true;
         } else {
+            if query.is_empty() && !self.all_apps {
+                pinned::grid(&mut found, data.pins, &folders::shown(ctx), &self.folder);
+                if found.open.is_some() {
+                    return found;
+                }
+            }
             if query.is_empty()
                 && !self.all_apps
                 && data.appearance.show_recent
@@ -272,6 +308,11 @@ impl Surfaces {
                     Ok(()) => Outcome::Stays,
                     Err(said) => Outcome::Failed(said),
                 })
+            }
+            Do::Folder(edit) => {
+                folders::ask(ctx, edit);
+                self.show_view(ctx, Shows::Results);
+                return None;
             }
             Do::Start { line, terminal } => Box::new(move || done(native::start(&line, terminal))),
             Do::Dark(on) => Box::new(move || done(native::set_dark(on))),

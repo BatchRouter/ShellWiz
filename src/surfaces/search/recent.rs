@@ -1,6 +1,10 @@
 //! What Start shows under the pinned apps: apps that are new and files that
 //! were used last.
-use crate::catalog::{Entry, Kind};
+// Only Linux has a list to read; the rules stay tested everywhere.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+use crate::catalog::Entry;
+#[cfg(any(target_os = "linux", test))]
+use crate::catalog::Kind;
 use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
@@ -53,7 +57,7 @@ pub(super) fn pick(
     apps.retain(|(app, at)| now.saturating_sub(*at) < NEW_FOR && !hidden.has(&app.path, *at));
     files.retain(|(file, at)| !hidden.has(&file.path, *at));
     apps.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.label.cmp(&b.0.label)));
-    files.sort_by(|a, b| b.1.cmp(&a.1));
+    files.sort_by_key(|(_, at)| std::cmp::Reverse(*at));
     let new = apps
         .len()
         .min(MOST_NEW.max(MOST.saturating_sub(files.len())));
@@ -129,7 +133,6 @@ pub(super) fn read(apps: Vec<Entry>) -> Vec<Recent> {
 /// Other systems have no cheap and honest list of these.
 #[cfg(not(target_os = "linux"))]
 pub(super) fn read(_apps: Vec<Entry>) -> Vec<Recent> {
-    let _ = (hidden(), now, Kind::File);
     Vec::new()
 }
 

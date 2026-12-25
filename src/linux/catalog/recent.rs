@@ -74,7 +74,7 @@ fn used(list: &str) -> Vec<(u64, PathBuf)> {
             Some((when, file))
         })
         .collect();
-    found.sort_by(|one, other| other.0.cmp(&one.0));
+    found.sort_by_key(|(when, _)| std::cmp::Reverse(*when));
     found
 }
 

@@ -2,6 +2,7 @@
 use super::super::*;
 use super::state::Found;
 use super::{Group, GroupLayout, MenuItem};
+use crate::model::folders::Cell;
 
 pub(in crate::surfaces) fn results<'a>(
     data: &View<'a>,
@@ -11,11 +12,29 @@ pub(in crate::surfaces) fn results<'a>(
     scope: Scope,
     found: &'a Found,
 ) -> Vec<Group<'a>> {
+    if let Some(folder) = &found.open {
+        return vec![Group {
+            label: super::IN_FOLDER,
+            layout: GroupLayout::Tiles,
+            items: folder.apps.iter().map(MenuItem::Entry).collect(),
+        }];
+    }
     let mut groups = if found.only {
         Vec::new()
     } else {
         menu_groups(data, all, query, files_current, scope)
     };
+    if let Some(cells) = &found.cells
+        && let Some(pinned) = groups.iter_mut().find(|group| group.label == "Pinned")
+    {
+        pinned.items = cells
+            .iter()
+            .map(|cell| match cell {
+                Cell::Pin(at) => MenuItem::Entry(&data.pins[*at]),
+                Cell::Folder { folder, .. } => MenuItem::Folder(&found.folders[*folder]),
+            })
+            .collect();
+    }
     if query.is_empty() && !found.recent.is_empty() {
         let group = Group {
             label: "Recent",

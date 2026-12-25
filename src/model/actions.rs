@@ -101,6 +101,7 @@ impl Model {
         self.prefs_bytes = Some(bytes);
         self.saved_settings = saved;
         self.pins = prefs.entries();
+        self.folders = Arc::new(prefs.shown_folders());
         self.taskbar_pins = prefs.taskbar_entries();
         self.apply_settings(settings);
     }
@@ -131,6 +132,7 @@ impl Model {
                 self.prefs_bytes = Some(bytes);
                 self.pin_edits.clear();
                 self.pins = prefs.entries();
+                self.folders = Arc::new(prefs.shown_folders());
                 self.taskbar_pins = prefs.taskbar_entries();
                 self.apply_settings(self.saved_settings);
             }
@@ -148,6 +150,7 @@ impl Model {
     pub fn reset_pins(&mut self) {
         self.taskbar_pins = None;
         self.pins = default_pins(&self.apps);
+        self.folders = Default::default();
         self.save_pin_edit(PinEdit::Reset);
     }
 
@@ -188,12 +191,27 @@ impl Model {
     pub fn pin(&mut self, entry: Entry) {
         let edit = if let Some(i) = self.pins.iter().position(|p| p.path == entry.path) {
             self.pins.remove(i);
+            folders::normalize(Arc::make_mut(&mut self.folders), &self.pins);
             PinEdit::Remove(entry.path)
         } else {
             let pin = StoredPin::from(&entry);
             self.pins.push(entry);
             PinEdit::Add(pin)
         };
+        self.save_pin_edit(edit);
+    }
+
+    pub fn edit_folder(&mut self, edit: FolderEdit) {
+        let edit = PinEdit::Folder(edit);
+        // Shown at once, also where nothing is saved.
+        let mut now = Preferences {
+            pins: self.pins.iter().map(StoredPin::from).collect(),
+            folders: self.folders.to_vec(),
+            ..Preferences::default()
+        };
+        edit.apply(&mut now, &self.apps);
+        self.pins = now.entries();
+        self.folders = Arc::new(now.shown_folders());
         self.save_pin_edit(edit);
     }
 

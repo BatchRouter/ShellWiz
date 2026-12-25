@@ -8,10 +8,12 @@ pub(super) use extra::{Extra, extra_button};
 #[cfg_attr(target_os = "linux", path = "../linux/search.rs")]
 #[cfg_attr(not(target_os = "linux"), path = "search/other.rs")]
 mod native;
+mod pinned;
 mod programs;
 mod quick;
 mod recent;
 pub(super) use recent::Recent;
+#[cfg(target_os = "linux")]
 pub(crate) use recent::forget as forget_recent;
 mod results;
 pub(super) use results::results;
@@ -19,7 +21,7 @@ mod marks;
 mod state;
 pub(super) use marks::{drawn, glide};
 use marks::{mark, mark_id};
-pub(super) use state::{Shows, State};
+pub(super) use state::{FolderTile, Shows, State};
 mod rank;
 pub(super) use rank::{MatchRank, SearchQuery};
 mod sources;
@@ -28,6 +30,8 @@ pub(super) use sources::{matching, settings_and_actions};
 
 /// The heading over the body while something is searched for.
 pub(super) const RESULTS: &str = "Search results";
+/// The apps of an open folder.
+pub(super) const IN_FOLDER: &str = "In the folder";
 
 impl Surfaces {
     /// The search box. In the launcher it is as wide as the panel, with a line
@@ -223,6 +227,8 @@ pub(super) enum MenuItem<'a> {
     Entry(&'a Entry),
     /// What was installed or used lately.
     Recent(&'a Recent),
+    /// Pinned apps that are shown together.
+    Folder(&'a FolderTile),
     Task(&'a Task),
     /// The result of a sum or a conversion.
     Answer(&'a str),
@@ -242,6 +248,7 @@ impl MenuItem<'_> {
         match self {
             Self::Entry(entry) => id.with((&entry.path, &entry.label)),
             Self::Recent(recent) => id.with(("recent", &recent.entry.path)),
+            Self::Folder(folder) => id.with(("folder", &folder.apps[0].path)),
             Self::Task(task) => id.with(("window", task.id, task.pid)),
             Self::Answer(answer) => id.with(("answer", answer)),
             Self::Command(command) => id.with(("command", command.id)),

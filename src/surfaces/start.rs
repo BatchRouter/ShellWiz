@@ -1,6 +1,8 @@
 //! The Start menu: its frame, footer and notes.
 use super::*;
 
+mod folder;
+
 impl Surfaces {
     pub fn menu(&mut self, ui: &mut Ui, data: &View<'_>) -> Option<Action> {
         let surface = ui.max_rect();
@@ -50,7 +52,8 @@ impl Surfaces {
         let query_present = !self.query.trim().is_empty();
         // Actions take the place of all of it, under their own heading.
         let asking = self.work.asking();
-        if !query_present && !asking {
+        let folder = self.folder.is_some() && !query_present && !asking;
+        if !query_present && !asking && !folder {
             self.scope = Scope::All;
             let (label, icon) = if self.all_apps {
                 ("Back", Icon::Back)
@@ -69,7 +72,7 @@ impl Surfaces {
                     ui.painter(),
                     pos2(rect.left() - 12.0, rect.center().y),
                     Align2::RIGHT_CENTER,
-                    "Drag pins to reorder",
+                    "Drag to move or group",
                     11.0,
                     fonts::REGULAR,
                     colors().muted,
@@ -93,7 +96,7 @@ impl Surfaces {
                 self.reset_scroll = true;
                 ui.ctx().request_repaint();
             }
-        } else if !asking {
+        } else if !asking && !folder {
             text(
                 ui.painter(),
                 pos2(left + 2.0, top + 91.0),
@@ -105,6 +108,17 @@ impl Surfaces {
             );
         }
         let found = self.found(ui.ctx(), data);
+        // A folder that is down to one app is none any more.
+        if found.open.is_none() && folder {
+            self.folder = None;
+            ui.ctx().request_repaint();
+        }
+        let frame = found.open.as_ref().map(|open| {
+            let width = right - left;
+            let frame = folder::frame(left, top, width, open.apps.len());
+            self.folder_header(ui, at(left, top + 77.0, width, 30.0), frame, open);
+            frame
+        });
         let query = self.query.trim().to_owned();
         let query = query.as_str();
         let groups = search::results(
@@ -147,6 +161,16 @@ impl Surfaces {
             Some(MenuItem::Extra(row)) if keys.launch => asked.row = Some(row.clone()),
             Some(MenuItem::Entry(entry)) if keys.actions && query_present => {
                 asked.show = Some(search::Shows::Actions(entry.clone()));
+            }
+            Some(MenuItem::Folder(folder)) if keys.launch => {
+                asked.folder = Some(folder.apps[0].path.clone());
+            }
+            Some(MenuItem::Entry(entry))
+                if keys.actions
+                    && !self.all_apps
+                    && data.pins.iter().any(|pin| pin.path == entry.path) =>
+            {
+                asked.show = Some(search::Shows::Pin(entry.clone()));
             }
             Some(MenuItem::Recent(recent)) if keys.actions => {
                 asked.show = Some(search::Shows::Recent(recent.entry.clone()));
@@ -245,6 +269,9 @@ impl Surfaces {
         }
 
         drop(groups);
+        if let Some(frame) = frame {
+            folder::taken_out(ui.ctx(), frame);
+        }
         // Only what was chosen among the results is counted.
         if query_present && let Some(action) = &action {
             crate::learned::record(data.appearance.learn_from_use, &self.query, action);
@@ -253,6 +280,13 @@ impl Surfaces {
             action = self.perform(ui.ctx(), data, row.does);
         } else if let Some(view) = asked.show {
             self.show_actions(ui.ctx(), view);
+        }
+        if let Some(app) = asked.folder {
+            self.folder = Some(app);
+            self.selected = None;
+            self.focus_search = true;
+            self.reset_scroll = true;
+            ui.ctx().request_repaint();
         }
         let action = finished.or(action);
         let footer = if launcher {

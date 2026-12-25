@@ -1,10 +1,97 @@
 //! The tiles and rows of apps, files and folders, and the rows of what was
 //! used lately.
 use super::entries::{elide_path, entry_icon, row_background};
-use super::search::Recent;
+use super::search::{FolderTile, Recent};
 use super::*;
+use crate::model::folders::{self, FolderEdit};
 
-struct PinDrag(usize);
+/// What is in the hand.
+pub(super) struct PinDrag {
+    /// Its number in the pinned list.
+    pin: usize,
+    pub(super) path: std::path::PathBuf,
+    /// Only an app goes into a folder.
+    app: bool,
+}
+
+/// Where a tile can be taken from, and whether others can be dropped there.
+#[derive(Clone, Copy)]
+pub(super) enum Held {
+    No,
+    /// In the grid, at this number of the pinned list.
+    Grid(usize),
+    /// In an open folder, from which it can only be taken out.
+    InFolder(usize),
+}
+
+/// What letting go here does.
+#[derive(Debug, PartialEq, Eq)]
+enum Drop {
+    Move,
+    Group,
+}
+
+/// The middle of a tile, half as wide and half as high, groups. All the rest
+/// moves, so that moving stays the easy thing.
+fn drop_at(rect: Rect, pointer: Pos2, groups: bool) -> Drop {
+    let middle = Rect::from_center_size(rect.center(), rect.size() * 0.5);
+    if groups && middle.contains(pointer) {
+        Drop::Group
+    } else {
+        Drop::Move
+    }
+}
+
+/// Shows what will happen to the tile in the hand, and does it when let go.
+/// `group` is the app that a new or grown folder is known by.
+fn drop_on(
+    ui: &Ui,
+    response: &Response,
+    rect: Rect,
+    target: usize,
+    group: Option<&std::path::Path>,
+) -> Option<Action> {
+    let source = response.dnd_hover_payload::<PinDrag>()?;
+    let pointer = ui.input(|input| input.pointer.interact_pos())?;
+    if source.pin == target {
+        return None;
+    }
+    let group = group.filter(|_| source.app);
+    let drop = drop_at(rect, pointer, group.is_some());
+    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    // Above the tiles that are drawn after this one.
+    let painter = ui.painter();
+    if drop == Drop::Group {
+        painter.rect_stroke(
+            rect.shrink(2.0),
+            9.0,
+            Stroke::new(2.0_f32, colors().accent),
+            StrokeKind::Inside,
+        );
+        let badge = square(rect.left_top() + vec2(13.0, 13.0), 20.0);
+        painter.rect_filled(badge, 5.0, colors().accent);
+        icon(painter, badge.center(), 13.0, Icon::Folder, colors().bg);
+    } else {
+        let x = if source.pin < target {
+            rect.right() - 0.5
+        } else {
+            rect.left() + 0.5
+        };
+        painter.line_segment(
+            [pos2(x, rect.top() + 6.0), pos2(x, rect.bottom() - 6.0)],
+            Stroke::new(2.0_f32, colors().accent),
+        );
+    }
+    let source = response.dnd_release_payload::<PinDrag>()?;
+    match (drop, group) {
+        (Drop::Group, Some(onto)) => {
+            let (app, onto) = (source.path.clone(), onto.to_owned());
+            folders::ask(ui.ctx(), FolderEdit::Join { app, onto });
+            None
+        }
+        _ => Some(Action::MovePin(source.pin, target)),
+    }
+}
 
 fn draw_pin(painter: &Painter, center: Pos2, pinned: bool, color: Color32) {
     let ink = if pinned { colors().accent } else { color };
@@ -37,7 +124,7 @@ pub(super) fn entry_button(
     group: &Group<'_>,
     data: &View<'_>,
     selected: bool,
-    pin_index: Option<usize>,
+    held: Held,
 ) -> Option<Action> {
     let id = (group.label, &entry.path, &entry.label);
     let tile = group.layout == GroupLayout::Tiles;
@@ -47,7 +134,8 @@ pub(super) fn entry_button(
     } else {
         at(rect.right() - 32.0, rect.center().y - 12.0, 25.0, 24.0)
     };
-    let response = if pin_index.is_some() {
+    let movable = !matches!(held, Held::No);
+    let response = if movable {
         control_with_sense(ui, rect, id, &entry.label, Sense::click_and_drag())
     } else {
         control(ui, rect, id, &entry.label)
@@ -140,32 +228,20 @@ pub(super) fn entry_button(
         }
     }
 
-    if let Some(target) = pin_index {
-        response.dnd_set_drag_payload(PinDrag(target));
+    let mut dropped = None;
+    if let Held::Grid(at) | Held::InFolder(at) = held {
+        response.dnd_set_drag_payload(PinDrag {
+            pin: at,
+            path: entry.path.clone(),
+            app: entry.kind == Kind::App,
+        });
         if response.dragged() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
-        if let Some(source) = response
-            .dnd_hover_payload::<PinDrag>()
-            .filter(|source| source.0 != target)
-        {
-            let x = if source.0 < target {
-                rect.right() - 0.5
-            } else {
-                rect.left() + 0.5
-            };
-            painter.line_segment(
-                [pos2(x, rect.top() + 6.0), pos2(x, rect.bottom() - 6.0)],
-                Stroke::new(2.0_f32, colors().accent),
-            );
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        }
-        if let Some(source) = response
-            .dnd_release_payload::<PinDrag>()
-            .filter(|source| source.0 != target && source.0 < data.pins.len())
-        {
-            return Some(Action::MovePin(source.0, target));
-        }
+    }
+    if let Held::Grid(at) = held {
+        let group = (entry.kind == Kind::App).then_some(entry.path.as_path());
+        dropped = drop_on(ui, &response, rect, at, group);
     }
 
     let pin_label = if pinned {
@@ -193,14 +269,16 @@ pub(super) fn entry_button(
         quiet_background(painter, pin, &pin_response);
         draw_pin(painter, pin.center(), pinned, color);
     }
-    if pin_response
+    if dropped.is_some() {
+        dropped
+    } else if pin_response
         .on_hover_text(format!("{pin_label} (Ctrl+Enter)"))
         .clicked()
     {
         Some(Action::Pin(entry.clone()))
     } else if response
-        .on_hover_text(if pin_index.is_some() {
-            format!("{}\nDrag to reorder", entry.path.display())
+        .on_hover_text(if movable {
+            format!("{}\nDrag to move", entry.path.display())
         } else {
             entry.path.display().to_string()
         })
@@ -264,4 +342,76 @@ pub(super) fn recent_button(
     }
     let response = response.on_hover_text(entry.path.display().to_string());
     (response.clicked(), response.secondary_clicked())
+}
+
+/// Up to four small icons in a square, and the name under it. Whether it was
+/// clicked, and the move that a drop asks for.
+pub(super) fn folder_button(
+    ui: &Ui,
+    rect: Rect,
+    folder: &FolderTile,
+    data: &View<'_>,
+    selected: bool,
+) -> (bool, Option<Action>) {
+    let first = &folder.apps[0].path;
+    let label = format!("{}, folder", folder.title);
+    let id = ("folder", first);
+    let response = control_with_sense(ui, rect, id, &label, Sense::click_and_drag());
+    let painter = ui.painter();
+    row_background(painter, rect, &response, selected, false);
+    let size = (rect.width() * 0.55).min(rect.height() - 36.0);
+    let frame = square(pos2(rect.center().x, rect.top() + 8.0 + size * 0.5), size);
+    panel(painter, frame, 10.0, colors().surface, colors().line);
+    let step = size * 0.23;
+    for (number, app) in folder.apps.iter().take(4).enumerate() {
+        let x = if number % 2 == 0 { -step } else { step };
+        let y = if number < 2 { -step } else { step };
+        entry_icon(painter, frame.center() + vec2(x, y), step * 1.7, app, data);
+    }
+    clipped_text(
+        painter,
+        at(
+            rect.left() + 4.0,
+            rect.bottom() - 25.0,
+            rect.width() - 8.0,
+            19.0,
+        ),
+        &folder.title,
+        11.5,
+        fonts::LABEL,
+        colors().text,
+        Align::Center,
+    );
+    let mut dropped = None;
+    if let Some(at) = data.pins.iter().position(|pin| pin.path == *first) {
+        response.dnd_set_drag_payload(PinDrag {
+            pin: at,
+            path: first.clone(),
+            app: false,
+        });
+        dropped = drop_on(ui, &response, rect, at, Some(first));
+    }
+    (response.clicked(), dropped)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_middle_of_a_tile_groups() {
+        let tile = at(100.0, 100.0, 80.0, 80.0);
+        let drop = |x, y| drop_at(tile, pos2(x, y), true);
+        assert_eq!(drop(140.0, 140.0), Drop::Group);
+        assert_eq!(drop(121.0, 159.0), Drop::Group);
+        for (x, y) in [
+            (119.0, 140.0),
+            (161.0, 140.0),
+            (140.0, 119.0),
+            (140.0, 161.0),
+        ] {
+            assert_eq!(drop(x, y), Drop::Move, "{x} {y}");
+        }
+        assert_eq!(drop_at(tile, pos2(140.0, 140.0), false), Drop::Move);
+    }
 }
