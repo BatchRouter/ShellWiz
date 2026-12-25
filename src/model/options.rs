@@ -101,6 +101,11 @@ options! {
         battery_text: BatteryText = BatteryText::None,
         /// Counts and progress that apps report, on their icons.
         icon_counts: bool = true,
+        /// Small meters on the taskbar.
+        meter_processor: bool = false,
+        meter_memory: bool = false,
+        meter_graphics: bool = false,
+        meter_network: bool = false,
     }
 }
 

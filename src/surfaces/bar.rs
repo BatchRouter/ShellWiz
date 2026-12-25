@@ -61,8 +61,9 @@ impl Surfaces {
             sunset: data.appearance.sunset_icons,
         };
         let (tray_icons, tray_asked) = self.shelf.begin(ui, around);
+        let meters = self.meters.begin(ui.ctx(), &data.appearance);
         let painter = ui.painter();
-        let row_right = right.shortcuts.left() - 8.0 - tray_icons;
+        let row_right = right.shortcuts.left() - 8.0 - tray_icons - meters;
         let room = taskbar_layout_for(surface, row_right, data.appearance, f32::MAX);
         let (mut buttons, widths) = names::buttons(
             &apps,
@@ -156,6 +157,13 @@ impl Surfaces {
         }
         action = asked.or(moved).or(tray_asked).or(action);
         self.shelf.show(ui, around);
+        let meters_right = right.shortcuts.left() - 4.0 - tray_icons;
+        if self
+            .meters
+            .show(ui, meters_right, right.shortcuts.center().y)
+        {
+            action = Some(Action::TaskManager);
+        }
 
         let shortcuts = control(ui, right.shortcuts, "shortcuts", "Tray apps and services")
             .on_hover_text("Tray apps and services\nRight-click for desktop shortcuts");

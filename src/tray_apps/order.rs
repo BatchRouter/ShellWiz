@@ -87,7 +87,7 @@ mod tests {
         assert_eq!(shown(&order, &all), are("", "abcd"));
         order.put(&all, "c", true, None);
         order.put(&all, "a", true, None);
-        order.put(&all, "d", false, Some("a"));
+        order.put(&all, "d", false, Some("b"));
         assert_eq!(shown(&order, &all), are("ca", "db"));
         // "c" and "d" leave, and the others are moved meanwhile.
         let some = ["a", "b"];
