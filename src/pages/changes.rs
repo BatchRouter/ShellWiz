@@ -410,22 +410,25 @@ impl Page {
                 return;
             }
             let ready = !self.busy();
-            if self.all {
-                center::warning(ui, &format!("Set back {} settings?", list.len()));
-                ui.horizontal(|ui| {
-                    let yes = Button::primary(Icon::Check, "Set all back");
-                    if ui.add_enabled(ready, yes).clicked() {
-                        wanted.extend(list.iter().map(|one| one.back.clone()));
-                        self.all = false;
-                    }
-                    if ui.add(Button::quiet(Icon::Close, "Cancel")).clicked() {
-                        self.all = false;
-                    }
-                });
-            } else {
-                let all = Button::quiet(Icon::Refresh, "Set all back");
-                self.all = ui.add_enabled(ready, all).clicked();
-            }
+            let asked = self.all;
+            center::question(ui, "all back", asked, |ui| {
+                if asked {
+                    center::warning(ui, &format!("Set back {} settings?", list.len()));
+                    ui.horizontal(|ui| {
+                        let yes = Button::primary(Icon::Check, "Set all back");
+                        if ui.add_enabled(ready, yes).clicked() {
+                            wanted.extend(list.iter().map(|one| one.back.clone()));
+                            self.all = false;
+                        }
+                        if ui.add(Button::quiet(Icon::Close, "Cancel")).clicked() {
+                            self.all = false;
+                        }
+                    });
+                } else {
+                    let all = Button::quiet(Icon::Refresh, "Set all back");
+                    self.all = ui.add_enabled(ready, all).clicked();
+                }
+            });
             for (at, one) in list.iter().enumerate() {
                 ui.push_id(at, |ui| {
                     let detail = format!(

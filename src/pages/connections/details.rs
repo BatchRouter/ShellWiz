@@ -200,27 +200,30 @@ impl Connections {
                         }
                         close = ui.add(Button::quiet(Icon::Back, "Cancel")).clicked();
                     });
-                    if details.asked {
-                        center::warning(
-                            ui,
-                            "Go on without a CA certificate? Only do this if the people who run the network say that it needs none.",
-                        );
-                        ui.horizontal(|ui| {
-                            let anyway = if joining {
-                                "Connect anyway"
-                            } else {
-                                "Save anyway"
-                            };
-                            if ui.add(Button::primary(Icon::Check, anyway)).clicked() {
-                                loaded.problems = check(&loaded.new, &loaded.old, loaded.kind);
-                                details.asked = false;
-                                go = true;
-                            }
-                            if ui.add(Button::quiet(Icon::Back, "Go back")).clicked() {
-                                details.asked = false;
-                            }
-                        });
-                    }
+                    let asked = details.asked;
+                    center::question(ui, "certificate", asked, |ui| {
+                        if asked {
+                            center::warning(
+                                ui,
+                                "Go on without a CA certificate? Only do this if the people who run the network say that it needs none.",
+                            );
+                            ui.horizontal(|ui| {
+                                let anyway = if joining {
+                                    "Connect anyway"
+                                } else {
+                                    "Save anyway"
+                                };
+                                if ui.add(Button::primary(Icon::Check, anyway)).clicked() {
+                                    loaded.problems = check(&loaded.new, &loaded.old, loaded.kind);
+                                    details.asked = false;
+                                    go = true;
+                                }
+                                if ui.add(Button::quiet(Icon::Back, "Go back")).clicked() {
+                                    details.asked = false;
+                                }
+                            });
+                        }
+                    });
                     if go && loaded.problems.is_empty() {
                         if let Some(draft) = &details.draft {
                             let settings = native::profile::company(
@@ -245,8 +248,15 @@ impl Connections {
                             let profile = details.profile.clone();
                             let link = details.link.clone();
                             self.run(ui, Place::Details, move || {
-                                native::save(&profile, &old, &new)
-                                    .map(|()| Done::Saved { profile, link })
+                                // Only the connection in use can leave someone without a network.
+                                let risky = link.is_some() && native::moves(&old, &new);
+                                let before = risky.then(|| native::addresses_of(&profile));
+                                let before = before.transpose()?;
+                                native::save(&profile, &old, &new).map(|()| Done::Saved {
+                                    profile,
+                                    link,
+                                    before,
+                                })
                             });
                         }
                     }

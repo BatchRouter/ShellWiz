@@ -104,43 +104,46 @@ impl Layouts {
         for (index, source) in status.sources.iter().enumerate() {
             let name = name_of(&self.names, source);
             ui.push_id(index, |ui| {
-                if self.removing.as_ref() == Some(source) {
-                    let question = format!("Remove {name}?");
-                    let detail = "It leaves this list only. You can add it again.";
-                    center::row(ui, &question, detail, |ui| {
-                        if ui.add(Button::quiet(Icon::Back, "Cancel")).clicked() {
-                            self.removing = None;
+                let asked = self.removing.as_ref() == Some(source);
+                center::question(ui, "remove", asked, |ui| {
+                    if asked {
+                        let question = format!("Remove {name}?");
+                        let detail = "It leaves this list only. You can add it again.";
+                        center::row(ui, &question, detail, |ui| {
+                            if ui.add(Button::quiet(Icon::Back, "Cancel")).clicked() {
+                                self.removing = None;
+                            }
+                            if ui.add(Button::primary(Icon::Close, "Remove")).clicked() {
+                                self.removing = None;
+                                *change = Some(Change::Remove(source.clone()));
+                            }
+                        });
+                        return;
+                    }
+                    let detail = if source.kind != "xkb" {
+                        "Input method"
+                    } else if index == 0 && last > 0 {
+                        "Used first"
+                    } else {
+                        ""
+                    };
+                    center::row(ui, &name, detail, |ui| {
+                        let may_remove = source.kind != "xkb" || layouts > 1;
+                        if ui
+                            .add_enabled(may_remove, Button::icon(Icon::Close, "Remove"))
+                            .clicked()
+                        {
+                            self.removing = Some(source.clone());
                         }
-                        if ui.add(Button::primary(Icon::Close, "Remove")).clicked() {
-                            self.removing = None;
-                            *change = Some(Change::Remove(source.clone()));
+                        for (earlier, allowed, icon, label) in [
+                            (false, index < last, Icon::ChevronDown, "Move down"),
+                            (true, index > 0, Icon::Up, "Move up"),
+                        ] {
+                            if ui.add_enabled(allowed, Button::icon(icon, label)).clicked() {
+                                *change = Some(Change::Move(source.clone(), earlier));
+                            }
                         }
                     });
-                    return;
-                }
-                let detail = if source.kind != "xkb" {
-                    "Input method"
-                } else if index == 0 && last > 0 {
-                    "Used first"
-                } else {
-                    ""
-                };
-                center::row(ui, &name, detail, |ui| {
-                    let may_remove = source.kind != "xkb" || layouts > 1;
-                    if ui
-                        .add_enabled(may_remove, Button::icon(Icon::Close, "Remove"))
-                        .clicked()
-                    {
-                        self.removing = Some(source.clone());
-                    }
-                    for (earlier, allowed, icon, label) in [
-                        (false, index < last, Icon::ChevronDown, "Move down"),
-                        (true, index > 0, Icon::Up, "Move up"),
-                    ] {
-                        if ui.add_enabled(allowed, Button::icon(icon, label)).clicked() {
-                            *change = Some(Change::Move(source.clone(), earlier));
-                        }
-                    }
                 });
             });
         }

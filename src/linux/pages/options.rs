@@ -1,4 +1,6 @@
 //! Choices the desktop keeps as plain values. `tables` lists them page by page.
+#[path = "options/risky.rs"]
+mod risky;
 #[path = "options/tables.rs"]
 mod tables;
 
@@ -343,7 +345,9 @@ pub fn store(changes: Vec<Change>) -> Result<(), String> {
             }
             MODE => power::write_mode(&change.value)?,
             INTERNET => check_internet(change.value == "true")?,
-            schema => control::set(schema, change.key, &change.value)?,
+            schema => risky::change(schema, change.key, || {
+                control::set(schema, change.key, &change.value)
+            })?,
         }
     }
     Ok(())
@@ -369,7 +373,8 @@ pub fn reset(id: &str) -> Result<(), String> {
             for key in keys {
                 let place = name(&row.schema(), key);
                 if !done.contains(&place) {
-                    control::reset(&row.schema(), key)?;
+                    let schema = row.schema();
+                    risky::change(&schema, key, || control::reset(&schema, key))?;
                     done.push(place);
                 }
             }

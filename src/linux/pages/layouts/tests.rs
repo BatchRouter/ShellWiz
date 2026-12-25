@@ -163,3 +163,15 @@ fn changing_one_option_leaves_the_others() {
     );
     assert!(with_options(Store::Old, &old, &drop, None).is_empty());
 }
+
+#[test]
+fn only_removing_the_layout_in_use_is_risky() {
+    let source = |id: &str| Source {
+        kind: "xkb".into(),
+        id: id.into(),
+    };
+    let list = [source("se"), source("us")];
+    assert!(turns_off(&list, &Change::Remove(source("se"))));
+    assert!(!turns_off(&list, &Change::Remove(source("us"))));
+    assert!(!turns_off(&list, &Change::Move(source("se"), false)));
+}

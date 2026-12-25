@@ -180,9 +180,12 @@ impl Drive<'_> {
                     *pressed = Some(Press::Do(what));
                 }
             }
-            if let Some(form) = self.form.as_mut().filter(|form| form.part == block.name) {
-                question(ui, block, &mut form.ask, pressed);
-            }
+            let form = self.form.as_mut().filter(|form| form.part == block.name);
+            center::question(ui, ("ask", &block.name), form.is_some(), |ui| {
+                if let Some(form) = form {
+                    question(ui, block, &mut form.ask, pressed);
+                }
+            });
         });
     }
 }

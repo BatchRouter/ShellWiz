@@ -28,8 +28,8 @@ use windows::*;
 
 const CINNAMON: &str = "org.cinnamon";
 const INTERFACE: &str = "org.cinnamon.desktop.interface";
-const MOUSE: &str = "org.cinnamon.desktop.peripherals.mouse";
-const TOUCHPAD: &str = "org.cinnamon.desktop.peripherals.touchpad";
+pub(super) const MOUSE: &str = "org.cinnamon.desktop.peripherals.mouse";
+pub(super) const TOUCHPAD: &str = "org.cinnamon.desktop.peripherals.touchpad";
 const KEYBOARD: &str = "org.cinnamon.desktop.peripherals.keyboard";
 const WINDOWS: &str = "org.cinnamon.desktop.wm.preferences";
 const MUFFIN: &str = "org.cinnamon.muffin";

@@ -40,6 +40,8 @@ mod greeter;
 mod hardware;
 mod home;
 mod icons;
+#[cfg(target_os = "linux")]
+pub(crate) mod keep;
 mod keyboard;
 #[cfg(target_os = "linux")]
 mod language;
@@ -315,6 +317,8 @@ pub fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     if let Some(page) = ALL.iter().find(|page| page.id == shown.id) {
         (page.show)(ui, shown);
     }
+    #[cfg(target_os = "linux")]
+    keep::show(ui);
 }
 
 /// The lasting name of a page, from one that may not last.

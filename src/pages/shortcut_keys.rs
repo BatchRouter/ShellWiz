@@ -325,28 +325,31 @@ impl Shortcuts {
             self.missing = row.broken.clone();
         }
         self.form(ui);
-        if self.confirm_delete.as_ref() == Some(id) {
-            center::warning(
-                ui,
-                &format!("Remove \"{}\", its command and its keys?", row.name),
-            );
-            ui.horizontal(|ui| {
-                if ui.add(Button::primary(Icon::Trash, "Remove")).clicked() {
-                    self.confirm_delete = None;
-                    self.open = None;
-                    self.draft = None;
-                    self.start(ui, Change::Delete(id.clone()));
-                }
-                if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
-                    self.confirm_delete = None;
-                }
-            });
-        } else if ui
-            .add(Button::secondary(Icon::Trash, "Remove this shortcut"))
-            .clicked()
-        {
-            self.confirm_delete = Some(id.clone());
-        }
+        let asked = self.confirm_delete.as_ref() == Some(id);
+        center::question(ui, "remove", asked, |ui| {
+            if asked {
+                center::warning(
+                    ui,
+                    &format!("Remove \"{}\", its command and its keys?", row.name),
+                );
+                ui.horizontal(|ui| {
+                    if ui.add(Button::primary(Icon::Trash, "Remove")).clicked() {
+                        self.confirm_delete = None;
+                        self.open = None;
+                        self.draft = None;
+                        self.start(ui, Change::Delete(id.clone()));
+                    }
+                    if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
+                        self.confirm_delete = None;
+                    }
+                });
+            } else if ui
+                .add(Button::secondary(Icon::Trash, "Remove this shortcut"))
+                .clicked()
+            {
+                self.confirm_delete = Some(id.clone());
+            }
+        });
     }
 
     fn new_own(&mut self, ui: &mut Ui) {
@@ -436,15 +439,20 @@ impl Shortcuts {
             self.confirm_reset = false;
             return;
         }
-        if !self.confirm_reset {
-            if ui
+        let asked = self.confirm_reset;
+        center::question(ui, "reset", asked, |ui| {
+            if asked {
+                self.ask_reset(ui, changed);
+            } else if ui
                 .add(Button::secondary(Icon::Refresh, "Put all back to default"))
                 .clicked()
             {
                 self.confirm_reset = true;
             }
-            return;
-        }
+        });
+    }
+
+    fn ask_reset(&mut self, ui: &mut Ui, changed: Vec<Place>) {
         let count = changed.len();
         center::warning(
             ui,

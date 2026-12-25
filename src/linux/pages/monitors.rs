@@ -1,6 +1,9 @@
 //! The display service of the window manager, and the brightness keys' service.
 //! Cinnamon and GNOME offer the same calls under their own names.
-use crate::control;
+use crate::{
+    control,
+    pages::keep::{self, Undo},
+};
 #[path = "monitors/backlight.rs"]
 mod backlight;
 use std::{collections::HashMap, time::Duration};
@@ -182,9 +185,23 @@ fn find(bus: &Connection) -> Result<Found, Problem> {
 mod own;
 
 /// Ends the trial of a new layout.
-pub fn keep(on: bool) {
-    if let Some(ours) = crate::wm::ours::get() {
-        let _ = ours.ask(&crate::wm::ours::Ask::KeepDisplays { on });
+fn answer(on: bool) -> Result<(), String> {
+    let ours = crate::wm::ours::get().ok_or("The window manager is gone.")?;
+    ours.ask(&crate::wm::ours::Ask::KeepDisplays { on })
+}
+
+/// Asks about the layout that was just applied. Other desktops have a question
+/// of their own, so only our window manager needs ours.
+pub fn confirm() {
+    if crate::wm::ours::get().is_some() {
+        keep::start(
+            Undo::new(
+                "displays",
+                "The old display layout could not be put back.",
+                || answer(false),
+            )
+            .and_keep(|| answer(true)),
+        );
     }
 }
 

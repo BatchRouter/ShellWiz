@@ -2,6 +2,7 @@
 #[path = "../linux/pages/firewall.rs"]
 mod native;
 
+use super::keep::{self, Undo};
 use crate::center::{self, Job};
 use eframe::egui::{ComboBox, Ui};
 use native::{Direction, Policy, Rule, Status};
@@ -57,11 +58,20 @@ impl Step {
         }
     }
 
-    fn take(self) -> Result<(), String> {
+    fn take(self, was: Option<bool>) -> Result<(), String> {
         match self {
-            Self::Turn(on) => native::turn(on),
-            Self::Incoming(policy) => native::set_default(Direction::Incoming, policy),
+            Self::Turn(on) => native::turn(on)?,
+            Self::Incoming(policy) => native::set_default(Direction::Incoming, policy)?,
         }
+        // Only a firewall that was known to be off can be put back.
+        if self == Self::Turn(true) && was == Some(false) && keep::remote() {
+            keep::start(Undo::new(
+                "firewall",
+                "The firewall could not be turned off again.",
+                || native::turn(false),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -157,26 +167,27 @@ impl Firewall {
                     let mut wanted = on;
                     crate::desktop::switch_row(ui, "Firewall on", &mut wanted);
                     if wanted != on {
-                        self.step(ui, Step::Turn(wanted), native::remote_session());
+                        self.step(ui, Step::Turn(wanted), keep::remote());
                     }
                 }
                 None => {
                     center::muted(ui, "Whether the firewall is on cannot be read.");
                     ui.horizontal(|ui| {
                         if ui.add(Button::secondary(Icon::Check, "Turn on")).clicked() {
-                            self.step(ui, Step::Turn(true), native::remote_session());
+                            self.step(ui, Step::Turn(true), keep::remote());
                         }
                         if ui.add(Button::secondary(Icon::Close, "Turn off")).clicked() {
-                            self.step(ui, Step::Turn(false), native::remote_session());
+                            self.step(ui, Step::Turn(false), keep::remote());
                         }
                     });
                 }
             }
             ui.label("Connections from other computers");
             if let Some(policy) = policy(ui, incoming) {
-                self.step(ui, Step::Incoming(policy), native::remote_session());
+                self.step(ui, Step::Incoming(policy), keep::remote());
             }
-            self.question(ui);
+            let asked = self.warned.is_some_and(|step| step.cuts().is_some());
+            center::question(ui, "remote", asked, |ui| self.question(ui));
             center::muted(
                 ui,
                 "The exceptions further down apply whatever you choose here.",
@@ -238,7 +249,11 @@ impl Firewall {
     fn step(&mut self, ui: &Ui, step: Step, remote: bool) {
         self.warned = (remote && step.cuts().is_some()).then_some(step);
         if self.warned.is_none() {
-            self.change.start(ui, move || Change::Done(step.take()));
+            let was = match self.status {
+                Some(Status::Here { on, .. }) => on,
+                _ => None,
+            };
+            self.change.start(ui, move || Change::Done(step.take(was)));
         }
     }
 
@@ -322,7 +337,7 @@ impl Firewall {
                         "Remove the exception \"{detail}\"? What it lets in or blocks follows the setting above again."
                     ),
                 );
-                if lets_in(rule) && native::remote_session() {
+                if lets_in(rule) && keep::remote() {
                     center::warning(ui, &remote_warning("Removing this exception"));
                 }
                 ui.horizontal(|ui| {

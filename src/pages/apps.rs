@@ -252,21 +252,33 @@ impl Apps {
     }
 
     fn startup_row(&mut self, ui: &mut Ui, entry: &Startup) {
-        let file = entry.file.clone();
-        if self.dropping.as_ref() == Some(&file) {
-            let (yes, no) = center::row(ui, &format!("Remove {}?", entry.name), "", |ui| {
-                let no = ui.add(Button::secondary(Icon::Close, "Cancel")).clicked();
-                let yes = ui.add(Button::primary(Icon::Trash, "Remove")).clicked();
-                (yes, no)
-            });
-            if yes || no {
-                self.dropping = None;
+        let asked = self.dropping.as_ref() == Some(&entry.file);
+        center::question(ui, ("startup", &entry.file), asked, |ui| {
+            if asked {
+                self.ask_drop(ui, entry);
+            } else {
+                self.startup_controls(ui, entry);
             }
-            if yes {
-                self.save(ui, Place::Startup, move || native::remove_startup(&file));
-            }
-            return;
+        });
+    }
+
+    fn ask_drop(&mut self, ui: &mut Ui, entry: &Startup) {
+        let (yes, no) = center::row(ui, &format!("Remove {}?", entry.name), "", |ui| {
+            let no = ui.add(Button::secondary(Icon::Close, "Cancel")).clicked();
+            let yes = ui.add(Button::primary(Icon::Trash, "Remove")).clicked();
+            (yes, no)
+        });
+        if yes || no {
+            self.dropping = None;
         }
+        if yes {
+            let file = entry.file.clone();
+            self.save(ui, Place::Startup, move || native::remove_startup(&file));
+        }
+    }
+
+    fn startup_controls(&mut self, ui: &mut Ui, entry: &Startup) {
+        let file = entry.file.clone();
         let mut on = entry.on;
         let mut delay = entry.delay;
         let mut drop = false;
@@ -507,9 +519,11 @@ impl Apps {
                 self.planning.start(ui, move || native::plan(&path));
             }
         }
-        if asking {
-            ui.indent(("removal", &app.path), |ui| self.question(ui, &app.name));
-        }
+        center::question(ui, ("removal", &app.path), asking, |ui| {
+            if asking {
+                ui.indent(("removal", &app.path), |ui| self.question(ui, &app.name));
+            }
+        });
     }
 
     fn question(&mut self, ui: &mut Ui, name: &str) {
