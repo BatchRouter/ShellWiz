@@ -143,6 +143,7 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
     let mut state = State::new(display.handle(), handle.clone(), screen)?;
     state.scale = options.scale.unwrap_or(1.0);
     state.displays.scale = options.scale;
+    state.find_typing();
     if let Screen::Window(window) = &state.screen {
         let size = window.window_size();
         state.host_resized(size);
@@ -365,7 +366,7 @@ impl State {
         let now = Instant::now();
         self.closing.retain(|closing| closing.moves(now));
         let moving =
-            !self.closing.is_empty() || self.windows.iter().any(|managed| managed.shown(now).1);
+            !self.closing.is_empty() || self.windows.iter().any(|managed| managed.goes_on(now));
         let Self {
             screen, monitors, ..
         } = self;

@@ -18,6 +18,7 @@ use smithay::{
             output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
         },
         egl::{EGLContext, EGLDisplay},
+        input::InputEvent,
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         renderer::gles::GlesRenderer,
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
@@ -119,6 +120,11 @@ impl Hardware {
         handle.insert_source(
             LibinputInputBackend::new(input.clone()),
             |event, _, state| {
+                match &event {
+                    InputEvent::DeviceAdded { device } => state.device_comes(device),
+                    InputEvent::DeviceRemoved { device } => state.device_leaves(device),
+                    _ => {}
+                }
                 state.input(event);
             },
         )?;

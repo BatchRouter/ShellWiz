@@ -10,7 +10,7 @@ use smithay::{
     },
     input::{
         Seat, SeatHandler, SeatState,
-        keyboard::{KeyboardTarget, KeysymHandle, ModifiersState},
+        keyboard::{KeyboardTarget, KeysymHandle, LedState, ModifiersState},
         pointer::{self, CursorImageStatus},
     },
     reexports::{
@@ -203,6 +203,10 @@ impl SeatHandler for State {
         let client = surface.and_then(|surface| self.display.get_client(surface.id()).ok());
         set_data_device_focus(&self.display, seat, client.clone());
         set_primary_focus(&self.display, seat, client);
+    }
+
+    fn led_state_changed(&mut self, _: &Seat<Self>, lights: LedState) {
+        self.show_locks(lights);
     }
 
     fn cursor_image(&mut self, _: &Seat<Self>, image: CursorImageStatus) {

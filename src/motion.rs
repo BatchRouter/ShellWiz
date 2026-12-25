@@ -33,6 +33,10 @@ use wiz_ui::motion::LENGTH;
 /// Call once per frame. `still` is for pictures and checks.
 pub fn follow(ctx: &Context, still: bool) {
     let moving = !still && wiz_ui::theme::animations(ctx) && allowed();
+    #[cfg(target_os = "linux")]
+    if !still {
+        native::tell(moving);
+    }
     let length = if moving { LENGTH } else { 0. };
     if ctx.global_style().animation_time != length {
         ctx.all_styles_mut(|style| style.animation_time = length);

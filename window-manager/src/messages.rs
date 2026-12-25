@@ -187,6 +187,95 @@ pub struct Key {
     pub logo: bool,
 }
 
+/// How the keyboard types.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Typing {
+    /// Such as `se` or `us+intl`. Without any, the one of the system is used.
+    pub layouts: Vec<String>,
+    pub model: String,
+    /// Such as `compose:ralt`.
+    pub options: Vec<String>,
+    /// Milliseconds until a held key repeats, and between two of them.
+    pub repeat: Option<(u32, u32)>,
+    /// Shortcuts for the next layout and the one before, written like
+    /// `<Super>space`.
+    pub next: Vec<String>,
+    pub back: Vec<String>,
+}
+
+/// What a mouse and a touchpad have in common.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Pointing {
+    /// From -1 to 1.
+    pub speed: f64,
+    /// Whether the pointer goes as far when the hand moves fast. `None` is
+    /// what suits the device.
+    pub even: Option<bool>,
+    pub left_handed: bool,
+    /// What is on the screen follows the fingers.
+    pub natural: bool,
+    /// Left and right together are the middle button.
+    pub middle: bool,
+}
+
+/// How a touchpad works on top of that.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pad {
+    pub pointing: Pointing,
+    pub on: PadOn,
+    pub tap: bool,
+    /// Tap and hold to drag.
+    pub drag: bool,
+    /// It rests while somebody types.
+    pub rest: bool,
+    pub scroll: Scroll,
+    /// How to click with the right button. `None` is what suits the device.
+    pub click: Option<PadClick>,
+    /// Three or four fingers go from one workspace to the next.
+    pub swipe: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PadOn {
+    Always,
+    WithoutMouse,
+    Never,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scroll {
+    TwoFingers,
+    Edge,
+    Off,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PadClick {
+    Corner,
+    TwoFingers,
+}
+
+impl Default for Pad {
+    fn default() -> Self {
+        Self {
+            pointing: Pointing {
+                natural: true,
+                ..Pointing::default()
+            },
+            on: PadOn::Always,
+            tap: true,
+            drag: true,
+            rest: true,
+            scroll: Scroll::TwoFingers,
+            click: None,
+            swipe: true,
+        }
+    }
+}
+
 /// A place for something that belongs to an app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spot {
@@ -328,6 +417,9 @@ pub enum Ask {
         snap: bool,
         stick: i32,
     },
+    Typing(Typing),
+    Mouse(Pointing),
+    Touchpad(Pad),
     /// The shortcuts that this program wants to hear about, instead of those
     /// it named before.
     Keys {
@@ -354,6 +446,22 @@ mod tests {
                 ..
             }
         ));
+        let text = r#"{"do":"mouse","speed":0.5,"even":null,"left_handed":true,"natural":false,"middle":false}"#;
+        assert!(matches!(
+            serde_json::from_str(text).unwrap(),
+            Ask::Mouse(Pointing {
+                left_handed: true,
+                even: None,
+                ..
+            })
+        ));
+        for ask in [
+            Ask::Touchpad(Pad::default()),
+            Ask::Typing(Typing::default()),
+        ] {
+            let text = serde_json::to_string(&ask).unwrap();
+            assert_eq!(serde_json::from_str::<Ask>(&text).unwrap(), ask);
+        }
         assert!(serde_json::from_str::<Ask>(r#"{"do":"format"}"#).is_err());
     }
 }

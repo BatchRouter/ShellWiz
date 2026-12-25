@@ -114,7 +114,7 @@ impl State {
     /// Keeps the last picture of a window, right before its app takes it away.
     pub fn farewell(&mut self, index: usize) {
         let managed = &self.windows[index];
-        let seen = managed.placed && !managed.minimized && !managed.away;
+        let seen = managed.in_use() && !managed.away;
         let monitor = self.monitor_of(managed.area).filter(|_| {
             // Otherwise nobody would see it.
             seen && managed.role == Role::App

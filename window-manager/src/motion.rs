@@ -27,6 +27,8 @@ const LENGTH: Duration = Duration::from_millis(170);
 const CLOSING: Duration = Duration::from_millis(120);
 /// Across the whole screen.
 const SLIDING: Duration = Duration::from_millis(240);
+/// Until something else happens.
+const HELD: Duration = Duration::MAX;
 /// New windows start this much smaller.
 const SMALLER: f64 = 0.94;
 
@@ -60,7 +62,7 @@ impl Shown {
         }
     }
 
-    fn beside(self, by: i32) -> Self {
+    pub fn beside(self, by: i32) -> Self {
         let mut area = self.area;
         area.loc.x += f64::from(by);
         Self { area, ..self }
@@ -114,6 +116,19 @@ impl Motion {
         }
     }
 
+    /// Where fingers have it, until they let go.
+    pub fn held(now: Instant, at: Shown) -> Self {
+        Self {
+            to: Some(at),
+            length: HELD,
+            ..Self::go(now, at)
+        }
+    }
+
+    pub fn held_still(&self) -> bool {
+        self.length == HELD
+    }
+
     /// To such a workspace, from where the window is at the moment.
     pub fn to_side(now: Instant, real: Shown, from: Shown, by: i32) -> Self {
         Self {
@@ -157,7 +172,7 @@ impl Motion {
     }
 
     pub fn slides(&self) -> bool {
-        self.length == SLIDING
+        self.length == SLIDING || self.held_still()
     }
 
     /// Whether the window is on its way out.
@@ -260,6 +275,16 @@ mod tests {
         assert_eq!(again.at(turn, place), back.at(turn, place));
         let last = again.at(turn + SLIDING * 99 / 100, place).unwrap();
         assert!((last.area.loc.x + 900.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn fingers_hold_a_window_still() {
+        let (start, place) = (Instant::now(), real(area(100, 50, 200, 100)));
+        let motion = Motion::held(start, place.beside(-300));
+        for passed in [Duration::ZERO, Duration::from_secs(3600)] {
+            assert_eq!(motion.at(start + passed, place), Some(place.beside(-300)));
+        }
+        assert!(motion.slides() && motion.leaves() && motion.held_still());
     }
 
     #[test]
