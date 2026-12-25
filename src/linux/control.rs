@@ -301,8 +301,10 @@ pub fn run_with(
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
             _ => {
+                // One that runs as administrator cannot be stopped from here,
+                // so nothing waits for its end.
                 let _ = child.kill();
-                let _ = child.wait();
+                std::thread::spawn(move || child.wait());
                 return Err(format!("{program} did not finish in time."));
             }
         }
