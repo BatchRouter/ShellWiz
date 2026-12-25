@@ -1,0 +1,33 @@
+name: Whole computer
+
+# Slow tests that change a whole system. Started by hand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    name: Going back to a snapshot, drives by ${{ matrix.drives }}
+    strategy:
+      fail-fast: false
+      matrix:
+        drives: [uuid, label]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q qemu-system-x86 qemu-utils cloud-image-utils >/dev/null
+          sudo chmod a+rw /dev/kvm
+          tests/restore/run.sh ${{ matrix.drives }}
+
+  sources:
+    name: App sources with the real apt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tests/restore/sources.sh

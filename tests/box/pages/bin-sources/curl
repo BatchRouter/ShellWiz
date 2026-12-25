@@ -1,0 +1,11 @@
+#!/bin/bash
+# Made-up speeds. Nothing goes over a network.
+url=${!#}
+echo "curl $url" >> "$CALLS"
+sleep .4
+case $url in
+    *fast.example*) speed=9400000 ;; *near.example*) speed=6100000 ;; *quick.example*) speed=4200000 ;;
+    *steady.example*) speed=2300000 ;; *archive.ubuntu*) speed=1200000 ;; *slow.example*) speed=300000 ;;
+    *) exit 28 ;;
+esac
+printf '206 %s' "$speed"

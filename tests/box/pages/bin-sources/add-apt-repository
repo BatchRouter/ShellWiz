@@ -1,0 +1,5 @@
+#!/bin/bash
+[ "$1" = -y ] || exit 0
+name=${2#ppa:}
+file=/tmp/sources-root/etc/apt/sources.list.d/${name%/*}-${name#*/}-base.list
+echo "deb https://ppa.launchpadcontent.net/$name/ubuntu base main" > "$file"
