@@ -140,3 +140,22 @@ fn the_choice_is_remembered_with_its_size() {
     assert_eq!((chosen_dock.thickness(), chosen_dock.depth()), (64.0, 72.0));
     choose(Dock::default());
 }
+
+#[test]
+fn a_floating_bar_reaches_over_its_gap_to_the_edge() {
+    let bar = Rect::from_min_max(pos2(100.0, 100.0), pos2(156.0, 300.0));
+    for (edge, floating, want) in [
+        (BarPosition::Right, true, [100.0, 100.0, 164.0, 300.0]),
+        (BarPosition::Left, true, [92.0, 100.0, 156.0, 300.0]),
+        (BarPosition::Right, false, [100.0, 100.0, 156.0, 300.0]),
+    ] {
+        let dock = Dock {
+            edge,
+            floating,
+            ..Dock::default()
+        };
+        let [left, top, right, bottom] = want;
+        let want = Rect::from_min_max(pos2(left, top), pos2(right, bottom));
+        assert_eq!(dock.to_edge(bar), want);
+    }
+}
