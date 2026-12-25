@@ -1654,7 +1654,7 @@ dependencies = [
 [[package]]
 name = "keywiz"
 version = "0.1.3"
-source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=c98dd74e926b46fe3cdc7b640e5f284c5efc8a3a#c98dd74e926b46fe3cdc7b640e5f284c5efc8a3a"
+source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=e6afa7d9e8b694659ea0d3d6a496dfd8fa289aeb#c98dd74e926b46fe3cdc7b640e5f284c5efc8a3a"
 dependencies = [
  "eframe",
  "png",
