@@ -3,7 +3,7 @@
 //! Rows and options are only looked up in our own tables.
 use super::{
     native::{self, Table, Write},
-    ours::{OWN, Values},
+    ours::{LOCK, OWN, Values},
     values,
 };
 use crate::{
@@ -156,7 +156,7 @@ pub fn plan(text: &str, here: &Here<'_>, undo: bool) -> Result<Plan, String> {
         skipped: Vec::new(),
         before: String::new(),
     };
-    plan_ours(&file, here, &mut plan);
+    plan_ours(&file, here, undo, &mut plan);
     let kept = plan_system(&file, here, &mut plan);
     plan_pins(&file, here, undo, &mut plan);
     let mut before = json!({"version": VERSION, "system": kept});
@@ -172,7 +172,7 @@ pub fn plan(text: &str, here: &Here<'_>, undo: bool) -> Result<Plan, String> {
     Ok(plan)
 }
 
-fn plan_ours(file: &Map<String, Value>, here: &Here<'_>, plan: &mut Plan) {
+fn plan_ours(file: &Map<String, Value>, here: &Here<'_>, undo: bool, plan: &mut Plan) {
     let Some(options) = file.get("options").and_then(Value::as_object) else {
         return;
     };
@@ -188,6 +188,10 @@ fn plan_ours(file: &Map<String, Value>, here: &Here<'_>, plan: &mut Plan) {
         if here.hidden.contains(&own.field) {
             plan.skipped
                 .push(format!("{}: not on this computer", own.title));
+        } else if own.field == LOCK && !undo && value == &json!(true) {
+            // How the screen is locked is not for a file to decide.
+            plan.skipped
+                .push(format!("{}: turn it on yourself", own.title));
         } else if plan.ours.set(own.field, value, here.zones) {
             let now = present.get(own.field).map(|now| own.words(now));
             plan.lines.push(Line {

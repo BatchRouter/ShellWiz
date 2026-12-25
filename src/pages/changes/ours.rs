@@ -7,6 +7,8 @@ use serde_json::{Map, Value, json};
 
 /// Names of the two options that are not in `Appearance`.
 pub const PAINTING: &str = "painting";
+/// The new lock screen, which nobody turns on by accident.
+pub const LOCK: &str = "own_lock";
 pub const FILE_RESULTS: &str = "file_results";
 
 pub struct Own {
@@ -106,7 +108,7 @@ pub const OWN: &[Own] = &[
         "multitasking",
         "Offer the other windows for the free side",
     ),
-    own("own_lock", "lock_screen", "Lock with the new lock screen"),
+    own(LOCK, "lock_screen", "Lock with the new lock screen"),
     own("learn_from_use", "privacy", "Learn from what I choose"),
     own(FILE_RESULTS, "shortcuts", "File results in search"),
 ];

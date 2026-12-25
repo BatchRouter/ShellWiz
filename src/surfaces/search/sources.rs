@@ -21,6 +21,8 @@ pub(in crate::surfaces) fn settings_and_actions<'a>(
     let pages = crate::pages::ALL
         .iter()
         .skip(1)
+        // One without its device is not in the sidebar either.
+        .filter(|page| crate::pages::present(page.id))
         .map(|page| (page.title, page.words, MenuItem::Page(page)));
     let mut found: Vec<_> = commands
         .chain(pages)

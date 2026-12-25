@@ -216,6 +216,22 @@ fn with(system: Value, options: Value) -> file::Plan {
 }
 
 #[test]
+fn a_file_cannot_turn_on_the_new_lock_screen() {
+    let (tables, pins, mut ours) = (tables(), Pins::default(), Values::default());
+    let place = here(&ours, &tables, &pins);
+    let on = json!({"version": 1, "options": {"own_lock": true}}).to_string();
+    let plan = file::plan(&on, &place, false).unwrap();
+    assert!(plan.lines.is_empty() && !plan.ours.look.own_lock);
+    assert_eq!(plan.skipped.len(), 1);
+    // The way back from a file that turned it off still works.
+    assert!(file::plan(&on, &place, true).unwrap().ours.look.own_lock);
+    ours.look.own_lock = true;
+    let off = json!({"version": 1, "options": {"own_lock": false}}).to_string();
+    let place = here(&ours, &tables, &pins);
+    assert!(!file::plan(&off, &place, false).unwrap().ours.look.own_lock);
+}
+
+#[test]
 fn what_cannot_be_used_is_skipped_and_named() {
     let tables = tables();
     let id = |key: &str| values::id(&find(&tables, key).1);
