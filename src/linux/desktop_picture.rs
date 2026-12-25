@@ -259,6 +259,10 @@ fn color(text: &str) -> [u8; 3] {
 
 fn draw(look: &Look, screens: &[Screen]) -> Screens<ColorImage> {
     let picture = look.picture.as_ref().and_then(|path| {
+        // Only ordinary files: a pipe or device would never finish.
+        if !std::fs::metadata(path).ok()?.is_file() {
+            return None;
+        }
         let opened = image::ImageReader::open(path)
             .and_then(|reader| reader.with_guessed_format())
             .map_err(|error| error.to_string())
@@ -390,6 +394,24 @@ mod tests {
             assert_eq!(asked.try_recv(), Err(mpsc::TryRecvError::Disconnected));
         }
         assert_eq!(started, 1);
+    }
+
+    #[test]
+    fn a_pipe_as_the_picture_does_not_hold_the_desktop() {
+        let pipe = std::env::temp_dir().join(format!("shellwiz-picture-{}", std::process::id()));
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.unwrap().success());
+        let look = Look {
+            picture: Some(pipe.clone()),
+            fit: "zoom".into(),
+            colors: [[10, 20, 30]; 2],
+            shading: "solid".into(),
+        };
+        let (done, drawn) = mpsc::channel();
+        std::thread::spawn(move || done.send(draw(&look, &[Screen(0, 0, 4, 4)])));
+        let drawn = drawn.recv_timeout(Duration::from_secs(5));
+        std::fs::remove_file(pipe).unwrap();
+        assert_eq!(drawn.unwrap()[0].1.pixels[0], Color32::from_rgb(10, 20, 30));
     }
 
     #[test]
