@@ -60,6 +60,7 @@ mod power;
 mod printers;
 #[cfg(target_os = "linux")]
 mod privacy;
+mod problems;
 mod shell;
 mod shortcuts;
 mod sound;
@@ -437,6 +438,7 @@ pages! {
         shell,
         more_tools,
         welcome,
+        problems,
         about,
     ],
 }

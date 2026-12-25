@@ -29,7 +29,7 @@ pub struct Instance {
 }
 
 /// Each display server has its own taskbar, so nested sessions stay apart.
-fn runtime_path() -> Option<PathBuf> {
+pub fn runtime_path() -> Option<PathBuf> {
     let display = std::env::var("WAYLAND_DISPLAY")
         .or_else(|_| std::env::var("DISPLAY"))
         .ok()?;

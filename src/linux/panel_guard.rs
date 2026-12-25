@@ -7,7 +7,10 @@
 use std::{
     io::Read,
     process::{Child, Command, Stdio},
-    sync::mpsc::{self, Receiver, RecvTimeoutError},
+    sync::{
+        atomic::{AtomicI32, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError},
+    },
     time::Duration,
 };
 use zbus::blocking::{Proxy, connection::Builder};
@@ -33,28 +36,61 @@ for (const menu of AppletManager.getRunningInstancesForUuid('menu@cinnamon.org')
     if (menu.panel && menu.panel.panelPosition === 1) menu._updateKeybinding();
 true";
 
-/// The guard sees the end of its input when this process is gone.
-pub struct Guard(Child);
+/// Says where to ask the keeper, which holds the panels across restarts.
+pub const PIPE: &str = "SHELLWIZ_KEEPER_PIPE";
+static KEEPER: AtomicI32 = AtomicI32::new(-1);
+
+/// Takes over the pipe to the keeper. Has to run before there is a second
+/// thread or process.
+pub fn adopt() {
+    let pipe = std::env::var(PIPE).ok().and_then(|pipe| pipe.parse().ok());
+    // SAFETY: nothing else runs yet. The flag keeps apps from holding the pipe
+    // open, which would hide that this process ended.
+    unsafe {
+        if let Some(pipe) = pipe.filter(|pipe| *pipe > 2)
+            && libc::fcntl(pipe, libc::F_SETFD, libc::FD_CLOEXEC) == 0
+        {
+            KEEPER.store(pipe, Ordering::Release);
+        }
+        std::env::remove_var(PIPE);
+    }
+}
+
+/// The guard sees the end of its input when the process that started it is
+/// gone. Without one here, the keeper has it.
+pub struct Guard(Option<Child>);
 
 impl Guard {
     pub fn start() -> std::io::Result<Self> {
+        let keeper = KEEPER.load(Ordering::Acquire);
+        if keeper >= 0 {
+            // SAFETY: one byte into a pipe that stays open.
+            return match unsafe { libc::write(keeper, b"p".as_ptr().cast(), 1) } {
+                1 => Ok(Self(None)),
+                _ => Err(std::io::Error::last_os_error()),
+            };
+        }
         Command::new(std::env::current_exe()?)
             .arg(OPTION)
             .stdin(Stdio::piped())
             .spawn()
-            .map(Self)
+            .map(|child| Self(Some(child)))
     }
 
     /// There is no Cinnamon panel to borrow from, or it does not answer.
     pub fn gone(&mut self) -> bool {
-        !matches!(self.0.try_wait(), Ok(None))
+        self.0
+            .as_mut()
+            .is_some_and(|child| !matches!(child.try_wait(), Ok(None)))
     }
 }
 
 impl Drop for Guard {
     fn drop(&mut self) {
-        drop(self.0.stdin.take());
-        let _ = self.0.wait();
+        if let Some(child) = &mut self.0 {
+            drop(child.stdin.take());
+            let _ = child.wait();
+        }
     }
 }
 
