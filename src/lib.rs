@@ -94,3 +94,24 @@ pub fn desktop_icon() -> eframe::egui::IconData {
         height: 64,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_lock_file_has_the_revisions_that_were_asked_for() {
+        let lock = include_str!("../Cargo.lock");
+        let pins: Vec<_> = lock
+            .lines()
+            .filter_map(|line| {
+                line.split_once("?rev=")?
+                    .1
+                    .trim_end_matches('"')
+                    .split_once('#')
+            })
+            .collect();
+        assert!(!pins.is_empty());
+        for (asked, taken) in pins {
+            assert_eq!(asked, taken);
+        }
+    }
+}
