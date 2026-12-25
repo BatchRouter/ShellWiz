@@ -1,19 +1,19 @@
 //! The choice of a second clock in the taskbar.
-use crate::{clock, clock::Zone, desktop::colors};
+use crate::{clock, clock::Word, desktop::colors};
 use eframe::egui::{self, RichText, Ui};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
 const MOST: usize = 6;
 
-pub fn card(ui: &mut Ui, zone: &mut Zone) {
+pub fn card(ui: &mut Ui, zone: &mut Word) {
     let hint = "The time in one more city, beside the clock of the taskbar.";
     settings_card(ui, "Second clock", Some(hint), |ui| {
         let top = ui.next_widget_position();
-        if let Some(city) = zone.city() {
+        if let Some(city) = clock::city(*zone) {
             ui.horizontal(|ui| {
                 ui.label(city);
                 if ui.add(Button::secondary(Icon::Close, "Remove")).clicked() {
-                    *zone = Zone::NONE;
+                    *zone = Word::NONE;
                 }
             });
         }
@@ -33,7 +33,7 @@ pub fn card(ui: &mut Ui, zone: &mut Zone) {
 }
 
 /// The cities that match. True when one was taken.
-fn found_rows(ui: &mut Ui, query: &str, zone: &mut Zone) -> bool {
+fn found_rows(ui: &mut Ui, query: &str, zone: &mut Word) -> bool {
     let muted = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).color(colors().muted));
     let Some(places) = clock::places() else {
         muted(ui, "Reading the list of cities.");
@@ -53,7 +53,7 @@ fn found_rows(ui: &mut Ui, query: &str, zone: &mut Zone) -> bool {
         ui.horizontal(|ui| {
             let label = format!("{city} ({})", name.replace('_', " "));
             if ui.add(Button::secondary(Icon::Check, &label)).clicked()
-                && let Some(chosen) = Zone::named(name)
+                && let Some(chosen) = Word::new(name)
             {
                 *zone = chosen;
                 taken = true;

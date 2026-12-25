@@ -2,44 +2,24 @@
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use eframe::egui::{Align2, Painter, Rect, vec2};
+use eframe::egui::{Align2, Context, Painter, Rect, vec2};
 use shellwiz::LocalTime;
 use wiz_ui::{Product, fonts};
 
-use crate::model::Appearance;
+use crate::{model::Appearance, tray::week};
 
-mod zone;
-pub use zone::Zone;
+pub mod date;
+mod word;
+pub use date::DateStyle;
+pub use word::Word;
 
 const DAY: i64 = 86_400;
 
 /// The time, short date and long date shown by the taskbar.
 pub fn text() -> (String, String, String) {
     let t = shellwiz::native::local_time();
-    let month = [
-        "",
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ][t.month as usize];
-    let day = [
-        "Sunday",
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-    ][t.weekday as usize];
+    let day = date::DAYS[usize::from(t.weekday)];
+    let month = date::MONTHS[usize::from(t.month) - 1];
     (
         format!("{:02}:{:02}", t.hour, t.minute),
         format!("{}, {} {}", &day[..3], t.day, &month[..3]),
@@ -72,14 +52,42 @@ pub struct Face {
 }
 
 /// `time` and `date` are what `text` gave, the time already in 12 or 24 hours.
-pub fn face(time: &str, date: &str, look: &Appearance) -> Face {
+pub fn face(ctx: &Context, time: &str, date: &str, look: &Appearance) -> Face {
     let now = shellwiz::native::local_time();
     let there = there(look.second_zone);
-    compose(time, date, look, now, there)
+    compose(time, date, look, now, week_of(ctx, now), there)
+}
+
+/// The number of the week, counted as in the calendar.
+pub fn week_of(ctx: &Context, date: LocalTime) -> i64 {
+    let day = week::day_number(date.year, date.month, date.day);
+    week::number(day, week::rules(ctx))
+}
+
+/// The date as its owner wants it.
+pub fn dated(look: &Appearance, now: LocalTime, week: i64) -> String {
+    let Some(pattern) = look.date_style.pattern() else {
+        return date::write(look.date_own.text().unwrap_or_default(), now, week);
+    };
+    let mut text = date::write(pattern, now, week);
+    if look.show_weekday {
+        text = format!("{}, {text}", date::write("ddd", now, week));
+    }
+    if look.week_number {
+        text = format!("{text} · W{week}");
+    }
+    text
 }
 
 /// `there` is the time in the second zone, in seconds since 1970 over there.
-fn compose(time: &str, date: &str, look: &Appearance, now: LocalTime, there: Option<i64>) -> Face {
+fn compose(
+    time: &str,
+    date: &str,
+    look: &Appearance,
+    now: LocalTime,
+    week: i64,
+    there: Option<i64>,
+) -> Face {
     let short = |hour: u16, minute: u16| {
         let text = format!("{hour:02}:{minute:02}");
         if look.clock_12h {
@@ -96,17 +104,13 @@ fn compose(time: &str, date: &str, look: &Appearance, now: LocalTime, there: Opt
     } else {
         time.to_owned()
     };
-    let mut date = date.to_owned();
-    if !look.show_weekday
-        && let Some((_, rest)) = date.split_once(", ")
-    {
-        date = rest.to_owned();
-    }
-    if look.week_number && !date.is_empty() {
-        date = format!("{date} · W{}", iso_week(now));
-    }
+    let date = if date.is_empty() {
+        String::new()
+    } else {
+        dated(look, now, week)
+    };
     let other = there.and_then(|there| {
-        let city = look.second_zone.city()?;
+        let city = city(look.second_zone)?;
         let day = match there.div_euclid(DAY) - days(now.year, now.month, now.day) {
             0 => "",
             1.. => " +1",
@@ -133,22 +137,15 @@ fn days(year: i32, month: u16, day: u16) -> i64 {
     year * 365 + leaps + (153 * month + 2) / 5 + i64::from(day) - 1 - 719_468
 }
 
-/// The week number of ISO 8601: the week belongs to the year of its Thursday.
-fn iso_week(date: LocalTime) -> i64 {
-    let today = days(date.year, date.month, date.day);
-    // 1 January 1970 was a Thursday.
-    let thursday = today - (today + 3).rem_euclid(7) + 3;
-    let mut year = date.year + 1;
-    while days(year, 1, 1) > thursday {
-        year -= 1;
-    }
-    (thursday - days(year, 1, 1)) / 7 + 1
+/// `America/Buenos_Aires` as `Buenos Aires`.
+pub fn city(zone: Word) -> Option<String> {
+    Some(zone.text()?.rsplit('/').next()?.replace('_', " "))
 }
 
 /// The time in a zone. Its file is read beside the screen, once a minute.
-fn there(zone: Zone) -> Option<i64> {
-    static KNOWN: Mutex<Option<(Zone, i64, Option<i64>)>> = Mutex::new(None);
-    let name = zone.name()?;
+fn there(zone: Word) -> Option<i64> {
+    static KNOWN: Mutex<Option<(Word, i64, Option<i64>)>> = Mutex::new(None);
+    let name = zone.text()?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.map_or(0, |time| time.as_secs() as i64);
     let mut known = KNOWN.lock().ok()?;

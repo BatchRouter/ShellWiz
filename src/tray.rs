@@ -36,7 +36,7 @@ mod calendar;
 #[cfg(target_os = "linux")]
 pub use calendar::CITIES;
 use calendar::Date;
-mod week;
+pub mod week;
 #[cfg(any(test, target_os = "linux"))]
 pub use calendar::Month;
 mod glyphs;
