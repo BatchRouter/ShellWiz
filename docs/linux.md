@@ -129,12 +129,27 @@ Rules for security keys:
 
 ### Wayland and our own window manager
 
-X11 comes first because Muffin on Mint runs there today. The next session needs a window manager that draws our header for every app that leaves its bar to the system. Two bases are possible:
+`window-manager/` holds `wiz-windows`, a window manager and Wayland server in Rust. It is built on [Smithay](https://github.com/Smithay/smithay). The other candidate was [labwc](https://labwc.github.io/), an existing window manager.
 
-- [Smithay](https://github.com/Smithay/smithay), a Rust library for window managers. The header can come from the same code as in our apps, and old X11 apps run through Xwayland. It is the larger job.
-- [labwc](https://labwc.github.io/), an existing window manager. Its themes set the height, the buttons and the side of the name, but the bar stays its own drawing.
+| | Smithay | labwc |
+| --- | --- | --- |
+| Header of other apps | The same drawing code as in our apps, so it always matches | Its own drawing. A theme sets the height, the colors and the buttons |
+| Old X11 apps | Through Xwayland, connected by us | Through Xwayland |
+| Alt+Tab, overview, snap layouts, live pictures | Drawn by ShellWiz. The two programs talk over a private socket | Its own menus, or what the public Wayland protocols allow |
+| Work | All of it is ours: input, displays, sleep and wake | Mostly configuration |
 
-Item H-05 in the roadmap tries both before the choice.
+The header decided it. The bar of a text editor has to look and behave like the bar of a Wiz app, and only our own code can do that.
+
+How the parts fit:
+
+- `wiz-windows -- shellwiz --session` is the session. The window manager starts the shell and starts it again when it stops. Open apps stay.
+- `window-manager/src/messages.rs` lists everything the two say to each other. The shell reads the same file. The socket is in `XDG_RUNTIME_DIR`, which only the signed-in user can open.
+- `wiz-windows --window 1280x800` runs it in a window, for trying a change.
+- Other shells and tools can use the usual protocols for window lists and screenshots.
+
+`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
+
+Not done: screen sharing, input methods for Chinese and Japanese, gestures, drawing tablets and changing displays from Settings.
 
 ### macOS
 

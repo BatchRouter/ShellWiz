@@ -92,13 +92,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the libraries and a small computer
+      - name: Install the libraries
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            libegl-dev libgbm-dev libinput-dev libseat-dev libudev-dev libxkbcommon-dev \
-            busybox-static cpio dbus foot libegl-mesa0 libgl1-mesa-dri linux-image-generic \
-            python3-pil qemu-system-x86 x11-apps xwayland zstd
+            libegl-dev libgbm-dev libinput-dev libseat-dev libudev-dev libxkbcommon-dev
       - name: Set up stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
       - name: Lint
@@ -110,8 +108,24 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: window-manager
         run: cargo +stable test --locked
+
+  small-computer:
+    name: Desktop on a small computer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the libraries and a small computer
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libegl-dev libgbm-dev libinput-dev libseat-dev libudev-dev libxkbcommon-dev \
+            busybox-static cpio dbus foot libegl-mesa0 libgl1-mesa-dri linux-image-generic \
+            python3-pil qemu-system-x86 x11-apps xwayland zstd
+      - name: Set up stable Rust
+        run: rustup toolchain install stable --profile minimal
       - name: Build both programs
-        if: ${{ !cancelled() }}
         run: |
           (cd window-manager && cargo +stable build --locked)
           cargo +stable build --locked --bin shellwiz

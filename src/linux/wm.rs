@@ -29,6 +29,12 @@ pub struct Window {
 
 pub use crate::layouts::Bounds;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub area: Bounds,
+    pub maximized: bool,
+}
+
 pub trait WindowManager: Send + Sync {
     fn windows(&self) -> Vec<Window>;
     /// The focused app window, or 0.
@@ -40,6 +46,11 @@ pub trait WindowManager: Send + Sync {
     fn work_area(&self) -> Bounds;
     /// Every command except `Picker`, which only opens ShellWiz's own panel.
     fn snap(&self, id: isize, command: snap::Command) -> Result<(), String>;
+    /// The free part of the display that a window is on.
+    fn free_around(&self, id: isize) -> Option<Bounds>;
+    /// Where a window is, with its header.
+    fn place_of(&self, id: isize) -> Option<Place>;
+    fn put(&self, id: isize, place: Place) -> Result<(), String>;
     /// All windows, from the lowest to the one on top.
     fn stack(&self) -> Vec<isize>;
     /// The workspace that is shown, counted from 0, and how many there are.
@@ -103,6 +114,15 @@ impl WindowManager for Missing {
     }
     fn snap(&self, _: isize, _: snap::Command) -> Result<(), String> {
         Err("The taskbar is not connected to a window manager.".into())
+    }
+    fn free_around(&self, _: isize) -> Option<Bounds> {
+        None
+    }
+    fn place_of(&self, _: isize) -> Option<Place> {
+        None
+    }
+    fn put(&self, _: isize, _: Place) -> Result<(), String> {
+        Err("There is no display server.".into())
     }
     fn stack(&self) -> Vec<isize> {
         Vec::new()

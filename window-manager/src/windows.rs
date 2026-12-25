@@ -206,6 +206,11 @@ impl Managed {
         } else {
             title
         };
+        let name = if self.stuck {
+            format!("{name} (does not answer)")
+        } else {
+            name
+        };
         Look {
             name,
             app,

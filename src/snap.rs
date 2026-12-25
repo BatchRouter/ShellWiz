@@ -171,7 +171,41 @@ pub struct Snap {
     saved: VecDeque<Saved>,
 }
 
+/// Where a window was, to bring it back there.
+pub type Place = WINDOWPLACEMENT;
+
 impl Snap {
+    /// The free part of the display that a window is on.
+    pub fn free_around(&self, id: isize, pid: u32) -> Option<layouts::Bounds> {
+        let window = Target { id, pid };
+        window.recheck().ok()?;
+        let work = Monitor::for_window(window, self.shell)?.work;
+        Some([work.left, work.top, work.right, work.bottom])
+    }
+
+    pub fn place_of(&self, id: isize, pid: u32) -> Option<Place> {
+        placement(Target { id, pid }.recheck().ok()?).ok()
+    }
+
+    pub fn fill(&self, id: isize, pid: u32, area: layouts::Bounds) -> Result<(), String> {
+        let window = Target { id, pid };
+        let hwnd = window.recheck()?;
+        let monitor = Monitor::for_window(window, self.shell)
+            .ok_or("Windows could not find the app’s display.")?;
+        let [left, top, right, bottom] = area;
+        let area = RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        place_rect(hwnd, monitor, area)
+    }
+
+    pub fn put_back(&self, id: isize, pid: u32, place: Place) -> Result<(), String> {
+        set_placement(Target { id, pid }.recheck()?, place)
+    }
+
     pub fn command(&mut self, command: Command) -> Result<(), String> {
         let foreground = unsafe { GetForegroundWindow() };
         let active = self

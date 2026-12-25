@@ -53,6 +53,8 @@ pub struct State {
     /// When the person asked to sign out.
     pub leaving: Option<std::time::Instant>,
     pub desktop: crate::session::Shell,
+    /// Apps that were asked for a sign of life.
+    pub unanswered: Vec<smithay::wayland::shell::xdg::ShellClient>,
     /// The name apps connect to.
     pub socket: OsString,
     pub start: Instant,
@@ -144,6 +146,7 @@ impl State {
             switching: false,
             leaving: None,
             desktop: Default::default(),
+            unanswered: Vec::new(),
             socket: OsString::new(),
             start: Instant::now(),
             screen,

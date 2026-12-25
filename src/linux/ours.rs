@@ -1,5 +1,5 @@
 //! Our own window manager, reached over its socket.
-use super::{Window, WindowManager};
+use super::{Place, Window, WindowManager};
 use crate::surfaces::switcher::Step;
 use crate::{
     displays::Display,
@@ -239,7 +239,6 @@ impl Ours {
         })
     }
 
-    /// The free part of the screen that a window is on.
     pub fn area_of(&self, id: isize) -> Option<Bounds> {
         let area = self.window(id).ok()?.area;
         let news = self.news();
@@ -341,6 +340,26 @@ impl WindowManager for Ours {
             .area_of(id as isize)
             .ok_or("No display found for the app window.")?;
         let area = layouts::zone(command, screen).ok_or("Choose a snap layout.")?;
+        self.ask(&Ask::Place { id, area })
+    }
+
+    fn free_around(&self, id: isize) -> Option<Bounds> {
+        self.area_of(id)
+    }
+
+    fn place_of(&self, id: isize) -> Option<Place> {
+        let window = self.window(id).ok()?;
+        Some(Place {
+            area: window.area,
+            maximized: window.maximized,
+        })
+    }
+
+    fn put(&self, id: isize, place: Place) -> Result<(), String> {
+        let (id, area) = (self.window(id)?.id, place.area);
+        if place.maximized {
+            return self.ask(&Ask::Maximize { id, on: true });
+        }
         self.ask(&Ask::Place { id, area })
     }
 

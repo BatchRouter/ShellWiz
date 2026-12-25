@@ -15,7 +15,7 @@ use smithay::{
 
 use crate::{
     handlers::Focus,
-    layout::Area,
+    layout::{self, Area},
     messages::{Ask, Bounds, Desk, Key, News, Role, Screen, Step, Window},
     snap::Moving,
     state::State,
@@ -462,7 +462,11 @@ impl Managed {
                 .x11_surface()
                 .map(|surface| surface.instance())
                 .unwrap_or_default(),
-            area: bounds(self.area),
+            area: bounds(if self.header() {
+                layout::outer(self.area)
+            } else {
+                self.area
+            }),
             minimized: self.minimized,
             maximized: self.mode == Mode::Maximized,
             fullscreen: self.mode == Mode::Fullscreen,

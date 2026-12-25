@@ -4,6 +4,8 @@
 //! the system, for new apps and for old X11 ones.
 
 #[cfg(target_os = "linux")]
+mod alive;
+#[cfg(target_os = "linux")]
 mod capture;
 #[cfg(target_os = "linux")]
 mod frame;

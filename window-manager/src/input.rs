@@ -354,7 +354,11 @@ impl State {
                 | Under::Header(window)
                 | Under::Edge(window, _) => {
                     // The taskbar takes clicks and leaves the keyboard where it is.
-                    let role = self.find(window).map(|index| self.windows[index].role);
+                    let index = self.find(window);
+                    if let Some(index) = index {
+                        self.ask_alive(index);
+                    }
+                    let role = index.map(|index| self.windows[index].role);
                     if matches!(role, Some(Role::App | Role::Panel)) && !self.is_active(window) {
                         self.activate(Some(window.clone()));
                     }

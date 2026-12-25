@@ -1,5 +1,5 @@
 //! Window list, window actions and displays through EWMH and RandR.
-use super::{Bounds, Window, WindowManager, nearest};
+use super::{Bounds, Place, Window, WindowManager, nearest};
 use crate::{displays::Display, layouts, native::RECT, snap, window::Op};
 use std::{
     collections::HashMap,
@@ -488,6 +488,31 @@ impl WindowManager for Server {
             })
     }
 
+    fn free_around(&self, id: isize) -> Option<Bounds> {
+        let screens: Vec<_> = self
+            .displays()
+            .ok()?
+            .into_iter()
+            .map(|display| edges(display.bounds))
+            .collect();
+        nearest(&screens, self.frame(id)?).map(|screen| self.usable(screen))
+    }
+
+    fn place_of(&self, id: isize) -> Option<Place> {
+        Some(Place {
+            area: self.frame(id)?,
+            maximized: self.window(id)?.maximized,
+        })
+    }
+
+    fn put(&self, id: isize, place: Place) -> Result<(), String> {
+        self.maximize(id, place.maximized)?;
+        if place.maximized {
+            return Ok(());
+        }
+        self.place(id, place.area)
+    }
+
     fn snap(&self, id: isize, command: snap::Command) -> Result<(), String> {
         const GONE: &str = "The app window is no longer available for snapping.";
         let state = self.window(id).ok_or(GONE)?;
@@ -503,13 +528,10 @@ impl WindowManager for Server {
             }
             _ => {}
         }
-        let screens: Vec<_> = self
-            .displays()?
-            .into_iter()
-            .map(|display| edges(display.bounds))
-            .collect();
-        let screen = nearest(&screens, frame).ok_or("No display found for the app window.")?;
-        let bounds = layouts::zone(command, self.usable(screen)).ok_or("Choose a snap layout.")?;
+        let free = self
+            .free_around(id)
+            .ok_or("No display found for the app window.")?;
+        let bounds = layouts::zone(command, free).ok_or("Choose a snap layout.")?;
         if saved.is_none() && !state.maximized {
             self.snapped.lock().unwrap().insert(id, frame);
         }

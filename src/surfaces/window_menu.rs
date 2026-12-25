@@ -146,7 +146,17 @@ impl WindowMenu {
             }
         }
         if let Some(id) = walk(ui, &ids) {
-            ui.memory_mut(|memory| memory.request_focus(id));
+            ui.memory_mut(|memory| {
+                memory.request_focus(id);
+                let arrows = egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    ..Default::default()
+                };
+                memory.set_focus_lock_filter(id, arrows);
+                // egui would take a step of its own.
+                memory.move_focus(egui::FocusDirection::None);
+            });
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
             wish = Some(Wish::Dismiss);

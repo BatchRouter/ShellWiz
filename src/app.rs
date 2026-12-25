@@ -23,6 +23,8 @@ pub(crate) struct App {
     pub(crate) bindings: Option<bindings::Runtime>,
     pub(crate) current: current::Desktop,
     pub(crate) snap: snap::Snap,
+    /// The windows that were put beside each other.
+    pub(crate) tiled: Option<tile::Tiled>,
     pub(crate) launch_tx: std::sync::mpsc::Sender<(u64, LaunchResult)>,
     pub(crate) launch_rx: std::sync::mpsc::Receiver<(u64, LaunchResult)>,
     pub(crate) action_serial: u64,

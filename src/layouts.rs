@@ -40,6 +40,7 @@ pub const OPTIONS: [(Command, &str); 13] = [
 ];
 
 /// The part next to this one, when one other window can fill the rest.
+#[cfg(target_os = "linux")]
 pub fn rest(command: Command) -> Option<Command> {
     Some(match command {
         Command::Left => Command::Right,

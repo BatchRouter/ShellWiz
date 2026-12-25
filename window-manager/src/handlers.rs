@@ -51,8 +51,8 @@ use smithay::{
                 WlrLayerShellHandler, WlrLayerShellState,
             },
             xdg::{
-                PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
-                decoration::XdgDecorationHandler,
+                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XdgShellHandler,
+                XdgShellState, decoration::XdgDecorationHandler,
             },
         },
         shm::{ShmHandler, ShmState},
@@ -376,6 +376,10 @@ impl State {
 impl XdgShellHandler for State {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.shell
+    }
+
+    fn client_pong(&mut self, client: ShellClient) {
+        self.answered(&client);
     }
 
     fn new_toplevel(&mut self, toplevel: ToplevelSurface) {
