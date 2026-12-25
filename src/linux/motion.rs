@@ -1,9 +1,9 @@
 //! The desktop's own choice about animations.
 use super::super::control;
-use crate::wm::x11;
+use crate::wm::{ours::Ask, x11};
 use eframe::egui::Rect;
 use std::sync::{
-    Once, OnceLock,
+    Mutex, Once, OnceLock,
     atomic::{AtomicBool, Ordering},
 };
 use x11rb::{
@@ -58,6 +58,18 @@ fn note(line: &str) {
         Some("true") => ALLOWED.store(true, Ordering::Relaxed),
         Some("false") => ALLOWED.store(false, Ordering::Relaxed),
         _ => {}
+    }
+}
+
+/// Windows of our own window manager move only when everything else does.
+pub fn tell(on: bool) {
+    static TOLD: Mutex<Option<bool>> = Mutex::new(None);
+    let Some(ours) = crate::wm::ours::get().filter(|_| crate::session::own()) else {
+        return;
+    };
+    let mut told = TOLD.lock().unwrap();
+    if *told != Some(on) && ours.ask(&Ask::Animate { on }).is_ok() {
+        *told = Some(on);
     }
 }
 

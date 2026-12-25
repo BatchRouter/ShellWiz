@@ -39,6 +39,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-07 | Done |
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
 | M-12 | Done |
+| M-15 | Done in our own window manager, also for apps that end without a word and for old X11 apps. The case `window_motion` films it |
+| M-16 | Done in our own window manager. Workspaces slide and follow three or four fingers, and a short swipe goes back. Tested with a made-up touchpad on a small virtual computer |
 | T-01 | Done on Linux. Windows keeps its own way of hiding the taskbar |
 | T-02 | Done: 40, 48 or 56 high |
 | T-03 | Done. Windows of one app share a button always, only when it gets tight, or never |
@@ -82,12 +84,15 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
 | C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
 | C-07, C-08, C-09 | Done on Linux with made-up devices. Not tried with real ones |
+| C-12 | Done on Linux with a made-up store and made-up apps. "Last use" only exists for location, and camera and microphone show "In use now". Ordinary packages cannot be limited. Not tried on real apps |
 | C-13 | Done on Linux |
 | C-14 | Done on Linux |
 | C-15 | Done on Linux. The power mode, the colors and the switch for animations are not listed yet |
 | C-16 | Done on Linux. Own commands and sound files are left out |
+| C-17 | Done on Linux. It opens by itself when the settings folder is empty and there is no log. On Windows and macOS it only opens from About |
+| C-24 | Partly. Per network and day on Linux, tested with made-up counters, not yet compared over a real day. Nothing gives numbers per app without administrator rights, so that part is left out |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
-| L-02 | Partly. The lock screen shows the clock and a blurred copy of the background, which can be turned off. The player and notifications are missing |
+| L-02 | Done in our own window manager with a made-up player and made-up apps. The text of a message is hidden until it is allowed |
 | L-03 | Built, and tested on a small virtual computer. The package of LoginWiz sets it up and brings back the old screen when ours fails. Off until someone outside has reviewed it |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |

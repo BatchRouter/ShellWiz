@@ -9,11 +9,14 @@ mod alive;
 mod arrange;
 #[cfg(target_os = "linux")]
 mod capture;
+mod closing;
 #[cfg(target_os = "linux")]
+mod devices;
 mod displays;
 #[cfg(target_os = "linux")]
 mod frame;
 #[cfg(target_os = "linux")]
+mod gestures;
 mod handlers;
 #[cfg(target_os = "linux")]
 mod hardware;

@@ -49,6 +49,8 @@ enum Own {
     Menu,
     /// Another session, by its number.
     Terminal(i32),
+    /// Another keyboard layout, and whether it is the one before.
+    Layout(bool),
     Step(Step),
 }
 
@@ -105,7 +107,7 @@ impl State {
             }
             InputEvent::PointerButton { event } => self.button::<B>(&event),
             InputEvent::PointerAxis { event } => self.wheel::<B>(&event),
-            _ => {}
+            other => self.gesture(other),
         }
     }
 
@@ -161,6 +163,8 @@ impl State {
                     Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
                 } else if let Some(shortcut) = plain.and_then(|key| state.shortcut(key, held)) {
                     Own::Shortcut(shortcut)
+                } else if let Some(back) = plain.and_then(|key| state.devices.switches(key, held)) {
+                    Own::Layout(back)
                 } else {
                     return FilterResult::Forward;
                 };
@@ -192,6 +196,13 @@ impl State {
                 }
             }
             Some(Own::Shortcut(shortcut)) => self.tell_pressed(shortcut),
+            Some(Own::Layout(back)) => keyboard.with_xkb_state(self, |mut layouts| {
+                if back {
+                    layouts.cycle_prev_layout();
+                } else {
+                    layouts.cycle_next_layout();
+                }
+            }),
             Some(Own::Terminal(number)) => {
                 if let Screen::Hardware(hardware) = &mut self.screen {
                     hardware.switch_to(number);

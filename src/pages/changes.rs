@@ -72,7 +72,7 @@ fn find() -> Found {
         hidden.push("own_desktop");
     }
     if !crate::session::own() || crate::wm::ours::get().is_none() {
-        hidden.push("own_lock");
+        hidden.extend(["own_lock", "lock_song", "lock_notes"]);
     }
     if crate::control::battery().is_none() {
         hidden.push("battery_text");

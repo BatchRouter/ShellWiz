@@ -4,7 +4,7 @@
 //! both running and handles sign-out. With Wayland, our own window manager
 //! does. See `packaging/linux`.
 use crate::{
-    app_theme, autostart, bars, native,
+    app_theme, autostart, bars, input_settings, native,
     power_menu::Power,
     window::Op,
     wm::{self, WindowManager, ours::messages::Ask},
@@ -154,7 +154,10 @@ pub fn ready() {
         return;
     }
     if wm::ours::get().is_some() {
-        READY.call_once(autostart::run);
+        READY.call_once(|| {
+            input_settings::follow();
+            autostart::run();
+        });
     } else {
         READY.call_once(|| {
             std::thread::spawn(|| {

@@ -184,7 +184,10 @@ impl App {
         }
         motion::follow(&ctx, self.verify || self.capture);
         #[cfg(target_os = "linux")]
-        session::use_own_lock(self.model.appearance.own_lock);
+        {
+            session::use_own_lock(self.model.appearance.own_lock);
+            lock_news::follow(&self.model.appearance);
+        }
         let prepare_sample = self.capture && !self.model.loaded;
         self.model.poll(&ctx, self.host.handle);
         if prepare_sample && self.model.loaded {
