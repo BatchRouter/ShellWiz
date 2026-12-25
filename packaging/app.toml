@@ -1,0 +1,44 @@
+# What BuildWiz needs to know about ShellWiz. All settings:
+# https://github.com/BatchRouter/BuildWiz#settings
+name = "ShellWiz"
+id = "com.batchrouter.ShellWiz"
+publisher = "BatchRouter <hello@batchrouter.com>"
+publisher-url = "https://batchrouter.com"
+systems = ["windows-x64", "linux-x64"]
+# StartWiz and the website know the ZIP by this name.
+archives = "ShellWiz-{system}"
+# ShellWizSetup.exe in the ZIP is the installer, so there is no second one.
+# The DEB is built for every change and stays out of the release. Take ".deb" out to publish it.
+leave-out = ["-setup.exe", "install.ps1", "install.sh", ".deb", ".rpm", ".AppImage", ".tar.gz"]
+website = ["docs/index.html", "docs/sitemap.xml"]
+# A tag publishes only files from a run where the Linux desktop jobs in ci.yml passed too.
+more-jobs = true
+# Take this out for the first release that is not a preview.
+preview = true
+summary = "An experimental Wiz desktop for Windows and Linux"
+description = """
+ShellWiz adds a taskbar with Start, search, snap layouts, sound, network
+and power controls. It can also be the whole desktop."""
+
+[linux]
+# The window manager is made for the libraries of 24.04, and the desktop is tested there.
+ubuntu = "24.04"
+# For the window manager in window-manager/ and the lock screen of LoginWiz.
+build = ["libegl-dev", "libgbm-dev", "libinput-dev", "libpam0g-dev", "libseat-dev", "libudev-dev"]
+
+[windows]
+program = "ShellWiz.exe"
+# Under this name it stays in a window of its own and leaves the desktop alone.
+ewz-program = "ShellWiz-Preview.exe"
+
+# The ZIP also holds FileWiz, KeyWiz and the installer, and the DEB a whole session, so ShellWiz packs them itself.
+[own]
+windows = ["pwsh -NoProfile -File packaging/windows/build.ps1"]
+linux = ["bash packaging/linux/build.sh"]
+
+[test]
+linux = [
+    "cargo fmt --all --check",
+    "cargo clippy --locked --all-targets -- -D warnings",
+    "cargo test --locked",
+]
