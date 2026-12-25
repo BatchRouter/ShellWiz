@@ -53,17 +53,19 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 | Group | Pages |
 | --- | --- |
 | Connections | Network, Bluetooth, VPN & proxy, Firewall |
-| Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers |
-| Look | Themes, Fonts, Desktop, Taskbar, Icons |
-| Apps and windows | Apps, Notifications, Windows & workspaces, Shortcuts |
-| People and privacy | Accounts, Lock screen, Sign-in screen, Privacy |
-| System | Language & region, Date & time, Accessibility, Power & sleep, Updates, Storage, Backup, About this PC |
+| Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers. With the device connected also Color profiles, Drawing tablet, Thunderbolt & docks |
+| Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
+| Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
+| Personal | Accounts, Lock screen, Sign-in screen, Privacy, Language & region, Date & time, Accessibility |
+| System | Power & sleep, Updates, Storage, Disks, Hardware, Backup, What I changed, About this PC |
 
-Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets, extensions and special devices stay in Start.
+Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets and extensions stay in Start.
 
-**More tools** still opens the system's own window for app sources, drivers, disks, restoring a snapshot, color profiles, drawing tablets, Thunderbolt and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
+**More tools** still opens the system's own window for app sources, drivers, disks, restoring a snapshot and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
 
 Pages that need administrator rights ask through the system's own password window. A refused password changes nothing, and each page shows the real value after a change.
+
+**What I changed** lists every value that differs from the default, with a button to set it back. It also saves all settings to a file. Loading that file on another computer first shows what will change. Passwords, networks, own commands and own files stay out of it, and the file cannot turn on the new lock screen.
 
 ## Actions by name
 

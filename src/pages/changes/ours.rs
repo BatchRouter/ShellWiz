@@ -85,6 +85,11 @@ pub const OWN: &[Own] = &[
     own("middle_click", "taskbar", "Middle click")
         .names(&[("Open", "Open a new window"), ("Close", "Close the window")]),
     own("scroll_windows", "taskbar", "Scroll on an app"),
+    own("icon_counts", "taskbar", "Counts and progress on app icons"),
+    own("meter_processor", "taskbar", "Processor meter"),
+    own("meter_memory", "taskbar", "Memory meter"),
+    own("meter_graphics", "taskbar", "Graphics meter"),
+    own("meter_network", "taskbar", "Network meter"),
     own("sunset_icons", "icons", "Icon style")
         .names(&[("true", "Wiz Sunset"), ("false", "System defaults")]),
     own("show_date", "clock", "Show date"),

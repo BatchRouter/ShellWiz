@@ -77,6 +77,9 @@ fn find() -> Found {
     if crate::control::battery().is_none() {
         hidden.push("battery_text");
     }
+    if crate::surfaces::meters::has_graphics() == Some(false) {
+        hidden.push("meter_graphics");
+    }
     let zones = crate::zones::places();
     Found {
         tables: Arc::new(native::read()),

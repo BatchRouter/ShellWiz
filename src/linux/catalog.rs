@@ -77,8 +77,9 @@ fn menu_entries(entries: &[DesktopEntry]) -> Vec<Entry> {
 }
 
 /// The settings windows of Cinnamon that a page of ours replaces. Those for
-/// applets, desklets, extensions and special devices stay among the apps.
+/// applets, desklets and extensions stay among the apps.
 pub const REPLACED: &[(&str, &str)] = &[
+    ("cinnamon-color-panel", "color"),
     ("cinnamon-display-panel", "display"),
     ("cinnamon-network-panel", "network"),
     ("cinnamon-settings", "home"),
@@ -102,11 +103,13 @@ pub const REPLACED: &[(&str, &str)] = &[
     ("cinnamon-settings-sound", "sound"),
     ("cinnamon-settings-startup", "apps"),
     ("cinnamon-settings-themes", "themes"),
+    ("cinnamon-settings-thunderbolt", "thunderbolt"),
     ("cinnamon-settings-universal-access", "access"),
     ("cinnamon-settings-user", "accounts"),
     ("cinnamon-settings-users", "accounts"),
     ("cinnamon-settings-windows", "multitasking"),
     ("cinnamon-settings-workspaces", "multitasking"),
+    ("cinnamon-wacom-panel", "tablet"),
 ];
 
 /// Our page for one of the desktop's own settings windows.
