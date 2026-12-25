@@ -6,7 +6,11 @@
 #[cfg(target_os = "linux")]
 mod alive;
 #[cfg(target_os = "linux")]
+mod arrange;
+#[cfg(target_os = "linux")]
 mod capture;
+#[cfg(target_os = "linux")]
+mod displays;
 #[cfg(target_os = "linux")]
 mod frame;
 #[cfg(target_os = "linux")]
@@ -19,6 +23,8 @@ mod icons;
 mod input;
 #[cfg(target_os = "linux")]
 mod keeper;
+#[cfg(target_os = "linux")]
+mod label;
 #[cfg(target_os = "linux")]
 mod layout;
 #[cfg(target_os = "linux")]

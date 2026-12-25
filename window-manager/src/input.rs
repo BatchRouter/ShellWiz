@@ -5,7 +5,7 @@ use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent,
         KeyState, KeyboardKeyEvent, MouseButton, PointerAxisEvent, PointerButtonEvent,
-        PointerMotionEvent,
+        PointerMotionEvent, Switch, SwitchState, SwitchToggleEvent,
     },
     backend::renderer::element::solid::SolidColorBuffer,
     desktop::{Window, WindowSurfaceType, layer_map_for_output},
@@ -74,6 +74,12 @@ pub enum Under {
 impl State {
     pub fn input<B: InputBackend>(&mut self, event: InputEvent<B>) {
         use InputEvent as E;
+        if let E::SwitchToggle { event } = &event {
+            if event.switch() == Some(Switch::Lid) {
+                self.close_lid(event.state() == SwitchState::On);
+            }
+            return;
+        }
         // Screens that come and go are events too, and say nothing about people.
         let person = !matches!(event, E::DeviceAdded { .. } | E::DeviceRemoved { .. });
         if person && self.stay_awake() {

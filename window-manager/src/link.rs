@@ -34,6 +34,8 @@ struct Partner {
     read: Vec<u8>,
     unsent: Vec<u8>,
     told: Option<Desk>,
+    /// The version of the displays it knows.
+    displays: u64,
     keys: Vec<Key>,
 }
 
@@ -115,6 +117,7 @@ impl State {
             read: Vec::new(),
             unsent: Vec::new(),
             told: None,
+            displays: 0,
             keys: Vec::new(),
         });
         Ok(())
@@ -212,6 +215,13 @@ impl State {
     pub fn update_link(&mut self) {
         if self.link.partners.is_empty() {
             return;
+        }
+        let version = self.displays.version;
+        for partner in &mut self.link.partners {
+            if partner.displays != version {
+                partner.displays = version;
+                partner.add(&self.displays.news());
+            }
         }
         let desk = self.desk();
         self.link.partners.retain_mut(|partner| partner.tell(&desk));
@@ -365,6 +375,15 @@ impl State {
                 }
             }
             Ask::Animate { on } => crate::motion::turn(on),
+            Ask::Displays { on } => {
+                let refused = self.try_displays(&on).err();
+                let mut partners = self.link.partners.iter_mut();
+                if let Some(partner) = partners.rfind(|partner| partner.pid == pid) {
+                    partner.add(&News::Arranged { refused });
+                    partner.send();
+                }
+            }
+            Ask::KeepDisplays { on } => self.keep_displays(on),
             Ask::Buttons { title, buttons } => {
                 let Some(index) = self.part_of(pid, &title) else {
                     return;

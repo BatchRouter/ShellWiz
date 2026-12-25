@@ -85,6 +85,8 @@ pub struct State {
     pub can_mirror: bool,
     /// Sent back when the service lets it be chosen.
     pub layout_mode: Option<u32>,
+    /// The layout is new, and we have to ask whether it stays.
+    pub trial: bool,
 }
 
 /// One area of the desktop and the displays that show it.
@@ -173,7 +175,22 @@ fn find(bus: &Connection) -> Result<Found, Problem> {
     Err(Problem::Missing)
 }
 
+/// With our own window manager.
+#[path = "monitors/own.rs"]
+mod own;
+
+/// Ends the trial of a new layout.
+pub fn keep(on: bool) {
+    if let Some(ours) = crate::wm::ours::get() {
+        let _ = ours.ask(&crate::wm::ours::Ask::KeepDisplays { on });
+    }
+}
+
 pub fn read() -> Result<State, Problem> {
+    if let Some(ours) = crate::wm::ours::get() {
+        let (all, trial) = ours.plugged().ok_or(Problem::Missing)?;
+        return Ok(own::state(&all, trial));
+    }
     let bus = control::session_bus().map_err(|_| Problem::Missing)?;
     find(&bus).map(|found| found.state)
 }
@@ -181,6 +198,9 @@ pub fn read() -> Result<State, Problem> {
 /// Asks for the newest serial number first, and again when it went out of date
 /// in between.
 pub fn apply(plan: &Plan) -> Result<(), String> {
+    if let Some(ours) = crate::wm::ours::get() {
+        return ours.arrange(own::wanted(plan)?);
+    }
     let bus = Builder::session()
         .and_then(|builder| builder.method_timeout(APPLY_LIMIT).build())
         .map_err(|error| error.to_string())?;
@@ -300,6 +320,7 @@ fn parse((_, monitors, logical, values): RawState) -> State {
         one_scale: value::<bool>(&values, "global-scale-required").unwrap_or_default(),
         can_mirror: value::<bool>(&values, "supports-mirroring").unwrap_or(true),
         layout_mode: layout.filter(|_| changes_layout),
+        trial: false,
     }
 }
 

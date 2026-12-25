@@ -26,7 +26,6 @@ use smithay::{
     },
     desktop::{layer_map_for_output, utils::send_frames_surface_tree},
     input::pointer::{CursorImageStatus, CursorImageSurfaceData},
-    output::Mode as OutputMode,
     reexports::{
         calloop::{
             EventLoop, Interest, LoopHandle, Mode as PollMode, PostAction, generic::Generic,
@@ -40,6 +39,7 @@ use smithay::{
 };
 
 use crate::{
+    arrange::Known,
     hardware::Hardware,
     layout::{self, Area},
     monitors::{Monitor, Target},
@@ -84,7 +84,7 @@ impl Screen {
 struct Options {
     /// The size of the window to test in. Without it, the real screens are used.
     window: Option<(f64, f64)>,
-    scale: f64,
+    scale: Option<f64>,
     /// Started as soon as the window manager is ready.
     program: Vec<OsString>,
 }
@@ -92,7 +92,7 @@ struct Options {
 fn options(args: Vec<OsString>) -> Result<Options, String> {
     let mut options = Options {
         window: None,
-        scale: 1.0,
+        scale: None,
         program: Vec::new(),
     };
     let mut args = args.into_iter();
@@ -114,7 +114,7 @@ fn options(args: Vec<OsString>) -> Result<Options, String> {
                     .parse()
                     .ok()
                     .filter(|scale| (0.5..=4.0).contains(scale));
-                options.scale = scale.ok_or("--scale needs a value from 0.5 to 4")?;
+                options.scale = Some(scale.ok_or("--scale needs a value from 0.5 to 4")?);
             }
             Some("--") => {
                 options.program = args.collect();
@@ -137,20 +137,13 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
         None => Screen::Hardware(Box::new(Hardware::open(&handle)?)),
     };
     let mut state = State::new(display.handle(), handle.clone(), screen)?;
-    state.scale = options.scale;
+    state.scale = options.scale.unwrap_or(1.0);
+    state.displays.scale = options.scale;
     if let Screen::Window(window) = &state.screen {
         let size = window.window_size();
-        let name = "window-1".to_owned();
-        let mut monitor = Monitor::new(&state.display, name, (0, 0).into(), Target::Window(None));
-        monitor.set(
-            OutputMode {
-                size,
-                refresh: 60_000,
-            },
-            options.scale,
-        );
-        state.monitors.push(monitor);
+        state.host_resized(size);
     } else {
+        state.remember_displays();
         state.find_monitors();
     }
 
@@ -182,6 +175,7 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
         state.tidy();
         state.update_headers();
         state.update_list();
+        state.update_displays();
         state.update_link();
         state.update_idle();
         let everywhere = std::mem::take(&mut state.dirty);
@@ -306,20 +300,19 @@ pub fn background() -> [f32; 4] {
 }
 
 impl State {
+    /// The window around the test is its only display.
+    fn host_resized(&mut self, size: Size<i32, Physical>) {
+        self.plugged(vec![Known {
+            name: "window-1".into(),
+            shapes: vec![[size.w, size.h, 60_000]],
+            ..Known::default()
+        }]);
+    }
+
     fn host_event(&mut self, event: WinitEvent) {
         match event {
             WinitEvent::Resized { size, .. } => {
-                if let Some(monitor) = self.monitors.first_mut() {
-                    monitor.set(
-                        OutputMode {
-                            size,
-                            refresh: 60_000,
-                        },
-                        monitor.scale(),
-                    );
-                }
-                self.refit();
-                self.fit_lock();
+                self.host_resized(size);
             }
             WinitEvent::Input(event) => self.input(event),
             WinitEvent::CloseRequested => self.running = false,
@@ -341,6 +334,7 @@ impl State {
             .filter(|monitor| (self.dirty || monitor.dirty) && !monitor.waiting);
         let next = headers
             .chain(pictures.map(|monitor| monitor.next_picture))
+            .chain(self.displays.due())
             .min();
         next.map(|next| next.saturating_duration_since(Instant::now()))
     }
@@ -655,7 +649,7 @@ fn small_picture(
 
 fn draw_window(
     window: &mut WinitGraphicsBackend<GlesRenderer>,
-    last: &mut Option<(Size<i32, Physical>, OutputDamageTracker)>,
+    last: &mut Option<(Size<i32, Physical>, f64, OutputDamageTracker)>,
     scale: f64,
     elements: &[Elements<GlesRenderer>],
     background: [f32; 4],
@@ -665,13 +659,15 @@ fn draw_window(
     let fresh = || {
         (
             size,
+            scale,
             OutputDamageTracker::new(size, scale, Transform::Flipped180),
         )
     };
-    if last.as_ref().is_none_or(|(old, _)| *old != size) {
+    let same = |old: &(Size<i32, Physical>, f64, _)| (old.0, old.1) == (size, scale);
+    if !last.as_ref().is_some_and(same) {
         *last = Some(fresh());
     }
-    let (_, tracker) = last.get_or_insert_with(fresh);
+    let (.., tracker) = last.get_or_insert_with(fresh);
     let age = window.buffer_age().unwrap_or(0);
     let changed = {
         let (renderer, mut target) = window.bind()?;
@@ -699,7 +695,10 @@ mod tests {
         ])
         .ok()
         .unwrap();
-        assert_eq!((options.window, options.scale), (Some((800.0, 600.0)), 1.5));
+        assert_eq!(
+            (options.window, options.scale),
+            (Some((800.0, 600.0)), Some(1.5))
+        );
         assert_eq!(options.program, ["foot", "--scale"]);
         for wrong in [
             &["--window"][..],

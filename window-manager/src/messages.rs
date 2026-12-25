@@ -60,6 +60,54 @@ pub struct Screen {
     pub primary: bool,
 }
 
+/// The size in pixels, and how many pictures come in a thousand seconds.
+pub type Shape = [i32; 3];
+
+/// A display that is plugged in.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Display {
+    /// The plug, for example "DP-1".
+    pub name: String,
+    pub maker: String,
+    pub model: String,
+    pub serial: String,
+    /// It belongs to the computer.
+    pub builtin: bool,
+    pub shapes: Vec<Shape>,
+    pub preferred: usize,
+    /// `None` while it is off.
+    pub now: Option<Arranged>,
+}
+
+/// How one display is used.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Arranged {
+    pub name: String,
+    pub shape: Shape,
+    /// Its corner on the desktop, in units.
+    pub at: [i32; 2],
+    pub scale: f64,
+    /// Quarter turns, and 4 more when it is mirrored first.
+    pub turn: u8,
+    /// The desktop starts here.
+    pub primary: bool,
+}
+
+/// Why the displays stay as they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Refused {
+    /// They do not touch each other.
+    Apart,
+    Overlap,
+    /// The scale leaves too little room, or makes no sense.
+    Scale,
+    /// These are not the displays that are plugged in.
+    Changed,
+    /// The graphics card did not take it.
+    Card,
+}
+
 /// What the window manager says.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "is", rename_all = "snake_case")]
@@ -84,6 +132,16 @@ pub enum News {
     /// also the answer when it could not be locked.
     Locked {
         on: bool,
+    },
+    /// All displays that are plugged in.
+    Displays {
+        all: Vec<Display>,
+        /// The layout is new. Without `KeepDisplays` the old one comes back.
+        trial: bool,
+    },
+    /// The answer to `Displays`.
+    Arranged {
+        refused: Option<Refused>,
     },
     /// A window was dragged into this part of the screen.
     Snapped {
@@ -240,6 +298,14 @@ pub enum Ask {
     Capture {
         area: Bounds,
         cursor: bool,
+    },
+    /// Tries another layout. Displays that are not named are off.
+    Displays {
+        on: Vec<Arranged>,
+    },
+    /// Keeps the layout that is tried, or takes the old one back.
+    KeepDisplays {
+        on: bool,
     },
     /// Whether windows move to their places.
     Animate {

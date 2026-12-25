@@ -26,7 +26,10 @@ use smithay::{
     output::Mode,
     reexports::{
         calloop::LoopHandle,
-        drm::control::{Device, ModeTypeFlags, connector, crtc},
+        drm::control::{
+            Device, Mode as DrmMode, ModeFlags, ModeTypeFlags, connector, connector::Interface,
+            crtc,
+        },
         input::Libinput,
         rustix::fs::OFlags,
     },
@@ -34,6 +37,8 @@ use smithay::{
 };
 
 use crate::{
+    arrange::Known,
+    messages::{Arranged, Shape},
     monitors::{Monitor, Target},
     screen::{Elements, Screen},
     state::State,
@@ -46,7 +51,6 @@ type Picture = DrmOutput<Allocator, Exporter, (), DrmDeviceFd>;
 /// The way of pictures to one screen.
 pub struct Surface {
     picture: Picture,
-    connector: connector::Handle,
     /// The screen was turned off, until there is something to draw.
     off: bool,
 }
@@ -67,6 +71,8 @@ pub struct Hardware {
     pub renderer: GlesRenderer,
     card: DrmOutputManager<Allocator, Exporter, (), DrmDeviceFd>,
     input: Libinput,
+    /// The displays that are plugged in.
+    connectors: Vec<connector::Info>,
 }
 
 impl Hardware {
@@ -130,6 +136,7 @@ impl Hardware {
             renderer,
             card,
             input,
+            connectors: Vec::new(),
         })
     }
 
@@ -218,68 +225,29 @@ impl State {
         }
     }
 
-    /// Takes in screens that were plugged in, and lets go of the others.
+    /// Looks which displays are plugged in.
     pub fn find_monitors(&mut self) {
         let Screen::Hardware(hardware) = &mut self.screen else {
             return;
         };
-        let card = hardware.card.device();
-        let connectors: Vec<connector::Info> = match card.resource_handles() {
-            Ok(all) => {
-                let infos = all.connectors().iter();
-                infos
-                    .filter_map(|connector| card.get_connector(*connector, true).ok())
-                    .collect()
-            }
-            Err(error) => {
-                eprintln!("The screens cannot be read: {error}");
-                return;
-            }
-        };
-        let plugged = |handle: connector::Handle| {
-            connectors.iter().any(|connector| {
-                connector.handle() == handle && connector.state() == connector::State::Connected
-            })
-        };
-        for index in (0..self.monitors.len()).rev() {
-            if let Target::Hardware(surface) = &self.monitors[index].target
-                && !plugged(surface.connector)
-            {
-                self.remove_monitor(index);
-            }
+        match hardware.look() {
+            Ok(known) => self.plugged(known),
+            Err(error) => eprintln!("The displays cannot be read: {error}"),
         }
-        for connector in &connectors {
-            let known = self.monitors.iter().any(|monitor| {
-                matches!(&monitor.target, Target::Hardware(surface) if surface.connector == connector.handle())
-            });
-            if plugged(connector.handle()) && !known {
-                let name = format!(
-                    "{}-{}",
-                    connector.interface().as_str(),
-                    connector.interface_id()
-                );
-                if let Err(error) = self.add_monitor(connector, name.clone()) {
-                    eprintln!("The screen {name} stays dark: {error}");
-                }
-            }
-        }
-        self.line_up();
     }
 
-    fn add_monitor(
-        &mut self,
-        connector: &connector::Info,
-        name: String,
-    ) -> Result<(), Box<dyn Error>> {
-        let scale = self.scale;
+    /// Shows an additional display.
+    pub fn add_monitor(&mut self, one: &Arranged) -> Result<(), Box<dyn Error>> {
+        let name = one.name.clone();
         let Screen::Hardware(hardware) = &mut self.screen else {
+            let target = Target::Window(None);
+            let mut monitor = Monitor::new(&self.display, name, (0, 0).into(), target);
+            monitor.set(shape(one), one);
+            self.monitors.push(monitor);
             return Ok(());
         };
-        let modes = connector.modes();
-        let mode = modes
-            .iter()
-            .find(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED));
-        let mode = *mode.or(modes.first()).ok_or("it names no size")?;
+        let connector = hardware.connector(&name)?;
+        let mode = mode_of(connector, one).ok_or("it has no such size")?;
         let card = hardware.card.device();
         let resources = card.resource_handles()?;
         let busy: Vec<crtc::Handle> = self
@@ -298,16 +266,16 @@ impl State {
             .ok_or("the graphics card has no room for another one")?;
         let size = connector.size().unwrap_or_default();
         let size = (size.0 as i32, size.1 as i32).into();
-        // The screen gets its size first, because the surface asks for it.
-        let shape = Mode::from(mode);
+        let handle = connector.handle();
+        // The display gets its size first, because the surface asks for it.
         let mut monitor = Monitor::new(&self.display, name, size, Target::Window(None));
-        monitor.set(shape, scale);
+        monitor.set(Mode::from(mode), one);
         let nothing: DrmOutputRenderElements<GlesRenderer, Elements<GlesRenderer>> =
             DrmOutputRenderElements::new();
         let picture = hardware.card.initialize_output(
             crtc,
             mode,
-            &[connector.handle()],
+            &[handle],
             &monitor.output,
             None,
             &mut hardware.renderer,
@@ -315,11 +283,127 @@ impl State {
         )?;
         monitor.target = Target::Hardware(Box::new(Surface {
             picture,
-            connector: connector.handle(),
             off: false,
         }));
         self.monitors.push(monitor);
-        self.dirty = true;
         Ok(())
     }
+
+    /// Gives a display that is on another size, scale or turn.
+    pub fn change_monitor(&mut self, index: usize, one: &Arranged) -> Result<(), Box<dyn Error>> {
+        let monitor = &mut self.monitors[index];
+        let new = shape(one);
+        if let (Screen::Hardware(hardware), Target::Hardware(surface)) =
+            (&mut self.screen, &mut monitor.target)
+            && monitor.output.current_mode() != Some(new)
+        {
+            let connector = hardware.connector(&one.name)?;
+            let mode = mode_of(connector, one).ok_or("it has no such size")?;
+            let nothing: DrmOutputRenderElements<GlesRenderer, Elements<GlesRenderer>> =
+                DrmOutputRenderElements::new();
+            let renderer = &mut hardware.renderer;
+            surface.picture.use_mode(mode, renderer, &nothing)?;
+            // The picture that was on its way had the old size.
+            surface.picture.reset_buffers();
+            monitor.waiting = false;
+        }
+        monitor.set(new, one);
+        Ok(())
+    }
+}
+
+fn shape(one: &Arranged) -> Mode {
+    let [width, height, refresh] = one.shape;
+    Mode {
+        size: (width, height).into(),
+        refresh,
+    }
+}
+
+fn mode_of(connector: &connector::Info, one: &Arranged) -> Option<DrmMode> {
+    let mut modes = connector.modes().iter().filter(|mode| usable(mode));
+    modes.find(|mode| Mode::from(**mode) == shape(one)).copied()
+}
+
+/// Half pictures flicker, and no display needs them any more.
+fn usable(mode: &DrmMode) -> bool {
+    !mode.flags().contains(ModeFlags::INTERLACE)
+}
+
+/// What a display says about itself, or nothing.
+fn label(card: &DrmDevice, connector: connector::Handle) -> Option<Vec<u8>> {
+    let properties = card.get_properties(connector).ok()?;
+    let mut all = properties.iter();
+    let blob = all.find_map(|(id, value)| {
+        let info = card.get_property(*id).ok()?;
+        (info.name().to_bytes() == b"EDID").then_some(*value)
+    })?;
+    // 0 is a display without one.
+    card.get_property_blob(blob)
+        .ok()
+        .filter(|data| blob != 0 && !data.is_empty())
+}
+
+impl Hardware {
+    fn connector(&self, name: &str) -> Result<&connector::Info, Box<dyn Error>> {
+        let mut all = self.connectors.iter();
+        let found = all.find(|connector| plug(connector) == name);
+        Ok(found.ok_or("it is not plugged in")?)
+    }
+
+    fn look(&mut self) -> std::io::Result<Vec<Known>> {
+        let card = self.card.device();
+        let all = card.resource_handles()?;
+        let infos = all.connectors().iter();
+        let infos = infos.filter_map(|connector| card.get_connector(*connector, true).ok());
+        self.connectors = infos
+            .filter(|connector| connector.state() == connector::State::Connected)
+            .collect();
+        let known = self.connectors.iter().map(|connector| {
+            let modes: Vec<&DrmMode> = connector
+                .modes()
+                .iter()
+                .filter(|mode| usable(mode))
+                .collect();
+            let preferred = modes
+                .iter()
+                .position(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED));
+            let mut shapes: Vec<Shape> = Vec::new();
+            for mode in &modes {
+                let Mode { size, refresh } = Mode::from(**mode);
+                let shape = [size.w, size.h, refresh];
+                if !shapes.contains(&shape) {
+                    shapes.push(shape);
+                }
+            }
+            let best = preferred.map(|index| Mode::from(*modes[index]));
+            let best = best.map(|mode| [mode.size.w, mode.size.h, mode.refresh]);
+            let size = connector.size().unwrap_or_default();
+            let mut known = Known {
+                name: plug(connector),
+                builtin: matches!(
+                    connector.interface(),
+                    Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
+                ),
+                preferred: shapes
+                    .iter()
+                    .position(|shape| Some(*shape) == best)
+                    .unwrap_or(0),
+                shapes,
+                millimeters: [size.0 as i32, size.1 as i32],
+                ..Known::default()
+            };
+            if let Some(data) = label(card, connector.handle()) {
+                crate::label::read(&data, &mut known);
+            }
+            known
+        });
+        Ok(known.collect())
+    }
+}
+
+/// The name of a plug, for example "DP-1".
+fn plug(connector: &connector::Info) -> String {
+    let kind = connector.interface().as_str();
+    format!("{kind}-{}", connector.interface_id())
 }

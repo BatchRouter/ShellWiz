@@ -14,6 +14,7 @@ use smithay::{
 };
 
 use crate::{
+    displays::Home,
     frame::{Frame, Look},
     layout::{self, Area, Edges, Limits},
     layouts::Command,
@@ -69,6 +70,8 @@ pub struct Managed {
     pub solid: f32,
     pub role: Role,
     pub motion: Option<Motion>,
+    /// Where it was on a display that is gone.
+    pub home: Option<Home>,
     /// Its button in the taskbar, where it goes when it is minimized.
     pub button: Option<Area>,
     /// The live pictures of other windows on this one.
@@ -101,6 +104,7 @@ impl Managed {
             frame: Frame::new(),
             mode: Mode::Normal,
             before: None,
+            home: None,
             minimized: false,
             away: false,
             workspace: None,

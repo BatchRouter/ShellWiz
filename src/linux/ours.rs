@@ -19,8 +19,8 @@ use std::{
 
 #[path = "../../window-manager/src/messages.rs"]
 pub mod messages;
+use messages::{Arranged, Desk, News, Refused, SOCKET};
 pub use messages::{Ask, Key, Role, Spot};
-use messages::{Desk, News, SOCKET};
 
 /// Hears the ID of a shortcut, or nothing for the Super key.
 pub static PRESSED: OnceLock<fn(Option<i32>)> = OnceLock::new();
@@ -38,6 +38,10 @@ struct Latest {
     menu: Option<Menu>,
     /// The last picture that was asked for.
     picture: Option<Option<PathBuf>>,
+    /// What is plugged in, and whether the layout is only tried.
+    displays: Option<(Vec<messages::Display>, bool)>,
+    /// The answer to the last layout.
+    arranged: Option<Option<Refused>>,
     /// Whether the screen is locked, as it was said last.
     locked: Option<bool>,
     /// Goes up with every message.
@@ -147,6 +151,14 @@ impl Ours {
                     self.news().locked = Some(on);
                     self.changed.notify_all();
                 }
+                Ok(News::Displays { all, trial }) => {
+                    self.news().displays = Some((all, trial));
+                    self.changed.notify_all();
+                }
+                Ok(News::Arranged { refused }) => {
+                    self.news().arranged = Some(refused);
+                    self.changed.notify_all();
+                }
                 Ok(News::Snapped { id, part }) => {
                     self.news().snapped = Some((id as isize, part));
                     crate::native::wake();
@@ -201,6 +213,34 @@ impl Ours {
             Some(true) => Ok(()),
             _ => Err("The lock screen did not start.".into()),
         }
+    }
+
+    /// Everything that is plugged in, and whether the layout is only tried.
+    pub fn plugged(&self) -> Option<(Vec<messages::Display>, bool)> {
+        self.news().displays.clone()
+    }
+
+    /// Tries a layout. Without `keep_displays` the old one comes back soon.
+    pub fn arrange(&self, on: Vec<Arranged>) -> Result<(), String> {
+        const LONGEST: Duration = Duration::from_secs(10);
+        self.news().arranged = None;
+        self.ask(&Ask::Displays { on })?;
+        let (news, _) = self
+            .changed
+            .wait_timeout_while(self.news(), LONGEST, |news| {
+                news.arranged.is_none() && !news.ended
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        let reason = match news.arranged {
+            Some(None) => return Ok(()),
+            Some(Some(Refused::Apart)) => "The displays are not adjacent.",
+            Some(Some(Refused::Overlap)) => "The displays overlap.",
+            Some(Some(Refused::Scale)) => "Scale is not valid.",
+            Some(Some(Refused::Changed)) => "The displays changed.",
+            Some(Some(Refused::Card)) => "The graphics card did not take it.",
+            None => "The window manager does not answer.",
+        };
+        Err(reason.into())
     }
 
     /// A picture of a part of the desktop: its size and four bytes per pixel.

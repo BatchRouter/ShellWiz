@@ -26,6 +26,7 @@ use smithay::{
 
 use crate::{
     capture,
+    displays::Displays,
     frame::Command,
     handlers::Focus,
     input::Drag,
@@ -77,6 +78,7 @@ pub struct State {
     pub protocols: Protocols,
     pub locked: Option<Locked>,
     pub keeper: Keeper,
+    pub displays: Displays,
 
     /// From the lowest to the one on top.
     pub windows: Vec<Managed>,
@@ -143,6 +145,7 @@ impl State {
             protocols: Protocols::new(&display, &handle, &mut screen),
             locked: None,
             keeper: Keeper::default(),
+            displays: Displays::default(),
             display,
             handle,
             running: true,
@@ -350,6 +353,15 @@ impl State {
                 Mode::Normal => {
                     let area = self.windows[index].area;
                     let free = self.free(self.monitor_of(area));
+                    let part = self.windows[index].part;
+                    if let Some(part) = part.and_then(|part| snap::place(part, free)) {
+                        let managed = &mut self.windows[index];
+                        let room = managed.fill(part);
+                        if room != area {
+                            managed.ask(room, Edges::default(), false);
+                        }
+                        continue;
+                    }
                     let at = layout::keep_in_reach(area, free);
                     if self.windows[index].header() && at != area.loc {
                         self.windows[index].move_to(at);
