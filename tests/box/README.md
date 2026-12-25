@@ -39,6 +39,10 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 
 `scale` changes the screen between 100, 200 and 300% and fails with "THE BAR IS NOT IN ITS PLACE". Run it with `SIZE=1920x1080`.
 
+`panel_motion` films panels and previews as they open, change and close, with and without animations.
+
+`start_time` prints the time from the Super key until Start is first seen.
+
 `headers` fails with "WRONG HEIGHT" or "THE BARS DIFFER" when the bar of another app is not the same as ours. For everything else, compare with the version before, or look at the pictures.
 
 Run two cases at a time on a small computer. A busy one needs a larger `LIMIT`.

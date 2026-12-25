@@ -34,6 +34,37 @@ enum Change {
     Rules(Result<Vec<Rule>, String>),
 }
 
+/// A change to what the firewall does with connections from outside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    Turn(bool),
+    Incoming(Policy),
+}
+
+impl Step {
+    /// What it does to someone who is connected from another computer, and the
+    /// button to do it all the same. `None` when it cannot end the connection.
+    fn cuts(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Turn(true) => Some(("Turning the firewall on", "Turn on anyway")),
+            Self::Incoming(Policy::Block) => {
+                Some(("Blocking connections from other computers", "Block anyway"))
+            }
+            Self::Incoming(Policy::Refuse) => {
+                Some(("Refusing connections from other computers", "Refuse anyway"))
+            }
+            Self::Turn(false) | Self::Incoming(Policy::Allow) => None,
+        }
+    }
+
+    fn take(self) -> Result<(), String> {
+        match self {
+            Self::Turn(on) => native::turn(on),
+            Self::Incoming(policy) => native::set_default(Direction::Incoming, policy),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Firewall {
     status: Option<Status>,
@@ -43,8 +74,8 @@ pub struct Firewall {
     error: Option<String>,
     /// Only known after a password.
     rules: Option<Vec<Rule>>,
-    /// Turning on from another computer asks first.
-    warned: bool,
+    /// From another computer, a step that can end the connection asks first.
+    warned: Option<Step>,
     removing: Option<Rule>,
     service: usize,
     port: String,
@@ -126,41 +157,26 @@ impl Firewall {
                     let mut wanted = on;
                     crate::desktop::switch_row(ui, "Firewall on", &mut wanted);
                     if wanted != on {
-                        self.turn(ui, wanted);
+                        self.step(ui, Step::Turn(wanted), native::remote_session());
                     }
                 }
                 None => {
                     center::muted(ui, "Whether the firewall is on cannot be read.");
                     ui.horizontal(|ui| {
                         if ui.add(Button::secondary(Icon::Check, "Turn on")).clicked() {
-                            self.turn(ui, true);
+                            self.step(ui, Step::Turn(true), native::remote_session());
                         }
                         if ui.add(Button::secondary(Icon::Close, "Turn off")).clicked() {
-                            self.turn(ui, false);
+                            self.step(ui, Step::Turn(false), native::remote_session());
                         }
                     });
                 }
             }
-            if self.warned {
-                center::warning(
-                    ui,
-                    "You are using this computer from another one. Turning the firewall on can cut that connection.",
-                );
-                ui.horizontal(|ui| {
-                    if ui
-                        .add(Button::primary(Icon::Check, "Turn on anyway"))
-                        .clicked()
-                    {
-                        self.warned = false;
-                        self.change.start(ui, || Change::Done(native::turn(true)));
-                    }
-                    if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
-                        self.warned = false;
-                    }
-                });
-            }
             ui.label("Connections from other computers");
-            self.policy(ui, Direction::Incoming, incoming);
+            if let Some(policy) = policy(ui, incoming) {
+                self.step(ui, Step::Incoming(policy), native::remote_session());
+            }
+            self.question(ui);
             center::muted(
                 ui,
                 "The exceptions further down apply whatever you choose here.",
@@ -168,31 +184,31 @@ impl Firewall {
         });
     }
 
-    fn policy(&mut self, ui: &mut Ui, direction: Direction, current: Option<Policy>) {
-        let mut chosen = current;
-        ui.horizontal_wrapped(|ui| {
-            for (policy, name) in [
-                (Policy::Block, "Block"),
-                (Policy::Refuse, "Refuse and say so"),
-                (Policy::Allow, "Allow"),
-            ] {
-                wiz_ui::radio_value(ui, &mut chosen, Some(policy), name);
+    fn question(&mut self, ui: &mut Ui) {
+        let Some((step, (what, anyway))) = self.warned.and_then(|step| Some((step, step.cuts()?)))
+        else {
+            return;
+        };
+        center::warning(ui, &remote_warning(what));
+        ui.horizontal(|ui| {
+            if ui.add(Button::primary(Icon::Check, anyway)).clicked() {
+                self.step(ui, step, false);
+            }
+            if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
+                self.warned = None;
             }
         });
-        if chosen != current
-            && let Some(policy) = chosen
-        {
-            self.change.start(ui, move || {
-                Change::Done(native::set_default(direction, policy))
-            });
-        }
     }
 
     fn more_card(&mut self, ui: &mut Ui, outgoing: Option<Policy>, logging: Option<&'static str>) {
         settings_card(ui, "Outgoing connections and log", None, |ui| {
             ui.label("Connections this computer starts");
             ui.push_id("outgoing", |ui| {
-                self.policy(ui, Direction::Outgoing, outgoing);
+                if let Some(policy) = policy(ui, outgoing) {
+                    self.change.start(ui, move || {
+                        Change::Done(native::set_default(Direction::Outgoing, policy))
+                    });
+                }
             });
             center::muted(
                 ui,
@@ -219,14 +235,11 @@ impl Firewall {
         });
     }
 
-    fn turn(&mut self, ui: &Ui, on: bool) {
-        if on && native::remote_session() {
-            self.warned = true;
-            return;
+    fn step(&mut self, ui: &Ui, step: Step, remote: bool) {
+        self.warned = (remote && step.cuts().is_some()).then_some(step);
+        if self.warned.is_none() {
+            self.change.start(ui, move || Change::Done(step.take()));
         }
-        self.warned = false;
-        self.change
-            .start(ui, move || Change::Done(native::turn(on)));
     }
 
     fn add_card(&mut self, ui: &mut Ui) {
@@ -309,6 +322,9 @@ impl Firewall {
                         "Remove the exception \"{detail}\"? What it lets in or blocks follows the setting above again."
                     ),
                 );
+                if lets_in(rule) && native::remote_session() {
+                    center::warning(ui, &remote_warning("Removing this exception"));
+                }
                 ui.horizontal(|ui| {
                     if ui.add(Button::primary(Icon::Trash, "Remove it")).clicked() {
                         remove = Some(rule.clone());
@@ -325,6 +341,32 @@ impl Firewall {
             }
         });
     }
+}
+
+/// The choice for one direction, when it was changed just now.
+fn policy(ui: &mut Ui, current: Option<Policy>) -> Option<Policy> {
+    let mut chosen = current;
+    ui.horizontal_wrapped(|ui| {
+        for (policy, name) in [
+            (Policy::Block, "Block"),
+            (Policy::Refuse, "Refuse and say so"),
+            (Policy::Allow, "Allow"),
+        ] {
+            wiz_ui::radio_value(ui, &mut chosen, Some(policy), name);
+        }
+    });
+    chosen.filter(|_| chosen != current)
+}
+
+fn remote_warning(what: &str) -> String {
+    format!("You are using this computer from another one. {what} can cut that connection.")
+}
+
+/// Whether someone may be connected because of this rule. The remote terminal
+/// can be on any port or named by a program, so this does not guess which.
+fn lets_in(rule: &Rule) -> bool {
+    matches!(rule.0.first().map(String::as_str), Some("allow" | "limit"))
+        && rule.0.get(1).is_none_or(|word| word != "out")
 }
 
 fn log_level(level: &str) -> &'static str {
@@ -373,6 +415,37 @@ mod tests {
         assert_eq!(port("53", true), Some("53/udp".into()));
         for bad in ["", "0", "65536", "22; rm", "-1"] {
             assert_eq!(port(bad, false), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn someone_connected_from_elsewhere_is_asked_first() {
+        let ctx = eframe::egui::Context::default();
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            for step in [
+                Step::Turn(true),
+                Step::Incoming(Policy::Block),
+                Step::Incoming(Policy::Refuse),
+            ] {
+                let mut page = Firewall::default();
+                page.step(ui, step, true);
+                assert_eq!(page.warned, Some(step));
+                assert!(!page.change.busy(), "nothing runs yet");
+            }
+        });
+        assert_eq!(Step::Turn(false).cuts(), None);
+        assert_eq!(Step::Incoming(Policy::Allow).cuts(), None);
+        let rule = |text: &str| Rule(text.split(' ').map(str::to_owned).collect());
+        for open in ["allow 22/tcp", "limit OpenSSH", "allow from 10.0.0.1"] {
+            assert!(lets_in(&rule(open)), "{open}");
+        }
+        for shut in [
+            "deny 22/tcp",
+            "reject 9/udp",
+            "route allow in on eth0",
+            "allow out 53",
+        ] {
+            assert!(!lets_in(&rule(shut)), "{shut}");
         }
     }
 

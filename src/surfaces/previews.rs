@@ -48,6 +48,11 @@ impl Previews {
         &self.key
     }
 
+    /// The middle of the taskbar button these windows belong to.
+    pub fn center_x(&self) -> f32 {
+        self.center_x
+    }
+
     pub fn live_count(&self) -> usize {
         self.thumbnails.len()
     }

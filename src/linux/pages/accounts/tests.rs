@@ -104,3 +104,25 @@ fn a_picture_is_cut_square_and_made_small() {
     std::fs::remove_file(from).unwrap();
     std::fs::remove_file(to).unwrap();
 }
+
+#[test]
+fn only_an_ordinary_file_is_read_as_a_picture() {
+    let folder = std::env::temp_dir().join(format!("account-picture-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = |name: &str| folder.join(name).to_str().unwrap().to_owned();
+    image::RgbaImage::new(4, 4).save(path("face.png")).unwrap();
+    // The same picture, and more after it than a picture has.
+    std::fs::copy(path("face.png"), path("large.png")).unwrap();
+    let large = OpenOptions::new().write(true).open(path("large.png"));
+    large.unwrap().set_len(LARGEST_PICTURE + 1).unwrap();
+    control::run("mkfifo", &[&path("pipe")], Duration::from_secs(5)).unwrap();
+
+    let (sender, answer) = std::sync::mpsc::channel();
+    let paths = ["face.png", "large.png", "pipe"].map(path);
+    std::thread::spawn(move || {
+        let _ = sender.send(paths.map(|path| shown(&path).is_some()));
+    });
+    let answer = answer.recv_timeout(Duration::from_secs(5));
+    let _ = std::fs::remove_dir_all(&folder);
+    assert_eq!(answer, Ok([true, false, false]));
+}

@@ -1,6 +1,5 @@
 //! Icons that apps name in tray items and notifications.
-use eframe::egui::{Color32, ColorImage};
-use resvg::{tiny_skia, usvg};
+use eframe::egui::ColorImage;
 use shellwiz::catalog::icon_theme;
 use std::{fs::File, io::Read, path::Path};
 
@@ -92,25 +91,8 @@ pub fn scaled(mut picture: image::RgbaImage) -> ColorImage {
 }
 
 fn svg(bytes: &[u8]) -> Option<ColorImage> {
-    let tree = usvg::Tree::from_data(bytes, &usvg::Options::default()).ok()?;
-    let size = tree.size();
-    let scale = EDGE as f32 / size.width().max(size.height());
-    let width = ((size.width() * scale).round() as u32).clamp(1, EDGE);
-    let height = ((size.height() * scale).round() as u32).clamp(1, EDGE);
-    let mut pixels = tiny_skia::Pixmap::new(width, height)?;
-    resvg::render(
-        &tree,
-        tiny_skia::Transform::from_scale(scale, scale),
-        &mut pixels.as_mut(),
-    );
-    Some(ColorImage::new(
-        [width as usize, height as usize],
-        pixels
-            .pixels()
-            .iter()
-            .map(|p| Color32::from_rgba_premultiplied(p.red(), p.green(), p.blue(), p.alpha()))
-            .collect(),
-    ))
+    let (pixels, size) = icon_theme::draw(bytes, EDGE)?;
+    Some(ColorImage::from_rgba_premultiplied(size, &pixels))
 }
 
 #[cfg(test)]

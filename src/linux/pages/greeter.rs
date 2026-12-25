@@ -26,6 +26,8 @@ const LARGEST_FILE: usize = 60_000;
 const LARGEST_PICTURE: u64 = 50_000_000;
 const LAYOUTS: &str = "/usr/share/onboard/layouts";
 const COPIES: &str = "/usr/local/share/backgrounds";
+/// Time for the person to type an administrator password.
+const ADMIN_LIMIT: Duration = Duration::from_secs(600);
 
 /// Values by their key in the files. No key is in both files.
 pub type Values = BTreeMap<&'static str, String>;
@@ -71,7 +73,8 @@ const PICTURE_KEYS: [&str; 3] = ["background", "logo", "other-monitors-logo"];
 
 /// Runs as administrator. Arguments: the root (empty on a real system), then
 /// for each file whether to write it, what it held and what it shall hold,
-/// then pairs of a picture and the name of its copy.
+/// then for each picture its size and the name of its copy. The pictures
+/// themselves arrive as input: a path could lead somewhere else by now.
 const SCRIPT: &str = r#"
 set -eu
 umask 022
@@ -87,12 +90,20 @@ if ! same "$greeter" "$greeter_old" || ! same "$seat" "$seat_old"; then
     echo "Something else changed these settings just now. Nothing was saved." >&2
     exit 3
 fi
-first= second=
-trap 'rm -f -- "$first" "$second"' EXIT
+first= second= copy=
+trap 'rm -f -- "$first" "$second" "$copy"' EXIT
+pictures=$root/usr/local/share/backgrounds
 while [ $# -ge 2 ]; do
     case $2 in ''|.*|*/*) exit 4 ;; esac
-    mkdir -p -- "$root/usr/local/share/backgrounds"
-    install -m 644 -- "$1" "$root/usr/local/share/backgrounds/$2"
+    mkdir -p -- "$pictures"
+    copy=$(mktemp "$pictures/.copy.XXXXXX")
+    dd bs=1M count="$1" iflag=fullblock,count_bytes status=none >"$copy"
+    if [ "$(wc -c <"$copy")" -ne "$1" ]; then
+        echo "The picture did not arrive whole. Nothing was saved." >&2
+        exit 5
+    fi
+    chmod 644 "$copy"
+    mv -f -- "$copy" "$pictures/$2"
     shift 2
 done
 mkdir -p -- "$folder"
@@ -526,8 +537,11 @@ pub fn shown_name(path: &str) -> String {
     }
 }
 
+/// What a picture held when it was checked, and the name of its copy.
+type Checked = (Vec<u8>, String);
+
 /// The path to store for a picture, and the copy that has to be made.
-fn picture(path: &Path) -> Result<(String, Option<(String, String)>), String> {
+fn picture(path: &Path) -> Result<(String, Option<Checked>), String> {
     let unusable = || "That file cannot be used as a picture. Nothing was saved.".to_owned();
     let real = fs::canonicalize(path).map_err(|_| unusable())?;
     let data = fs::metadata(&real).map_err(|_| unusable())?;
@@ -564,15 +578,15 @@ fn picture(path: &Path) -> Result<(String, Option<(String, String)>), String> {
     let mut mark = DefaultHasher::new();
     bytes.hash(&mut mark);
     let name = format!("{stem}-{:08x}.{kind}", mark.finish() as u32);
-    Ok((format!("{COPIES}/{name}"), Some((written(&real)?, name))))
+    Ok((format!("{COPIES}/{name}"), Some((bytes, name))))
 }
 
-/// Stores the changes. `run` gets the arguments for `/bin/sh`.
+/// Stores the changes. `run` gets the arguments and the input for `/bin/sh`.
 fn save_with(
     root: &Path,
     status: &Status,
     changes: &Values,
-    run: impl FnOnce(&[&str]) -> Result<String, String>,
+    run: impl FnOnce(&[&str], &[u8]) -> Result<String, String>,
 ) -> Result<(), String> {
     let mut changes = changes.clone();
     changes.retain(|key, value| status.values.get(key) != Some(value));
@@ -611,10 +625,16 @@ fn save_with(
         &old.seat,
         &new.seat,
     ];
-    for (from, name) in &copies {
-        arguments.extend([from.as_str(), name.as_str()]);
+    let sizes: Vec<_> = copies.iter().map(|(b, _)| b.len().to_string()).collect();
+    for (size, (_, name)) in sizes.iter().zip(&copies) {
+        arguments.extend([size.as_str(), name.as_str()]);
     }
-    run(&arguments)?;
+    let pictures: Vec<_> = copies
+        .iter()
+        .flat_map(|(bytes, _)| bytes)
+        .copied()
+        .collect();
+    run(&arguments, &pictures)?;
     let now = files(root)?;
     if now.greeter != new.greeter || now.seat != new.seat {
         return Err("The settings were not stored as chosen. Look them over once more.".into());
@@ -624,8 +644,9 @@ fn save_with(
 
 pub fn save(root: &Path, changes: &Values) -> Result<(), String> {
     let status = read(root)?.ok_or("Another program shows the sign-in screen now.")?;
-    save_with(root, &status, changes, |arguments| {
-        control::run_as_admin("/bin/sh", arguments)
+    save_with(root, &status, changes, |arguments, pictures| {
+        let arguments: Vec<_> = ["/bin/sh"].iter().chain(arguments).copied().collect();
+        control::run_with("pkexec", &arguments, Some(pictures), ADMIN_LIMIT)
     })
 }
 

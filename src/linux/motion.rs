@@ -1,11 +1,18 @@
 //! The desktop's own choice about animations.
 use super::super::control;
 use crate::wm::x11;
+use eframe::egui::Rect;
 use std::sync::{
     Once, OnceLock,
     atomic::{AtomicBool, Ordering},
 };
-use x11rb::protocol::xproto::ConnectionExt;
+use x11rb::{
+    connection::Connection,
+    protocol::{
+        shape::{self, ConnectionExt as _},
+        xproto::{ClipOrdering, ConnectionExt, Rectangle},
+    },
+};
 
 static ALLOWED: AtomicBool = AtomicBool::new(true);
 const KEY: &str = "enable-animations";
@@ -77,4 +84,41 @@ pub fn blends() -> bool {
         };
         owner().is_some_and(|owner| owner != 0)
     })
+}
+
+/// Shows `area`, in pixels of the window, without letting it take clicks.
+/// `None` shows only what takes clicks again.
+pub fn also_show(window: isize, area: Option<Rect>) {
+    let Some(server) = x11::server() else { return };
+    let (connection, window) = (&server.connection, window as u32);
+    let _ = match area {
+        Some(area) => {
+            let (left, top) = (area.left().floor(), area.top().floor());
+            let visible = Rectangle {
+                x: left as i16,
+                y: top as i16,
+                width: (area.right().ceil() - left).max(0.) as u16,
+                height: (area.bottom().ceil() - top).max(0.) as u16,
+            };
+            connection.shape_rectangles(
+                shape::SO::UNION,
+                shape::SK::BOUNDING,
+                ClipOrdering::UNSORTED,
+                window,
+                0,
+                0,
+                &[visible],
+            )
+        }
+        None => connection.shape_combine(
+            shape::SO::SET,
+            shape::SK::BOUNDING,
+            shape::SK::INPUT,
+            window,
+            0,
+            0,
+            window,
+        ),
+    };
+    let _ = connection.flush();
 }

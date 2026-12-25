@@ -1,6 +1,9 @@
 //! Which panel is open, where it is and when it closes.
 use super::*;
 
+#[path = "panel_motion.rs"]
+pub(super) mod panel_motion;
+
 impl App {
     pub(super) fn panel_layout(&self, mut bounds: Rect) -> (Rect, Rect) {
         if self.mode == Mode::Preview {

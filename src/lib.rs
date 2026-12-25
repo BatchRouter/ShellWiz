@@ -48,12 +48,15 @@ pub const OS: &str = if cfg!(windows) { "Windows" } else { "Linux" };
 
 pub fn log(message: &str) {
     use std::io::Write;
-    let path = std::env::temp_dir().join("ShellWiz-prototype.log");
-    if let Ok(mut f) = std::fs::OpenOptions::new()
+    #[cfg(target_os = "linux")]
+    let file = native::log_file();
+    #[cfg(not(target_os = "linux"))]
+    let file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(path)
-    {
+        .open(std::env::temp_dir().join("ShellWiz-prototype.log"))
+        .ok();
+    if let Some(mut f) = file {
         let time = native::local_time();
         let line = format!(
             "{:02}:{:02}:{:02}  [{}] {}\n",
@@ -92,5 +95,26 @@ pub fn desktop_icon() -> eframe::egui::IconData {
         rgba: logo_pixels::pixels(),
         width: 64,
         height: 64,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_lock_file_has_the_revisions_that_were_asked_for() {
+        let lock = include_str!("../Cargo.lock");
+        let pins: Vec<_> = lock
+            .lines()
+            .filter_map(|line| {
+                line.split_once("?rev=")?
+                    .1
+                    .trim_end_matches('"')
+                    .split_once('#')
+            })
+            .collect();
+        assert!(!pins.is_empty());
+        for (asked, taken) in pins {
+            assert_eq!(asked, taken);
+        }
     }
 }
