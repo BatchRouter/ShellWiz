@@ -45,6 +45,8 @@ pub struct Drag {
 enum Own {
     Shortcut((u64, i32)),
     Close,
+    /// The menu of the window in use.
+    Menu,
     /// Another session, by its number.
     Terminal(i32),
     Step(Step),
@@ -117,6 +119,8 @@ impl State {
                     Own::Step(step)
                 } else if held.alt && key == keysyms::KEY_F4 {
                     Own::Close
+                } else if held.alt && plain == Some(keysyms::KEY_space) && state.has_shell() {
+                    Own::Menu
                 } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12)
                     .contains(&key)
                 {
@@ -144,6 +148,13 @@ impl State {
                     && let Some(index) = self.find(window)
                 {
                     self.windows[index].close();
+                }
+            }
+            Some(Own::Menu) => {
+                if let Some(Focus::Window(window)) = &self.focus
+                    && let Some(index) = self.find(window)
+                {
+                    self.tell_menu(index, false);
                 }
             }
             Some(Own::Shortcut(shortcut)) => self.tell_pressed(shortcut),
@@ -359,6 +370,12 @@ impl State {
             Under::Header(window) if left && pressed => {
                 if let Some(index) = self.find(window) {
                     self.windows[index].frame.press();
+                }
+                return;
+            }
+            Under::Header(window) if pressed && event.button() == Some(MouseButton::Right) => {
+                if let Some(index) = self.find(window) {
+                    self.tell_menu(index, false);
                 }
                 return;
             }

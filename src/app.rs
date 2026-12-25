@@ -11,6 +11,8 @@ pub(super) use launch::{launch_files, open_entry};
 mod panels;
 #[cfg(target_os = "linux")]
 mod switch;
+#[cfg(target_os = "linux")]
+mod window_menu;
 pub(crate) type LaunchResult = Result<Option<std::process::Child>, String>;
 
 pub(crate) struct App {
@@ -36,6 +38,8 @@ pub(crate) struct App {
     pub(crate) previews: Option<surfaces::Previews>,
     #[cfg(target_os = "linux")]
     pub(crate) switcher: Option<surfaces::switcher::Switcher>,
+    #[cfg(target_os = "linux")]
+    pub(crate) window_menu: Option<surfaces::window_menu::WindowMenu>,
     pub(crate) app_menu: Option<surfaces::AppMenu>,
     pub(crate) hover: hover::Hover,
     pub(crate) started: Instant,

@@ -63,8 +63,8 @@ pub fn bounds(area: Area) -> Bounds {
 
 /// `None` for an area without any room in it.
 pub fn area([left, top, right, bottom]: Bounds) -> Option<Area> {
-    let size: Size<i32, _> = (right.checked_sub(left)?, bottom.checked_sub(top)?).into();
-    (size.w > 0 && size.h > 0).then(|| Area::new((left, top).into(), size))
+    let (width, height) = (right.checked_sub(left)?, bottom.checked_sub(top)?);
+    (width > 0 && height > 0).then(|| Area::new((left, top).into(), (width, height).into()))
 }
 
 impl State {
@@ -167,6 +167,17 @@ impl State {
 
     pub fn tell_step(&mut self, step: Step) {
         self.tell_shell(&News::Switch { step });
+    }
+
+    /// Opens the menu of a window, or only the layouts, at the pointer.
+    pub fn tell_menu(&mut self, index: usize, layouts: bool) {
+        let managed = &self.windows[index];
+        if managed.role != Role::App {
+            return;
+        }
+        let at = [self.pointer.x, self.pointer.y].map(|side| side.round() as i32);
+        let id = managed.id;
+        self.tell_shell(&News::Menu { id, at, layouts });
     }
 
     pub fn has_shell(&self) -> bool {
@@ -450,6 +461,7 @@ impl Managed {
             maximized: self.mode == Mode::Maximized,
             fullscreen: self.mode == Mode::Fullscreen,
             on_top: self.on_top,
+            solid: (self.solid * 100.0).round() as u8,
             workspace: self.workspace,
             stuck: self.stuck,
         }

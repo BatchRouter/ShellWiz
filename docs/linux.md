@@ -4,18 +4,19 @@ ShellWiz is one codebase. Start, search, themes, Settings, the calendar and ever
 
 Status: preview. It runs on Linux Mint 22.3 (X11). There is no release yet.
 
-## Two ways to run it
+## Three ways to run it
 
 | Mode | How to start | What you get |
 | --- | --- | --- |
 | Taskbar on your current desktop | Run `shellwiz` | The taskbar, Start and Settings on an X11 desktop. On Cinnamon it takes the place of the bottom panel and the Super key |
 | ShellWiz session | Choose **ShellWiz** on the login screen | The whole desktop: wallpaper, taskbar, Start, tray, notifications and FileWiz |
+| ShellWiz session with its own window manager | Choose **ShellWiz (Wayland)** on the login screen, when the package has `wiz-windows` | The same desktop, where other apps get our header too. It is a preview that has only run in tests |
 
 On Cinnamon the panel and its menu key come back when you exit, also after a crash. The desktop layer shows your wallpaper, icons and widgets. Turn it off under **Settings → Desktop**, and the desktop from before returns. Other desktops keep their panel, so move it away from the bottom edge first.
 
 Your usual desktop stays on the login screen, so you can always go back to it.
 
-The session uses parts of the Cinnamon project that Mint, Ubuntu and Debian already carry: Muffin for windows, `cinnamon-session` for sign-in and sign-out, its settings services and its lock screen. ShellWiz does not write its own window manager. If the taskbar stops, the session starts it again and open apps keep running.
+The X11 session uses parts of the Cinnamon project that Mint, Ubuntu and Debian already carry: Muffin for windows, `cinnamon-session` for sign-in and sign-out, its settings services and its lock screen. If the taskbar stops, the session starts it again and open apps keep running.
 
 ## Build and install
 

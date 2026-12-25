@@ -554,6 +554,7 @@ impl State {
                 self.show_as(index, if on { Mode::Maximized } else { Mode::Normal });
             }
             Command::Close => self.windows[index].close(),
+            Command::Layouts => self.tell_menu(index, true),
         }
     }
 

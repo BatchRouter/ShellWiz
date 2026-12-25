@@ -1,6 +1,6 @@
 //! The header and the line around a window, drawn with the code of our apps.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use egui::{
     Context, Event, PointerButton, Pos2, RawInput, Rect, TextureHandle, ViewportCommand, vec2,
@@ -32,7 +32,12 @@ pub enum Command {
     Minimize,
     Maximize(bool),
     Close,
+    /// Shows the layouts.
+    Layouts,
 }
+
+/// So long the pointer rests on the maximize button before the layouts show.
+const REST: Duration = Duration::from_millis(450);
 
 pub struct Frame {
     context: Context,
@@ -45,6 +50,8 @@ pub struct Frame {
     /// Where the button went down, while it is held.
     held: Option<Pos2>,
     events: Vec<Event>,
+    /// When the pointer has rested on the maximize button for long enough.
+    rested: Option<Instant>,
     /// When egui wants to draw again, for a button that changes its color.
     again: Option<Instant>,
     start: Instant,
@@ -64,6 +71,7 @@ impl Frame {
             pointer: None,
             held: None,
             events: Vec::new(),
+            rested: None,
             again: None,
             start: Instant::now(),
         }
@@ -90,14 +98,30 @@ impl Frame {
     /// Where the pointer is, counted from the upper left corner of the frame.
     pub fn pointer_at(&mut self, at: Option<Pos2>) {
         if self.pointer != at {
+            let was_over = self.over_maximize();
             self.pointer = at;
+            if !self.over_maximize() {
+                self.rested = None;
+            } else if !was_over {
+                self.rested = Some(Instant::now() + REST);
+            }
             self.events
                 .push(at.map_or(Event::PointerGone, Event::PointerMoved));
         }
     }
 
+    fn over_maximize(&self) -> bool {
+        let (Some(at), Some(shown)) = (self.pointer, &self.shown) else {
+            return false;
+        };
+        let end = (shown.width + 2 * LINE) as f32 - wiz_ui::header::WINDOW_MARGIN;
+        let button = wiz_ui::window::CONTROLS_WIDTH / 3.0;
+        (end - 2.0 * button..end - button).contains(&at.x) && (8.0..HEIGHT - 8.0).contains(&at.y)
+    }
+
     /// The left button went down at the place of the pointer.
     pub fn press(&mut self) {
+        self.rested = None;
         if let Some(at) = self.pointer {
             self.held = Some(at);
             self.button(at, true);
@@ -124,13 +148,19 @@ impl Frame {
 
     /// The moment this header wants to be drawn again.
     pub fn due(&self) -> Option<Instant> {
-        self.again
+        self.again.into_iter().chain(self.rested).min()
     }
 
     /// Draws the header when something about it changed. Returns what its
     /// buttons ask for, and whether the picture is a new one.
     pub fn update(&mut self, look: &Look) -> (Vec<Command>, bool) {
         let now = Instant::now();
+        if self.rested.is_some_and(|rested| rested <= now) {
+            self.rested = None;
+            let (mut commands, new) = self.update(look);
+            commands.push(Command::Layouts);
+            return (commands, new);
+        }
         let same = self.shown.as_ref() == Some(look);
         if same && self.events.is_empty() && self.again.is_none_or(|again| again > now) {
             return (Vec::new(), false);
@@ -269,6 +299,24 @@ mod tests {
         assert_eq!(click(&mut frame(), close - 40.0), [Command::Maximize(true)]);
         assert_eq!(click(&mut frame(), close - 80.0), [Command::Minimize]);
         assert_eq!(click(&mut frame(), 300.0), []);
+    }
+
+    #[test]
+    fn resting_on_the_maximize_button_shows_the_layouts() {
+        let mut frame = frame();
+        let button = 702.0 - wiz_ui::header::WINDOW_MARGIN - 59.0;
+        frame.pointer_at(Some(pos2(button, 26.0)));
+        assert!(!frame.update(&look()).0.contains(&Command::Layouts));
+        std::thread::sleep(REST);
+        frame.pointer_at(Some(pos2(button + 1.0, 26.0)));
+        assert_eq!(frame.update(&look()).0, [Command::Layouts]);
+        assert_eq!(frame.update(&look()).0, [], "only once");
+        // Not for one that passes by, or that is used.
+        frame.pointer_at(Some(pos2(300.0, 26.0)));
+        frame.pointer_at(Some(pos2(button, 26.0)));
+        frame.press();
+        std::thread::sleep(REST);
+        assert_eq!(frame.update(&look()).0, []);
     }
 
     #[test]

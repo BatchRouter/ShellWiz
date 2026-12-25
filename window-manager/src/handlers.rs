@@ -25,7 +25,7 @@ use smithay::{
             },
         },
     },
-    utils::{IsAlive, Serial},
+    utils::{IsAlive, Logical, Point, Serial},
     wayland::{
         buffer::BufferHandler,
         compositor::{
@@ -466,6 +466,19 @@ impl XdgShellHandler for State {
         {
             let window = self.windows[index].window.clone();
             self.start_resize(&window, edges(edge));
+        }
+    }
+
+    /// An app that draws its own title bar was clicked there with the right button.
+    fn show_window_menu(
+        &mut self,
+        toplevel: ToplevelSurface,
+        _: WlSeat,
+        _: Serial,
+        _: Point<i32, Logical>,
+    ) {
+        if let Some(index) = self.of_toplevel(&toplevel) {
+            self.tell_menu(index, false);
         }
     }
 

@@ -561,6 +561,8 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 previews: None,
                 #[cfg(target_os = "linux")]
                 switcher: None,
+                #[cfg(target_os = "linux")]
+                window_menu: None,
                 app_menu: None,
                 hover: Default::default(),
                 tray: Default::default(),

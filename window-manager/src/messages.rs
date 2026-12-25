@@ -40,6 +40,8 @@ pub struct Window {
     pub maximized: bool,
     pub fullscreen: bool,
     pub on_top: bool,
+    /// In percent. Less lets what is behind it shine through.
+    pub solid: u8,
     /// `None` when it is on all workspaces.
     pub workspace: Option<usize>,
     /// The app does not answer any more.
@@ -75,6 +77,13 @@ pub enum News {
     /// The person goes through the open windows with the keyboard.
     Switch {
         step: Step,
+    },
+    /// The menu of a window is wanted at this place of the desktop, or only the
+    /// layouts, for a pointer that rests on the maximize button.
+    Menu {
+        id: u64,
+        at: [i32; 2],
+        layouts: bool,
     },
 }
 

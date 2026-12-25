@@ -175,6 +175,7 @@ mod tests {
 
     fn picture(scale: f32, draw: impl FnMut(&mut egui::Ui)) -> (Vec<u8>, usize) {
         let context = Context::default();
+        wiz_ui::configure_product_local(&context, wiz_ui::Product::ShellWiz);
         context.set_pixels_per_point(scale);
         let mut raster = Raster::default();
         let size = vec2(40.0, 20.0);

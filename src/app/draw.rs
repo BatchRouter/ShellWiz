@@ -264,6 +264,7 @@ impl App {
         #[cfg(target_os = "linux")]
         if self.mode == Mode::Current {
             self.switch_windows(&ctx);
+            self.show_window_menu(&ctx);
         }
         if self.mode == Mode::Current && native::win_start_requested() {
             self.action(Action::Toggle, &ctx);

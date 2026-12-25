@@ -32,11 +32,22 @@ const FIRST: Duration = Duration::from_secs(3);
 #[derive(Default)]
 struct Latest {
     desk: Desk,
+    /// The menu of a window that was asked for last.
+    menu: Option<Menu>,
     /// The last picture that was asked for.
     picture: Option<Option<PathBuf>>,
     /// Goes up with every message.
     count: u64,
     ended: bool,
+}
+
+/// Where the menu of a window belongs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Menu {
+    pub id: isize,
+    pub at: [i32; 2],
+    /// Only the layouts.
+    pub layouts: bool,
 }
 
 pub struct Ours {
@@ -123,6 +134,11 @@ impl Ours {
                         .push_back(step);
                     crate::native::wake();
                 }
+                Ok(News::Menu { id, at, layouts }) => {
+                    let id = id as isize;
+                    self.news().menu = Some(Menu { id, at, layouts });
+                    crate::native::wake();
+                }
                 Ok(News::Super) => PRESSED.get().into_iter().for_each(|hear| hear(None)),
                 Ok(News::Desk(desk)) => {
                     let mut news = self.news();
@@ -194,6 +210,41 @@ impl Ours {
             .iter()
             .find(|window| window.id as isize == id);
         found.cloned().ok_or_else(|| GONE.into())
+    }
+
+    pub fn next_menu(&self) -> Option<Menu> {
+        self.news().menu.take()
+    }
+
+    /// What the menu of a window shows. `None` once the window is closed.
+    pub fn menu_state(&self, id: isize) -> Option<crate::surfaces::window_menu::State> {
+        let window = self.window(id).ok()?;
+        let (_, workspaces) = self.workspaces();
+        Some(crate::surfaces::window_menu::State {
+            maximized: window.maximized,
+            on_top: window.on_top,
+            solid: window.solid,
+            workspace: window.workspace,
+            workspaces,
+        })
+    }
+
+    /// The free part of the screen that a window is on.
+    pub fn area_of(&self, id: isize) -> Option<Bounds> {
+        let area = self.window(id).ok()?.area;
+        let news = self.news();
+        let screens: Vec<Bounds> = news.desk.screens.iter().map(|screen| screen.free).collect();
+        super::nearest(&screens, area)
+    }
+
+    pub fn keep_on_top(&self, id: isize, on: bool) -> Result<(), String> {
+        let id = self.window(id)?.id;
+        self.ask(&Ask::OnTop { id, on })
+    }
+
+    pub fn make_solid(&self, id: isize, percent: u8) -> Result<(), String> {
+        let id = self.window(id)?.id;
+        self.ask(&Ask::SeeThrough { id, percent })
     }
 
     /// The process of a window, or 0.
@@ -276,11 +327,9 @@ impl WindowManager for Ours {
             snap::Command::Restore => return self.ask(&Ask::Restore { id }),
             _ => {}
         }
-        let news = self.news();
-        let screens: Vec<Bounds> = news.desk.screens.iter().map(|screen| screen.free).collect();
-        drop(news);
-        let screen =
-            super::nearest(&screens, state.area).ok_or("No display found for the app window.")?;
+        let screen = self
+            .area_of(id as isize)
+            .ok_or("No display found for the app window.")?;
         let area = layouts::zone(command, screen).ok_or("Choose a snap layout.")?;
         self.ask(&Ask::Place { id, area })
     }
