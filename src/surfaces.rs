@@ -27,8 +27,10 @@ pub(crate) use window_picker::WindowPicker;
 mod previews;
 pub(crate) use previews::Previews;
 mod app_menu;
+mod badges;
 #[cfg(target_os = "linux")]
 pub(crate) mod drop_files;
+pub(crate) mod meters;
 #[cfg(target_os = "linux")]
 pub(crate) mod switcher;
 #[cfg(target_os = "linux")]
@@ -82,6 +84,9 @@ pub struct Surfaces {
     hider: crate::bar_hide::Hider,
     /// What the launcher needs for all it shows. It stays between openings.
     pub launcher_height: f32,
+    /// The tray icons that are on the bar.
+    pub(crate) shelf: crate::tray_apps::Shelf,
+    meters: meters::Meters,
 }
 
 impl Default for Surfaces {
@@ -98,6 +103,8 @@ impl Default for Surfaces {
             work: Default::default(),
             hider: Default::default(),
             launcher_height: 420.0,
+            shelf: Default::default(),
+            meters: Default::default(),
         }
     }
 }
@@ -107,6 +114,8 @@ impl Surfaces {
         *self = Self {
             launcher_height: self.launcher_height,
             hider: std::mem::take(&mut self.hider),
+            shelf: std::mem::take(&mut self.shelf),
+            meters: std::mem::take(&mut self.meters),
             ..Self::default()
         };
     }

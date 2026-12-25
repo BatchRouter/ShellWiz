@@ -21,6 +21,8 @@ pub struct Player {
     pub id: String,
     /// The name of the app, for a player that names no title.
     pub app: String,
+    /// Its desktop file, without the ending. Empty if it names none.
+    pub desktop: String,
     pub title: String,
     pub artist: String,
     /// Where the cover is, as the player says it.
@@ -99,7 +101,23 @@ impl Players {
         }
     }
 
-    fn press(&self, id: &str, command: Command) {
+    /// The player of the app with these desktop files, if it has one.
+    pub(crate) fn of_app(&self, ids: &[&str]) -> Option<Player> {
+        let ours = |player: &&Player| {
+            ids.iter()
+                .any(|id| id.strip_suffix(".desktop") == Some(player.desktop.as_str()))
+        };
+        let shared = lock(&self.shared);
+        let mut named = shared.players.iter().filter(|p| !p.desktop.is_empty());
+        named.find(ours).cloned()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_players(&self, players: Vec<Player>) {
+        lock(&self.shared).players = players;
+    }
+
+    pub(crate) fn press(&self, id: &str, command: Command) {
         let mut shared = lock(&self.shared);
         shared.notice = None;
         if command == Command::Toggle
@@ -178,6 +196,19 @@ mod tests {
         order(&mut players);
         let ids: Vec<_> = players.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["c", "a", "b"]);
+    }
+
+    #[test]
+    fn a_player_is_found_by_the_desktop_file_of_its_app() {
+        let players = Players::default();
+        let tune = Player {
+            desktop: "org.tune".into(),
+            ..player("a", true)
+        };
+        players.set_players(vec![player("b", false), tune]);
+        let found = players.of_app(&["mail.desktop", "org.tune.desktop"]);
+        assert_eq!(found.map(|player| player.id), Some("a".into()));
+        assert_eq!(players.of_app(&["tune.desktop"]), None);
     }
 
     #[test]

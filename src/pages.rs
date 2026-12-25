@@ -13,11 +13,19 @@ mod apps;
 mod backup;
 #[cfg(target_os = "linux")]
 mod bluetooth;
+#[cfg(target_os = "linux")]
+mod changes;
+#[cfg(target_os = "linux")]
+mod color;
 mod date;
 mod desktop;
 #[cfg(target_os = "linux")]
 mod disks;
 mod display;
+#[cfg(target_os = "linux")]
+mod docks;
+#[cfg(target_os = "linux")]
+mod file_kinds;
 #[cfg(target_os = "linux")]
 mod firewall;
 #[cfg(target_os = "linux")]
@@ -26,6 +34,8 @@ mod fonts;
 mod gestures;
 #[cfg(target_os = "linux")]
 mod greeter;
+#[cfg(target_os = "linux")]
+mod hardware;
 mod home;
 mod icons;
 mod keyboard;
@@ -49,6 +59,8 @@ mod shell;
 mod shortcuts;
 mod sound;
 mod storage;
+#[cfg(target_os = "linux")]
+mod tablet;
 mod taskbar;
 mod themes;
 #[cfg(target_os = "linux")]
@@ -83,7 +95,7 @@ use eframe::egui::Ui;
 use std::{
     any::{Any, TypeId},
     collections::HashMap,
-    sync::OnceLock,
+    sync::{Mutex, OnceLock},
 };
 use wiz_ui::settings::SettingsPage;
 
@@ -129,29 +141,58 @@ pub fn choices() -> &'static [Choice] {
     FOUND.get_or_init(find)
 }
 
-/// The sidebar. Its search also knows the options, once they were found.
-pub fn groups() -> &'static [(&'static str, &'static [SettingsPage<'static>])] {
-    static WITH_OPTIONS: OnceLock<&[(&str, &[SettingsPage<'static>])]> = OnceLock::new();
-    let choices = choices();
-    if choices.is_empty() {
-        return GROUPS;
+/// Pages for a device or service that this computer may not have.
+const SOMETIMES: &[&str] = &["color", "tablet", "thunderbolt"];
+
+/// Whether what a page is about is here.
+pub fn present(id: &str) -> bool {
+    match id {
+        #[cfg(target_os = "linux")]
+        "color" => color::present(),
+        #[cfg(target_os = "linux")]
+        "tablet" => tablet::present(),
+        #[cfg(target_os = "linux")]
+        "thunderbolt" => docks::present(),
+        _ => true,
     }
-    WITH_OPTIONS.get_or_init(|| {
-        let known = |page: &SettingsPage<'static>| {
-            let own = choices.iter().filter(|choice| choice.page.id == page.id);
-            let options = own.flat_map(|choice| [choice.place.title, choice.place.card]);
-            let keywords: Vec<_> = page.keywords.iter().copied().chain(options).collect();
-            SettingsPage {
-                keywords: keywords.leak(),
-                ..*page
-            }
-        };
-        let groups = GROUPS.iter().map(|(name, pages)| {
-            let pages: Vec<_> = pages.iter().map(known).collect();
-            (*name, &*pages.leak())
-        });
-        groups.collect::<Vec<_>>().leak()
-    })
+}
+
+type Groups = &'static [(&'static str, &'static [SettingsPage<'static>])];
+
+/// The sidebar. Its search also knows the options, once they were found.
+pub fn groups() -> Groups {
+    // Each list is made once, because the sidebar borrows it for good.
+    static MADE: Mutex<Vec<((usize, bool), Groups)>> = Mutex::new(Vec::new());
+    let here = SOMETIMES
+        .iter()
+        .enumerate()
+        .fold(0, |here, (bit, id)| here | usize::from(present(id)) << bit);
+    let choices = choices();
+    let key = (here, !choices.is_empty());
+    let mut made = MADE.lock().unwrap_or_else(|held| held.into_inner());
+    if let Some((_, groups)) = made.iter().find(|(other, _)| *other == key) {
+        return groups;
+    }
+    let shown = |page: &SettingsPage<'static>| {
+        let bit = SOMETIMES.iter().position(|id| *id == page.id);
+        bit.is_none_or(|bit| here >> bit & 1 == 1)
+    };
+    let known = |page: &SettingsPage<'static>| {
+        let own = choices.iter().filter(|choice| choice.page.id == page.id);
+        let options = own.flat_map(|choice| [choice.place.title, choice.place.card]);
+        let keywords: Vec<_> = page.keywords.iter().copied().chain(options).collect();
+        SettingsPage {
+            keywords: keywords.leak(),
+            ..*page
+        }
+    };
+    let groups = GROUPS.iter().map(|(name, pages)| {
+        let pages: Vec<_> = pages.iter().filter(|page| shown(page)).map(known).collect();
+        (*name, &*pages.leak())
+    });
+    let groups: Groups = groups.collect::<Vec<_>>().leak();
+    made.push((key, groups));
+    groups
 }
 
 /// The option on a page that a search most likely means. None when it is the
@@ -323,6 +364,12 @@ pages! {
         keyboard,
         #[cfg(target_os = "linux")]
         printers,
+        #[cfg(target_os = "linux")]
+        color,
+        #[cfg(target_os = "linux")]
+        tablet,
+        #[cfg(target_os = "linux")]
+        docks,
     ],
     "Appearance": [
         themes,
@@ -335,6 +382,8 @@ pages! {
     "Apps": [
         #[cfg(target_os = "linux")]
         apps,
+        #[cfg(target_os = "linux")]
+        file_kinds,
         #[cfg(target_os = "linux")]
         notifications,
         #[cfg(target_os = "linux")]
@@ -363,7 +412,11 @@ pages! {
         #[cfg(target_os = "linux")]
         disks,
         #[cfg(target_os = "linux")]
+        hardware,
+        #[cfg(target_os = "linux")]
         backup,
+        #[cfg(target_os = "linux")]
+        changes,
         shell,
         more_tools,
         about,

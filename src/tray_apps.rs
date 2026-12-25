@@ -8,6 +8,11 @@ mod menu;
 #[cfg_attr(target_os = "linux", path = "linux/tray_items.rs")]
 mod uia;
 
+mod drag;
+mod order;
+mod shelf;
+pub(crate) use shelf::{Around, Shelf};
+
 use std::sync::{
     Arc,
     mpsc::{self, Receiver, TryRecvError},
@@ -27,6 +32,9 @@ use crate::{
 const REFRESH: Duration = Duration::from_secs(5);
 
 struct Tile {
+    /// What its place on the bar or in the panel is remembered by.
+    id: String,
+    art: Option<Arc<egui::ColorImage>>,
     target: Option<uia::Key>,
     name: String,
     image: Option<NativeIcon>,
@@ -121,8 +129,33 @@ fn receive(slot: &mut Option<Receiver<Reply>>) -> Option<Reply> {
     Some(reply)
 }
 
+fn tiles_of(entries: Vec<(uia::Item, art::Artwork)>) -> Vec<Tile> {
+    entries
+        .into_iter()
+        .map(|(item, icon)| {
+            #[cfg(target_os = "linux")]
+            let id = item.id.clone();
+            #[cfg(not(target_os = "linux"))]
+            let id = String::new();
+            let art = icon.image.map(Arc::new);
+            Tile {
+                id: if id.is_empty() { item.name.clone() } else { id },
+                target: Some(item.key),
+                name: item.name,
+                sunset_id: icon.sunset_id,
+                image: art.clone().map(NativeIcon::new),
+                art,
+                enabled: item.enabled,
+            }
+        })
+        .collect()
+}
+
 impl Flyout {
-    fn poll(&mut self) -> Option<Action> {
+    fn poll(&mut self, shelf: &mut Shelf) -> Option<Action> {
+        #[cfg(target_os = "linux")]
+        self.menus.extend(shelf.menu.take());
+        self.error = shelf.error.take().or(self.error.take());
         for reply in [receive(&mut self.scan), receive(&mut self.activation)]
             .into_iter()
             .flatten()
@@ -130,16 +163,8 @@ impl Flyout {
             match reply {
                 Reply::Icons(Ok(entries)) => {
                     self.last_scan = Some(Instant::now());
-                    self.items = entries
-                        .into_iter()
-                        .map(|(item, icon)| Tile {
-                            target: Some(item.key),
-                            name: item.name,
-                            sunset_id: icon.sunset_id,
-                            image: icon.image.map(|image| NativeIcon::new(Arc::new(image))),
-                            enabled: item.enabled,
-                        })
-                        .collect();
+                    self.items = tiles_of(entries);
+                    shelf.learn(&self.items);
                 }
                 Reply::Icons(Err(message)) => {
                     self.last_scan = Some(Instant::now());
@@ -155,6 +180,8 @@ impl Flyout {
         None
     }
 
+    /// The panel on its own, without a bar to drag icons to.
+    #[cfg(test)]
     pub fn show(
         &mut self,
         ui: &mut Ui,
@@ -162,8 +189,19 @@ impl Flyout {
         capture: bool,
         sunset: bool,
     ) -> Option<Action> {
+        self.show_beside(ui, shared, capture, sunset, &mut Shelf::default())
+    }
+
+    pub(crate) fn show_beside(
+        &mut self,
+        ui: &mut Ui,
+        shared: bool,
+        capture: bool,
+        sunset: bool,
+        shelf: &mut Shelf,
+    ) -> Option<Action> {
         let shared = shared || capture;
-        if let Some(action) = self.poll() {
+        if let Some(action) = self.poll(shelf) {
             return Some(action);
         }
         let bounds = ui.max_rect();
@@ -197,7 +235,7 @@ impl Flyout {
                 self.services.show(&mut content);
             }
         } else {
-            self.apps(&mut content, shared, capture, sunset);
+            self.apps(&mut content, shared, capture, sunset, shelf);
         }
         let left = Rect::from_min_size(pos2(x, footer + 10.), vec2(166., 34.));
         if desktop::control(ui, left, "Desktop shortcuts", Icon::Application, false) {
@@ -211,7 +249,7 @@ impl Flyout {
         None
     }
 
-    fn apps(&mut self, ui: &mut Ui, shared: bool, capture: bool, sunset: bool) {
+    fn apps(&mut self, ui: &mut Ui, shared: bool, capture: bool, sunset: bool, shelf: &mut Shelf) {
         if capture && self.items.is_empty() {
             self.items = sample_icons();
         }
@@ -287,42 +325,91 @@ impl Flyout {
         }
         ui.colored_label(
             p.muted,
-            "Click an app to open it. Right-click for its menu.",
+            if cfg!(target_os = "linux") {
+                "Click to open, right-click for the menu, drag to move."
+            } else {
+                "Click an app to open it. Right-click for its menu."
+            },
         );
         ui.add_space(3.);
-        let interactive = self.activation.is_none();
-        let mut requested = None;
-        egui::ScrollArea::vertical()
-            .id_salt("tray-app-list")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                let columns = if ui.available_width() >= 302. { 2 } else { 1 };
-                let gap = 6.;
-                let w =
-                    ((ui.available_width() - gap * (columns - 1) as f32) / columns as f32).floor();
-                ui.spacing_mut().item_spacing.y = gap;
-                for row in self.items.chunks(columns) {
-                    let (strip, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 37.), Sense::hover());
-                    for (i, tile) in row.iter().enumerate() {
-                        let rect = Rect::from_min_size(
-                            strip.min + vec2(i as f32 * (w + gap), 0.),
-                            vec2(w, strip.height()),
-                        );
-                        if let Some(context) = tile.show(ui, rect, interactive, sunset)
-                            && let Some(target) = tile.target.clone()
-                        {
-                            requested = Some((target, context));
-                        }
-                    }
-                }
-            });
+        let requested = self.list(ui, sunset, shelf);
         if let Some((key, context)) = requested
             && !ui.ctx().will_discard()
         {
             self.error = None;
             self.activation = Some(run(ui, move || activate(key, context)));
         }
+    }
+
+    /// The icons behind the arrow, with a gap where the one in the hand would
+    /// go. Returns the icon that was clicked.
+    fn list(&mut self, ui: &mut Ui, sunset: bool, shelf: &mut Shelf) -> Option<(uia::Key, bool)> {
+        let interactive = self.activation.is_none();
+        let (_, hidden) = shelf.arrange(&self.items);
+        let lifted = shelf.lifted_id().map(str::to_owned);
+        let mut cells: Vec<Option<usize>> = hidden
+            .into_iter()
+            .filter(|&at| Some(self.items[at].id.as_str()) != lifted.as_deref())
+            .map(Some)
+            .collect();
+        let others = cells.len();
+        if let Some(drag::Goal::Hidden(at)) = shelf.goal() {
+            cells.insert(at.min(others), None);
+        }
+        let mut requested = None;
+        let mut press = None;
+        let mut grid = None;
+        egui::ScrollArea::vertical()
+            .id_salt("tray-app-list")
+            .auto_shrink([false, false])
+            // A drag moves an icon and not the list.
+            .scroll_source(egui::scroll_area::ScrollSource {
+                drag: !cfg!(target_os = "linux"),
+                ..Default::default()
+            })
+            .show(ui, |ui| {
+                let columns = if ui.available_width() >= 302. { 2 } else { 1 };
+                let gap = 6.;
+                let width =
+                    ((ui.available_width() - gap * (columns - 1) as f32) / columns as f32).floor();
+                let pitch = vec2(width + gap, 37. + gap);
+                let lines = cells.len().div_ceil(columns);
+                let height = (lines as f32 * pitch.y - gap).max(0.);
+                let size = vec2(ui.available_width(), height);
+                let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+                grid = Some(drag::Grid {
+                    zone: ui.clip_rect(),
+                    first: area.min,
+                    pitch,
+                    columns,
+                    others,
+                });
+                for (cell, at) in cells.iter().enumerate() {
+                    let Some(tile) = at.map(|at| &self.items[at]) else {
+                        continue;
+                    };
+                    let place = vec2((cell % columns) as f32, (cell / columns) as f32) * pitch;
+                    let slide = |axis: &str, goal: f32| {
+                        let id = ("tray tile", axis, &tile.id);
+                        wiz_ui::motion::number(ui.ctx(), id, goal, wiz_ui::motion::Speed::Large)
+                    };
+                    let place = vec2(slide("x", place.x), slide("y", place.y));
+                    let rect = Rect::from_min_size(area.min + place, vec2(width, 37.));
+                    if let Some(context) = tile.show(ui, rect, interactive, sunset, &mut press)
+                        && !shelf.moving()
+                        && let Some(target) = tile.target.clone()
+                    {
+                        requested = Some((target, context));
+                    }
+                }
+            });
+        if let Some((id, origin, middle)) = press
+            && let Some(tile) = self.items.iter().find(|tile| tile.id == id)
+        {
+            shelf.press(tile, origin, middle);
+        }
+        shelf.set_grid(grid);
+        requested
     }
 
     #[cfg(target_os = "linux")]
@@ -364,7 +451,58 @@ impl Flyout {
 }
 
 impl Tile {
-    fn show(&self, ui: &Ui, rect: Rect, interactive: bool, sunset: bool) -> Option<bool> {
+    /// Another one like it, for the bar.
+    fn copy(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            target: self.target.clone(),
+            name: self.name.clone(),
+            image: self.art.clone().map(NativeIcon::new),
+            art: self.art.clone(),
+            sunset_id: self.sunset_id,
+            enabled: self.enabled,
+        }
+    }
+
+    /// The picture of the app, or the first letter of its name.
+    fn paint_icon(&self, painter: &egui::Painter, icon: Rect, sunset: bool) {
+        let painted =
+            sunset && sunset::paint_sunset_app(painter, icon, self.sunset_id, self.image.as_ref());
+        if !painted && let Some(image) = &self.image {
+            image.paint_tray_snapshot(painter, icon);
+        } else if !painted {
+            let letter = self
+                .name
+                .chars()
+                .find(|c| c.is_alphanumeric())
+                .unwrap_or('?');
+            let colors = [
+                Color32::from_rgb(93, 200, 224),
+                Color32::from_rgb(250, 173, 124),
+                Color32::from_rgb(181, 166, 247),
+                Color32::from_rgb(104, 217, 178),
+                Color32::from_rgb(253, 153, 176),
+                Color32::from_rgb(238, 207, 112),
+            ];
+            painter.rect_filled(icon, 7, colors[letter as usize % colors.len()]);
+            painter.text(
+                icon.center(),
+                Align2::CENTER_CENTER,
+                letter.to_uppercase(),
+                fonts::font(painter.ctx(), 13., fonts::HEADING),
+                Color32::from_rgb(25, 27, 36),
+            );
+        }
+    }
+
+    fn show(
+        &self,
+        ui: &Ui,
+        rect: Rect,
+        interactive: bool,
+        sunset: bool,
+        press: &mut Option<(String, egui::Pos2, egui::Pos2)>,
+    ) -> Option<bool> {
         let p = wiz_ui::palette(ui.ctx());
         let enabled = self.enabled && interactive;
         let id = ui.make_persistent_id(("tray-icon", &self.target, &self.name));
@@ -372,12 +510,20 @@ impl Tile {
             rect,
             id,
             if enabled {
-                Sense::click()
+                Sense::click_and_drag()
             } else {
                 Sense::hover()
             },
         );
         res.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, &self.name));
+        if res.is_pointer_button_down_on()
+            && let Some(origin) = ui.input(|input| {
+                let primary = input.pointer.primary_down();
+                input.pointer.press_origin().filter(|_| primary)
+            })
+        {
+            *press = Some((self.id.clone(), origin, rect.left_center() + vec2(20., 0.)));
+        }
         let res = res.on_hover_text(&self.name);
         let painter = ui.painter();
         painter.rect_filled(
@@ -400,29 +546,7 @@ impl Tile {
 
         let name = self.name.trim().lines().next().unwrap_or_default();
         let icon = Rect::from_center_size(rect.left_center() + vec2(20., 0.), vec2(23., 23.));
-        let painted =
-            sunset && sunset::paint_sunset_app(painter, icon, self.sunset_id, self.image.as_ref());
-        if !painted && let Some(image) = &self.image {
-            image.paint_tray_snapshot(painter, icon);
-        } else if !painted {
-            let letter = name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?');
-            let colors = [
-                Color32::from_rgb(93, 200, 224),
-                Color32::from_rgb(250, 173, 124),
-                Color32::from_rgb(181, 166, 247),
-                Color32::from_rgb(104, 217, 178),
-                Color32::from_rgb(253, 153, 176),
-                Color32::from_rgb(238, 207, 112),
-            ];
-            painter.rect_filled(icon, 7, colors[letter as usize % colors.len()]);
-            painter.text(
-                icon.center(),
-                Align2::CENTER_CENTER,
-                letter.to_uppercase(),
-                fonts::font(ui.ctx(), 13., fonts::HEADING),
-                Color32::from_rgb(25, 27, 36),
-            );
-        }
+        self.paint_icon(painter, icon, sunset);
         let mut job = egui::text::LayoutJob::simple_singleline(
             name.into(),
             fonts::font(ui.ctx(), 13., fonts::LABEL),
@@ -467,6 +591,8 @@ fn sample_icons() -> Vec<Tile> {
     ]
     .into_iter()
     .map(|name| Tile {
+        id: name.into(),
+        art: None,
         name: name.into(),
         image: None,
         sunset_id: wiz_icons::identity::app(name),
