@@ -85,9 +85,9 @@ pub struct Banner {
 pub struct Inbox {
     /// Newest first.
     pub notes: Vec<Note>,
-    last_id: u32,
+    pub last_id: u32,
     pub quiet: Quiet,
-    left: VecDeque<String>,
+    pub left: VecDeque<String>,
     /// Groups in the list that show all their notifications.
     pub open: HashSet<(bool, String)>,
     /// The last egui pass that drew the history.
