@@ -3,7 +3,7 @@
 
 use std::{
     ffi::OsString,
-    os::fd::AsFd,
+    os::{fd::AsFd, unix::fs::PermissionsExt},
     process::Stdio,
     time::{Duration, Instant},
 };
@@ -217,11 +217,22 @@ fn open_window(
     Ok(window)
 }
 
+/// The folder in which old apps look for their server. Most systems make it
+/// while they start, but not all.
+fn make_room_for_x11() {
+    let folder = std::path::Path::new("/tmp/.X11-unix");
+    if std::fs::create_dir(folder).is_ok() {
+        // Everybody may add a socket, and nobody can remove one of others.
+        let _ = std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o1777));
+    }
+}
+
 /// Starts the server for old apps, and `program` once it is known whether it runs.
 fn start_x11(
     state: &mut State,
     mut program: Vec<OsString>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    make_room_for_x11();
     let nothing: [(&str, &str); 0] = [];
     let started = XWayland::spawn(
         &state.display,

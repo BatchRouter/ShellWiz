@@ -19,7 +19,10 @@ udevadm trigger --type=devices --action=add
 udevadm settle --timeout=60
 export XDG_RUNTIME_DIR=/run/user/0 LIBSEAT_BACKEND=builtin
 [ -n "$libraries" ] && export LD_LIBRARY_PATH=$libraries
-ls -l /dev/dri /dev/input
+ls -l /dev/dri
+for device in /dev/input/event*; do
+    echo "$device $(udevadm info -q property "$device" | grep -E "^ID_INPUT|^ID_SEAT" | tr '\n' ' ')"
+done
 T=/tmp/out
 windows=$root/window-manager/target/debug/wiz-windows
 # ready WORD: the other side may take the next picture.

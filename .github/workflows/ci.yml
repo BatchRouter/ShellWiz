@@ -187,7 +187,7 @@ jobs:
           for case in screen lock; do
             timeout 300 tests/vm/run.sh $case 240 ||
               echo "::warning::The small computer ended with an error"
-            tail -40 target/vm/$case/*.txt
+            tail -n 40 target/vm/$case/*.txt
           done
           ! grep -h "^NOT OK" target/vm/*/out.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
