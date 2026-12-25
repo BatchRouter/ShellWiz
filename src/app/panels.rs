@@ -158,3 +158,28 @@ impl App {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_launcher_keeps_its_top_and_stays_above_the_bar() {
+        use eframe::egui::{Pos2, vec2};
+        for (screen, height) in [
+            (vec2(1920., 1080.), 560.),
+            (vec2(1366., 768.), 560.),
+            (vec2(1024., 600.), 560.),
+            (vec2(480., 800.), 300.),
+        ] {
+            let bounds = Rect::from_min_size(Pos2::ZERO, screen);
+            let bar = layout(bounds, Panel::Start, false).0;
+            let tall = launcher_layout(bounds, bar, height);
+            let short = launcher_layout(bounds, bar, 180.);
+            assert_eq!(tall.left_top(), short.left_top());
+            assert!(tall.bottom() < bar.top(), "{screen:?} {tall:?}");
+            assert!(bounds.contains_rect(tall));
+            assert_eq!(tall.center().x, screen.x / 2.);
+        }
+    }
+}

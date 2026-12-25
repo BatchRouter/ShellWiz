@@ -6,7 +6,7 @@ use crate::{
 };
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, Mesh, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2,
-    pos2, vec2,
+    vec2,
 };
 use wiz_ui::{Palette, fonts, palette::blend};
 
@@ -30,7 +30,7 @@ pub enum Part {
 
 /// The size of the drawing before it is scaled to its place.
 const SCREEN: Vec2 = vec2(160.0, 96.0);
-const BAR: f32 = 12.0;
+const BAR: f32 = 13.0;
 
 struct Pen<'a> {
     painter: &'a Painter,
@@ -307,10 +307,28 @@ impl Pen<'_> {
     }
 }
 
-/// Draws the desktop as it is with these options.
+impl Part {
+    /// How much closer the picture looks, and at which corner or side.
+    fn view(self, look: &Appearance) -> (f32, Vec2) {
+        match self {
+            Self::Apps | Self::Row => (1.0, Vec2::ZERO),
+            Self::Start | Self::Search | Self::Pins => {
+                (1.9, vec2(if look.left { 0.0 } else { 0.5 }, 1.0))
+            }
+            Self::Date => (1.9, vec2(1.0, 1.0)),
+            Self::Clock => (1.4, vec2(1.0, 0.0)),
+            Self::Files | Self::Shortcuts => (1.4, vec2(0.0, 0.0)),
+            Self::Load | Self::Storage | Self::Calendar => (1.4, vec2(1.0, 1.0)),
+        }
+    }
+}
+
+/// Draws the desktop as it is with these options. It covers all of `place`, and
+/// what lies outside has to be cut off by the painter.
 pub fn paint(painter: &Painter, place: Rect, look: &Appearance, part: Part) {
-    let size = (place.size() / SCREEN).min_elem() * SCREEN;
-    let place = Rect::from_center_size(place.center(), size.max(place.size()));
+    let (closer, side) = part.view(look);
+    let size = (place.size() / SCREEN).max_elem() * closer * SCREEN;
+    let place = Rect::from_min_size(place.min + (place.size() - size) * side, size);
     let pen = Pen {
         painter,
         place,
@@ -318,8 +336,8 @@ pub fn paint(painter: &Painter, place: Rect, look: &Appearance, part: Part) {
         part,
     };
     pen.background();
-    // What is open covers the rest, as it does on the real one.
-    if part != Part::Apps {
+    // A close look at the bar, or what is open, has no room for the rest.
+    if closer < 1.5 && part != Part::Apps {
         pen.widgets(look);
     }
     let first = pen.bar(look);
@@ -360,6 +378,7 @@ pub fn switch_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eframe::egui::pos2;
     use wiz_ui::Product;
 
     /// The rectangles that are painted in the accent color, and all others.

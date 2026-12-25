@@ -316,7 +316,8 @@ fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>, launcher: bool) -> Opti
     }
     let exit = at(rect.right() - 30.0, rect.top(), 30.0, rect.height());
     // Without a taskbar underneath, signing out in the power menu is the way out.
-    let closable = !crate::desktop::own_session();
+    // A cross in the launcher would look like the one that closes a window.
+    let closable = !crate::desktop::own_session() && (data.session || !launcher);
     let settings = if closable {
         at(exit.left() - 36.0, rect.top(), 30.0, rect.height())
     } else {
@@ -410,7 +411,7 @@ fn empty_results(ui: &mut Ui, searching: bool, query: &str, scope: Scope) {
     } else {
         (
             "No matches",
-            "Try another app, window or folder name.",
+            "Try another app, setting or folder name.",
             Icon::Search,
         )
     };

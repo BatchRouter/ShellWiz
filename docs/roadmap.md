@@ -31,11 +31,16 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-05 | Partly. "More options" opens smoothly on every page. Questions still appear at once |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
-| S-01 | Done on Linux, in Start and inside Settings. On Windows only the options of our own pages are known |
+| M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
+| M-12 | Done |
+| T-05 | Done. Middle click and the wheel can be changed under Taskbar |
+| S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
+| S-15 | Done. Linux is tested in the box. Windows compiles and has not been tried on a real screen yet |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |
 | S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
+| G-14 | Started. Taskbar, desktop icons, widgets and the date have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
 
@@ -150,6 +155,7 @@ Fast and quiet: most movements take 80 to 160 ms. All of them follow the one swi
 | S-12 | Search the text inside files through GrepWiz | The first results come while it still searches, and plain text, PDF and office files work | 2 |
 | S-13 | Leave out folders, and keep a result at the top | Both can be done from the right-click menu of a result and undone in Settings | 2 |
 | S-14 | Short codes that become longer text | Works in other apps, stays off in password fields, and can be turned off per app | 5 |
+| S-15 | A launcher in the middle of the screen | The Win key opens it with search, settings, apps and files, and the Start button can be hidden | 1 |
 
 ## 6. Panels and notifications
 
@@ -316,6 +322,7 @@ Our own look, the same on every system. DesignWiz holds the values and the icons
 | G-11 | Our own wallpapers, in light and dark | Ten pictures that fit the palettes, sharp on large displays | 3 |
 | G-12 | A mouse pointer and sounds that fit | Both are choices, and both are off until chosen | 5 |
 | G-13 | Short design rules with pictures | Someone new can build a page that fits without asking | 3 |
+| G-14 | A small drawing beside every choice about how the desktop looks | It is drawn from the options themselves, so it shows what will really happen, and is the same on every system | 1 |
 
 ## Rules for every item
 

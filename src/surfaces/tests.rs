@@ -544,11 +544,16 @@ struct Menu {
     context: egui::Context,
     surfaces: Surfaces,
     apps: [Entry; 3],
+    look: Appearance,
     time: f64,
 }
 
 impl Menu {
     fn new(length: f32) -> Self {
+        Self::with(length, Appearance::default())
+    }
+
+    fn with(length: f32, look: Appearance) -> Self {
         let context = egui::Context::default();
         wiz_ui::configure_product_local(&context, Product::CoreWiz);
         context.enable_accesskit();
@@ -557,6 +562,7 @@ impl Menu {
             context,
             surfaces: Surfaces::default(),
             apps: ["Nova", "Notes", "Notepad"].map(named),
+            look,
             time: 0.0,
         };
         // The box takes the keys from the second frame on.
@@ -571,11 +577,15 @@ impl Menu {
         events: impl IntoIterator<Item = egui::Event>,
     ) -> (Option<Action>, egui::FullOutput) {
         self.time += later;
-        let data = view(&self.apps, &[], Appearance::default());
+        let data = view(&self.apps, &[], self.look);
+        let size = match self.look.launcher {
+            Launcher::Start => vec2(crate::MENU_W, crate::MENU_H),
+            Launcher::Middle => vec2(LAUNCHER_W, self.surfaces.launcher_height),
+        };
         let surfaces = &mut self.surfaces;
         let mut action = None;
         let input = egui::RawInput {
-            screen_rect: Some(at(0.0, 0.0, crate::MENU_W, crate::MENU_H)),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
             time: Some(self.time),
             predicted_dt: 0.0,
             events: events.into_iter().collect(),
@@ -689,4 +699,46 @@ fn rows_are_at_once_in_place_when_animations_are_off() {
     menu.text("t");
     let after = Menu::row(&menu.frame(0.001, []).1, "Notes").top();
     assert_eq!(before - after, 48.0);
+}
+
+fn launcher() -> Menu {
+    let look = Appearance {
+        launcher: Launcher::Middle,
+        start_button: false,
+        ..Appearance::default()
+    };
+    Menu::with(0.0, look)
+}
+
+#[test]
+fn the_launcher_is_as_tall_as_what_it_shows() {
+    let mut menu = launcher();
+    let mut height = |text: &str| {
+        menu.surfaces.query.clear();
+        menu.text(text);
+        // It is measured in one picture and right in the next.
+        menu.frame(1.0, []);
+        let found = menu.surfaces.launcher_height;
+        menu.frame(1.0, []);
+        assert_eq!(menu.surfaces.launcher_height, found, "{text}");
+        found
+    };
+    let (none, three, many) = (height("qqqq"), height("not"), height("e"));
+    assert!(none < three && three < many, "{none} {three} {many}");
+    assert!(many <= LAUNCHER_H);
+    // The next time it opens as tall as it was.
+    menu.surfaces.reset();
+    assert_eq!(menu.surfaces.launcher_height, many);
+}
+
+#[test]
+fn the_launcher_opens_what_is_marked() {
+    let mut menu = launcher();
+    menu.text("not");
+    menu.key(Key::ArrowDown);
+    assert_eq!(launched(menu.key(Key::Enter)), "Notepad");
+    menu.text("e");
+    menu.frame(1.0, []);
+    let last = Menu::row(&menu.frame(1.0, []).1, "Notes");
+    assert!(last.bottom() < menu.surfaces.launcher_height - 40.0);
 }
