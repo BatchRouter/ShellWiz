@@ -113,8 +113,24 @@ impl Background {
                 Mode::Folder => self.folder(ui, &status.own),
                 Mode::Displays => self.displays(ui, &status),
             }
+            // Only our own lock screen can show it.
+            if crate::session::own() && crate::wm::ours::get().is_some() {
+                self.on_the_lock_screen(ui, &status.own);
+            }
         });
         chose
+    }
+
+    fn on_the_lock_screen(&mut self, ui: &mut Ui, own: &Own) {
+        let mut lock = own.lock;
+        switch_row(ui, "Show it blurred on the lock screen", &mut lock);
+        if lock != own.lock {
+            let own = Own {
+                lock,
+                ..own.clone()
+            };
+            self.apply(ui, Change::Own(own));
+        }
     }
 
     fn mode(&mut self, ui: &mut Ui, own: &Own) -> bool {
