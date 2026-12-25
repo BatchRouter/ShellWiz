@@ -304,9 +304,15 @@ impl Connections {
                 ));
             }
         });
-        if self.forget.as_ref() != Some(&saved.path) {
-            return;
-        }
+        let asked = self.forget.as_ref() == Some(&saved.path);
+        center::question(ui, ("forget", &saved.path), asked, |ui| {
+            if asked {
+                self.ask_forget(ui, saved);
+            }
+        });
+    }
+
+    fn ask_forget(&mut self, ui: &mut Ui, saved: &Saved) {
         let lost = match saved.kind {
             Kind::Wired => "Its settings and any saved password are removed.",
             Kind::Wifi | Kind::Hotspot => "Its saved password and settings are removed.",

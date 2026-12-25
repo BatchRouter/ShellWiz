@@ -14,20 +14,23 @@ impl Accounts {
             self.heading(ui, status, account, |_| {});
             self.name(ui, account, act);
             self.picture(ui, account, act);
-            if matches!(self.form, Form::Password { .. }) {
-                self.password_form(ui, account, act);
-            } else if ui
-                .add(Button::secondary(Icon::Lock, "Change password"))
-                .clicked()
-            {
-                self.done = None;
-                self.error = None;
-                self.form = Form::Password {
-                    current: Secret::default(),
-                    new: Secret::default(),
-                    repeat: Secret::default(),
-                };
-            }
+            let asked = matches!(self.form, Form::Password { .. });
+            center::question(ui, "password", asked, |ui| {
+                if asked {
+                    self.password_form(ui, account, act);
+                } else if ui
+                    .add(Button::secondary(Icon::Lock, "Change password"))
+                    .clicked()
+                {
+                    self.done = None;
+                    self.error = None;
+                    self.form = Form::Password {
+                        current: Secret::default(),
+                        new: Secret::default(),
+                        repeat: Secret::default(),
+                    };
+                }
+            });
             automatic(
                 ui,
                 account,
@@ -79,19 +82,22 @@ impl Accounts {
         self.name(ui, account, act);
         self.picture(ui, account, act);
         automatic(ui, account, "Sign them in automatically", act);
-        if matches!(self.form, Form::Reset { uid, .. } if uid == account.uid) {
-            self.reset_form(ui, act);
-        } else if account.local
-            && ui
-                .add(Button::secondary(Icon::Lock, "Set a new password"))
-                .clicked()
-        {
-            self.form = Form::Reset {
-                uid: account.uid,
-                new: Secret::default(),
-                repeat: Secret::default(),
-            };
-        }
+        let asked = matches!(self.form, Form::Reset { uid, .. } if uid == account.uid);
+        center::question(ui, "new password", asked, |ui| {
+            if asked {
+                self.reset_form(ui, act);
+            } else if account.local
+                && ui
+                    .add(Button::secondary(Icon::Lock, "Set a new password"))
+                    .clicked()
+            {
+                self.form = Form::Reset {
+                    uid: account.uid,
+                    new: Secret::default(),
+                    repeat: Secret::default(),
+                };
+            }
+        });
         self.memberships(ui, status, account, act);
         self.removal(ui, status, me, account, act);
     }
@@ -209,7 +215,11 @@ impl Accounts {
                 *act = Some(Act::Change(Change::Admin(account.uid, admin)));
             }
         }
-        if matches!(self.form, Form::Demote(uid) if uid == account.uid) {
+        let asked = matches!(self.form, Form::Demote(uid) if uid == account.uid);
+        center::question(ui, "demote", asked, |ui| {
+            if !asked {
+                return;
+            }
             center::warning(
                 ui,
                 "You will no longer be able to change the system or install software \
@@ -226,7 +236,7 @@ impl Accounts {
                     self.form = Form::None;
                 }
             });
-        }
+        });
     }
 
     fn password_form(&mut self, ui: &mut Ui, account: &Account, act: &mut Option<Act>) {
@@ -299,8 +309,11 @@ impl Accounts {
         if let Some(why) = native::keeps_account(&status.accounts, me, account) {
             return center::muted(ui, why);
         }
-        let Form::Remove { uid, files } = &mut self.form else {
-            if ui
+        let asked = matches!(self.form, Form::Remove { .. });
+        center::question(ui, "remove", asked, |ui| {
+            if asked {
+                self.ask_removal(ui, account, act);
+            } else if ui
                 .add(Button::secondary(Icon::Trash, "Remove account"))
                 .clicked()
             {
@@ -309,6 +322,11 @@ impl Accounts {
                     files: false,
                 };
             }
+        });
+    }
+
+    fn ask_removal(&mut self, ui: &mut Ui, account: &Account, act: &mut Option<Act>) {
+        let Form::Remove { uid, files } = &mut self.form else {
             return;
         };
         if *uid != account.uid {

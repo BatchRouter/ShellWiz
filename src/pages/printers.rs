@@ -153,10 +153,36 @@ impl Printers {
                 *act = Some(Act::Default(name.clone()));
             }
         });
-        if self.removing.as_ref() == Some(name) {
-            self.confirm_remove(ui, printer, act);
+        let asked = self.removing.as_ref() == Some(name);
+        center::question(ui, ("remove", name), asked, |ui| {
+            if asked {
+                self.confirm_remove(ui, printer, act);
+            } else {
+                self.actions(ui, printer, act);
+            }
+        });
+        if asked {
             return;
         }
+        let open = self.open.as_ref() == Some(name);
+        let choices = self.choices.as_ref().filter(|_| open);
+        if open && choices.is_none() {
+            center::waiting(ui, "Reading the options");
+        }
+        motion::height(
+            ui,
+            ("options", name),
+            choices.is_some(),
+            |ui| match choices {
+                Some(Ok(choices)) => option_rows(ui, name, choices, act),
+                Some(Err(error)) => center::warning(ui, error),
+                None => {}
+            },
+        );
+    }
+
+    fn actions(&mut self, ui: &mut Ui, printer: &Printer, act: &mut Option<Act>) {
+        let name = &printer.name;
         ui.horizontal(|ui| {
             if matches!(printer.status, Status::Paused(_)) || printer.rejecting {
                 if ui.add(Button::secondary(Icon::Play, "Resume")).clicked() {
@@ -180,21 +206,6 @@ impl Printers {
                 *act = Some(Act::Options(name.clone()));
             }
         });
-        let open = self.open.as_ref() == Some(name);
-        let choices = self.choices.as_ref().filter(|_| open);
-        if open && choices.is_none() {
-            center::waiting(ui, "Reading the options");
-        }
-        motion::height(
-            ui,
-            ("options", name),
-            choices.is_some(),
-            |ui| match choices {
-                Some(Ok(choices)) => option_rows(ui, name, choices, act),
-                Some(Err(error)) => center::warning(ui, error),
-                None => {}
-            },
-        );
     }
 
     fn confirm_remove(&mut self, ui: &mut Ui, printer: &Printer, act: &mut Option<Act>) {
@@ -250,10 +261,15 @@ impl Printers {
                             });
                         }
                     });
-                    if let Some(adding) = &mut self.adding
-                        && adding.printer.uri == printer.uri
-                        && !name_form(ui, adding, &state.printers, act)
-                    {
+                    let adding = self
+                        .adding
+                        .as_mut()
+                        .filter(|adding| adding.printer.uri == printer.uri);
+                    let asked = adding.is_some();
+                    let keep = center::question(ui, "name", asked, |ui| {
+                        adding.is_none_or(|adding| name_form(ui, adding, &state.printers, act))
+                    });
+                    if !keep {
                         self.adding = None;
                     }
                 });

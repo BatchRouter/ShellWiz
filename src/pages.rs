@@ -58,6 +58,7 @@ mod printers;
 mod privacy;
 mod shell;
 mod shortcuts;
+mod slide;
 mod sound;
 mod storage;
 #[cfg(target_os = "linux")]
@@ -308,8 +309,8 @@ impl States {
 
 /// Draws a page.
 pub fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
-    if let Some(page) = ALL.iter().find(|page| page.id == shown.id) {
-        (page.show)(ui, shown);
+    if let Some(place) = ALL.iter().position(|page| page.id == shown.id) {
+        slide::show(ui, place, |ui| (ALL[place].show)(ui, shown));
     }
 }
 

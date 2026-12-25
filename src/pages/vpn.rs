@@ -156,9 +156,16 @@ impl Vpn {
         if remove {
             self.removing = Some(vpn.uuid.clone());
         }
-        if self.removing.as_ref() != Some(&vpn.uuid) {
-            return;
-        }
+        let asked = self.removing.as_ref() == Some(&vpn.uuid);
+        center::question(ui, ("remove", &vpn.uuid), asked, |ui| {
+            if asked {
+                self.ask_remove(ui, vpn);
+            }
+        });
+    }
+
+    fn ask_remove(&mut self, ui: &mut Ui, vpn: &Connection) {
+        let uuid = vpn.uuid.clone();
         center::warning(
             ui,
             &format!(

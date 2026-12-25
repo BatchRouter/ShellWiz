@@ -176,7 +176,8 @@ impl Firewall {
             if let Some(policy) = policy(ui, incoming) {
                 self.step(ui, Step::Incoming(policy), native::remote_session());
             }
-            self.question(ui);
+            let asked = self.warned.is_some_and(|step| step.cuts().is_some());
+            center::question(ui, "remote", asked, |ui| self.question(ui));
             center::muted(
                 ui,
                 "The exceptions further down apply whatever you choose here.",

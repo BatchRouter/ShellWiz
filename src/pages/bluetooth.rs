@@ -72,9 +72,11 @@ impl Bluetooth {
             center::warning(ui, error);
         }
         let mut act = None;
-        if let Some((pairing, name)) = &self.pairing {
-            question(ui, pairing.prompt(), name, &mut self.code, &mut act);
-        }
+        center::question(ui, "pairing", self.pairing.is_some(), |ui| {
+            if let Some((pairing, name)) = &self.pairing {
+                question(ui, pairing.prompt(), name, &mut self.code, &mut act);
+            }
+        });
         self.power(ui, &state, &mut act);
         if state.adapter.powered {
             ui.add_enabled_ui(!self.change.busy() && self.pairing.is_none(), |ui| {
@@ -153,11 +155,14 @@ impl Bluetooth {
             for device in state.devices.iter().filter(|d| d.paired || d.connected) {
                 none = false;
                 ui.push_id(&device.path, |ui| {
-                    if self.removing.as_ref() == Some(&device.path) {
-                        self.confirm_remove(ui, device, act);
-                    } else {
-                        self.device(ui, device, act);
-                    }
+                    let asked = self.removing.as_ref() == Some(&device.path);
+                    center::question(ui, "remove", asked, |ui| {
+                        if asked {
+                            self.confirm_remove(ui, device, act);
+                        } else {
+                            self.device(ui, device, act);
+                        }
+                    });
                 });
             }
             if none {

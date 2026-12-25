@@ -55,11 +55,14 @@ impl Updates {
         }
 
         summary_card(ui, &state);
-        if let Activity::Confirm(Target::Updates, changes) = &state.activity {
-            settings_card(ui, "These updates change more than the list", None, |ui| {
-                confirm(ui, &Target::Updates, changes);
-            });
-        }
+        let asked = matches!(state.activity, Activity::Confirm(Target::Updates, _));
+        center::question(ui, "updates", asked, |ui| {
+            if let Activity::Confirm(Target::Updates, changes) = &state.activity {
+                settings_card(ui, "These updates change more than the list", None, |ui| {
+                    confirm(ui, &Target::Updates, changes);
+                });
+            }
+        });
         if let Some(Ok(listing)) = &state.listing {
             lists(ui, listing);
         }
@@ -294,10 +297,15 @@ impl Updates {
         settings_card(ui, "Drivers", None, |ui| {
             // Next to the button that was pressed, not at the top of the page.
             outcome(ui, state, Place::Drivers);
-            if let Activity::Confirm(target @ Target::Driver(packages), changes) = &state.activity {
-                ui.label(format!("Install {}?", packages.join(" and ")));
-                confirm(ui, target, changes);
-            }
+            let asked = matches!(state.activity, Activity::Confirm(Target::Driver(_), _));
+            center::question(ui, "driver", asked, |ui| {
+                if let Activity::Confirm(target @ Target::Driver(packages), changes) =
+                    &state.activity
+                {
+                    ui.label(format!("Install {}?", packages.join(" and ")));
+                    confirm(ui, target, changes);
+                }
+            });
             for device in devices {
                 ui.label(&device.name);
                 for driver in &device.drivers {

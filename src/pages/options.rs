@@ -44,8 +44,6 @@ struct Edit {
     text: Option<(Id, String)>,
     /// The question that needs a second click.
     asking: Option<&'static str>,
-    /// The question that has not been seen yet.
-    fresh: Option<&'static str>,
     sound: Option<(Row, Job<Picked>)>,
     act: Job<Result<(), String>>,
     clicks: u32,
@@ -221,31 +219,28 @@ impl Edit {
         question: &str,
         ready: bool,
     ) -> bool {
-        if self.asking != Some(label) {
-            let button = Button::quiet(icon, label);
-            if ui.add_enabled(ready, button).clicked() {
-                self.asking = Some(label);
-                self.fresh = Some(label);
+        let asked = self.asking == Some(label);
+        center::question(ui, label, asked, |ui| {
+            if !asked {
+                let button = Button::quiet(icon, label);
+                if ui.add_enabled(ready, button).clicked() {
+                    self.asking = Some(label);
+                }
+                return false;
             }
-            return false;
-        }
-        center::warning(ui, question);
-        let answers = ui.horizontal(|ui| {
-            let yes = ui
-                .add_enabled(ready, Button::primary(Icon::Check, label))
-                .clicked();
-            let no = ui.add(Button::quiet(Icon::Close, "Cancel")).clicked();
-            if yes || no {
-                self.asking = None;
-            }
-            yes
-        });
-        if self.fresh == Some(label) {
-            // The question may start below the edge of the window.
-            answers.response.scroll_to_me(None);
-            self.fresh = None;
-        }
-        answers.inner
+            center::warning(ui, question);
+            ui.horizontal(|ui| {
+                let yes = ui
+                    .add_enabled(ready, Button::primary(Icon::Check, label))
+                    .clicked();
+                let no = ui.add(Button::quiet(Icon::Close, "Cancel")).clicked();
+                if yes || no {
+                    self.asking = None;
+                }
+                yes
+            })
+            .inner
+        })
     }
 
     fn row(
