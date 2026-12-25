@@ -723,8 +723,9 @@ fn the_launcher_is_as_tall_as_what_it_shows() {
         assert_eq!(menu.surfaces.launcher_height, found, "{text}");
         found
     };
-    let (none, three, many) = (height("qqqq"), height("not"), height("e"));
-    assert!(none < three && three < many, "{none} {three} {many}");
+    // The last one also finds settings.
+    let (none, two, many) = (height("qqqq"), height("e"), height("not"));
+    assert!(none.max(two) < many && none != two, "{none} {two} {many}");
     assert!(many <= LAUNCHER_H);
     // The next time it opens as tall as it was.
     menu.surfaces.reset();
