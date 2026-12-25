@@ -69,7 +69,20 @@ pub fn protection(disks: &Disks, drive: &str) -> Option<Why> {
             Content::Locked | Content::Open | Content::Member
         ) && disks.above(&block.name).next().is_none()
     };
-    if parts.iter().any(|(block, _)| closed(block)) {
+    // Volumes of one group can each stay on one drive and still need the others.
+    // Which group a part belongs to is not known here.
+    let grouped = |block: &Block| block.fs == "LVM2_member";
+    let here = |name: &str| parts.iter().any(|(block, _)| block.name == name);
+    let elsewhere = || {
+        disks
+            .blocks
+            .iter()
+            .any(|block| grouped(block) && !here(&block.name))
+    };
+    if parts
+        .iter()
+        .any(|(block, _)| closed(block) || grouped(block) && elsewhere())
+    {
         return Some(Why::Unsure);
     }
     spread(disks, &parts).then_some(Why::Spread)

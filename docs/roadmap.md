@@ -56,6 +56,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
 | W-01, W-02, W-03, W-04, W-07, W-09, W-10, W-11 | Built in our own window manager and tested in the box. Not yet used in a real session |
+| C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
+| C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |

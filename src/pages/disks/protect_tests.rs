@@ -366,3 +366,26 @@ fn a_volume_or_mirror_over_two_drives_keeps_both_from_being_erased() {
     assert_spread(&disks, "sdb1", "sdb");
     assert_spread(&disks, "sdc1", "sdc");
 }
+
+/// The volumes of a group can each stay on one drive.
+#[test]
+fn a_drive_with_volumes_is_kept_when_another_drive_has_some_too() {
+    let grouped = |mut block: Block| {
+        block.fs = "LVM2_member".into();
+        block
+    };
+    let mut blocks = vec![
+        whole("sdb"),
+        grouped(part("sdb1", "sdb", Content::Member)),
+        at(layer("dm-5", &["sdb1"], Content::Files), "/mnt/data"),
+    ];
+    assert_eq!(protection(&computer(blocks.clone()), "sdb"), None);
+    blocks.extend([
+        whole("sdc"),
+        grouped(part("sdc1", "sdc", Content::Member)),
+        at(layer("dm-6", &["sdc1"], Content::Files), "/mnt/more"),
+    ]);
+    let disks = computer(blocks);
+    assert_eq!(protection(&disks, "sdb"), Some(Why::Unsure));
+    assert_eq!(protection(&disks, "sdc"), Some(Why::Unsure));
+}

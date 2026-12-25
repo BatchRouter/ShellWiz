@@ -28,7 +28,9 @@ use smithay::{
     input::pointer::{CursorImageStatus, CursorImageSurfaceData},
     reexports::{
         calloop::{
-            EventLoop, Interest, LoopHandle, Mode as PollMode, PostAction, generic::Generic,
+            EventLoop, Interest, LoopHandle, Mode as PollMode, PostAction,
+            generic::Generic,
+            timer::{TimeoutAction, Timer},
         },
         wayland_server::Display,
         winit::{dpi::LogicalSize, window::Window as HostWindow},

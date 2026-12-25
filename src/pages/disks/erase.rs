@@ -148,9 +148,9 @@ impl Erase {
             Some(_) => "Erase this part",
             None => "Erase everything",
         };
-        let text = RichText::new(label).color(ui.visuals().extreme_bg_color);
+        let text = RichText::new(label).color(wiz_ui::palette(ui.ctx()).ink);
         let button = egui::Button::new(text)
-            .fill(ui.visuals().error_fg_color)
+            .fill(wiz_ui::palette::DANGER)
             .min_size(egui::vec2(0., wiz_ui::CONTROL_HEIGHT));
         ui.add_enabled(confirmed(&self.typed, &self.name), button)
             .clicked()
