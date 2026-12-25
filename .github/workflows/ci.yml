@@ -92,13 +92,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the libraries and the test box
+      - name: Install the libraries and a small computer
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             libegl-dev libgbm-dev libinput-dev libseat-dev libudev-dev libxkbcommon-dev \
-            bubblewrap dbus dbus-x11 foot labwc libgl1-mesa-dri libegl-mesa0 muffin \
-            python3-dbus python3-gi python3-pil x11-apps x11-utils x11-xserver-utils xwayland
+            busybox-static cpio dbus foot libegl-mesa0 libgl1-mesa-dri linux-image-generic \
+            python3-pil qemu-system-x86 x11-apps xwayland zstd
       - name: Set up stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
       - name: Lint
@@ -115,20 +115,20 @@ jobs:
         run: |
           (cd window-manager && cargo +stable build --locked)
           cargo +stable build --locked --bin shellwiz
-      - name: Take pictures of the desktop
+      # The box in tests/box needs a graphics card, so it runs on a real computer.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
-        run: |
-          # The box is closed by namespaces that this system only gives to its own programs.
-          sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
-          for case in window_manager our_session; do
-            tests/box/run.sh "$case" || echo "::warning::$case ended with an error"
-            cat "target/box/$case/out.txt"
-          done
+        with:
+          name: desktop-programs
+          path: |
+            target/debug/shellwiz
+            window-manager/target/debug/wiz-windows
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 1
       - name: Try it on a real screen of a small computer
         if: ${{ !cancelled() }}
         run: |
-          sudo apt-get install --yes --no-install-recommends \
-            busybox-static cpio linux-image-generic qemu-system-x86 zstd
           sudo chmod a+rw /dev/kvm || echo "This computer cannot speed it up."
           sudo chmod a+r /boot/vmlinuz-*-generic
           KERNEL=$(ls /boot/vmlinuz-*-generic | tail -1) timeout 300 tests/vm/run.sh screen 240 ||
@@ -139,9 +139,6 @@ jobs:
         with:
           name: desktop-pictures
           path: |
-            target/box/*/*.png
-            target/box/*/*.txt
-            target/box/*/*.log
             target/vm/*/*.png
             target/vm/*/*.txt
           if-no-files-found: warn
