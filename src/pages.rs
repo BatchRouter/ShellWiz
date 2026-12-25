@@ -15,6 +15,8 @@ mod backup;
 mod bluetooth;
 mod date;
 mod desktop;
+#[cfg(target_os = "linux")]
+mod disks;
 mod display;
 #[cfg(target_os = "linux")]
 mod firewall;
@@ -353,6 +355,8 @@ pages! {
         #[cfg(target_os = "linux")]
         updates,
         storage,
+        #[cfg(target_os = "linux")]
+        disks,
         #[cfg(target_os = "linux")]
         backup,
         shell,
