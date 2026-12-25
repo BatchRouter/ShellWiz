@@ -1,14 +1,22 @@
-//! Hands the choices about keyboard, mouse, touchpad and workspaces to our own
+//! Hands the choices about keyboard, mouse, touchpad and windows to our own
 //! window manager. In other desktops their own programs read them.
 
-use std::{collections::HashMap, thread};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, PoisonError},
+    thread,
+};
 
 use crate::{
     control,
+    model::{Appearance, NewWindows},
     pages::layouts,
     wm::ours::{
         self, Ask,
-        messages::{Pad, PadClick, PadOn, Pointing, Scroll, Typing},
+        messages::{
+            Choosing, DragWith, Habits, OnHeader, Opening, Pad, PadClick, PadOn, Pointing, Scroll,
+            Typing,
+        },
     },
 };
 
@@ -29,7 +37,7 @@ pub fn follow() {
         (PAD, pointing),
         (KEYS, typing),
         (LAYOUTS, typing),
-        (WINDOWS, workspaces),
+        (WINDOWS, windows),
     ];
     for (schema, read) in shared {
         thread::spawn(move || {
@@ -45,10 +53,65 @@ pub fn follow() {
     }
 }
 
-fn workspaces() -> Vec<Ask> {
-    let count = Values::of(WINDOWS).number("num-workspaces");
-    let ask = count.map(|count| Ask::Workspaces { count });
-    ask.into_iter().collect()
+/// The same for what we keep ourselves.
+pub fn use_windows(look: &Appearance) {
+    static TOLD: Mutex<Option<(bool, u8, NewWindows)>> = Mutex::new(None);
+    let Some(ours) = ours::get() else { return };
+    let now = (look.snap_edges, look.stick_within, look.new_windows);
+    let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
+    if *told == Some(now) {
+        return;
+    }
+    let moving = Ask::Moving {
+        snap: look.snap_edges,
+        stick: look.stick_within.into(),
+    };
+    let at = match look.new_windows {
+        NewWindows::Middle => Opening::Middle,
+        NewWindows::Room => Opening::Room,
+        NewWindows::Pointer => Opening::Pointer,
+    };
+    let asks = [moving, Ask::Opening { at }];
+    if asks.iter().all(|ask| ours.ask(ask).is_ok()) {
+        *told = Some(now);
+    }
+}
+
+fn windows() -> Vec<Ask> {
+    let values = Values::of(WINDOWS);
+    let count = values.number("num-workspaces");
+    let count = count.map(|count| Ask::Workspaces { count });
+    let habits = (!values.0.is_empty()).then(|| Ask::Habits(habits(&values)));
+    count.into_iter().chain(habits).collect()
+}
+
+fn habits(values: &Values) -> Habits {
+    let click = |key| match values.text(key) {
+        "toggle-maximize" => OnHeader::Size,
+        "toggle-maximize-horizontally" => OnHeader::Wide,
+        "toggle-maximize-vertically" => OnHeader::Tall,
+        "minimize" => OnHeader::Minimize,
+        "lower" => OnHeader::Behind,
+        "menu" => OnHeader::Menu,
+        _ => OnHeader::Nothing,
+    };
+    Habits {
+        choosing: match values.text("focus-mode") {
+            "sloppy" => Choosing::Pointer,
+            "mouse" => Choosing::Always,
+            _ => Choosing::Click,
+        },
+        raise: values.on("auto-raise"),
+        double: click("action-double-click-titlebar"),
+        middle: click("action-middle-click-titlebar"),
+        right: click("action-right-click-titlebar"),
+        drag_with: match values.text("mouse-button-modifier") {
+            "<Super>" | "<Mod4>" => DragWith::Super,
+            "<Alt>" | "<Mod1>" => DragWith::Alt,
+            "<Control>" | "<Primary>" => DragWith::Ctrl,
+            _ => DragWith::Nothing,
+        },
+    }
 }
 
 /// Keeps a number of workspaces that was chosen outside of Settings.
@@ -199,6 +262,22 @@ mod tests {
         assert_eq!((mouse.speed, mouse.even), (-0.25, Some(true)));
         assert!(mouse.left_handed && !mouse.natural && !mouse.middle);
         assert_eq!(common(&values("accel-profile 'default'")).even, None);
+    }
+
+    #[test]
+    fn habits_are_read_from_the_settings() {
+        let read = habits(&values(
+            "action-double-click-titlebar 'lower'\naction-right-click-titlebar 'menu'\n\
+             action-middle-click-titlebar 'toggle-shade'\nfocus-mode 'sloppy'\n\
+             auto-raise true\nmouse-button-modifier '<Alt>'",
+        ));
+        let clicks = (read.double, read.middle, read.right);
+        assert_eq!(
+            clicks,
+            (OnHeader::Behind, OnHeader::Nothing, OnHeader::Menu)
+        );
+        assert_eq!((read.choosing, read.raise), (Choosing::Pointer, true));
+        assert_eq!(read.drag_with, DragWith::Alt);
     }
 
     #[test]

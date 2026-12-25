@@ -36,6 +36,7 @@ use crate::{
     displays::Displays,
     frame::Command,
     gestures::Swipe,
+    habits::Chosen,
     handlers::Focus,
     input::Drag,
     input::Hint,
@@ -114,6 +115,7 @@ pub struct State {
     /// What the shell said about its own windows, by program and title.
     dresses: HashMap<(u32, String), Dress>,
     pub moving: Moving,
+    pub chosen: Chosen,
 
     /// Where the dragged window goes when it is let go.
     pub hint: Option<Hint>,
@@ -193,6 +195,7 @@ impl State {
             workspaces: 1,
             dresses: HashMap::new(),
             moving: Moving::default(),
+            chosen: Chosen::default(),
 
             hint: None,
             put_aside: Vec::new(),
@@ -248,18 +251,23 @@ impl State {
             return;
         }
         let free = self.free(self.monitor_at(self.pointer));
-        let others = self.windows.iter().filter(|other| other.visible()).count();
+        let large = self.windows[index].mode != Mode::Normal;
+        // A large one opens large and has no other size to return to yet.
+        let size = if large {
+            (free.size.w * 2 / 3, free.size.h * 2 / 3).into()
+        } else {
+            size
+        };
+        let area = Area::new(self.opens_at(free, size), size);
         let managed = &mut self.windows[index];
         managed.placed = true;
-        if managed.mode == Mode::Normal {
-            managed.area = Area::new(layout::open_at(free, size, others), size);
+        if !large {
+            managed.area = area;
             if let Some(surface) = managed.window.x11_surface() {
                 let _ = surface.configure(managed.area);
             }
         } else {
-            // It opens large and has no other size to return to yet.
-            let size = (free.size.w * 2 / 3, free.size.h * 2 / 3).into();
-            managed.before = Some(Area::new(layout::open_at(free, size, others), size));
+            managed.before = Some(area);
             self.show_as(index, self.windows[index].mode);
             let size = size_of(&self.windows[index]);
             self.windows[index].drawn(size);
@@ -293,6 +301,9 @@ impl State {
             }
             let elsewhere = managed.workspace.filter(|_| managed.away);
             managed.away = false;
+            if let (Some(surface), Some(xwm)) = (managed.window.x11_surface(), &mut self.xwm) {
+                let _ = xwm.raise_window(surface);
+            }
             self.windows.push(managed);
             if let Some(number) = elsewhere {
                 self.show_workspace(number);
@@ -315,11 +326,6 @@ impl State {
             {
                 toplevel.send_pending_configure();
             }
-        }
-        if let (Some(Focus::Window(window)), Some(xwm)) = (&focus, &mut self.xwm)
-            && let Some(surface) = window.x11_surface()
-        {
-            let _ = xwm.raise_window(surface);
         }
         self.focus = focus.clone();
         if let Some(keyboard) = self.seat.get_keyboard() {

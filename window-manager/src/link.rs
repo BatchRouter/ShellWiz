@@ -392,6 +392,8 @@ impl State {
                 let stick = stick.clamp(0, 100);
                 self.moving = Moving { snap, stick };
             }
+            Ask::Opening { at } => self.chosen.opening = at,
+            Ask::Habits(habits) => self.chosen.habits = habits,
             Ask::Keys { keys } => {
                 let partner = self
                     .link

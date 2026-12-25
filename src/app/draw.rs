@@ -173,13 +173,22 @@ impl App {
             .check(self.mode.floating(), self.mode.background());
         if self.mode.floating() {
             let middle = self.model.appearance.launcher == model::Launcher::Middle;
-            let room = if middle { f32::INFINITY } else { PANEL_ROOM };
+            // A full screen Start needs the whole height as well.
+            let full = self.model.appearance.start_size == model::StartSize::Full;
+            let room = if middle || full {
+                f32::INFINITY
+            } else {
+                PANEL_ROOM
+            };
             self.host.make_room(room);
         }
         motion::follow(&ctx, self.verify || self.capture);
         #[cfg(target_os = "linux")]
         {
             session::use_own_lock(self.model.appearance.own_lock);
+            if self.mode == Mode::Current && session::own() {
+                input_settings::use_windows(&self.model.appearance);
+            }
             lock_news::follow(&self.model.appearance);
         }
         let prepare_sample = self.capture && !self.model.loaded;

@@ -119,6 +119,15 @@ impl Frame {
         (end - 2.0 * button..end - button).contains(&at.x) && (8.0..HEIGHT - 8.0).contains(&at.y)
     }
 
+    /// Whether the pointer is on the buttons of the window.
+    pub fn over_buttons(&self) -> bool {
+        let (Some(at), Some(shown)) = (self.pointer, &self.shown) else {
+            return false;
+        };
+        let end = (shown.width + 2 * LINE) as f32 - wiz_ui::header::WINDOW_MARGIN;
+        at.x >= end - wiz_ui::window::CONTROLS_WIDTH
+    }
+
     /// The left button went down at the place of the pointer.
     pub fn press(&mut self) {
         self.rested = None;

@@ -61,6 +61,8 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 
 Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets and extensions stay in Start.
 
+With nothing typed, Start shows the pinned apps and, below them, apps of the last seven days and the files used last. This can be switched off, and the list stays without files when the system keeps none. Dropping one pinned app on the middle of another makes a folder, and the right-click menu does the same with the keyboard. A right click on a result can keep it at the top or leave its folder out; both are listed with a way back under **Settings → Privacy**. Start can be compact, normal or cover the screen, chosen on the **Taskbar** page.
+
 **App permissions** reads and changes the permission store of the desktop portals, and limits Flatpak apps with `flatpak override --user`. A guide with a few choices opens on the first start and again from **About this PC**; debug builds only open it by themselves with `SHELLWIZ_FIRST_START` set. **Network** shows the data used per network for 60 days, counted once a minute from the kernel's counters and saved every ten minutes in `data-used.json` in the settings folder. Turning the count off deletes the file.
 
 **More tools** still opens the system's own window for app sources, drivers, disks, restoring a snapshot and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
@@ -150,6 +152,7 @@ How the parts fit:
 
 - `wiz-windows -- shellwiz --session` is the session. The window manager starts the shell and starts it again when it stops. Open apps stay.
 - `window-manager/src/messages.rs` lists everything the two say to each other. The shell reads the same file. The socket is in `XDG_RUNTIME_DIR`, which only the signed-in user can open.
+- **Settings → Windows & workspaces** decides what a double, middle or right click on a header does, whether the pointer picks the window, which key drags a window from anywhere (the right button changes its size), how close windows stick to each other, and where new ones open. Only choices that this window manager follows are shown.
 - Shortcuts come from **Settings → Shortcuts**. The shell reads them and tells the window manager, which hands every press back. Special keys for volume, brightness and music work without being chosen, and a small bar shows what they changed. While the screen is locked, only those keys and the power button work. The power button asks first, unless **Settings → Power & sleep** says otherwise.
 - `wiz-windows --window 1280x800` runs it in a window, for trying a change.
 - Other shells and tools can use the usual protocols for window lists and screenshots.

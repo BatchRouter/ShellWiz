@@ -17,6 +17,7 @@ mod displays;
 mod frame;
 #[cfg(target_os = "linux")]
 mod gestures;
+mod habits;
 mod handlers;
 #[cfg(target_os = "linux")]
 mod hardware;

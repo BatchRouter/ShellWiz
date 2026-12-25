@@ -13,6 +13,10 @@ impl App {
         if self.launcher_open() {
             return (bar, launcher_layout(bounds, bar, self.ui.launcher_height));
         }
+        if self.model.panel == Panel::Start {
+            let look = self.model.appearance;
+            return (bar, surfaces::start_rect(look, bounds, bar, popup));
+        }
         if self.model.panel == Panel::TaskMenu
             && let Some(menu) = &self.app_menu
         {

@@ -106,7 +106,8 @@ pub(crate) fn switch_row(ui: &mut Ui, label: &str, value: &mut bool) {
         vec2(ui.available_width(), wiz_ui::CONTROL_HEIGHT),
         Sense::hover(),
     );
-    wiz_ui::switch_at(ui, rect, value, label);
+    // Its text and its switch are 4 points inside, unlike those of other rows.
+    wiz_ui::switch_at(ui, rect.expand2(vec2(4., 0.)), value, label);
     crate::mark::show(ui, "", label, rect);
 }
 

@@ -3,7 +3,10 @@
 use super::super::*;
 use super::extra::{Do, Extra};
 use super::programs::{self, Program};
-use super::{command_line, native, quick};
+use super::recent::{self, Recent};
+use super::{command_line, native, pinned, quick};
+use crate::learned::rules::{self, Rules};
+use crate::model::folders::{self, Cell};
 use eframe::egui::Context;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -13,9 +16,29 @@ pub(in crate::surfaces) enum Shows {
     #[default]
     Results,
     Actions(Entry),
+    /// Of a result that is no app, file or folder.
+    Other {
+        name: String,
+        action: Action,
+    },
+    /// Of an entry under Recent.
+    Recent(Entry),
+    /// Of a pinned one.
+    Pin(Entry),
+    /// Which folder it goes into.
+    Choose(Entry),
     Trash(usize),
     End(Program),
     Still(Program),
+}
+
+/// A folder of pinned apps as it is drawn.
+#[derive(Clone)]
+pub(in crate::surfaces) struct FolderTile {
+    /// As it was typed, for the field where it is edited.
+    pub(in crate::surfaces) name: String,
+    pub(in crate::surfaces) title: String,
+    pub(in crate::surfaces) apps: Vec<Entry>,
 }
 
 /// How work of the search ended.
@@ -25,6 +48,8 @@ pub(in crate::surfaces) enum Outcome {
     /// It was asked to end and did not.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Still(Program),
+    /// The menu stays as it is.
+    Stays,
 }
 
 /// A question to the system that is asked once, away from the screen.
@@ -79,9 +104,15 @@ pub(in crate::surfaces) struct State {
     dark: Fetch<Option<bool>>,
     trash: Fetch<Option<usize>>,
     programs: Fetch<Vec<Program>>,
+    recent: Fetch<Vec<Recent>>,
 }
 
 impl State {
+    /// Whether something takes the place of the results.
+    pub fn asking(&self) -> bool {
+        !matches!(self.view, Shows::Results)
+    }
+
     /// From a question or the actions back to the results.
     pub fn back(&mut self) -> bool {
         !matches!(std::mem::take(&mut self.view), Shows::Results)
@@ -96,6 +127,13 @@ pub(in crate::surfaces) struct Found {
     pub extras: Vec<(&'static str, Vec<Extra>)>,
     /// Nothing else is listed.
     pub only: bool,
+    pub recent: Vec<Recent>,
+    /// The grid of pinned apps, when it has folders.
+    pub cells: Option<Vec<Cell>>,
+    pub folders: Vec<FolderTile>,
+    /// The folder that is shown in place of everything.
+    pub open: Option<FolderTile>,
+    pub rules: std::sync::Arc<Rules>,
 }
 
 impl Surfaces {
@@ -108,11 +146,22 @@ impl Surfaces {
         let state = &mut self.work;
         if !std::mem::replace(&mut state.begun, true) {
             crate::learned::refresh(data.appearance.learn_from_use, ctx);
+            if !data.appearance.show_recent {
+                std::thread::spawn(recent::forget);
+            }
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let before = rules::shown();
+                if rules::read() != before {
+                    ctx.request_repaint();
+                }
+            });
         }
         match state.doing.as_ref()?.try_recv() {
             Err(TryRecvError::Empty) => return None,
             Ok(Outcome::Done) => return Some(Action::Dismiss),
             Ok(Outcome::Failed(said)) => state.said = Some(said),
+            Ok(Outcome::Stays) => {}
             Ok(Outcome::Still(program)) => {
                 state.view = Shows::Still(program);
                 self.selected = None;
@@ -127,13 +176,19 @@ impl Surfaces {
     pub(in crate::surfaces) fn found(&mut self, ctx: &Context, data: &crate::View<'_>) -> Found {
         let query = self.query.trim().to_owned();
         let state = &mut self.work;
+        if !query.is_empty() {
+            self.folder = None;
+        }
         if state.query != self.query {
             state.query.clone_from(&self.query);
             state.view = Shows::Results;
             state.said = None;
             state.doing = None;
         }
-        let mut found = Found::default();
+        let mut found = Found {
+            rules: rules::shown(),
+            ..Found::default()
+        };
         if let Some(said) = &state.said {
             let row = Extra::note(Icon::Warning, said.clone(), "");
             found.extras.push(("Problem", vec![row]));
@@ -142,7 +197,19 @@ impl Surfaces {
             Shows::Results => None,
             Shows::Actions(entry) => {
                 let pinned = data.pins.iter().any(|pin| pin.path == entry.path);
-                Some(("Actions", quick::actions(entry, pinned)))
+                Some(("Actions", quick::actions(entry, pinned, &found.rules)))
+            }
+            Shows::Other { name, action } => {
+                Some(("Actions", quick::other(name, action, &found.rules)))
+            }
+            Shows::Recent(entry) => Some(("Actions", quick::recent_actions(entry))),
+            Shows::Pin(entry) => {
+                let rows = pinned::actions(entry, data.pins, &folders::shown(ctx));
+                Some(("Actions", rows))
+            }
+            Shows::Choose(entry) => {
+                let rows = pinned::choose(entry, data.pins, &folders::shown(ctx));
+                Some(("Put in a folder", rows))
             }
             Shows::Trash(count) => Some(("Please confirm", quick::ask_trash(*count))),
             Shows::End(program) => Some(("Please confirm", quick::ask_end(program))),
@@ -163,6 +230,26 @@ impl Surfaces {
             found.extras.push(("Programs", rows));
             found.only = true;
         } else {
+            if query.is_empty() && !self.all_apps {
+                pinned::grid(&mut found, data.pins, &folders::shown(ctx), &self.folder);
+                if found.open.is_some() {
+                    return found;
+                }
+            }
+            if query.is_empty()
+                && !self.all_apps
+                && size::of(data.appearance) != StartSize::Compact
+                && data.appearance.show_recent
+                && !data.apps.is_empty()
+            {
+                let apps = data.apps.to_vec();
+                let recent = state.recent.get(ctx, move || recent::read(apps));
+                found.recent = recent.cloned().unwrap_or_default();
+                let rules = found.rules.clone();
+                found.recent.retain(|recent| {
+                    recent.entry.kind == Kind::App || !rules.hides(&recent.entry.path)
+                });
+            }
             if self.scope == Scope::All {
                 found.answers = crate::zones::answers(&query, data.appearance.clock_12h);
                 if found.answers.is_empty() {
@@ -192,9 +279,9 @@ impl Surfaces {
         found
     }
 
-    /// Shows what can be done with a result.
-    pub(in crate::surfaces) fn show_actions(&mut self, ctx: &Context, entry: Entry) {
-        self.show_view(ctx, Shows::Actions(entry));
+    /// Shows what can be done with something.
+    pub(in crate::surfaces) fn show_actions(&mut self, ctx: &Context, view: Shows) {
+        self.show_view(ctx, view);
         // The first of them is the usual one.
         self.selected = Some(0);
     }
@@ -236,6 +323,33 @@ impl Surfaces {
             Do::Action(action) => {
                 self.show_view(ctx, Shows::Results);
                 return Some(action);
+            }
+            Do::Forget(path) => {
+                if let Some(shown) = &mut self.work.recent.value {
+                    shown.retain(|recent| recent.entry.path != path);
+                }
+                self.show_view(ctx, Shows::Results);
+                Box::new(move || match recent::remove(path) {
+                    Ok(()) => Outcome::Stays,
+                    Err(said) => Outcome::Failed(said),
+                })
+            }
+            Do::Folder(edit) => {
+                folders::ask(ctx, edit);
+                self.show_view(ctx, Shows::Results);
+                return None;
+            }
+            Do::Rule(change) => {
+                // The same results again, as the rule has them now.
+                self.show_view(ctx, Shows::Results);
+                let (sender, receiver) = mpsc::channel();
+                let ctx = ctx.clone();
+                rules::apply(change, move |saved| {
+                    let _ = sender.send(saved.map_or_else(Outcome::Failed, |()| Outcome::Stays));
+                    ctx.request_repaint();
+                });
+                self.work.doing = Some(receiver);
+                return None;
             }
             Do::Start { line, terminal } => Box::new(move || done(native::start(&line, terminal))),
             Do::Dark(on) => Box::new(move || done(native::set_dark(on))),

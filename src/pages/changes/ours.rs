@@ -90,6 +90,8 @@ pub const OWN: &[Own] = &[
     own("meter_memory", "taskbar", "Memory meter"),
     own("meter_graphics", "taskbar", "Graphics meter"),
     own("meter_network", "taskbar", "Network meter"),
+    own("show_recent", "taskbar", "Show recent apps and files"),
+    own("start_size", "taskbar", "Start size").names(&[("Full", "Full screen")]),
     own("count_data", "network", "Count data used"),
     own("sunset_icons", "icons", "Icon style")
         .names(&[("true", "Wiz Sunset"), ("false", "System defaults")]),
@@ -119,6 +121,21 @@ pub const OWN: &[Own] = &[
         "notifications",
         "Show a small bar for special keys",
     ),
+    own(
+        "snap_edges",
+        "multitasking",
+        "Snap windows at the screen edges",
+    ),
+    own(
+        "stick_within",
+        "multitasking",
+        "Windows stick to each other",
+    ),
+    own("new_windows", "multitasking", "New windows open").names(&[
+        ("Middle", "In the middle"),
+        ("Room", "Where there is room"),
+        ("Pointer", "At the pointer"),
+    ]),
     own(LOCK, "lock_screen", "Lock with the new lock screen"),
     own("lock_song", "lock_screen", "Show the music that plays"),
     own("lock_notes", "lock_screen", "Notifications while locked")

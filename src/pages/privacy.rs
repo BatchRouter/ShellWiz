@@ -4,7 +4,11 @@ pub const PAGE: super::Page = super::Page {
     id: "privacy",
     title: "Privacy",
     words: "recent files history forget internet check search learn chosen",
-    rows: &["Learn from what I choose"],
+    rows: &[
+        "Learn from what I choose",
+        "Left-out folders",
+        "Kept at the top",
+    ],
     show,
 };
 
@@ -13,6 +17,7 @@ const LEARN: &str = "Learn from what I choose";
 #[cfg(target_os = "linux")]
 fn show(ui: &mut eframe::egui::Ui, shown: &mut super::Shown<'_>) {
     learning(ui, shown);
+    super::taskbar::rules::cards(ui);
     shown.options_page(ui, "This desktop does not have more of these settings.");
 }
 

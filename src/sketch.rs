@@ -5,7 +5,7 @@ mod scenes;
 
 use crate::{
     art, desktop,
-    model::{Appearance, BarSize, Grouping, HideBar, Launcher, SearchStyle},
+    model::{Appearance, BarSize, Grouping, HideBar, Launcher, SearchStyle, StartSize},
 };
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, Mesh, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2,
@@ -284,22 +284,54 @@ impl Pen<'_> {
 
     /// Start above the taskbar, with its apps.
     fn start(&self, first: f32, look: &Appearance) {
-        let (width, height) = (58.0, 60.0);
-        let x = if look.left {
+        let full = look.start_size == StartSize::Full;
+        let (width, height, columns, rows) = match look.start_size {
+            StartSize::Compact => (40.0, 48.0, 3, 2),
+            StartSize::Normal => (58.0, 60.0, 4, 3),
+            StartSize::Full => (SCREEN.x, SCREEN.y - bar_height(look), 6, 3),
+        };
+        let x = if full {
+            0.0
+        } else if look.left {
             first
         } else {
             (SCREEN.x - width) * 0.5
         };
-        let y = SCREEN.y - bar_height(look) - 4.0 - height;
-        self.card((x, y, width, height), 4.0, Part::Apps);
-        self.fill((x + 5.0, y + 5.0, width - 10.0, 7.0), 3.5, self.colors.bg);
-        self.glass(x + 9.5, y + 8.5, self.colors.accent);
-        for index in 0..12 {
-            let (column, row) = ((index % 4) as f32, (index / 4) as f32);
-            let place = (x + 6.5 + column * 12.0, y + 17.0 + row * 11.0, 8.0, 8.0);
+        let y = if full {
+            0.0
+        } else {
+            SCREEN.y - bar_height(look) - 4.0 - height
+        };
+        self.card(
+            (x, y, width, height),
+            if full { 0.0 } else { 4.0 },
+            Part::Apps,
+        );
+        let search = if full { 60.0 } else { width - 10.0 };
+        let middle = x + width * 0.5;
+        self.fill(
+            (middle - search * 0.5, y + 5.0, search, 7.0),
+            3.5,
+            self.colors.bg,
+        );
+        self.glass(middle - search * 0.5 + 4.5, y + 8.5, self.colors.accent);
+        let (pitch, side) = if full { (17.0, 11.0) } else { (12.0, 8.0) };
+        let left = middle - (columns as f32 * pitch - (pitch - side)) * 0.5;
+        for index in 0..columns * rows {
+            let (column, row) = ((index % columns) as f32, (index / columns) as f32);
+            let down = if full { 21.0 } else { 17.0 };
+            let place = (
+                left + column * pitch,
+                y + down + row * (side + 3.0),
+                side,
+                side,
+            );
             self.fill(place, 2.0, self.app(index));
         }
-        self.line_of_text(x + 6.0, y + height - 6.0, 14.0, self.ink(Part::Row));
+        if look.start_size != StartSize::Compact {
+            let line = if full { left } else { x + 6.0 };
+            self.line_of_text(line, y + height - 6.0, 14.0, self.ink(Part::Row));
+        }
     }
 
     /// The launcher in the middle, with a few results.
@@ -547,6 +579,23 @@ mod tests {
             ..start
         };
         assert_ne!(painted(start, Part::Apps), painted(middle, Part::Apps));
+    }
+
+    #[test]
+    fn each_start_size_has_its_own_picture() {
+        let sizes = [StartSize::Compact, StartSize::Normal, StartSize::Full];
+        let [compact, normal, full] = sizes.map(|start_size| {
+            let look = Appearance {
+                start_size,
+                ..Appearance::default()
+            };
+            let (accent, others) = painted(look, Part::Apps);
+            accent + others
+        });
+        assert!(
+            compact < normal && normal < full,
+            "{compact} {normal} {full}"
+        );
     }
 
     #[test]

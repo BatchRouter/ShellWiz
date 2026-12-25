@@ -23,6 +23,7 @@ use input::*;
 pub use input::{CORNERS, GESTURES};
 use looks::*;
 use power::*;
+pub use windows::works_here;
 use windows::*;
 
 const CINNAMON: &str = "org.cinnamon";

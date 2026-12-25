@@ -184,6 +184,8 @@ fn async_sources(
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let mut cache = std::collections::VecDeque::<(String, Instant, Vec<Entry>)>::new();
+        #[cfg(target_os = "linux")]
+        let mut rules = crate::learned::rules::shown();
         while let Ok((mut generation, mut text)) = qrx.recv() {
             while let Ok((g, q)) = qrx.recv_timeout(Duration::from_millis(100)) {
                 generation = g;
@@ -196,6 +198,14 @@ fn async_sources(
             if obsolete() {
                 continue;
             }
+            #[cfg(target_os = "linux")]
+            {
+                let now = crate::learned::rules::read();
+                if now != rules {
+                    cache.clear();
+                    rules = now;
+                }
+            }
             let result = if verify && !text.eq_ignore_ascii_case("spacewiz.exe") {
                 Ok(Vec::new())
             } else if let Some((_, _, hits)) = cache
@@ -205,6 +215,9 @@ fn async_sources(
             {
                 Ok(hits.clone())
             } else {
+                #[cfg(target_os = "linux")]
+                let result = catalog::search_files_outside(&text, &rules.left_out, obsolete);
+                #[cfg(not(target_os = "linux"))]
                 let result = catalog::search_files(&text, obsolete);
                 if let Ok(hits) = &result {
                     cache.push_back((text, Instant::now(), hits.clone()));
@@ -238,6 +251,7 @@ impl Model {
         let saved_settings = prefs.settings();
         let latest = Arc::new(AtomicU64::new(0));
         let capture = std::env::args().nth(1).as_deref() == Some("--render");
+        let folders = Arc::new(prefs.shown_folders());
         let (pins, taskbar_pins) = (prefs.entries(), prefs.taskbar_entries());
         let pinned = taskbar_pins
             .iter()
@@ -276,6 +290,7 @@ impl Model {
             apps: vec![],
             places: vec![],
             pins,
+            folders,
             taskbar_pins,
             files: vec![],
             tasks: vec![],
@@ -301,6 +316,9 @@ impl Model {
 
     pub fn poll(&mut self, ctx: &egui::Context, host: isize) {
         self.refresh_preferences(ctx);
+        for edit in folders::asked(ctx) {
+            self.edit_folder(edit);
+        }
         if self
             .status
             .as_ref()
@@ -385,6 +403,7 @@ impl Model {
         } else {
             fg
         };
+        folders::publish(ctx, self.folders.clone());
         self.active = active_window(&self.tasks, self.active, fg, host);
         (self.clock, self.date, self.long_date) = crate::clock::text();
         if self.appearance.clock_12h {

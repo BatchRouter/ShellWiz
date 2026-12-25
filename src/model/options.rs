@@ -87,6 +87,11 @@ options! {
         group_windows: Grouping = Grouping::Always,
         /// Offers the other windows for the free side of the screen.
         snap_assist: bool = true,
+        /// The edges of the screen give a dragged window a part of it.
+        snap_edges: bool = true,
+        /// So close to another window, a dragged one sticks to it.
+        stick_within: u8 = 10,
+        new_windows: NewWindows = NewWindows::Middle,
         /// A small bar says what a key changed, such as the volume.
         key_bar: bool = true,
         /// Locks with our own lock screen, where our window manager runs.
@@ -112,9 +117,34 @@ options! {
         meter_memory: bool = false,
         meter_graphics: bool = false,
         meter_network: bool = false,
+        /// Apps installed lately and files used last, in Start. Off, nothing
+        /// of it is read or kept.
+        show_recent: bool = true,
+        /// How much room Start takes. The launcher has its own size.
+        start_size: StartSize = StartSize::Normal,
         /// Keeps the bytes of each network and day.
         count_data: bool = true,
     }
+}
+
+/// Where a new window opens.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum NewWindows {
+    #[default]
+    Middle,
+    /// Where it covers the least of the others.
+    Room,
+    Pointer,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum StartSize {
+    /// Search and pinned apps only.
+    Compact,
+    #[default]
+    Normal,
+    /// Covers the display.
+    Full,
 }
 
 /// What the Win key opens.

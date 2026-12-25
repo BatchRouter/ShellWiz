@@ -594,7 +594,9 @@ fn dragging_a_start_pin_to_another_tile_requests_its_new_position() {
     launcher.pinned = true;
     let (_, output) = launcher.frame(Modifiers::NONE, []);
     let source = button_center(&output, "Notepad++");
-    let target = button_center(&output, "Notepad");
+    // Beside the middle of the tile, where a drop moves.
+    let tile = button_bounds(&output, "Notepad");
+    let target = tile.center() + vec2(tile.width() * 0.4, 0.0);
     launcher.frame(Modifiers::NONE, [Event::PointerMoved(source)]);
     assert!(
         launcher
@@ -614,6 +616,28 @@ fn dragging_a_start_pin_to_another_tile_requests_its_new_position() {
     assert!(
         matches!(&action, Some(Action::MovePin(0, 1))),
         "Expected a pin reorder, got {action:?}"
+    );
+}
+
+#[test]
+fn dropping_a_start_pin_on_the_middle_of_another_asks_for_a_folder() {
+    use crate::model::folders::{self, FolderEdit};
+    let mut launcher = Launcher::new();
+    launcher.pinned = true;
+    let (_, output) = launcher.frame(Modifiers::NONE, []);
+    let source = button_center(&output, "Notepad++");
+    let target = button_center(&output, "Notepad");
+    launcher.frame(Modifiers::NONE, [Event::PointerMoved(source)]);
+    launcher.frame(Modifiers::NONE, [pointer_button(source, true)]);
+    launcher.frame(Modifiers::NONE, [Event::PointerMoved(target)]);
+    let action = launcher
+        .frame(Modifiers::NONE, [pointer_button(target, false)])
+        .0;
+    assert!(action.is_none(), "No order changes, got {action:?}");
+    let [app, onto] = ["Notepad++.exe", "Notepad.exe"].map(PathBuf::from);
+    assert_eq!(
+        folders::asked(&launcher.context),
+        [FolderEdit::Join { app, onto }]
     );
 }
 
