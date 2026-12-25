@@ -57,7 +57,7 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 | Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
 | Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
 | Personal | Accounts, Lock screen, Sign-in screen, Privacy, Language & region, Date & time, Accessibility |
-| System | Power & sleep, Updates, Storage, Disks, Hardware, Backup, What I changed, About this PC |
+| System | Power & sleep, Computer start, Updates, Storage, Disks, Hardware, Backup, What I changed, About this PC |
 
 Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets and extensions stay in Start.
 

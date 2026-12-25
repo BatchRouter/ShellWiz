@@ -23,6 +23,8 @@ pub struct Screen {
 }
 
 struct Item {
+    /// The display it is saved for, which is another one while that is gone.
+    home: String,
     kind: Kind,
     size: Size,
     rect: Rect,
@@ -93,7 +95,7 @@ impl Board {
     }
 
     /// Draws every screen. Returns what was clicked and the space that the
-    /// widgets of the main one use.
+    /// widgets use.
     pub fn show(
         &mut self,
         ui: &mut Ui,
@@ -116,11 +118,10 @@ impl Board {
         }
         let mut action = None;
         let mut taken = Vec::new();
+        let there: Vec<_> = screens.iter().map(|screen| screen.name.as_str()).collect();
         for screen in screens {
-            let items = self.items(ui, screen, model, disks.len());
-            if screen.primary {
-                taken = items.iter().map(|item| item.rect).collect();
-            }
+            let items = self.items(ui, screen, &there, model, disks.len());
+            taken.extend(items.iter().map(|item| item.rect));
             let builder = UiBuilder::new()
                 .max_rect(screen.area)
                 .id_salt(("widgets", &screen.name));
@@ -154,12 +155,19 @@ impl Board {
         }
     }
 
-    fn items(&mut self, ui: &Ui, screen: &Screen, model: &Model, disks: usize) -> Vec<Item> {
+    fn items(
+        &mut self,
+        ui: &Ui,
+        screen: &Screen,
+        there: &[&str],
+        model: &Model,
+        disks: usize,
+    ) -> Vec<Item> {
         let area = screen.area;
         let switches = switches(model);
         let measure = |kind, size| measure(ui, kind, size, area.width(), model, disks);
         // Without drives there is nothing to show.
-        let there = |kind: Kind| kind != Kind::Storage || disks > 0;
+        let possible = |kind: Kind| kind != Kind::Storage || disks > 0;
         let changed = screen.primary
             && self
                 .stored()
@@ -169,55 +177,47 @@ impl Board {
         if changed {
             self.save();
         }
-        let Some(display) = self.stored().displays.get(&screen.name) else {
-            if !screen.primary {
-                return Vec::new();
-            }
+        let displays = &self.stored().displays;
+        let (own, mut visiting) =
+            layout::shown(displays, &screen.name, screen.primary, there, switches);
+        let item = |home: &str, kind, size, rect| Item {
+            home: home.to_owned(),
+            kind,
+            size,
+            rect,
+        };
+        let card = |entry: &Entry| (entry.kind, entry.place, measure(entry.kind, entry.size));
+        let mut items: Vec<Item> = if displays.contains_key(&screen.name) {
+            let own: Vec<_> = own.into_iter().filter(|e| possible(e.kind)).collect();
+            let cards: Vec<_> = own.iter().map(|entry| card(entry)).collect();
+            let seats = place::seat(&cards, &[], area);
+            own.iter()
+                .zip(seats)
+                .map(|(entry, rect)| item(&screen.name, entry.kind, entry.size, rect))
+                .collect()
+        } else if screen.primary {
             let sizes: Vec<_> = Kind::ALL
                 .into_iter()
-                .filter(|&kind| switches.of(kind) == Some(true) && there(kind))
+                .filter(|&kind| switches.of(kind) == Some(true) && possible(kind))
                 .map(|kind| (kind, measure(kind, Size::Medium)))
                 .collect();
-            return place::usual(&sizes, area)
+            place::usual(&sizes, area)
                 .into_iter()
-                .map(|(kind, rect)| Item {
-                    kind,
-                    size: Size::Medium,
-                    rect,
-                })
-                .collect();
+                .map(|(kind, rect)| item(&screen.name, kind, Size::Medium, rect))
+                .collect()
+        } else {
+            Vec::new()
         };
-        let entries: Vec<&Entry> = display
-            .entries
-            .iter()
-            .filter(|entry| entry.on && there(entry.kind))
-            .collect();
-        let mut items: Vec<Item> = entries
-            .iter()
-            .filter_map(|entry| {
-                let size = measure(entry.kind, entry.size);
-                Some(Item {
-                    kind: entry.kind,
-                    size: entry.size,
-                    rect: place::rect(entry.place?, size, area),
-                })
-            })
-            .collect();
-        // What has no place of its own yet takes a free one.
-        for entry in entries.iter().filter(|entry| entry.place.is_none()) {
-            let size = measure(entry.kind, entry.size);
-            let corner = if entry.kind == Kind::Clock {
-                area.right_top() + vec2(-size.x, 0.) + vec2(-1., 1.) * place::inset(area)
-            } else {
-                area.right_bottom() - size - Vec2::splat(place::inset(area))
-            };
-            let others: Vec<_> = items.iter().map(|item| item.rect).collect();
-            items.push(Item {
-                kind: entry.kind,
-                size: entry.size,
-                rect: place::settle(Rect::from_min_size(corner, size), &others, area),
-            });
-        }
+        visiting.retain(|(_, entry)| {
+            possible(entry.kind) && !items.iter().any(|item| item.kind == entry.kind)
+        });
+        let cards: Vec<_> = visiting.iter().map(|(_, entry)| card(entry)).collect();
+        let used: Vec<_> = items.iter().map(|item| item.rect).collect();
+        let seats = place::seat(&cards, &used, area);
+        let visitors = visiting.iter().zip(seats);
+        items.extend(
+            visitors.map(|(&(home, entry), rect)| item(home, entry.kind, entry.size, rect)),
+        );
         items
     }
 
@@ -388,15 +388,20 @@ impl Board {
             .displays
             .entry(screen.name.clone())
             .or_default();
-        keep_places(display, items, area, screen.primary.then_some(switches));
+        let switches_here = screen.primary.then_some(switches);
+        keep_places(display, &screen.name, items, area, switches_here);
         let others = |kind| -> Vec<Rect> {
             let others = items.iter().filter(|item| item.kind != kind);
             others.map(|item| item.rect).collect()
         };
         let measure = |kind, size| measure(ui, kind, size, area.width(), model, disks);
+        let shown = |kind| items.iter().find(|item| item.kind == kind);
+        // What a visitor is saved as stays with its own display.
+        let home = |kind| shown(kind).map_or(screen.name.clone(), |item| item.home.clone());
         match change {
             Change::Remove(kind) => {
-                if let Some(entry) = display.entry(kind) {
+                let displays = &mut self.stored().displays;
+                if let Some(entry) = displays.get_mut(&home(kind)).and_then(|d| d.entry(kind)) {
                     entry.on = false;
                 }
             }
@@ -404,11 +409,10 @@ impl Board {
                 let size = measure(kind, Size::Medium);
                 let middle = Rect::from_center_size(area.center(), size);
                 let rect = place::settle(place::snap(middle, area), &others(kind), area);
-                let switch = switches.of(kind).filter(|_| screen.primary);
                 let entry = Entry {
                     kind,
                     on: true,
-                    switch,
+                    switch: switches.of(kind).filter(|_| screen.primary),
                     size: Size::Medium,
                     place: Some(place::place_of(rect, area)),
                 };
@@ -417,22 +421,46 @@ impl Board {
             }
             Change::Resize(kind, size) => {
                 let new = measure(kind, size);
-                if let Some(item) = items.iter().find(|item| item.kind == kind)
+                let visiting = home(kind) != screen.name;
+                if let Some(item) = shown(kind)
+                    && let Some(display) = self.stored().displays.get_mut(&home(kind))
                     && let Some(entry) = display.entry(kind)
                 {
-                    // It grows from the edges that it is closest to.
-                    let grown = place::rect(place::place_of(item.rect, area), new, area);
-                    let rect = place::settle(grown, &others(kind), area);
                     entry.size = size;
-                    entry.place = Some(place::place_of(rect, area));
+                    if !visiting {
+                        // It grows from the edges that it is closest to.
+                        let grown = place::rect(place::place_of(item.rect, area), new, area);
+                        let rect = place::settle(grown, &others(kind), area);
+                        entry.place = Some(place::place_of(rect, area));
+                    }
                 }
             }
             Change::Drag(kind, by, true) => {
-                if let Some(item) = items.iter().find(|item| item.kind == kind)
-                    && let Some(entry) = display.entry(kind)
+                let Some(item) = shown(kind) else {
+                    return;
+                };
+                let dropped = place::snap(item.rect.translate(by), area);
+                let rect = place::settle(dropped, &others(kind), area);
+                // A visitor that is moved now belongs here.
+                if item.home != screen.name {
+                    let entry = self.stored().displays.get_mut(&item.home).and_then(|from| {
+                        let at = from.entries.iter().position(|entry| entry.kind == kind)?;
+                        Some(from.entries.remove(at))
+                    });
+                    let display = self
+                        .stored()
+                        .displays
+                        .entry(screen.name.clone())
+                        .or_default();
+                    display.entries.retain(|entry| entry.kind != kind);
+                    display.entries.extend(entry);
+                }
+                if let Some(entry) = self
+                    .stored()
+                    .displays
+                    .get_mut(&screen.name)
+                    .and_then(|display| display.entry(kind))
                 {
-                    let dropped = place::snap(item.rect.translate(by), area);
-                    let rect = place::settle(dropped, &others(kind), area);
                     entry.place = Some(place::place_of(rect, area));
                 }
             }
@@ -444,8 +472,14 @@ impl Board {
 
 /// Before the first change, everything that is shown gets the place it has, so
 /// that nothing else moves.
-fn keep_places(display: &mut Display, items: &[Item], area: Rect, switches: Option<Switches>) {
-    for item in items {
+fn keep_places(
+    display: &mut Display,
+    name: &str,
+    items: &[Item],
+    area: Rect,
+    switches: Option<Switches>,
+) {
+    for item in items.iter().filter(|item| item.home == name) {
         let place = Some(place::place_of(item.rect, area));
         match display.entry(item.kind) {
             Some(entry) => {

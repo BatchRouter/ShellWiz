@@ -84,10 +84,11 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | D-01 | Done on Linux. Not tried with two displays |
 | D-02 | Partly. Notes, world clock and network are there. Weather, player, photos and tasks are missing |
 | D-03 | Partly. Works on X11, tried with a GTK window and the taskbar. A browser and FileWiz are not tried, and Wayland is missing |
-| D-04 | Partly. Size, grid, order and stacks by kind work. The icons are on the main display only, so there are no places per display |
+| D-04 | Done on Linux. Every display keeps its own places. In an automatic order and with stacks the icons stay on the main display. Tried on X11 with one screen cut in two, not with two real displays. A screen that comes back on another connector counts as a new one |
 | D-05 | Done on Linux. Pictures for several displays are not tried |
 | D-06 | Done on Linux |
 | D-07 | Done on Linux. Trash folders of other drives are only covered by unit tests |
+| D-08 | Done on Linux. Icons and widgets of a display that is gone show on the main one, and go back with it. Turning is covered by a test of the calculation only, and no real display was unplugged |
 | W-01, W-02, W-03, W-04, W-07, W-09, W-10, W-11 | Built in our own window manager and tested in the box. Not yet used in a real session |
 | W-05, W-08 | Built for every system. Shown in the box with our own window manager and on X11. Not tried on Windows or with two displays |
 | W-06 | Built in our own window manager. The decisions are tested, plugging displays in and out is not |
@@ -95,6 +96,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
 | C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
 | C-07, C-08, C-09 | Done on Linux with made-up devices. Not tried with real ones |
+| C-10 | Done for computers that start with GRUB, tested on a made-up one and with the real tools on a server of GitHub, where a copy of the drive started from the new list. A new list replaces the old one only after it was looked over. Nobody has restarted their own computer with it yet. Other start programs, such as systemd-boot, are not covered |
 | C-12 | Done on Linux with a made-up store and made-up apps. "Last use" only exists for location, and camera and microphone show "In use now". Ordinary packages cannot be limited. Not tried on real apps |
 | C-13 | Done on Linux |
 | C-14 | Done on Linux |

@@ -264,9 +264,10 @@ impl Icons {
             // Saved where it is picked, which needs the model.
             Act::Choose(_) => {}
             Act::Restore(thrown) => self.restore(ui, thrown),
+            // Done where the displays are known.
             Act::Arrange => {
-                self.cells.clear();
-                self.save();
+                self.tidy = true;
+                ui.ctx().request_repaint();
             }
             Act::Terminal => {
                 if let Some(folder) = native::folder() {
