@@ -156,7 +156,7 @@ impl Icons {
         match act {
             Act::Go(action) => return Some(action),
             Act::Open(item) if item.origin == Origin::Trash => self.run(ui, native::open_trash),
-            Act::Open(item) if !item.trusted => {
+            Act::Open(item) if !native::trusted(&item) => {
                 self.question = Some(Question::Trust(item.entry));
             }
             Act::Open(item) => return Some(Action::Launch(item.entry)),
