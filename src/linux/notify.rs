@@ -60,6 +60,16 @@ pub fn inbox() -> MutexGuard<'static, Inbox> {
         .unwrap_or_else(|e| e.into_inner())
 }
 
+/// Whether so many pop-ups are up that they need more than the room of a panel.
+pub fn tall_stack() -> bool {
+    inbox().notes.iter().filter(|n| n.banner.is_some()).count() > 3
+}
+
+/// Whether the line above the pop-ups was clicked since the last call.
+pub fn take_more_asked() -> bool {
+    std::mem::take(&mut inbox().more_asked)
+}
+
 /// The choices for quiet mode as they are now.
 pub fn quiet_choices() -> Quiet {
     inbox().quiet.clone()
@@ -369,6 +379,7 @@ fn note(
         resident,
         banner: Some(Banner {
             left: shown_for(expire, urgency >= 2),
+            ..Default::default()
         }),
         ..Default::default()
     }

@@ -39,6 +39,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
+| M-10 | Done on Linux with made-up apps. Swiping was tried with the mouse, not with a finger |
 | M-12 | Done |
 | M-13 | Done on Linux. Filmed with and without animations and with 100 icons |
 | M-14 | Done in our own window manager, for volume, brightness, the microphone, Caps Lock, Num Lock and the layout. Other desktops show their own bar |
@@ -63,7 +64,10 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | Q-03 | Done on Linux |
 | Q-04 | Done on Linux: groups by app, actions and replies also from the list |
 | Q-05 | Done on Linux |
+| Q-07 | Done on Linux. Windows counts weeks the ISO way, and the number in the taskbar still does too |
 | Q-08 | Partly. Batteries, time left and the power mode are there. What uses the most is missing |
+| Q-09 | Done on Linux with a made-up disk service. Not tried on real drives |
+| Q-10 | Partly. Signs, names and muting work with a made-up sound service. Sharing of the screen cannot be stopped, and nothing was tried on a real one |
 | S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
 | S-15 | Done. Linux is tested in the box, and Windows with pictures of the built program |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |

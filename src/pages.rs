@@ -20,7 +20,7 @@ mod color;
 mod date;
 mod desktop;
 #[cfg(target_os = "linux")]
-mod disks;
+pub(crate) mod disks;
 mod display;
 #[cfg(target_os = "linux")]
 mod docks;
@@ -50,7 +50,7 @@ mod network;
 #[cfg(target_os = "linux")]
 mod notifications;
 #[cfg(target_os = "linux")]
-mod permissions;
+pub(crate) mod permissions;
 mod power;
 #[cfg(target_os = "linux")]
 mod printers;
