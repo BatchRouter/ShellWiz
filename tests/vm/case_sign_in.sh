@@ -93,6 +93,7 @@ sleep 3
 cp /bin/false /usr/bin/new && mv /usr/bin/new /usr/bin/wiz-greeter
 pkill -x wiz-greeter
 runs _greetd agreety true "a broken sign-in screen gives way to the plain one"
+grep -q "times in a row" "$T/journal.txt" && echo "OK: the journal says why" || echo "NOT OK: the journal does not say why"
 sleep 2
 ready broken
 wait_for typed-plain

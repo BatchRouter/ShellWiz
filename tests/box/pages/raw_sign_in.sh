@@ -21,7 +21,7 @@ grep -q "^DISPLAY=" "$T/windows.log" || { echo "NOT OK: no window manager"; cat 
 "$XT" key Down sleep .7; picture 4-next-person
 # The arrow beside the name.
 "$XT" click $((right / 2 + 133)) $((bottom * 62 / 100 - 50)) sleep .7; picture 5-arrow
-"$XT" key Up key Up sleep .5 type ada key Return sleep 1; picture 6-typed-name
+"$XT" key Up sleep .5 type ada key Return sleep 1; picture 6-typed-name
 "$XT" key Tab key Tab key Tab sleep .5; picture 7-tab
 "$XT" key Tab sleep .5; picture 8-tab-again
 "$XT" move $((right - 60)) $((bottom - 41)) sleep .5; picture 9-mouse

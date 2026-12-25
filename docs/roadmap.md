@@ -74,6 +74,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
 | C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
+| L-03 | Partly. The screen works with the login service greetd on a small virtual computer, and the plain sign-in of greetd takes over when it breaks. A package that sets it up and brings back the old screen is missing |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
