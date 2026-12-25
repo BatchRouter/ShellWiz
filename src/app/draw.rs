@@ -288,6 +288,14 @@ impl App {
             self.show_window_menu(&ctx);
             self.show_glance(&ctx);
         }
+        #[cfg(target_os = "linux")]
+        let placed = wm::ours::get().is_some();
+        #[cfg(not(target_os = "linux"))]
+        let placed = false;
+        // Only one of the programs does it, or they would all move a window.
+        if !placed && matches!(self.mode, Mode::Current | Mode::Shell | Mode::Bar) {
+            self.place_new_windows();
+        }
         if self.mode == Mode::Current && native::win_start_requested() {
             self.action(Action::Toggle, &ctx);
         }

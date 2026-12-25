@@ -300,7 +300,11 @@ impl Ours {
     pub fn menu_state(&self, id: isize) -> Option<crate::surfaces::window_menu::State> {
         let window = self.window(id).ok()?;
         let (_, workspaces) = self.workspaces();
+        let app = known_as(&window);
+        let own = window.pid == std::process::id() || window.dialog || app.is_empty();
+        let kept = || crate::window_sets::saved().rule(&app).is_some();
         Some(crate::surfaces::window_menu::State {
+            kept: (!own).then(kept),
             maximized: window.maximized,
             on_top: window.on_top,
             solid: window.solid,
@@ -332,6 +336,16 @@ impl Ours {
     }
 }
 
+/// See `Window::known_as`.
+fn known_as(window: &messages::Window) -> String {
+    let window = Window {
+        app_id: window.app.clone(),
+        instance: window.instance.clone(),
+        ..Window::default()
+    };
+    window.known_as().to_owned()
+}
+
 impl WindowManager for Ours {
     fn windows(&self) -> Vec<Window> {
         let news = self.news();
@@ -345,6 +359,7 @@ impl WindowManager for Ours {
             minimized: window.minimized,
             maximized: window.maximized,
             workspace: window.workspace,
+            dialog: window.dialog,
         });
         windows.collect()
     }

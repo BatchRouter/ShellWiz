@@ -42,6 +42,7 @@ mod list;
 #[cfg(target_os = "linux")]
 mod login;
 #[cfg(target_os = "linux")]
+mod manners;
 mod messages;
 #[cfg(target_os = "linux")]
 mod monitors;

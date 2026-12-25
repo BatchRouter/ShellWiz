@@ -144,6 +144,14 @@ pub fn minimize(id: isize) -> Result<(), String> {
     wm::get().apply(ops::Op::Minimize, id)
 }
 
+/// What the app of a window is known by. Our own windows have no such name.
+pub(crate) fn known_as(task: &Task) -> Option<String> {
+    let mut all = wm::get().windows().into_iter();
+    let window = all.find(|window| window.id == task.id && !window.dialog)?;
+    let name = window.known_as();
+    (window.pid != std::process::id() && !name.is_empty()).then(|| name.to_owned())
+}
+
 /// The installed app behind a window, for pinning and opening it again.
 pub(crate) fn relaunch_entry(task: &Task) -> Option<catalog::Entry> {
     let index = desktop_entry::index();

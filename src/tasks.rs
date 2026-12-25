@@ -504,6 +504,15 @@ unsafe extern "system" fn find_packaged_app(hwnd: HWND, data: LPARAM) -> i32 {
     }
 }
 
+/// What the app of a window is known by. Our own windows have no such name.
+pub(crate) fn known_as(task: &Task) -> Option<String> {
+    if task.pid == unsafe { GetCurrentProcessId() } {
+        return None;
+    }
+    let package = task.package.as_ref();
+    Some(package.map_or_else(|| task.app.clone(), |path| path.display().to_string()))
+}
+
 /// The executable is a fallback for desktop apps with no Start menu entry.
 /// Never replay command lines or treat a Windows frame host as the app.
 pub(crate) fn relaunch_entry(task: &Task) -> Option<crate::catalog::Entry> {

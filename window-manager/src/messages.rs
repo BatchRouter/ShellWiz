@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::layouts::Manner;
+
 /// Names the socket. Programs started by the window manager find it here.
 pub const SOCKET: &str = "WIZ_WINDOWS";
 
@@ -48,6 +50,8 @@ pub struct Window {
     pub workspace: Option<usize>,
     /// The app does not answer any more.
     pub stuck: bool,
+    /// It is a dialog of another window.
+    pub dialog: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -520,6 +524,20 @@ pub enum Ask {
         at: Opening,
     },
     Habits(Habits),
+    /// How all windows of these apps open. Apps are named like in `Window`.
+    Manners {
+        apps: Vec<(String, Manner)>,
+    },
+    /// How the next window of this app opens, when it comes within a minute.
+    Expect {
+        app: String,
+        manner: Manner,
+    },
+    /// Puts an open window where it belongs, above all others.
+    Settle {
+        id: u64,
+        manner: Manner,
+    },
     Typing(Typing),
     Mouse(Pointing),
     Touchpad(Pad),
@@ -572,6 +590,9 @@ mod tests {
             Ask::Typing(Typing::default()),
             Ask::Habits(Habits::default()),
             Ask::Opening { at: Opening::Room },
+            Ask::Manners {
+                apps: vec![("org.made.Up".into(), Manner::default())],
+            },
         ] {
             let text = serde_json::to_string(&ask).unwrap();
             assert_eq!(serde_json::from_str::<Ask>(&text).unwrap(), ask);

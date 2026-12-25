@@ -66,4 +66,4 @@ strip = "symbols"
 
 # Keeps the scale of the screen on Linux. See third-party/README.md in CoreWiz.
 [patch.crates-io]
-winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "f0fdebb02bba15042fc43bcde7c0bdc0bddcbccd" }
+winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "944d1aabe3a95a8030988462dd78952ff2cace6c" }

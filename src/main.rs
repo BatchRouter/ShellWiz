@@ -123,6 +123,7 @@ mod widgets;
 #[cfg_attr(target_os = "linux", path = "linux/win_key.rs")]
 mod win_key;
 mod window;
+mod window_sets;
 #[cfg(target_os = "linux")]
 #[path = "linux/wm.rs"]
 mod wm;
@@ -590,6 +591,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 bindings,
                 current: Default::default(),
                 tiled: None,
+                waiting: Default::default(),
                 snap: Default::default(),
                 launch_tx,
                 launch_rx,
