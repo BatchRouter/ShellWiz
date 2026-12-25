@@ -144,25 +144,6 @@ fn stack(pile: Pile, held: &[Item]) -> Item {
 }
 
 impl Icons {
-    /// The choices in use: what was just picked here counts until the saved
-    /// settings have caught up.
-    pub(super) fn look(&mut self, model: &Model) -> Appearance {
-        let saved = model.appearance;
-        let picks = |look: Appearance| (look.icon_size, look.icon_sort, look.icon_stacks);
-        self.picked
-            .take_if(|(before, _)| picks(saved) != picks(*before));
-        self.picked.map_or(saved, |(_, picked)| picked)
-    }
-
-    pub(super) fn pick(&mut self, ui: &Ui, model: &Model, look: Appearance) {
-        self.picked = Some((model.appearance, look));
-        ui.ctx().request_repaint();
-        if let Err(error) = native::save_view(model, look) {
-            crate::log(&format!("Choices of the desktop icons: {error}"));
-            self.tell("The choice could not be saved.");
-        }
-    }
-
     /// The View and Sort parts of the desktop's own menu.
     pub(super) fn view_menu(&self, ui: &mut Ui) -> Option<Appearance> {
         let look = self.look;

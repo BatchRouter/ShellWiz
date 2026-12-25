@@ -24,14 +24,11 @@ use std::{
 mod templates;
 use templates::follow_templates;
 pub use templates::{from_template, templates};
-#[path = "desktop_icons/choices.rs"]
-mod choices;
 #[path = "desktop_icons/drag_out.rs"]
 mod drag_out;
 #[path = "desktop_icons/trash.rs"]
 mod trash;
 use super::view::Pile;
-pub use choices::save_view;
 pub use drag_out::DragOut;
 pub use trash::{Summary, Thrown, restore, size_text};
 

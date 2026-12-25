@@ -128,6 +128,13 @@ pub static ALL: &[Command] = &[
         Action::TileUndo,
     )
     .found_by("tile undo arrange untile"),
+    Command::new(
+        "save-windows",
+        "Save the open windows as a set",
+        Icon::Copy,
+        Action::Windows(crate::window_sets::Wish::Save(None)),
+    )
+    .found_by("remember layout workspace session restore group"),
     Command::new("snap", "Window layouts", Icon::Grid, Action::SnapLayouts)
         .found_by("snap tile arrange split side")
         .key(Key::SnapLayouts),

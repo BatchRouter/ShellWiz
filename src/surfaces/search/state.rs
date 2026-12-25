@@ -271,6 +271,7 @@ impl Surfaces {
                 {
                     rows.push(quick::trash(count));
                 }
+                rows.extend(quick::sets(&query, &crate::window_sets::saved()));
                 if !rows.is_empty() {
                     found.extras.push(("Quick actions", rows));
                 }

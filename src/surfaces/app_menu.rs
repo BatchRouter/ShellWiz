@@ -9,9 +9,11 @@ use wiz_ui::{CONTROL_HEIGHT, Icon, fonts};
 use crate::{
     catalog::{Entry, Kind},
     tasks::{
+        known_as,
         ops::{self, Op, PendingEnd},
         relaunch_entry,
     },
+    window_sets::{self, Wish},
 };
 
 use super::{
@@ -55,6 +57,8 @@ pub(crate) struct AppMenu {
     confirmation: Option<Confirmation>,
     error: Option<String>,
     executable: HashMap<WindowId, Option<Entry>>,
+    /// What the apps of the windows are known by.
+    known: HashMap<WindowId, Option<String>>,
     extras: extras::Reading,
     focus: Option<Command>,
     last_focused: Option<Command>,
@@ -85,6 +89,9 @@ enum Command {
     NewWindow,
     OpenLocation,
     Pin,
+    /// New windows open like this one, or as usual again.
+    Keep,
+    Forget,
     Close,
     CloseGroup,
     End,
@@ -106,6 +113,7 @@ impl AppMenu {
             confirmation: None,
             error: None,
             executable: HashMap::new(),
+            known: HashMap::new(),
             extras: Default::default(),
             focus: Some(Command::Switch),
             last_focused: None,
@@ -145,7 +153,8 @@ impl AppMenu {
             } else {
                 0
             }) + usize::from(has_entry) * 2
-                + usize::from(has_location);
+                + usize::from(has_location)
+                + selected.map_or(0, |target| self.keeps(target));
             let dividers = usize::from(original > 0) * (1 + usize::from(has_entry || has_location));
             let message = if self.error.is_some() { 65.0 } else { 0.0 };
             let extra = self.extras.get().map_or(0.0, extras::Extras::height);
@@ -200,6 +209,10 @@ impl AppMenu {
                 })
                 .clone()
         });
+        if let Some(task) = selected {
+            let known = self.known.entry(window_id(task));
+            known.or_insert_with(|| known_as(task));
+        }
         let location = selected.and(executable.as_ref()).and_then(file_location);
         let entry = catalog_entry(&app, data).cloned().or(executable);
         if let Some(entry) = &entry
@@ -320,6 +333,8 @@ impl AppMenu {
                 app.pin.is_some(),
                 location.is_some(),
             );
+            let keeps = selected.map_or(0, |task| self.keeps(window_id(task)));
+            let commands = rows::with_rule(keeps, commands);
             (
                 rows::with_extras(self.extras.get(), commands),
                 self.error.clone(),
@@ -335,6 +350,14 @@ impl AppMenu {
             .flatten()?;
         ui.ctx().request_repaint();
         self.run_command(command, selected, &windows, entry, location)
+    }
+
+    /// How many rows there are about the way the app of this window opens.
+    fn keeps(&self, target: WindowId) -> usize {
+        let app = self.known.get(&target).and_then(Option::as_ref);
+        app.map_or(0, |app| {
+            1 + usize::from(window_sets::saved().rule(app).is_some())
+        })
     }
 
     fn capture(&mut self, windows: &[&Task]) {
@@ -407,6 +430,14 @@ impl AppMenu {
             }
             Command::OpenLocation => return location.map(Action::Launch),
             Command::Pin => return entry.map(Action::Pin),
+            Command::Keep => {
+                let (id, pid) = window_id(selected?);
+                return Some(Action::Windows(Wish::Keep(id, pid)));
+            }
+            Command::Forget => {
+                let app = self.known.get(&window_id(selected?))?.clone()?;
+                return Some(Action::Windows(Wish::Forget(app)));
+            }
             Command::CloseGroup if live_windows.len() > 1 && self.preview.is_none() => {
                 return Some(Action::CloseGroup(
                     live_windows.iter().map(|task| window_id(task)).collect(),

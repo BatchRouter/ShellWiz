@@ -305,11 +305,14 @@ impl State {
 
     fn first_answer(&mut self, index: usize, toplevel: &ToplevelSurface) {
         self.windows[index].started = true;
+        self.prepare(index);
         let free = self.free(self.monitor_at(self.pointer));
         let free = self.windows[index].fill(free).size;
         toplevel.with_pending_state(|state| state.bounds = Some(free));
         let mode = self.windows[index].mode;
         if mode == Mode::Normal {
+            let size = self.first_size(index);
+            toplevel.with_pending_state(|state| state.size = size);
             toplevel.send_configure();
         } else {
             self.show_as(index, mode);

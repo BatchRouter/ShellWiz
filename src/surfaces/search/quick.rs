@@ -39,6 +39,31 @@ pub(super) fn dark(on: bool) -> Extra {
     Extra::new(Icon::View, title, "", Do::Dark(!on))
 }
 
+/// The saved sets of windows that were asked for, by name or as such.
+pub(super) fn sets(query: &str, saved: &crate::window_sets::Saved) -> Vec<Extra> {
+    let query = query.trim().to_lowercase();
+    let terms: Vec<_> = query.split_whitespace().collect();
+    if query.chars().count() < 2 {
+        return Vec::new();
+    }
+    let sets = saved.sets.iter().filter(|set| {
+        let name = set.name.to_lowercase();
+        let has = |words: &str, term: &str| {
+            let mut words = words.split_whitespace();
+            words.any(|word| word.starts_with(term))
+        };
+        let about = |term: &&str| has(&name, term) || has("sets windows", term);
+        terms.iter().any(about) && terms.iter().all(|term| about(term) || has("open", term))
+    });
+    let row = |set: &crate::window_sets::Set| {
+        let open = crate::window_sets::Wish::Open(set.name.clone());
+        let does = Do::Action(Action::Windows(open));
+        let title = format!("Open the windows of “{}”", set.name);
+        Extra::new(Icon::Grid, title, set.apps(), does)
+    };
+    sets.map(row).collect()
+}
+
 fn things(count: usize) -> String {
     match count {
         1 => "1 thing".to_owned(),
@@ -193,6 +218,26 @@ pub(super) fn actions(entry: &Entry, pinned: bool, rules: &Rules) -> Vec<Extra> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_set_of_windows_is_found_by_its_name() {
+        let set = |name: &str| crate::window_sets::Set {
+            name: name.into(),
+            ..Default::default()
+        };
+        let saved = crate::window_sets::Saved {
+            sets: vec![set("Monday work"), set("Music")],
+            ..Default::default()
+        };
+        let count = |query| sets(query, &saved).len();
+        assert_eq!(count("mond"), 1);
+        assert_eq!(count("open work"), 1);
+        assert_eq!(count("m"), 0);
+        assert_eq!(count("mu"), 1);
+        assert_eq!(count("windows"), 2);
+        assert_eq!(count("open"), 0);
+        assert_eq!(count("work files"), 0);
+    }
 
     #[test]
     fn the_quick_rows_need_a_clear_word() {

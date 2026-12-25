@@ -210,6 +210,12 @@ impl App {
                     Err(message) => self.model.message(message),
                 }
             }
+            Action::Windows(wish) => {
+                if !self.settings.open {
+                    self.panel(Panel::Closed);
+                }
+                self.windows_wish(ctx, wish);
+            }
             Action::TileUndo => {
                 self.panel(Panel::Closed);
                 if let Some(tiled) = self.tiled.take() {

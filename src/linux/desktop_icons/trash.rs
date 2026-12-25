@@ -73,16 +73,22 @@ pub fn dirs(drives: &[PathBuf]) -> Vec<Dir> {
 fn drive_dirs(top: &Path, user: u32) -> Vec<Dir> {
     // Links are not followed: a stick could point them anywhere.
     let folder = |path: &Path| fs::symlink_metadata(path).ok().filter(|file| file.is_dir());
+    // The same goes for the two folders inside, or emptying could delete there.
+    let plain = |path: &Path| {
+        ["files", "info"]
+            .iter()
+            .all(|part| folder(&path.join(part)).is_some())
+    };
     let mut found = Vec::new();
     let own = top.join(format!(".Trash-{user}"));
-    if folder(&own).is_some_and(|file| file.uid() == user) {
+    if folder(&own).is_some_and(|file| file.uid() == user) && plain(&own) {
         found.push(own);
     }
     // The shared one counts only with the sticky bit, as the rules say.
     let shared = top.join(".Trash");
     if folder(&shared).is_some_and(|file| file.permissions().mode() & 0o1000 != 0) {
         let own = shared.join(user.to_string());
-        if folder(&own).is_some_and(|file| file.uid() == user) {
+        if folder(&own).is_some_and(|file| file.uid() == user) && plain(&own) {
             found.push(own);
         }
     }
@@ -156,10 +162,10 @@ fn thrown(dir: &Dir, name: &std::ffi::OsStr) -> Option<Thrown> {
     if path.components().any(|part| part == Component::ParentDir) || path.file_name().is_none() {
         return None;
     }
-    let from = if path.is_absolute() {
-        path
-    } else {
-        dir.top.as_ref()?.join(path)
+    // Neither is one that a drive wants to have outside itself.
+    let from = match &dir.top {
+        Some(top) => Some(top.join(path)).filter(|path| path.starts_with(top))?,
+        None => Some(path).filter(|path| path.is_absolute())?,
     };
     Some(Thrown {
         from,
@@ -347,11 +353,12 @@ mod tests {
         throw(&dirs, "a", "old/a%20b.txt", "2026-01-01T10:00:00", "one");
         throw(&dirs, "b", "b", "2026-02-01T10:00:00", "three");
         throw(&dirs, "out", "../out", "2026-03-01T10:00:00", "");
+        throw(&dirs, "far", "/etc/far", "2026-03-02T10:00:00", "");
         let inside = dirs[0].path.join("files/folder/deep");
         fs::create_dir_all(&inside).unwrap();
         fs::write(inside.join("f"), "1234").unwrap();
         let found = summary(&dirs);
-        assert_eq!((found.count, found.bytes), (4, 12));
+        assert_eq!((found.count, found.bytes), (5, 12));
         let names: Vec<_> = found.recent.iter().map(Thrown::name).collect();
         assert_eq!(names, ["b", "a b.txt"]);
         // Something else is there by now: both stay.
@@ -361,7 +368,7 @@ mod tests {
         assert_eq!(fs::read_to_string(root.join("b (2)")).unwrap(), "three");
         // The old folder is gone and is made again.
         assert_eq!(restore(&found.recent[1]).unwrap(), root.join("old/a b.txt"));
-        assert_eq!(summary(&dirs).count, 2);
+        assert_eq!(summary(&dirs).count, 3);
         assert!(restore(&found.recent[1]).is_err());
         fs::remove_dir_all(root).unwrap();
     }
@@ -391,11 +398,20 @@ mod tests {
         // SAFETY: cannot fail.
         let user = unsafe { libc::getuid() };
         let shared = root.join(".Trash").join(user.to_string());
-        fs::create_dir_all(&shared).unwrap();
+        let own = root.join(format!(".Trash-{user}"));
+        for folder in [&shared, &own] {
+            fs::create_dir_all(folder.join("files")).unwrap();
+        }
+        fs::create_dir_all(shared.join("info")).unwrap();
+        // The shared one is open to all, and the other one lacks a part.
         assert!(drive_dirs(&root, user).is_empty());
         fs::set_permissions(root.join(".Trash"), fs::Permissions::from_mode(0o1777)).unwrap();
-        fs::create_dir_all(root.join(format!(".Trash-{user}"))).unwrap();
+        fs::create_dir_all(own.join("info")).unwrap();
         assert_eq!(drive_dirs(&root, user).len(), 2);
+        // A link could point to the files of the person.
+        fs::remove_dir(own.join("files")).unwrap();
+        std::os::unix::fs::symlink(&root, own.join("files")).unwrap();
+        assert_eq!(drive_dirs(&root, user).len(), 1);
         fs::remove_dir_all(root).unwrap();
     }
 

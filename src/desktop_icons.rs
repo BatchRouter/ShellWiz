@@ -101,8 +101,6 @@ pub struct Icons {
     /// The choices `items` was made from.
     look: Appearance,
     stale: bool,
-    /// What was saved and what was picked here since.
-    picked: Option<(Appearance, Appearance)>,
     trash: Summary,
     /// A drag that can end in another app.
     out: Option<DragOut>,
@@ -135,7 +133,7 @@ impl Icons {
         &mut self,
         ui: &mut Ui,
         area: Rect,
-        model: &Model,
+        model: &mut Model,
         window: isize,
     ) -> Option<Action> {
         self.update(ui, model);
@@ -178,7 +176,9 @@ impl Icons {
         let mut action = None;
         for act in acts {
             if let Act::Choose(look) = act {
-                self.pick(ui, model, look);
+                model.appearance = look;
+                model.save();
+                ui.ctx().request_repaint();
                 continue;
             }
             action = self.act(ui, act, window).or(action);
@@ -192,7 +192,7 @@ impl Icons {
             self.watcher = Some(Watcher::start(ui.ctx()));
             self.cells = native::positions();
         }
-        let look = self.look(model);
+        let look = model.appearance;
         let changed = (look.icon_size, look.icon_sort, look.icon_stacks)
             != (
                 self.look.icon_size,

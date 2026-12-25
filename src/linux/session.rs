@@ -157,6 +157,7 @@ pub fn ready() {
     if wm::ours::get().is_some() {
         READY.call_once(|| {
             input_settings::follow();
+            crate::snap::keep_rules(&crate::window_sets::saved().rules);
             session_keys::follow();
             autostart::run();
         });
