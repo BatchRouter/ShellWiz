@@ -3,6 +3,7 @@
 #[path = "../linux/pages/options.rs"]
 pub(super) mod native;
 
+use super::keep;
 use crate::{
     center::{self, Job},
     mark::{self, Place},
@@ -31,6 +32,7 @@ struct State {
     edit: Edit,
     /// The last time the page was drawn, to notice when it opens again.
     drawn: u64,
+    undone: u64,
 }
 
 /// The chosen file, or nothing when the person changed their mind.
@@ -122,6 +124,9 @@ impl State {
             self.error = None;
         }
         self.drawn = pass;
+        if std::mem::replace(&mut self.undone, keep::undone()) != keep::undone() {
+            self.page = None;
+        }
         if let Some(page) = self.read.finished()
             && self.waiting.is_empty()
             && !self.store.busy()

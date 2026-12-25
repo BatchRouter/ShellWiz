@@ -7,7 +7,10 @@ use std::time::{Duration, Instant};
 use zbus::blocking::Connection;
 use zbus::zvariant::{DynamicType, ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
-use crate::control;
+use crate::{
+    control,
+    pages::keep::{self, Undo},
+};
 
 #[path = "connections/addresses.rs"]
 pub mod addresses;
@@ -447,6 +450,79 @@ pub fn changing() -> Result<Nm, String> {
 }
 
 /// The desktop's airplane switch, if its service is running.
+/// Turns Wi-Fi on or off, and asks about turning it off.
+pub fn switch_wifi(on: bool) -> Result<(), String> {
+    changing()?.set_wifi(on)?;
+    if !on {
+        keep::start(Undo::new(
+            "wifi",
+            "Wi-Fi could not be turned on again.",
+            || changing()?.set_wifi(true),
+        ));
+    }
+    Ok(())
+}
+
+/// The same for airplane mode, which turns Wi-Fi off.
+pub fn switch_airplane(on: bool) -> Result<(), String> {
+    set_airplane(on)?;
+    if on {
+        keep::start(Undo::new(
+            "airplane mode",
+            "Airplane mode could not be turned off again.",
+            || set_airplane(false),
+        ));
+    }
+    Ok(())
+}
+
+/// Whether saving changes where the connection is or whom it asks for names.
+pub fn moves(old: &Form, new: &Form) -> bool {
+    old.ipv4 != new.ipv4 || old.ipv6 != new.ipv6
+}
+
+/// The address and name server settings of a profile, as they are stored.
+pub struct Addresses(Settings);
+
+const ADDRESSES: [&str; 2] = ["ipv4", "ipv6"];
+
+fn only_addresses(mut settings: Settings) -> Addresses {
+    settings.retain(|group, _| ADDRESSES.contains(&group.as_str()));
+    Addresses(settings)
+}
+
+/// Puts the old address groups back and leaves everything else as it is.
+fn put_back(settings: &mut Settings, before: Addresses) {
+    settings.retain(|group, _| !ADDRESSES.contains(&group.as_str()));
+    settings.extend(before.0);
+}
+
+pub fn addresses_of(profile: &str) -> Result<Addresses, String> {
+    reading()?
+        .settings(profile)
+        .map(only_addresses)
+        .map_err(said)
+}
+
+/// Connects again with the saved settings. With `before`, asks whether they
+/// stay, also when it failed, because the connection is then down.
+pub fn use_now(profile: &str, device: &str, before: Option<Addresses>) -> Result<(), String> {
+    let result = changing()?.activate(profile, device);
+    if let Some(before) = before {
+        let (profile, device) = (profile.to_owned(), device.to_owned());
+        keep::start(Undo::new(
+            "addresses",
+            "The old address settings could not be put back.",
+            move || {
+                let network = changing()?;
+                network.update(&profile, |settings| put_back(settings, before))?;
+                network.activate(&profile, &device)
+            },
+        ));
+    }
+    result
+}
+
 fn desktop_airplane() -> Option<(Airplane, &'static str, &'static str)> {
     let bus = control::session_bus().ok()?;
     RFKILL.iter().find_map(|&(service, object)| {

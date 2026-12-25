@@ -248,8 +248,15 @@ impl Connections {
                             let profile = details.profile.clone();
                             let link = details.link.clone();
                             self.run(ui, Place::Details, move || {
-                                native::save(&profile, &old, &new)
-                                    .map(|()| Done::Saved { profile, link })
+                                // Only the connection in use can leave someone without a network.
+                                let risky = link.is_some() && native::moves(&old, &new);
+                                let before = risky.then(|| native::addresses_of(&profile));
+                                let before = before.transpose()?;
+                                native::save(&profile, &old, &new).map(|()| Done::Saved {
+                                    profile,
+                                    link,
+                                    before,
+                                })
                             });
                         }
                     }

@@ -1,5 +1,5 @@
 //! A question that opens inside a page, in place of a row or below it.
-use eframe::egui::{Id, Rect, Ui, UiBuilder, scroll_area::ScrollAnimation, vec2};
+use eframe::egui::{Id, Rect, Ui, UiBuilder, style::ScrollAnimation, vec2};
 use std::hash::Hash;
 use wiz_ui::motion;
 

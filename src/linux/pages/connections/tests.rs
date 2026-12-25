@@ -343,3 +343,17 @@ fn a_company_network_without_any_certificate_is_not_trusted() {
     eap.insert("system-ca-certs".into(), owned(true));
     assert!(!risky(&settings));
 }
+
+#[test]
+fn only_the_address_groups_go_back() {
+    let group = |name: &str| (name.to_owned(), profile::Group::new());
+    let stored: Settings = ["connection", "ipv4"].into_iter().map(group).collect();
+    let mut now: Settings = ["connection", "ipv4", "ipv6"]
+        .into_iter()
+        .map(group)
+        .collect();
+    put_back(&mut now, only_addresses(stored));
+    let mut names: Vec<_> = now.keys().map(String::as_str).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["connection", "ipv4"]);
+}

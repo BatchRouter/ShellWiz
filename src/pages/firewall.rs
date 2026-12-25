@@ -2,6 +2,7 @@
 #[path = "../linux/pages/firewall.rs"]
 mod native;
 
+use super::keep::{self, Undo};
 use crate::center::{self, Job};
 use eframe::egui::{ComboBox, Ui};
 use native::{Direction, Policy, Rule, Status};
@@ -57,11 +58,25 @@ impl Step {
         }
     }
 
-    fn take(self) -> Result<(), String> {
+    /// Whether it turns on a firewall that was known to be off, so that there
+    /// is something to go back to.
+    fn turns_on(self, was: Option<bool>) -> bool {
+        self == Self::Turn(true) && was == Some(false)
+    }
+
+    fn take(self, was: Option<bool>) -> Result<(), String> {
         match self {
-            Self::Turn(on) => native::turn(on),
-            Self::Incoming(policy) => native::set_default(Direction::Incoming, policy),
+            Self::Turn(on) => native::turn(on)?,
+            Self::Incoming(policy) => native::set_default(Direction::Incoming, policy)?,
         }
+        if self.turns_on(was) {
+            keep::start(Undo::new(
+                "firewall",
+                "The firewall could not be turned off again.",
+                || native::turn(false),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -239,7 +254,11 @@ impl Firewall {
     fn step(&mut self, ui: &Ui, step: Step, remote: bool) {
         self.warned = (remote && step.cuts().is_some()).then_some(step);
         if self.warned.is_none() {
-            self.change.start(ui, move || Change::Done(step.take()));
+            let was = match self.status {
+                Some(Status::Here { on, .. }) => on,
+                _ => None,
+            };
+            self.change.start(ui, move || Change::Done(step.take(was)));
         }
     }
 

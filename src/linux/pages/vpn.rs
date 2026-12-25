@@ -1,5 +1,8 @@
 //! VPN connections through `nmcli`, and the system proxy in GSettings.
-use crate::control;
+use crate::{
+    control,
+    pages::keep::{self, Undo},
+};
 use std::{path::Path, time::Duration};
 
 const QUICK: Duration = Duration::from_secs(15);
@@ -404,11 +407,36 @@ fn writes(proxy: &Proxy) -> Vec<(&'static str, &'static str, String)> {
     writes
 }
 
+/// Whether these settings put a proxy in use where there was none.
+fn turns_on(before: &str, proxy: &Proxy) -> bool {
+    before == "none" && proxy.mode != Mode::None
+}
+
 pub fn save_proxy(proxy: &Proxy) -> Result<(), String> {
     check(proxy)?;
+    let unreadable = |_| "The proxy settings could not be read.".to_owned();
+    let mut before = Vec::new();
+    if turns_on(&control::get(PROXY, "mode").map_err(unreadable)?, proxy) {
+        for (schema, key, _) in writes(proxy) {
+            before.push((schema, key, control::get(schema, key).map_err(unreadable)?));
+        }
+        // The mode goes back first, so a half restored proxy is never in use.
+        before.reverse();
+    }
     for (schema, key, value) in writes(proxy) {
         control::set(schema, key, &value)
             .map_err(|_| "The proxy settings could not be saved.".to_owned())?;
+    }
+    if !before.is_empty() {
+        keep::start(Undo::new(
+            "proxy",
+            "The old proxy settings could not be put back.",
+            move || {
+                before
+                    .iter()
+                    .try_for_each(|(schema, key, value)| control::set(schema, key, value))
+            },
+        ));
     }
     Ok(())
 }
@@ -513,6 +541,18 @@ mod tests {
         assert!(check(&automatic("")).is_ok());
         assert!(check(&automatic("example")).is_err());
         assert!(check(&automatic("http://a b")).is_err());
+    }
+
+    #[test]
+    fn only_turning_a_proxy_on_is_risky() {
+        let proxy = |mode| Proxy {
+            mode,
+            ..Default::default()
+        };
+        assert!(turns_on("none", &proxy(Mode::Manual)));
+        assert!(turns_on("none", &proxy(Mode::Automatic)));
+        assert!(!turns_on("manual", &proxy(Mode::Automatic)));
+        assert!(!turns_on("auto", &proxy(Mode::None)));
     }
 
     #[test]

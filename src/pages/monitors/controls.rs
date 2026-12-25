@@ -57,30 +57,8 @@ impl Monitors {
 
     /// Apply and Cancel while something is changed, and what came of it.
     pub(super) fn apply_row(&mut self, ui: &mut Ui, state: &State) {
+        // The question about a new layout is over the page.
         if state.trial {
-            let left = self
-                .asked
-                .map_or(CONFIRM, |at| CONFIRM.saturating_sub(at.elapsed()));
-            center::muted(
-                ui,
-                &format!(
-                    "Keep this layout? The old one comes back in {} seconds.",
-                    left.as_secs().max(1)
-                ),
-            );
-            ui.ctx().request_repaint_after(Duration::from_millis(250));
-            ui.horizontal(|ui| {
-                let answers = [
-                    (Button::primary(Icon::Check, "Keep"), true),
-                    (Button::secondary(Icon::Refresh, "Go back"), false),
-                ];
-                for (button, on) in answers {
-                    if ui.add(button).clicked() {
-                        native::keep(on);
-                        self.last_read = None;
-                    }
-                }
-            });
             return;
         }
         let saved = draft_of(state);
@@ -91,7 +69,8 @@ impl Monitors {
                     self.note = None;
                     self.asked = None;
                     let plan = plan_of(state, &self.draft);
-                    self.applying.start(ui, move || native::apply(&plan));
+                    self.applying
+                        .start(ui, move || native::apply(&plan).map(|()| native::confirm()));
                 }
                 if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
                     self.draft = saved;

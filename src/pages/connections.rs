@@ -53,7 +53,7 @@ pub struct Connections {
     error: Option<(Place, String)>,
     note: Option<String>,
     /// The profile and link to reconnect after saving one in use.
-    use_now: Option<(String, Link)>,
+    use_now: Option<(String, Link, Option<native::Addresses>)>,
     /// The profile being asked about.
     forget: Option<String>,
     details: Option<details::Details>,
@@ -107,7 +107,7 @@ impl Connections {
                     });
                     if on != wifi.on {
                         self.run(ui, Place::Switches, move || {
-                            native::changing()?.set_wifi(on).map(|()| Done::Nothing)
+                            native::switch_wifi(on).map(|()| Done::Nothing)
                         });
                     }
                 }
@@ -126,7 +126,7 @@ impl Connections {
                 });
                 if on != airplane.radio.on {
                     self.run(ui, Place::Switches, move || {
-                        native::set_airplane(on).map(|()| Done::Nothing)
+                        native::switch_airplane(on).map(|()| Done::Nothing)
                     });
                 }
             });
@@ -215,10 +215,14 @@ impl Connections {
                 self.forget = None;
                 self.note = Some("Forgotten.".into());
             }
-            Done::Saved { profile, link } => {
+            Done::Saved {
+                profile,
+                link,
+                before,
+            } => {
                 self.close_details(ui);
                 self.note = Some("Saved.".into());
-                self.use_now = link.map(|link| (profile, link));
+                self.use_now = link.map(|link| (profile, link, before));
             }
             Done::Added(profile) => {
                 self.wired = None;
@@ -259,12 +263,10 @@ impl Connections {
                             .add(Button::secondary(Icon::Refresh, "Use now"))
                             .on_hover_text("Reconnects with the new settings")
                             .clicked()
-                        && let Some((profile, link)) = self.use_now.take()
+                        && let Some((profile, link, before)) = self.use_now.take()
                     {
                         self.run(ui, Place::List, move || {
-                            native::changing()?
-                                .activate(&profile, &link.device)
-                                .map(|()| Done::Joined)
+                            native::use_now(&profile, &link.device, before).map(|()| Done::Joined)
                         });
                     }
                 });
