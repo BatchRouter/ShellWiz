@@ -42,6 +42,8 @@ open testing; picture 01-before
 open testing; picture 02-learned
 "$XT" key Right sleep .8; picture 03-actions
 "$XT" key Escape sleep .8; picture 04-escape-back
+"$XT" key Shift_L+F10 sleep .8; picture 04a-shift-f10
+"$XT" key Escape sleep .8
 # The first result, with the other button.
 "$XT" rclick 600 397 sleep .8; picture 04b-right-click
 "$XT" key Escape sleep .5

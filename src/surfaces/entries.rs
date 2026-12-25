@@ -12,8 +12,8 @@ pub(super) fn draw_group(
     ui: &mut Ui,
     group: &Group<'_>,
     data: &View<'_>,
+    // Counted from the first row of this group.
     selected: Option<usize>,
-    base_index: usize,
     scroll: bool,
     fixed_heading: &str,
     asked: &mut Asked,
@@ -47,7 +47,7 @@ pub(super) fn draw_group(
     for (row_index, row) in group.items.chunks(columns).enumerate() {
         let (row_rect, _) = ui.allocate_exact_size(vec2(width, height + gap), Sense::hover());
         for (column, item) in row.iter().enumerate() {
-            let index = base_index + row_index * columns + column;
+            let index = row_index * columns + column;
             let mut rect = at(
                 row_rect.left() + column as f32 * (item_width + gap),
                 row_rect.top(),
@@ -89,7 +89,7 @@ pub(super) fn draw_group(
                         data,
                         selected,
                         (group.layout == GroupLayout::Tiles && data.pins.len() > 1)
-                            .then_some(index - base_index),
+                            .then_some(index),
                     ),
                     MenuItem::Task(task) => window_button(ui, rect, task, data, selected),
                     MenuItem::Answer(answer) => answer_button(ui, rect, answer, selected),
