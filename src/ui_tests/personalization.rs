@@ -118,15 +118,15 @@ fn personalization_can_restore_native_icons() {
 fn compact_personalization_updates_start_alignment_and_search_mode() {
     let mut settings = Personalization::new();
     settings.open("Taskbar");
-    settings.click("Left");
+    settings.click("Alignment: Left");
     assert!(settings.model.appearance.left);
-    settings.click("Center");
+    settings.click("Alignment: Center");
     assert!(!settings.model.appearance.left);
 
     for (label, mode) in [
-        ("Icon", SearchStyle::Icon),
-        ("Hidden", SearchStyle::Hidden),
-        ("Box", SearchStyle::Box),
+        ("Taskbar search: Icon", SearchStyle::Icon),
+        ("Taskbar search: Hidden", SearchStyle::Hidden),
+        ("Taskbar search: Box", SearchStyle::Box),
     ] {
         settings.click(label);
         assert_eq!(settings.model.appearance.search, mode);
@@ -140,6 +140,21 @@ fn compact_personalization_updates_start_alignment_and_search_mode() {
         settings.click(label);
         assert_eq!(settings.model.appearance.start_mark, mark);
     }
+}
+
+#[test]
+fn choosing_the_launcher_hides_the_start_button_until_it_is_wanted() {
+    let mut settings = Personalization::new();
+    settings.open("Taskbar");
+    settings.click("Open apps from: Launcher in the middle");
+    let look = settings.model.appearance;
+    assert!(look.launcher == Launcher::Middle && !look.start_button);
+    settings.click("Show the Start button");
+    assert!(settings.model.appearance.start_button);
+    settings.click("Show the Start button");
+    settings.click("Open apps from: Start at the taskbar");
+    let look = settings.model.appearance;
+    assert!(look.launcher == Launcher::Start && look.start_button);
 }
 
 #[test]
@@ -183,8 +198,8 @@ fn compact_personalization_resets_appearance_and_pins_separately() {
     settings.click("Dusk");
     assert_eq!(settings.model.theme, 1);
     settings.open("Taskbar");
-    settings.click("Left");
-    settings.click("Hidden");
+    settings.click("Alignment: Left");
+    settings.click("Taskbar search: Hidden");
     settings.open("Date & time");
     settings.click("Show date");
     settings.open("Desktop");

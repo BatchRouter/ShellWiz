@@ -476,8 +476,11 @@ fn filtering_excludes_other_results_and_restores_keyboard_search() {
     assert!(find_button_bounds(&filtered, "Notepad").is_none());
     assert!(launcher.surfaces.file_query().is_empty());
     assert!(launcher.key(Key::Enter, Modifiers::NONE).is_none());
-    launcher.key(Key::Tab, Modifiers::CTRL | Modifiers::SHIFT);
-    launcher.frame(Modifiers::NONE, []);
+    // Over the settings to the apps.
+    for _ in 0..2 {
+        launcher.key(Key::Tab, Modifiers::CTRL | Modifiers::SHIFT);
+        launcher.frame(Modifiers::NONE, []);
+    }
     assert_launch(launcher.key(Key::Enter, Modifiers::NONE), "Notepad");
     assert!(launcher.surfaces.back_from_search());
     assert!(launcher.surfaces.query.is_empty());

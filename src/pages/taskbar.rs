@@ -1,13 +1,13 @@
 //! Start button, search and pinned apps.
 use super::Shown;
 use crate::{
-    art, center,
+    art,
     desktop::{choice_frame, colors, switch_row},
     model::{Appearance, Launcher, SearchStyle, StartMark},
     sketch::{self, Part},
     surfaces::wheel::MiddleClick,
 };
-use eframe::egui::{self, Align2, Rect, Sense, Ui, Vec2, pos2, vec2};
+use eframe::egui::{self, Align2, Rect, RichText, Sense, Ui, Vec2, pos2, vec2};
 use wiz_ui::{
     fonts::{LABEL, font},
     pictures,
@@ -52,7 +52,8 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
             look.start_button = look.launcher == Launcher::Start;
         }
         crate::mark::show(ui, "", "Open apps from", answer.rect);
-        center::muted(ui, &opened_with(&m.hotkey));
+        let hint = RichText::new(opened_with(&m.hotkey));
+        ui.label(hint.color(colors().muted));
     });
     let look = &mut m.appearance;
     settings_card(ui, "Start button", None, |ui| {
