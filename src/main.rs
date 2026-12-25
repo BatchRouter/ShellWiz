@@ -79,6 +79,7 @@ mod session;
 #[cfg_attr(target_os = "linux", path = "linux/show_desktop.rs")]
 mod show_desktop;
 #[cfg(not(windows))]
+mod sketch;
 mod snap_picker;
 mod sunset;
 mod surfaces;

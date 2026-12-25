@@ -1,9 +1,12 @@
 //! Wallpaper, icons and widgets.
 use super::Shown;
-use crate::{art, desktop::switch_row};
+use crate::{
+    art,
+    sketch::{self, Part},
+};
 #[cfg(target_os = "linux")]
 use crate::{
-    desktop::{can_replace, own_session},
+    desktop::{can_replace, own_session, switch_row},
     model::Model,
 };
 use eframe::egui::Ui;
@@ -49,9 +52,16 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
             },
         );
         settings_card(ui, "Desktop widgets", None, |ui| {
-            switch_row(ui, "Clock", &mut m.appearance.desktop_clock);
-            switch_row(ui, "Folder shortcuts", &mut m.appearance.desktop_shortcuts);
-            switch_row(ui, "Storage space", &mut m.appearance.storage);
+            let look = &mut m.appearance;
+            sketch::switch_row(ui, "Clock", look, Part::Clock, |look| {
+                &mut look.desktop_clock
+            });
+            sketch::switch_row(ui, "Folder shortcuts", look, Part::Shortcuts, |look| {
+                &mut look.desktop_shortcuts
+            });
+            sketch::switch_row(ui, "Storage space", look, Part::Storage, |look| {
+                &mut look.storage
+            });
         });
     }
 }
@@ -85,13 +95,25 @@ fn desktop_choices(ui: &mut Ui, m: &mut Model) {
         });
     });
     settings_card(ui, "Icons", None, |ui| {
-        switch_row(ui, "Files, drives and Trash", &mut look.desktop_files);
-        switch_row(ui, "Folder shortcuts", &mut look.desktop_shortcuts);
+        sketch::switch_row(ui, "Files, drives and Trash", look, Part::Files, |look| {
+            &mut look.desktop_files
+        });
+        sketch::switch_row(ui, "Folder shortcuts", look, Part::Shortcuts, |look| {
+            &mut look.desktop_shortcuts
+        });
     });
     settings_card(ui, "Widgets", None, |ui| {
-        switch_row(ui, "Clock", &mut look.desktop_clock);
-        switch_row(ui, "System load", &mut look.desktop_system);
-        switch_row(ui, "Storage space", &mut look.storage);
-        switch_row(ui, "Calendar", &mut look.desktop_calendar);
+        sketch::switch_row(ui, "Clock", look, Part::Clock, |look| {
+            &mut look.desktop_clock
+        });
+        sketch::switch_row(ui, "System load", look, Part::Load, |look| {
+            &mut look.desktop_system
+        });
+        sketch::switch_row(ui, "Storage space", look, Part::Storage, |look| {
+            &mut look.storage
+        });
+        sketch::switch_row(ui, "Calendar", look, Part::Calendar, |look| {
+            &mut look.desktop_calendar
+        });
     });
 }
