@@ -61,6 +61,7 @@ impl Players {
                             row = row.line(&player.artist);
                         }
                         row.show_with(ui, |ui| self.buttons(ui, player));
+                        ui.spacing_mut().interact_size.y = 14.0;
                         if let Some((part, times)) = progress_of(player) {
                             ui.horizontal(|ui| {
                                 ui.add_space(8.0);

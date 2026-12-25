@@ -2,10 +2,10 @@
 use super::{Kind, State, Tiles, lock};
 use crate::Action;
 use eframe::egui::{
-    self, CursorIcon, Key, Modifiers, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder,
-    WidgetInfo, WidgetType, pos2, vec2,
+    self, Align2, CursorIcon, Key, Modifiers, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
+    UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
 };
-use wiz_ui::{Button, Icon, Tile, palette};
+use wiz_ui::{Button, Icon, Tile, fonts, icons, palette};
 
 const COLUMNS: usize = 3;
 const SIDE: f32 = 96.0;
@@ -26,6 +26,28 @@ fn cell(index: usize, width: f32) -> Rect {
 fn grid_height(tiles: usize) -> f32 {
     let rows = tiles.div_ceil(COLUMNS);
     (rows as f32 * (SIDE + GAP) - GAP).max(0.0)
+}
+
+/// A tile that is being arranged: its picture and name, and nothing to switch.
+/// A dimmed `Tile` is too faint to tell apart.
+fn card(ui: &Ui, rect: Rect, kind: Kind) {
+    let colors = palette(ui.ctx());
+    ui.painter().rect(
+        rect,
+        12.0,
+        colors.surface,
+        Stroke::new(1.0_f32, colors.line),
+        StrokeKind::Inside,
+    );
+    let icon = Rect::from_center_size(rect.center() - vec2(0.0, 10.0), vec2(24.0, 24.0));
+    icons::paint(ui.painter(), icon, kind.icon(), colors.text, colors.text);
+    ui.painter().text(
+        rect.center() + vec2(0.0, 18.0),
+        Align2::CENTER_CENTER,
+        kind.name(),
+        fonts::font(ui.ctx(), 12.0, fonts::LABEL),
+        colors.text,
+    );
 }
 
 /// What the keys ask of the tile that has the focus.
@@ -58,7 +80,7 @@ fn key_change(ui: &Ui) -> Option<Change> {
 impl Tiles {
     /// Draws from the cursor down and returns the page a strip asked for.
     pub fn show(&mut self, ui: &mut Ui) -> Option<Action> {
-        let (offered, states, notice) = {
+        let (offered, states) = {
             let shared = lock(&self.shared);
             let states: Vec<_> = shared
                 .layout
@@ -67,7 +89,7 @@ impl Tiles {
                 .filter_map(|kind| Some((kind, shared.shown(kind)?)))
                 .collect();
             let offered = shared.layout.offered(shared.can());
-            (offered, states, shared.notice.clone())
+            (offered, states)
         };
         let width = ui.available_width();
         let (grid, _) =
@@ -76,17 +98,14 @@ impl Tiles {
             .map(|index| cell(index, width).translate(grid.min.to_vec2()))
             .collect();
         let mut action = None;
+        // Placed by hand, which would move the cursor of `ui` back.
+        let mut board = ui.new_child(UiBuilder::new().max_rect(grid));
         for (&(kind, state), &rect) in states.iter().zip(&cells) {
             if self.editing {
-                self.editable(ui, rect, kind, state, &states, &cells);
-            } else if let Some(page) = self.switchable(ui, rect, kind, state) {
+                self.editable(&mut board, rect, kind, &states, &cells);
+            } else if let Some(page) = self.switchable(&mut board, rect, kind, state) {
                 action = Some(page);
             }
-        }
-        if let Some(notice) = notice {
-            ui.add_space(GAP);
-            let color = ui.visuals().warn_fg_color;
-            ui.label(RichText::new(notice).small().color(color));
         }
         if self.editing {
             self.additions(ui, &offered);
@@ -118,15 +137,10 @@ impl Tiles {
         ui: &mut Ui,
         rect: Rect,
         kind: Kind,
-        state: State,
         states: &[(Kind, State)],
         cells: &[Rect],
     ) {
-        let mut off = false;
-        let builder = UiBuilder::new().max_rect(rect).id_salt(kind).disabled();
-        ui.scope_builder(builder, |ui| {
-            Tile::new(kind.icon(), state.label, &mut off).show(ui)
-        });
+        card(ui, rect, kind);
         let id = ui.make_persistent_id(("quick-tile", kind.key()));
         let handle = ui.interact(rect, id, Sense::click_and_drag());
         let name = format!("Move {}", kind.name());

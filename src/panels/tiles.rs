@@ -76,7 +76,7 @@ impl Kind {
             Self::Bluetooth => Icon::Link,
             Self::NightLight => Icon::View,
             Self::Quiet => Icon::Pause,
-            Self::Airplane => Icon::Forward,
+            Self::Airplane => Icon::Up,
             Self::Power => Icon::Recovery,
             Self::KeyboardLight => Icon::Grid,
             Self::Hotspot => Icon::Scan,
@@ -226,6 +226,11 @@ impl Tiles {
 
     pub fn any(&self) -> bool {
         !lock(&self.shared).reads.is_empty()
+    }
+
+    /// Why the last change was not made.
+    pub fn notice(&self) -> Option<String> {
+        lock(&self.shared).notice.clone()
     }
 
     fn send(&self, request: Request) {

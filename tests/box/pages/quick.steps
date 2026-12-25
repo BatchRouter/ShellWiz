@@ -1,0 +1,16 @@
+# Scrolled down to the tiles.
+"$XT" move 1250 600 sleep .2; python3 -I $T/scroll.py 1250 600 20; sleep .5
+"$XT" click 1250 505 sleep 1.5; picture 3-refused
+"$XT" click 1139 710 sleep 1 click 1362 610 sleep 1 click 1250 710 sleep 1.5; picture 4-switched
+"$XT" click 1351 327 sleep 1.5; picture 5-paused
+"$XT" click 1379 253 sleep .5; python3 -I $T/scroll.py 1250 600 -20; python3 -I $T/scroll.py 1250 600 20; picture 6-edit
+"$XT" click 1139 530 sleep .4 key Control_L+Right sleep .8; picture 7-keyboard
+"$XT" key Delete sleep .8; python3 -I $T/scroll.py 1250 600 20; picture 8-removed
+"$XT" drag 1139 495 1362 495 hold "$T/quick-9-dragging.png" sleep .8; picture 10-dragged
+"$XT" click 1379 253 sleep .8; picture 11-done
+"$XT" click 1307 253 sleep 1; picture 12-battery
+"$XT" click 1379 253 sleep .5
+"$XT" key Escape sleep .5 click 1258 875 sleep 1.5; picture 13-sound
+"$XT" click 1250 363 sleep .8; picture 13-list
+"$XT" key Down key Return sleep 2; picture 13-headset
+"$XT" key Escape sleep .5 click 1286 875 sleep 1.5; picture 14-again

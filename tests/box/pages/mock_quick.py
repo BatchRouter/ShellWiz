@@ -64,3 +64,32 @@ class Light(dbus.service.Object):
     @dbus.service.method(KB,in_signature='i')
     def SetBrightness(s,v): log('SetBrightness',int(v)); s.level=int(v)
 light=Light(bus,'/org/freedesktop/UPower/KbdBacklight')
+
+# Players on the session bus, each on its own connection: one playing with a
+# cover, one paused.
+from PIL import Image, ImageDraw
+cover=os.environ['T']+'/cover.png'
+picture=Image.new('RGB',(200,200),(200,90,60)); ImageDraw.Draw(picture).ellipse((50,50,150,150),fill=(240,200,90)); picture.save(cover)
+MP='org.mpris.MediaPlayer2'; PL=MP+'.Player'
+class Media(dbus.service.Object):
+    def __init__(s,name,app,title,artist,playing,art=None):
+        s.link=dbus.SessionBus(private=True); s.name=name
+        s.owned=dbus.service.BusName(MP+'.'+name,s.link)
+        data={'xesam:title':title,'xesam:artist':dbus.Array([artist],signature='s'),'mpris:length':dbus.Int64(248000000)}
+        if art: data['mpris:artUrl']=art
+        s.values={MP:{'Identity':app},PL:{'PlaybackStatus':'Playing' if playing else 'Paused','Position':dbus.Int64(62000000),
+            'Metadata':dbus.Dictionary(data,signature='sv'),'CanPlay':True,'CanPause':True,'CanGoNext':True,'CanGoPrevious':False}}
+        super().__init__(s.link,'/org/mpris/MediaPlayer2')
+    @dbus.service.method(PR,in_signature='s',out_signature='a{sv}')
+    def GetAll(s,i): return dbus.Dictionary(s.values[i],signature='sv')
+    @dbus.service.method(PL)
+    def PlayPause(s):
+        log('PlayPause',s.name)
+        now=s.values[PL]['PlaybackStatus']; s.values[PL]['PlaybackStatus']='Paused' if now=='Playing' else 'Playing'
+    @dbus.service.method(PL)
+    def Next(s): log('Next',s.name)
+    @dbus.service.method(PL)
+    def Previous(s): log('Previous',s.name)
+if not os.path.exists(os.environ['T']+'/no-players'):
+    players=[Media('alpha','Alpha Player','A quiet morning','Example Band',False),
+        Media('beta','Beta Player','A song with a rather long title that has to be cut','Another Example',True,'file://'+cover)]

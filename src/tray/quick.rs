@@ -7,6 +7,8 @@ const FOOTER: f32 = 47.0;
 const CARDS: f32 = 154.0;
 /// The space under the last thing above the footer.
 const PAD: f32 = 14.0;
+/// The line that says why a switch was refused.
+const NOTICE: f32 = 24.0;
 
 impl Tray {
     /// How high the panel wants to be.
@@ -58,20 +60,40 @@ impl Tray {
         };
         badge(ui, &mut self.batteries, status.battery, right_end);
 
+        // Why a switch was refused stays in sight above the footer, wherever
+        // the tiles are scrolled to.
+        let notice = self.tiles.notice().filter(|_| !self.batteries.viewing);
+        let bottom = footer - if notice.is_some() { NOTICE } else { 0.0 };
+        if let Some(notice) = notice {
+            let color = ui.visuals().warn_fg_color;
+            let place = pos2(left, footer - NOTICE * 0.5);
+            text(
+                ui.painter(),
+                place,
+                Align2::LEFT_CENTER,
+                notice,
+                11.5,
+                fonts::REGULAR,
+                color,
+            );
+        }
         let area = Rect::from_min_max(
             pos2(surface.left(), top + HEADER),
-            pos2(surface.right(), footer),
+            pos2(surface.right(), bottom),
         );
         let inside = area.shrink2(vec2(18.0, 0.0));
+        // The scroll bar goes beside the content and not over it.
+        let scrolled = Rect::from_min_max(inside.min, pos2(surface.right() - 6.0, bottom));
         let mut action = None;
         let mut content = 0.0;
-        ui.scope_builder(UiBuilder::new().max_rect(inside), |ui| {
+        ui.scope_builder(UiBuilder::new().max_rect(scrolled), |ui| {
             ui.set_clip_rect(area.intersect(ui.clip_rect()));
             let scroll = egui::ScrollArea::vertical()
                 .id_salt("quick-body")
                 .auto_shrink(false)
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.set_max_width(inside.width());
                     if self.batteries.viewing {
                         self.batteries.show(ui);
                         return;
@@ -79,7 +101,9 @@ impl Tray {
                     let origin = ui.cursor().min;
                     let cards = Rect::from_min_size(origin, vec2(inside.width(), CARDS));
                     ui.allocate_rect(cards, Sense::hover());
-                    action = cards_of(ui, cards, worker, &mut status);
+                    // Its parts are placed by hand, which would move the cursor back.
+                    let mut inner = ui.new_child(UiBuilder::new().max_rect(cards));
+                    action = cards_of(&mut inner, cards, worker, &mut status);
                     self.players.show(ui);
                     if self.tiles.any() {
                         ui.add_space(6.0);
