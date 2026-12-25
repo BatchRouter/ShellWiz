@@ -3,7 +3,7 @@ use super::Shown;
 use crate::{
     art,
     desktop::{choice_frame, colors, switch_row},
-    model::{Appearance, Launcher, SearchStyle, StartMark},
+    model::{Appearance, BarSize, Grouping, Launcher, SearchStyle, StartMark},
     sketch::{self, Part},
     surfaces::wheel::MiddleClick,
 };
@@ -17,11 +17,15 @@ use wiz_ui::{
 pub const PAGE: super::Page = super::Page {
     id: "taskbar",
     title: "Taskbar",
-    words: "start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close",
+    words: "start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close height compact normal large size hide automatically cover maximized group combine names super number",
     rows: &[
         "Open apps from",
         "Start button",
         "Alignment",
+        "Bar height",
+        #[cfg(not(windows))]
+        "Hide the taskbar",
+        "Group windows",
         "Taskbar search",
         "Show pinned apps",
         "Middle click",
@@ -75,6 +79,10 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         });
         crate::mark::show(ui, "", "Alignment", answer.rect);
     });
+    bar_size(ui, look);
+    #[cfg(not(windows))]
+    hide_bar(ui, look);
+    grouping(ui, look);
     settings_card(ui, "Taskbar search", None, |ui| {
         let now = *look;
         let styles = [
@@ -109,6 +117,67 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         let heading = ui.label("Scroll on an app").rect;
         crate::mark::show(ui, "", "Scroll on an app", heading);
         switch_row(ui, "Changes its windows", &mut m.appearance.scroll_windows);
+    });
+}
+
+fn bar_size(ui: &mut Ui, look: &mut Appearance) {
+    settings_card(ui, "Bar height", None, |ui| {
+        let now = *look;
+        let sizes = [
+            (BarSize::Compact, "Compact"),
+            (BarSize::Normal, "Normal"),
+            (BarSize::Large, "Large"),
+        ];
+        let answer = pictures(ui, "Bar height", &mut look.bar_size, &sizes, {
+            |painter, place, &bar_size| {
+                let shown = Appearance { bar_size, ..now };
+                sketch::paint(painter, place, &shown, Part::Height);
+            }
+        });
+        crate::mark::show(ui, "", "Bar height", answer.rect);
+    });
+}
+
+#[cfg(not(windows))]
+fn hide_bar(ui: &mut Ui, look: &mut Appearance) {
+    use crate::model::HideBar;
+    settings_card(ui, "Hide the taskbar", None, |ui| {
+        let now = *look;
+        let ways = [
+            (HideBar::Never, "Never"),
+            (HideBar::Always, "Always"),
+            (HideBar::Covered, "When a window covers it"),
+        ];
+        let answer = pictures(ui, "Hide the taskbar", &mut look.hide_bar, &ways, {
+            |painter, place, &hide_bar| {
+                let shown = Appearance { hide_bar, ..now };
+                sketch::paint(painter, place, &shown, Part::Hide);
+            }
+        });
+        crate::mark::show(ui, "", "Hide the taskbar", answer.rect);
+        let hint = "A hidden bar comes back when the pointer rests at the screen edge.";
+        ui.label(RichText::new(hint).color(colors().muted));
+    });
+}
+
+fn grouping(ui: &mut Ui, look: &mut Appearance) {
+    settings_card(ui, "Group windows", None, |ui| {
+        let now = *look;
+        let ways = [
+            (Grouping::Always, "Always"),
+            (Grouping::WhenFull, "When the bar is full"),
+            (Grouping::Never, "Never"),
+        ];
+        let answer = pictures(ui, "Group windows", &mut look.group_windows, &ways, {
+            |painter, place, &group_windows| {
+                let shown = Appearance {
+                    group_windows,
+                    ..now
+                };
+                sketch::paint(painter, place, &shown, Part::Names);
+            }
+        });
+        crate::mark::show(ui, "", "Group windows", answer.rect);
     });
 }
 

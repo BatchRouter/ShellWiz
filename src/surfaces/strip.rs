@@ -8,6 +8,10 @@ pub(super) struct BarApp<'a> {
     pub(super) key: String,
     pub(super) pin: Option<&'a Entry>,
     pub(super) windows: Vec<&'a Task>,
+    /// The window of a button with a name, when each has its own.
+    pub(super) only: Option<&'a Task>,
+    /// The number that Super starts it with, while the numbers show.
+    pub(super) number: Option<u8>,
 }
 
 impl BarApp<'_> {
@@ -20,6 +24,9 @@ impl BarApp<'_> {
     }
 
     pub(super) fn click_action(&self, active: isize, center_x: f32, cycle: bool) -> Option<Action> {
+        if let Some(window) = self.only {
+            return Some(Action::Task(window.id));
+        }
         if self.windows.len() > 1 && !cycle {
             return Some(Action::WindowGroup(self.key.clone(), center_x));
         }
@@ -59,6 +66,8 @@ pub(super) fn bar_apps<'a>(data: &View<'a>) -> Vec<BarApp<'a>> {
                 key,
                 pin: Some(pin),
                 windows: Vec::new(),
+                only: None,
+                number: None,
             });
         }
     }
@@ -92,6 +101,8 @@ pub(super) fn bar_apps<'a>(data: &View<'a>) -> Vec<BarApp<'a>> {
                 key,
                 pin: None,
                 windows: vec![task],
+                only: None,
+                number: None,
             });
         }
     }
@@ -130,10 +141,13 @@ pub(super) fn bar_app(
     hovered: &mut Option<(String, f32)>,
 ) -> Option<Action> {
     let window = app
-        .windows
-        .iter()
-        .find(|window| window.id == data.active)
-        .copied()
+        .only
+        .or_else(|| {
+            app.windows
+                .iter()
+                .find(|window| window.id == data.active)
+                .copied()
+        })
         .or_else(|| app.windows.first().copied());
     let label = app.label();
     let sense = if app.pin.is_some() {
@@ -141,7 +155,13 @@ pub(super) fn bar_app(
     } else {
         Sense::click()
     };
-    let response = control_with_sense(ui, rect, ("app_group", &app.key), label, sense);
+    let response = match app.only {
+        None => control_with_sense(ui, rect, ("app_group", &app.key), label, sense),
+        Some(window) => {
+            let id = ("app_window", &app.key, window.id);
+            control_with_sense(ui, rect, id, &window.title, sense)
+        }
+    };
     if app.pin.is_some()
         && response.is_pointer_button_down_on()
         && let Some(origin) = ui.input(|input| {
@@ -185,7 +205,8 @@ pub(super) fn bar_app(
         );
     }
     focus_ring(painter, rect, &response);
-    let center = rect.center() - vec2(0.0, 2.0);
+    let icon = data.appearance.bar_size.measures().icon;
+    let (center, named) = names::icon_place(rect, icon, app.only.is_some());
     let held = response.is_pointer_button_down_on();
     let press = motion::number(
         ui.ctx(),
@@ -193,7 +214,7 @@ pub(super) fn bar_app(
         if held { 0.88 } else { 1.0 },
         motion::Speed::Small,
     );
-    let size = 26.0 * press * (0.7 + 0.3 * look.shown);
+    let size = icon * press * (0.7 + 0.3 * look.shown);
     let mut lit = painter.clone();
     lit.multiply_opacity(look.light);
     if let Some(entry) = app.pin.filter(|entry| {
@@ -211,11 +232,18 @@ pub(super) fn bar_app(
     } else if let Some(entry) = app.pin {
         entry_icon(&lit, center, size, entry, data);
     }
+    if named && let Some(window) = window {
+        names::name(&lit, rect, icon, &window.title);
+    }
     if !app.windows.is_empty() {
-        let multiple = app.windows.len() > 1;
+        let multiple = app.only.is_none() && app.windows.len() > 1;
         running_indicator(painter, rect, response.id, active, multiple);
     }
+    if let Some(number) = app.number {
+        names::badge(painter, square(center, icon), number);
+    }
     let anchor = real.intersect(ui.clip_rect()).center().x;
+    let target = app.only.map(|window| (window.id, window.pid));
     if moves.drag.moving() {
         return None;
     }
@@ -238,7 +266,7 @@ pub(super) fn bar_app(
         return middle_click(app, data);
     }
     if response.secondary_clicked() {
-        return Some(Action::TaskMenu(app.key.clone(), anchor, None));
+        return Some(Action::TaskMenu(app.key.clone(), anchor, target));
     }
     if matches!(data.panel, Panel::Closed | Panel::Previews)
         && app.windows.len() > 1
@@ -247,7 +275,8 @@ pub(super) fn bar_app(
     {
         *hovered = Some((app.key.clone(), anchor));
     }
-    let response = if data.panel == Panel::Closed && app.windows.len() <= 1 && !look.lifted {
+    let alone = app.only.is_some() || app.windows.len() <= 1;
+    let response = if data.panel == Panel::Closed && alone && !look.lifted {
         response.on_hover_text(window.map_or(label, |task| task.title.as_str()))
     } else {
         response
@@ -271,9 +300,9 @@ fn middle_click(app: &BarApp<'_>, data: &View<'_>) -> Option<Action> {
             })
             .map(|entry| Action::Launch(entry.clone())),
         MiddleClick::Close => app
-            .windows
-            .iter()
-            .find(|window| window.id == data.active)
+            .only
+            .as_ref()
+            .or_else(|| app.windows.iter().find(|window| window.id == data.active))
             .or_else(|| app.windows.iter().find(|window| !window.minimized))
             .or_else(|| app.windows.first())
             // The same way as the close button of the previews.

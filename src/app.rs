@@ -60,7 +60,7 @@ pub(crate) fn region(ui: &mut Ui, r: Rect, name: &str) -> Ui {
 
 pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
     let bar = Rect::from_min_max(
-        pos2(r.left(), (r.bottom() - BAR_H).max(r.top())),
+        pos2(r.left(), (r.bottom() - bar_h()).max(r.top())),
         r.right_bottom(),
     );
     let (width, height) = match panel {

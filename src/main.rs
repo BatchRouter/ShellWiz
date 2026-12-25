@@ -12,6 +12,9 @@ mod app;
 #[path = "linux/app_theme.rs"]
 mod app_theme;
 mod art;
+mod bar_hide;
+mod bar_keys;
+mod bar_size;
 #[cfg_attr(target_os = "linux", path = "linux/bars.rs")]
 mod bars;
 mod bindings;
@@ -116,7 +119,10 @@ const KEYWIZ: &str = if cfg!(windows) {
 } else {
     "keywiz"
 };
-const BAR_H: f32 = 48.0;
+/// The height of the taskbar that was chosen.
+fn bar_h() -> f32 {
+    bar_size::chosen().measures().height
+}
 const MENU_H: f32 = 610.0;
 const MENU_W: f32 = 616.0;
 /// The part of the taskbar window above the bar, where panels open.
@@ -374,7 +380,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
     );
     let mut viewport = egui::ViewportBuilder::default().with_icon(art::icon());
     let title = if mode.floating() {
-        let h = (BAR_H + PANEL_ROOM).min(height);
+        let h = (bar_h() + PANEL_ROOM).min(height);
         let b = if mode.overlay() || matches!(mode, Mode::Shell | Mode::Keys) {
             screen.bottom as f32 / px
         } else {

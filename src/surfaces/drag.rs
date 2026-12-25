@@ -19,22 +19,39 @@ pub(crate) fn on_bar(from: usize) -> Option<usize> {
     from.checked_sub(ON_BAR)
 }
 
-/// The place where an app lands that was pulled `dx` sideways.
-pub(super) fn landing(from: usize, dx: f32, pins: usize) -> usize {
-    let steps = (dx / TASK_PITCH).round() as isize;
-    (from as isize + steps).clamp(0, pins.saturating_sub(1) as isize) as usize
+/// The place where the app lands that was at `from` and was pulled `dx`
+/// sideways: that of the app its middle is over now.
+pub(super) fn landing(from: usize, dx: f32, widths: &[f32]) -> usize {
+    let Some(width) = widths.get(from) else {
+        return from;
+    };
+    let middle = widths[..from].iter().sum::<f32>() + width * 0.5 + dx;
+    let mut end = 0.0;
+    widths
+        .iter()
+        .position(|width| {
+            end += width;
+            middle < end
+        })
+        .unwrap_or(widths.len() - 1)
 }
 
-/// Where the app at `index` is shown while the one at `from` goes to `to`.
-pub(super) fn shown_at(index: usize, from: usize, to: usize) -> usize {
-    if index == from {
-        to
+/// How far the app at `index` moves while the one at `from` goes to `to`.
+pub(super) fn shift(widths: &[f32], index: usize, from: usize, to: usize) -> f32 {
+    let between = |range: std::ops::Range<usize>| -> f32 {
+        widths.get(range).map_or(0.0, |part| part.iter().sum())
+    };
+    let held = between(from..from + 1);
+    if index == from && to > from {
+        between(from + 1..to + 1)
+    } else if index == from {
+        -between(to..from)
     } else if from < index && index <= to {
-        index - 1
+        -held
     } else if to <= index && index < from {
-        index + 1
+        held
     } else {
-        index
+        0.0
     }
 }
 
@@ -142,9 +159,10 @@ impl Drag {
         }
     }
 
-    /// `pins` are the keys of the pinned apps as they are on the bar. The
-    /// action comes when an app was let go at another place.
-    pub(super) fn update(&mut self, hand: Hand, pins: &[&str]) -> Option<Action> {
+    /// `pins` are the keys of the pinned apps as they are on the bar, and
+    /// `widths` what each one takes there. The action comes when an app was
+    /// let go at another place.
+    pub(super) fn update(&mut self, hand: Hand, pins: &[&str], widths: &[f32]) -> Option<Action> {
         self.lift = None;
         let held = self.held.as_mut()?;
         held.pointer = hand.pointer.unwrap_or(held.pointer);
@@ -158,7 +176,7 @@ impl Drag {
             let to = if far {
                 from
             } else {
-                landing(from, dx, pins.len())
+                landing(from, dx, &widths[..pins.len().min(widths.len())])
             };
             // Let go far from the bar, it goes back.
             self.lift = (hand.down || !far).then_some(Lift {
@@ -205,65 +223,87 @@ mod tests {
         }
     }
 
+    const EACH: [f32; 4] = [TASK_PITCH; 4];
+
     #[test]
     fn it_lands_left_right_and_between_the_others() {
-        assert_eq!(landing(1, -500.0, 4), 0);
-        assert_eq!(landing(1, 500.0, 4), 3);
-        assert_eq!(landing(1, TASK_PITCH * 0.4, 4), 1);
-        assert_eq!(landing(1, TASK_PITCH * 0.6, 4), 2);
-        assert_eq!(landing(2, -TASK_PITCH, 4), 1);
-        let order = |from, to| [0, 1, 2, 3].map(|index| shown_at(index, from, to));
-        assert_eq!(order(0, 2), [2, 0, 1, 3]);
-        assert_eq!(order(3, 1), [0, 2, 3, 1]);
-        assert_eq!(order(1, 1), [0, 1, 2, 3]);
+        assert_eq!(landing(1, -500.0, &EACH), 0);
+        assert_eq!(landing(1, 500.0, &EACH), 3);
+        assert_eq!(landing(1, TASK_PITCH * 0.4, &EACH), 1);
+        assert_eq!(landing(1, TASK_PITCH * 0.6, &EACH), 2);
+        assert_eq!(landing(2, -TASK_PITCH, &EACH), 1);
+        let moved =
+            |widths: &[f32], from, to| [0, 1, 2, 3].map(|index| shift(widths, index, from, to));
+        let p = TASK_PITCH;
+        assert_eq!(moved(&EACH, 0, 2), [2.0 * p, -p, -p, 0.0]);
+        assert_eq!(moved(&EACH, 3, 1), [0.0, p, p, -2.0 * p]);
+        assert_eq!(moved(&EACH, 1, 1), [0.0; 4]);
+        // An app with names takes more room than a pin without a window.
+        let mixed = [320.0, 42.0, 160.0, 42.0];
+        assert_eq!(moved(&mixed, 0, 2), [202.0, -320.0, -320.0, 0.0]);
+        assert_eq!(landing(0, 30.0, &mixed), 0);
+        assert_eq!(landing(0, 170.0, &mixed), 1);
+        assert_eq!(landing(1, -30.0, &mixed), 0);
     }
 
     #[test]
     fn a_click_stays_a_click_until_the_pointer_has_moved() {
         let mut drag = pressed();
-        assert!(drag.update(hand(105.0, 20.0, true), &PINS).is_none());
+        assert!(drag.update(hand(105.0, 20.0, true), &PINS, &EACH).is_none());
         assert!(!drag.moving() && drag.lift().is_none());
-        assert!(drag.update(hand(105.0, 20.0, false), &PINS).is_none());
+        assert!(
+            drag.update(hand(105.0, 20.0, false), &PINS, &EACH)
+                .is_none()
+        );
     }
 
     #[test]
     fn letting_go_puts_it_there() {
         let mut drag = pressed();
-        assert!(drag.update(hand(190.0, 20.0, true), &PINS).is_none());
+        assert!(drag.update(hand(190.0, 20.0, true), &PINS, &EACH).is_none());
         let lift = drag.lift().unwrap();
         assert_eq!((lift.from, lift.to, lift.dx), (1, 3, Some(90.0)));
         assert_eq!(
-            moved(drag.update(hand(190.0, 20.0, false), &PINS)),
+            moved(drag.update(hand(190.0, 20.0, false), &PINS, &EACH)),
             Some((1, 3))
         );
         assert_eq!(drag.lift().unwrap().dx, None);
-        assert!(drag.update(hand(190.0, 20.0, false), &PINS).is_none());
+        assert!(
+            drag.update(hand(190.0, 20.0, false), &PINS, &EACH)
+                .is_none()
+        );
         assert_eq!(drag.lift(), None);
     }
 
     #[test]
     fn a_drag_is_given_up_with_escape_or_far_above_the_bar() {
         let mut drag = pressed();
-        drag.update(hand(190.0, 20.0, true), &PINS);
+        drag.update(hand(190.0, 20.0, true), &PINS, &EACH);
         let escape = Hand {
             escape: true,
             ..hand(190.0, 20.0, true)
         };
-        assert!(drag.update(escape, &PINS).is_none());
+        assert!(drag.update(escape, &PINS, &EACH).is_none());
         assert_eq!(drag.lift(), None);
-        assert!(drag.update(hand(150.0, 20.0, true), &PINS).is_none());
+        assert!(drag.update(hand(150.0, 20.0, true), &PINS, &EACH).is_none());
         assert_eq!(drag.lift(), None);
-        assert!(drag.update(hand(190.0, 20.0, false), &PINS).is_none());
+        assert!(
+            drag.update(hand(190.0, 20.0, false), &PINS, &EACH)
+                .is_none()
+        );
 
         let mut drag = pressed();
-        drag.update(hand(190.0, -61.0, true), &PINS);
+        drag.update(hand(190.0, -61.0, true), &PINS, &EACH);
         assert_eq!(drag.lift().unwrap().to, 1);
-        assert!(drag.update(hand(190.0, -61.0, false), &PINS).is_none());
+        assert!(
+            drag.update(hand(190.0, -61.0, false), &PINS, &EACH)
+                .is_none()
+        );
         assert_eq!(drag.lift(), None);
         // A little above it still counts.
         let mut drag = pressed();
         assert_eq!(
-            moved(drag.update(hand(190.0, -59.0, false), &PINS)),
+            moved(drag.update(hand(190.0, -59.0, false), &PINS, &EACH)),
             Some((1, 3))
         );
     }

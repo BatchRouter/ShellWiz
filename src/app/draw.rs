@@ -28,7 +28,8 @@ impl App {
                 d.paint(ui, area);
                 d.paint(ui, surface);
             }
-            surface.max.y -= BAR_H * native::dpi() / px;
+            let bar = self.model.appearance.bar_size.measures().height;
+            surface.max.y -= bar * native::dpi() / px;
         } else {
             d.paint(ui, area)
         }

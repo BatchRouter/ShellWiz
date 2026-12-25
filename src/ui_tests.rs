@@ -77,7 +77,7 @@ impl Launcher {
         events: impl IntoIterator<Item = Event>,
     ) -> (Option<Action>, FullOutput) {
         self.frame_at(
-            vec2(width, crate::BAR_H),
+            vec2(width, crate::bar_h()),
             panel,
             Modifiers::NONE,
             events,
@@ -210,7 +210,7 @@ fn desktop_tray_splits_network_and_mixer_and_retains_quick_settings() {
     let mut launcher = Launcher::new();
     let mut frame = |events: Vec<Event>| {
         launcher.frame_at(
-            vec2(1080., crate::BAR_H),
+            vec2(1080., crate::bar_h()),
             Panel::Closed,
             Modifiers::NONE,
             events,
@@ -346,11 +346,11 @@ fn compact_taskbar_controls_dispatch_their_own_pointer_actions() {
             let (_, output) = launcher.taskbar_frame(width, panel, []);
             let bounds = button_bounds(&output, label);
             assert!(
-                Rect::from_min_size(Pos2::ZERO, vec2(width, crate::BAR_H)).contains_rect(bounds)
+                Rect::from_min_size(Pos2::ZERO, vec2(width, crate::bar_h())).contains_rect(bounds)
             );
             if matches!(expected, Action::MinimizeAll) {
                 assert_eq!(bounds.right(), width);
-                assert_eq!(bounds.height(), crate::BAR_H);
+                assert_eq!(bounds.height(), crate::bar_h());
                 assert_eq!(bounds.width(), 12.0);
             }
             let point = bounds.center();

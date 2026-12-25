@@ -77,8 +77,8 @@ impl Probe {
                 ""
             };
             if label == "desktop" {
-                let height =
-                    ((crate::BAR_H * ctx.pixels_per_point()).round() as usize).min(image.height());
+                let height = ((crate::bar_h() * ctx.pixels_per_point()).round() as usize)
+                    .min(image.height());
                 let bar =
                     image.region_by_pixels([0, image.height() - height], [image.width(), height]);
                 let path = format!("evidence/{prefix}taskbar.png");
