@@ -18,7 +18,10 @@ use smithay::{
         compositor::CompositorState,
         output::OutputManagerState,
         seat::WaylandFocus,
-        selection::{data_device::DataDeviceState, primary_selection::PrimarySelectionState},
+        selection::{
+            data_device::DataDeviceState, ext_data_control::DataControlState,
+            primary_selection::PrimarySelectionState,
+        },
         shell::{
             wlr_layer::WlrLayerShellState,
             xdg::{XdgShellState, decoration::XdgDecorationState},
@@ -30,7 +33,7 @@ use smithay::{
 };
 
 use crate::{
-    capture,
+    capture, clipboard,
     closing::Closing,
     devices::Devices,
     displays::Displays,
@@ -84,6 +87,7 @@ pub struct State {
     pub seats: SeatState<State>,
     pub data_device: DataDeviceState,
     pub primary: PrimarySelectionState,
+    pub data_control: DataControlState,
     pub xwayland_shell: XWaylandShellState,
     pub popups: PopupManager,
     pub seat: Seat<State>,
@@ -151,6 +155,8 @@ impl State {
         seat.add_keyboard(XkbConfig::default(), 400, 30)?;
         seat.add_pointer();
         capture::offer(&display);
+        let primary = PrimarySelectionState::new::<Self>(&display);
+        let link = Link::default();
         let others = (
             OutputManagerState::new_with_xdg_output::<Self>(&display),
             XdgDecorationState::new::<Self>(&display),
@@ -161,7 +167,8 @@ impl State {
             layers: WlrLayerShellState::new::<Self>(&display),
             shm: ShmState::new::<Self>(&display, Vec::new()),
             data_device: DataDeviceState::new::<Self>(&display),
-            primary: PrimarySelectionState::new::<Self>(&display),
+            data_control: clipboard::offer(&display, &primary, link.listed.clone()),
+            primary,
             xwayland_shell: XWaylandShellState::new::<Self>(&display),
             list: List::new(&display),
             seats,
@@ -194,7 +201,7 @@ impl State {
             next_id: 0,
             pictures: Vec::new(),
             next_file: 0,
-            link: Link::default(),
+            link,
             peek: None,
             tapped: None,
             workspace: 0,

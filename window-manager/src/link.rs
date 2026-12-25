@@ -14,6 +14,7 @@ use smithay::{
 };
 
 use crate::{
+    clipboard::Listed,
     devices::{Switch, held_with, read_switch},
     handlers::Focus,
     layout::{self, Area},
@@ -57,6 +58,7 @@ pub struct Link {
     pub path: Option<PathBuf>,
     partners: Vec<Partner>,
     next: u64,
+    pub listed: Listed,
 }
 
 impl Drop for Link {
@@ -71,6 +73,11 @@ impl Link {
     /// Whether this program still listens.
     pub fn has(&self, pid: u32) -> bool {
         self.partners.iter().any(|partner| partner.pid == pid)
+    }
+
+    fn list(&self) {
+        let pids = self.partners.iter().map(|partner| partner.pid);
+        self.listed.set(pids);
     }
 }
 
@@ -142,6 +149,7 @@ impl State {
             written: Vec::new(),
             keyboard: None,
         });
+        self.link.list();
         Ok(())
     }
 
@@ -160,6 +168,7 @@ impl State {
         let (asked, open) = partner.listen();
         if !open {
             self.link.partners.remove(index);
+            self.link.list();
         }
         for ask in asked {
             self.answer(ask, pid);
@@ -278,7 +287,11 @@ impl State {
             }
         }
         let desk = self.desk();
+        let before = self.link.partners.len();
         self.link.partners.retain_mut(|partner| partner.tell(&desk));
+        if self.link.partners.len() != before {
+            self.link.list();
+        }
     }
 
     fn desk(&self) -> Desk {
