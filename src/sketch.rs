@@ -1,5 +1,7 @@
 //! Small drawings of the desktop that show what an option does. They are drawn
 //! from the options themselves, so a picture always fits what will happen.
+#[cfg(not(windows))]
+mod dock;
 #[cfg(target_os = "linux")]
 mod icons;
 #[cfg(target_os = "linux")]
@@ -44,6 +46,9 @@ pub enum Part {
     Hide,
     /// Buttons with names.
     Names,
+    /// The edge and the shape of the taskbar.
+    #[cfg(not(windows))]
+    Dock,
     /// Size, order and stacks of the desktop icons.
     #[cfg(target_os = "linux")]
     Icons,
@@ -460,6 +465,8 @@ impl Part {
             Self::Clock => (1.4, vec2(1.0, 0.0)),
             Self::Files | Self::Shortcuts => (1.4, vec2(0.0, 0.0)),
             Self::Load | Self::Storage | Self::Calendar => (1.4, vec2(1.0, 1.0)),
+            #[cfg(not(windows))]
+            Self::Dock => (1.0, Vec2::ZERO),
             #[cfg(target_os = "linux")]
             Self::Icons | Self::Peek | Self::Displays => (1.0, Vec2::ZERO),
         }
@@ -479,6 +486,10 @@ pub fn paint(painter: &Painter, place: Rect, look: &Appearance, part: Part) {
         part,
     };
     pen.background();
+    #[cfg(not(windows))]
+    if part == Part::Dock {
+        return pen.dock(look);
+    }
     #[cfg(target_os = "linux")]
     match part {
         Part::Icons => return pen.icons(look),

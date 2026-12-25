@@ -7,6 +7,7 @@ use super::{
     Action, Task, View, at, bar_apps, clipped_text, colors, control, entry_icon, icon_control,
     panel, row_background, task_icon,
 };
+use crate::bar_edge::Dock;
 
 const WIDTH: f32 = 360.0;
 const HEADER: f32 = 55.0;
@@ -50,8 +51,9 @@ impl WindowPicker {
         &self.key
     }
 
-    pub(super) fn follow(&mut self, slot: Rect, strip: Rect) {
-        self.center_x = slot.center().x.clamp(strip.left(), strip.right());
+    pub(super) fn follow(&mut self, slot: Rect, strip: Rect, dock: Dock) {
+        let middle = dock.along(slot.center());
+        self.center_x = middle.clamp(dock.start(strip), dock.end(strip));
     }
 
     pub fn rect(&self, bar: Rect, bounds: Rect, data: &View<'_>) -> Rect {
@@ -59,15 +61,13 @@ impl WindowPicker {
             .into_iter()
             .find(|app| app.key == self.key)
             .map_or(1, |app| app.windows.len().clamp(1, VISIBLE_ROWS));
+        let dock = Dock::of(&data.appearance);
+        let room = dock.room(bounds, bar, INSET);
         let margin = INSET.min(bounds.width() * 0.25);
-        let width = WIDTH.min(bounds.width() - 2.0 * margin);
-        let bottom = (bar.top() - INSET).clamp(bounds.top(), bounds.bottom());
-        let height = (HEADER + rows as f32 * (ROW + ROW_GAP) + INSET)
-            .min((bottom - bounds.top() - INSET).max(0.0));
-        let min_left = bounds.left() + margin;
-        let max_left = (bounds.right() - margin - width).max(min_left);
-        let left = (self.center_x - width * 0.5).clamp(min_left, max_left);
-        at(left, bottom - height, width, height)
+        let width = WIDTH.min(room.width() - 2.0 * margin);
+        let height =
+            (HEADER + rows as f32 * (ROW + ROW_GAP) + INSET).min((room.height() - INSET).max(0.0));
+        dock.against(room, vec2(width, height), self.center_x, margin)
     }
 
     pub fn show(&mut self, ui: &mut Ui, data: &View<'_>) -> Option<Action> {

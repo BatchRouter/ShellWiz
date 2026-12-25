@@ -388,6 +388,7 @@ impl State {
                 role,
                 area: place,
                 reserve,
+                edge,
             } => {
                 let place = place.and_then(area);
                 self.dress(
@@ -397,6 +398,7 @@ impl State {
                         role,
                         area: place,
                         reserve: reserve.max(0),
+                        edge,
                     },
                 );
             }

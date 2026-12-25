@@ -20,7 +20,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-const PREFS_REFRESH: Duration = Duration::from_millis(750);
 static NEXT_PREFS_TEMP: AtomicU64 = AtomicU64::new(0);
 
 mod actions;
@@ -30,8 +29,8 @@ mod loading;
 use loading::{Event, default_pins, stored_defaults};
 mod options;
 pub use options::{
-    Appearance, BarSize, BatteryText, Grouping, HideBar, Launcher, SearchStyle, StartMark,
-    StartSize,
+    Appearance, BarPosition, BarShape, BarSize, BatteryText, Grouping, HideBar, Launcher,
+    SearchStyle, StartMark, StartSize,
 };
 #[cfg(target_os = "linux")]
 pub use options::{IconSize, IconSort};
@@ -185,7 +184,9 @@ pub struct Model {
     last_query: String,
     prefs_bytes: Option<Vec<u8>>,
     saved_settings: DesktopSettings,
-    next_prefs_refresh: Instant,
+    prefs_file: Option<wiz_ui::watch::Files>,
+    /// The saved settings are to be read again.
+    prefs_due: bool,
     pin_edits: Vec<PinEdit>,
     save_when_loaded: bool,
     persist: bool,

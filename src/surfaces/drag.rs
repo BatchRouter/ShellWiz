@@ -1,9 +1,10 @@
 //! Moving a pinned app along the taskbar.
 use super::*;
+use crate::bar_edge::Dock;
 
 /// How far the pointer goes before a press is no longer a click.
 const START: f32 = 6.0;
-/// This far above the bar, letting go changes nothing.
+/// This far from the bar, letting go changes nothing.
 const LIFT: f32 = 60.0;
 /// Where the numbers of `Action::MovePin` begin that mean places on the
 /// taskbar, to tell them from the pins of Start.
@@ -20,7 +21,7 @@ pub(crate) fn on_bar(from: usize) -> Option<usize> {
 }
 
 /// The place where the app lands that was at `from` and was pulled `dx`
-/// sideways: that of the app its middle is over now.
+/// along the bar: that of the app its middle is over now.
 pub(super) fn landing(from: usize, dx: f32, widths: &[f32]) -> usize {
     let Some(width) = widths.get(from) else {
         return from;
@@ -101,8 +102,8 @@ pub(super) struct Hand {
     pub(super) pointer: Option<Pos2>,
     pub(super) down: bool,
     pub(super) escape: bool,
-    /// The upper edge of the bar.
-    pub(super) top: f32,
+    pub(super) bar: Rect,
+    pub(super) dock: Dock,
 }
 
 /// How the apps are shown because of a drag.
@@ -171,8 +172,8 @@ impl Drag {
         let from = pins.iter().position(|key| *key == held.key);
         let lifted = from.filter(|_| held.moving && !held.given_up);
         if let Some(from) = lifted {
-            let dx = held.pointer.x - held.origin.x;
-            let far = held.pointer.y < hand.top - LIFT;
+            let dx = hand.dock.along(held.pointer) - hand.dock.along(held.origin);
+            let far = hand.dock.beyond(hand.bar, held.pointer) > LIFT;
             let to = if far {
                 from
             } else {
@@ -205,7 +206,8 @@ mod tests {
             pointer: Some(pos2(x, y)),
             down,
             escape: false,
-            top: 0.0,
+            bar: Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 48.0)),
+            dock: Default::default(),
         }
     }
 

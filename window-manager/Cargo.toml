@@ -20,7 +20,7 @@ smithay = { version = "0.7.1", default-features = false, features = [
 ] }
 xcursor = "0.3"
 zbus = "5"
-wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "0d8a0843baadad19b0cf93043b4521ab8ce87d80" }
+wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "d3eb115bb529190ea26a8ef46b2ff0ace42a7359" }
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
