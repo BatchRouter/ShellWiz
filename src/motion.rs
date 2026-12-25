@@ -21,11 +21,14 @@ mod native {
     pub fn blends() -> bool {
         false
     }
+
+    /// The region follows the panel itself here.
+    pub fn also_show(_window: isize, _area: Option<eframe::egui::Rect>) {}
 }
 
-use eframe::egui::{Context, Rect, Ui, vec2};
-pub use native::{allowed, blends};
-use wiz_ui::motion::{self, LENGTH};
+use eframe::egui::Context;
+pub use native::{allowed, also_show, blends};
+use wiz_ui::motion::LENGTH;
 
 /// Call once per frame. `still` is for pictures and checks.
 pub fn follow(ctx: &Context, still: bool) {
@@ -38,14 +41,4 @@ pub fn follow(ctx: &Context, still: bool) {
 
 pub fn on(ctx: &Context) -> bool {
     ctx.global_style().animation_time > 0.
-}
-
-/// Draws a panel above the taskbar that comes up when `progress` starts over.
-pub fn panel<R>(ui: &mut Ui, area: Rect, progress: f32, draw: impl FnOnce(&mut Ui) -> R) -> R {
-    if progress < 1. && !blends() {
-        // Without this, the panel would come out of a black box.
-        ui.painter()
-            .rect_filled(area, 12, wiz_ui::palette(ui.ctx()).surface);
-    }
-    motion::show(ui, progress, vec2(0., 14.), draw)
 }
