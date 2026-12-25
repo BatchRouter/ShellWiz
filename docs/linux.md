@@ -57,7 +57,7 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 | Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
 | Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
 | Personal | Accounts, Lock screen, Sign-in screen, Privacy, Language & region, Date & time, Accessibility |
-| System | Power & sleep, Computer start, Updates, Storage, Disks, Hardware, Backup, What I changed, About this PC |
+| System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, About this PC |
 
 Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets and extensions stay in Start.
 
@@ -69,7 +69,11 @@ Left of the tray, a sign shows while a USB drive or memory card is connected, to
 
 **App permissions** reads and changes the permission store of the desktop portals, and limits Flatpak apps with `flatpak override --user`. A guide with a few choices opens on the first start and again from **About this PC**; debug builds only open it by themselves with `SHELLWIZ_FIRST_START` set. **Network** shows the data used per network for 60 days, counted once a minute from the kernel's counters and saved every ten minutes in `data-used.json` in the settings folder. Turning the count off deletes the file.
 
-**More tools** still opens the system's own window for app sources, drivers, disks, restoring a snapshot and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
+**App sources**, on computers with apt, lists what is set up in `/etc/apt`, turns sources on and off, removes and adds them, and measures other servers with `curl` or `wget`. A source that is turned on, added or moved is first read by itself with `apt-get update` and lists of its own; if that fails, nothing changes. The files from before the last change stay in `/var/backups/shellwiz-sources` for one undo. A debug build reads a made-up computer in `SHELLWIZ_SOURCES_ROOT`.
+
+**Backup** goes back to a snapshot with `timeshift --restore --snapshot <name> --skip-grub --scripted --yes`, so the boot loader stays as it is. It needs the drive with the snapshots, and power from the wall or over 30 % battery. It has only run against a made-up program.
+
+**More tools** still opens the system's own window for drivers, disks and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
 
 Some changes can leave you without a picture, without a way to point and type, or without the old addresses. After one of those, Settings asks **Keep this change?** and puts the old value back after 15 seconds without an answer, also when it was closed. Someone who uses the computer from another one is also asked after turning off Wi-Fi or turning on the firewall.
 
