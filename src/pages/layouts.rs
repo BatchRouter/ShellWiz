@@ -5,6 +5,8 @@ mod native;
 use crate::center::{self, Job};
 use eframe::egui::{Align, ComboBox, Ui};
 use native::{Change, Group, Names, Source, Status};
+#[cfg(target_os = "linux")]
+pub(crate) use native::read;
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
 

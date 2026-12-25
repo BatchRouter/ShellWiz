@@ -153,7 +153,11 @@ How the parts fit:
 
 `tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, `tests/vm/run.sh lock` locks that computer, and `tests/vm/run.sh sign_in` signs in there through the login service greetd. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
 
-Not done: screen sharing, input methods for Chinese and Japanese, gestures and drawing tablets. Several displays and sharp displays are only covered by unit tests.
+The shell hands over what is chosen about the keyboard, the mouse, the touchpad and animations (`src/linux/input_settings.rs`), at the start and after every change. Until then, and on the sign-in screen, the keyboard layout of the system counts. Super+Space goes to the next layout. Three or four fingers on a touchpad go to the next workspace, and pinching belongs to the app.
+
+`tests/vm/run.sh touchpad` tries that with a made-up touchpad.
+
+Not done: screen sharing, input methods for Chinese and Japanese, a layout for each window and drawing tablets. Several displays and sharp displays are only covered by unit tests.
 
 `wiz-lock` from LoginWiz is the lock screen of this session. `packaging/linux/loginwiz.sh` gets the version that belongs to this one. It is off until you turn it on under **Settings → Lock screen**, because nobody outside the project has reviewed it yet. The window manager starts it with Super+L, after the idle time, when the login service asks for it (`loginctl lock-session`), and before the computer sleeps. The computer waits with sleeping until no app can be seen. If the lock screen stops, it is started again, and the screen stays locked in between. Only the program that the window manager started itself can lock and unlock. The password goes only to PAM, with the rules in `/etc/pam.d/wiz-lock`. The player and notifications are not done. It shows a blurred copy of your background, which you can turn off under **Settings → Desktop**.
 

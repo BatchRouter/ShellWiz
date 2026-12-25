@@ -78,7 +78,7 @@ mod connections;
 #[cfg(target_os = "linux")]
 mod date_time;
 #[cfg(target_os = "linux")]
-mod layouts;
+pub(crate) mod layouts;
 #[cfg(target_os = "linux")]
 mod look;
 #[cfg(target_os = "linux")]

@@ -28,8 +28,10 @@ use smithay::{
 use crate::{
     capture,
     closing::Closing,
+    devices::Devices,
     displays::Displays,
     frame::Command,
+    gestures::Swipe,
     handlers::Focus,
     input::Drag,
     input::Hint,
@@ -83,6 +85,7 @@ pub struct State {
     pub keeper: Keeper,
     pub login: Login,
     pub displays: Displays,
+    pub devices: Devices,
 
     /// From the lowest to the one on top.
     pub windows: Vec<Managed>,
@@ -113,6 +116,8 @@ pub struct State {
     pub focus: Option<Focus>,
     pub drag: Option<Drag>,
     pub pointer: Point<f64, Logical>,
+    /// Fingers that go to another workspace.
+    pub swipe: Option<Swipe>,
     pub cursor: CursorImageStatus,
     pub pointers: Pointers,
     /// The scale of screens that have no other one set.
@@ -154,6 +159,7 @@ impl State {
             keeper,
             login: Login::default(),
             displays: Displays::default(),
+            devices: Devices::default(),
             display,
             handle,
             running: true,
@@ -168,6 +174,7 @@ impl State {
             popups: PopupManager::default(),
             windows: Vec::new(),
             closing: Vec::new(),
+            swipe: None,
             loose: Vec::new(),
             xwm: None,
             next_id: 0,
@@ -424,6 +431,7 @@ impl State {
     }
 
     pub fn show_workspace(&mut self, number: usize) {
+        self.swipe = None;
         let old = self.workspace;
         self.workspace = number.min(self.workspaces - 1);
         let now = Instant::now();
@@ -435,19 +443,19 @@ impl State {
                 &mut managed.away,
                 managed.workspace.is_some_and(|own| own != self.workspace),
             );
-            let seen = managed.placed && !managed.minimized;
-            let Some(own) = managed.workspace.filter(|_| seen && managed.away != was) else {
+            let news = managed.away != was || managed.held();
+            let Some(own) = managed.workspace.filter(|_| news && managed.in_use()) else {
                 continue;
             };
             // The workspaces lie beside each other, the first one on the left.
-            let other = if was { old } else { self.workspace };
+            let other = if managed.away { self.workspace } else { old };
             let side = if own < other { -wide } else { wide };
             let (real, (shown, moves)) = (managed.real(), managed.shown(now));
             let at = (moves && managed.slides(now)).then_some(shown);
-            managed.motion = Some(if was {
-                Motion::from_side(now, real, at, side)
-            } else {
+            managed.motion = Some(if managed.away {
                 Motion::to_side(now, real, shown, side)
+            } else {
+                Motion::from_side(now, real, at, side)
             });
         }
         let gone = |managed: &Managed| self.is_active(&managed.window) && !managed.visible();

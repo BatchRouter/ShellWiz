@@ -140,6 +140,16 @@ impl Managed {
         self.framed && self.role == Role::App && self.mode != Mode::Fullscreen
     }
 
+    /// Whether it has a place on its workspace.
+    pub fn in_use(&self) -> bool {
+        self.placed && !self.minimized
+    }
+
+    /// Whether fingers hold it on its way.
+    pub fn held(&self) -> bool {
+        self.motion.is_some_and(|motion| motion.held_still())
+    }
+
     /// Its look when nothing moves.
     pub fn real(&self) -> Shown {
         Shown {
@@ -159,6 +169,11 @@ impl Managed {
     pub fn drawable(&self, now: Instant) -> bool {
         let leaving = || self.motion.is_some_and(|motion| motion.leaves()) && self.shown(now).1;
         self.visible() || self.placed && self.window.alive() && leaving()
+    }
+
+    /// Whether its next picture is another one without anybody doing anything.
+    pub fn goes_on(&self, now: Instant) -> bool {
+        self.shown(now).1 && !self.held()
     }
 
     /// Whether it is on its way to or from another workspace.

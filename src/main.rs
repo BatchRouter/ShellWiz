@@ -66,6 +66,9 @@ mod native;
 #[cfg(windows)]
 mod package_icon;
 #[cfg(target_os = "linux")]
+#[path = "linux/input_settings.rs"]
+mod input_settings;
+#[cfg(target_os = "linux")]
 #[path = "linux/packages.rs"]
 mod packages;
 mod pages;

@@ -7,6 +7,7 @@ at NAME PLACE    a point in a window, as "X Y": header, close, maximize,
 is NAME WHAT...  checks a window and says so: left, right, top, whole, free,
                  size WxH, wider, minimized, maximized, gone, active
 ask JSON         sends one request
+workspace NUMBER whether that one, counted from 0, is shown within 5 seconds
 locked STATE     whether the screen is locked is true or false within 5 seconds
 """
 import json
@@ -91,6 +92,12 @@ def main(what, *rest):
     elif what == "locked":
         for _ in range(25):
             if desk()["locked"] == (rest[0] == "true"):
+                return
+            time.sleep(0.2)
+        sys.exit(1)
+    elif what == "workspace":
+        for _ in range(25):
+            if desk()["workspace"] == int(rest[0]):
                 return
             time.sleep(0.2)
         sys.exit(1)
