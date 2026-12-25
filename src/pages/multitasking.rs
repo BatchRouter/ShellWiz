@@ -31,7 +31,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         switch_row(ui, "Offer the other windows for the free side", assist);
     });
     if crate::session::own() && crate::wm::ours::get().is_some() {
-        settings_card(ui, "Placing windows", None, |ui| {
+        settings_card(ui, "Snapping and new windows", None, |ui| {
             placing(ui, &mut shown.model.appearance);
         });
     }

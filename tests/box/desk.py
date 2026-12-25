@@ -5,7 +5,8 @@ list             every window: number, name, place and state
 at NAME PLACE    a point in a window, as "X Y": header, close, maximize,
                  minimize, corner, right (the edge) or middle
 is NAME WHAT...  checks a window and says so: left, right, top, whole, free,
-                 size WxH, wider, minimized, maximized, gone, active
+                 size WxH, wider, minimized, maximized, gone, active, front, back,
+                 tall, corner X,Y, over X,Y
 ask JSON         sends one request
 workspace NUMBER whether that one, counted from 0, is shown within 5 seconds
 locked STATE     whether the screen is locked is true or false within 5 seconds
@@ -60,6 +61,7 @@ def check(now, name, what, more):
     free = next(s for s in now["screens"] if s["primary"])["free"]
     middle = (free[0] + free[2]) // 2
     near = lambda a, b: abs(a - b) <= 8
+    spot = [int(n) for n in more[0].split(",")] if what in ("corner", "over") else None
     whole = near(top, free[1]) and near(bottom, free[3])
     return {
         "left": lambda: whole and near(left, free[0]) and near(right, middle),
@@ -71,6 +73,11 @@ def check(now, name, what, more):
         "minimized": lambda: window["minimized"],
         "maximized": lambda: window["maximized"],
         "active": lambda: now["active"] == window["id"],
+        "front": lambda: now["windows"][-1]["id"] == window["id"],
+        "back": lambda: now["windows"][0]["id"] == window["id"],
+        "tall": lambda: whole and not near(left, free[0]) and not near(right, free[2]),
+        "corner": lambda: near(left, spot[0]) and near(top, spot[1]),
+        "over": lambda: left <= spot[0] <= right and top <= spot[1] <= bottom,
     }[what]()
 
 
