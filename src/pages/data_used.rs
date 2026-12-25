@@ -13,7 +13,7 @@ use wiz_ui::{palette, settings::settings_card};
 
 const COUNT: &str = "Count data used";
 const SHOWN_DAYS: i64 = 30;
-/// The file changes once a minute.
+/// Counted once a minute.
 const OLD: Duration = Duration::from_secs(60);
 
 #[derive(Default)]

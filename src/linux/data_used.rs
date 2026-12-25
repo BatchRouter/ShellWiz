@@ -14,20 +14,24 @@ use std::{
         Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use zbus::zvariant::OwnedObjectPath;
 
 const EVERY: Duration = Duration::from_secs(60);
+/// The counters of the kernel go on without us, so a file that is a little
+/// old loses nothing until the computer restarts.
+const SAVE: Duration = Duration::from_secs(600);
 const FILE: &str = "data-used.json";
 const SERVICE: &str = "org.freedesktop.NetworkManager";
 
 static STARTED: AtomicBool = AtomicBool::new(false);
-/// Only one at a time reads, writes or removes the file.
-static FILE_LOCK: Mutex<()> = Mutex::new(());
+/// What was counted, and when the file last had all of it. Whoever holds this
+/// is also the only one who reads, writes or removes the file.
+static KEPT: Mutex<Option<(Counted, Instant)>> = Mutex::new(None);
 
-fn locked() -> MutexGuard<'static, ()> {
-    FILE_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+fn kept() -> MutexGuard<'static, Option<(Counted, Instant)>> {
+    KEPT.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub fn start() {
@@ -37,7 +41,7 @@ pub fn start() {
     let thread = std::thread::Builder::new().name("data-used".into());
     let _ = thread.spawn(|| {
         loop {
-            tick();
+            tick(false);
             std::thread::sleep(EVERY);
         }
     });
@@ -46,7 +50,7 @@ pub fn start() {
 /// The last reading, when the program ends.
 pub fn finish() {
     if STARTED.load(Ordering::Acquire) {
-        tick();
+        tick(true);
     }
 }
 
@@ -60,12 +64,20 @@ pub fn today() -> String {
 }
 
 pub fn load() -> Counted {
+    if let Some((counted, _)) = &*kept() {
+        return counted.clone();
+    }
+    from_file()
+}
+
+fn from_file() -> Counted {
     let text = file().and_then(|file| fs::read_to_string(file).ok());
     Counted::read(&text.unwrap_or_default())
 }
 
 pub fn forget() -> Result<(), String> {
-    let _held = locked();
+    let mut kept = kept();
+    *kept = None;
     let Some(file) = file() else { return Ok(()) };
     match fs::remove_file(file) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => {
@@ -83,7 +95,7 @@ fn switched_on(saved: &str) -> bool {
         .unwrap_or(true)
 }
 
-fn tick() {
+fn tick(last: bool) {
     let saved = shellwiz::settings_dir()
         .and_then(|folder| fs::read_to_string(folder.join("desktop.json")).ok());
     if !switched_on(&saved.unwrap_or_default()) {
@@ -92,16 +104,19 @@ fn tick() {
     }
     let boot = fs::read_to_string(at("proc/sys/kernel/random/boot_id")).unwrap_or_default();
     let samples = samples();
-    let _held = locked();
+    let mut kept = kept();
     let Some(file) = file() else { return };
-    let before = load();
-    let mut now = before.clone();
+    let (mut now, saved) = match kept.take() {
+        Some((counted, saved)) => (counted, Some(saved)),
+        None => (from_file(), None),
+    };
     now.add(boot.trim(), &today(), &samples);
-    if now != before
-        && let Err(error) = save(&file, &now)
-    {
+    let due = last || saved.is_none_or(|saved| saved.elapsed() >= SAVE);
+    if due && let Err(error) = save(&file, &now) {
         crate::log(&format!("Data used was not saved: {error}"));
     }
+    let saved = saved.filter(|_| !due).unwrap_or_else(Instant::now);
+    *kept = Some((now, saved));
 }
 
 /// A whole file or the one before, also when the computer stops halfway.
