@@ -2,8 +2,9 @@
 use super::{Window, WindowManager};
 use crate::surfaces::switcher::Step;
 use crate::{
-    displays::{Display, RECT},
+    displays::Display,
     layouts::{self, Bounds},
+    native::RECT,
     snap,
     window::Op,
 };

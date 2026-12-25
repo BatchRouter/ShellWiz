@@ -1,5 +1,5 @@
 //! Window list, window actions and displays through EWMH and RandR.
-use super::{Bounds, Window, WindowManager};
+use super::{Bounds, Window, WindowManager, nearest};
 use crate::{displays::Display, layouts, native::RECT, snap, window::Op};
 use std::{
     collections::HashMap,

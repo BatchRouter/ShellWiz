@@ -6,13 +6,12 @@ use std::{
 };
 
 use eframe::egui::{
-    self, Align, Align2, Color32, Key, Modifiers, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2,
-    vec2,
+    self, Align2, Key, Modifiers, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
 };
 use wiz_ui::{Icon, fonts};
 
 use super::{
-    Action, Task, View, at, colors, control, control_with_sense, icon_control, panel,
+    Task, View, at, colors, control, control_with_sense, icon_control, panel,
     previews::{Choice, Thumbnail, WindowId, thumbnail_area, window_card},
     text,
 };

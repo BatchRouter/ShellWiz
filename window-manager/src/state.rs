@@ -52,7 +52,7 @@ pub struct State {
     pub switching: bool,
     /// When the person asked to sign out.
     pub leaving: Option<std::time::Instant>,
-    pub shell: crate::session::Shell,
+    pub desktop: crate::session::Shell,
     /// The name apps connect to.
     pub socket: OsString,
     pub start: Instant,
@@ -143,7 +143,7 @@ impl State {
             running: true,
             switching: false,
             leaving: None,
-            shell: Default::default(),
+            desktop: Default::default(),
             socket: OsString::new(),
             start: Instant::now(),
             screen,

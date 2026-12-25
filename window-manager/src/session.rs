@@ -60,7 +60,7 @@ impl State {
         if let Err(error) = added {
             eprintln!("The shell would not be started again: {error}");
         }
-        self.shell = Shell {
+        self.desktop = Shell {
             command,
             display,
             starts: Vec::new(),
@@ -71,12 +71,12 @@ impl State {
     }
 
     fn run_shell(&mut self) {
-        self.shell.starts.push(Instant::now());
-        let Some((name, arguments)) = self.shell.command.split_first() else {
+        self.desktop.starts.push(Instant::now());
+        let Some((name, arguments)) = self.desktop.command.split_first() else {
             return;
         };
-        let mut command = self.command(name, self.shell.display);
-        match (command.args(arguments).spawn(), self.shell.ended.clone()) {
+        let mut command = self.program(name, self.desktop.display);
+        match (command.args(arguments).spawn(), self.desktop.ended.clone()) {
             (Ok(mut child), Some(ended)) => {
                 thread::spawn(move || {
                     if let Ok(status) = child.wait() {
@@ -98,7 +98,7 @@ impl State {
             return;
         }
         eprintln!("The shell broke ({status}, signal {:?})", status.signal());
-        if again(&mut self.shell.starts, Instant::now()) {
+        if again(&mut self.desktop.starts, Instant::now()) {
             self.run_shell();
         } else {
             eprintln!("It broke {TRIES} times in a row. The session ends.");
@@ -146,7 +146,7 @@ impl State {
     }
 
     /// A program with everything it needs to open windows here.
-    pub fn command(&self, name: &OsStr, display: Option<u32>) -> Command {
+    fn program(&self, name: &OsStr, display: Option<u32>) -> Command {
         let mut command = Command::new(name);
         command
             .stdin(Stdio::null())
@@ -164,7 +164,7 @@ impl State {
 
     /// Services started by D-Bus or systemd do not get the variables from us.
     fn tell_services(&self, display: Option<u32>) {
-        let mut command = self.command(OsStr::new("dbus-update-activation-environment"), display);
+        let mut command = self.program(OsStr::new("dbus-update-activation-environment"), display);
         command.arg("--systemd").args(TOLD).stdout(Stdio::null());
         thread::spawn(move || {
             if let Err(error) = command.status() {

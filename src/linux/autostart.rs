@@ -1,8 +1,8 @@
 //! Starts the apps that should be there after signing in, when no other
 //! desktop's session manager does it.
-use shellwiz::{
+use shellwiz::catalog::{
     Entry, Kind,
-    catalog::desktop_entry::{self, Environment},
+    desktop_entry::{self, Environment},
 };
 use std::{
     collections::HashSet,
