@@ -46,6 +46,8 @@ mod motion;
 mod network;
 mod notices;
 mod settings;
+#[cfg(target_os = "linux")]
+mod shots;
 #[cfg_attr(target_os = "linux", path = "linux/snap.rs")]
 mod snap;
 #[cfg(windows)]
@@ -336,6 +338,7 @@ fn dispatch() -> Result<(), String> {
             Mode::Current
         }
         Some("--files") => return browse(),
+        Some(shots::OPTION) => return shots::run(&arguments[1..]),
         Some(panel_guard::OPTION) => return panel_guard::run(),
         Some("--display-bar") => Mode::Secondary,
         Some("--backdrop") => {

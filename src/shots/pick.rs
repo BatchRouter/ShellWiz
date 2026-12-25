@@ -1,0 +1,412 @@
+//! The screen stands still and is dimmed, and one says which part of it.
+
+use super::{
+    choose::{self, Area, Kind},
+    native::{self, Scene},
+    picture::Picture,
+    window::{self, busy, close, pressed},
+};
+use eframe::egui::{
+    self, Color32, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, pos2,
+};
+use std::{cell::RefCell, rc::Rc, thread, time::Duration};
+use wiz_ui::{Button, Icon};
+
+const TITLE: &str = "Take a picture";
+const DELAYS: [u8; 4] = [0, 3, 5, 10];
+const DIMMED: Color32 = Color32::from_black_alpha(130);
+
+/// What was chosen. The picture is taken from the scene after the window closed.
+#[derive(Clone, Copy)]
+struct Chosen {
+    area: Area,
+    delay: u8,
+    pointer: bool,
+}
+
+pub fn run(scene: Scene, copy: bool) -> Result<(), String> {
+    let chosen = Rc::new(RefCell::new(None));
+    let said = Rc::clone(&chosen);
+    let viewport = native::cover(TITLE, scene.units);
+    let textures = [scene.picture.image(), scene.pointed.image()];
+    let scene = Rc::new(scene);
+    let seen = Rc::clone(&scene);
+    window::open(TITLE, viewport, move |cc| {
+        let id = shellwiz::native::hwnd(cc);
+        let textures = textures.map(|image| {
+            let options = egui::TextureOptions::LINEAR;
+            cc.egui_ctx.load_texture("screen", image, options)
+        });
+        Box::new(Picker {
+            state: State::new(&seen),
+            scene: seen,
+            textures,
+            window: id,
+            frames: 0,
+            chosen: said,
+        })
+    })?;
+    let Some(chosen) = chosen.take() else {
+        return Ok(());
+    };
+    let picture = take(&scene, chosen)?;
+    if copy {
+        super::copy(&picture)
+    } else {
+        super::show(picture)
+    }
+}
+
+/// With a delay, the screen is looked at again when it is over.
+fn take(scene: &Scene, chosen: Chosen) -> Result<Picture, String> {
+    let later;
+    let scene = if chosen.delay > 0 {
+        thread::sleep(Duration::from_secs(chosen.delay.into()));
+        later = native::capture()?;
+        &later
+    } else {
+        scene
+    };
+    let picture = if chosen.pointer {
+        &scene.pointed
+    } else {
+        &scene.picture
+    };
+    let part = picture.part(chosen.area);
+    part.ok_or_else(|| "Nothing to see there.".into())
+}
+
+/// What the bar and the keys change.
+struct State {
+    kind: Kind,
+    /// Of the area that is dragged or moved.
+    area: Option<Area>,
+    /// The window and the screen that are meant.
+    window: Option<usize>,
+    screen: usize,
+    from: Option<[i32; 2]>,
+    delay: u8,
+    pointer: bool,
+}
+
+impl State {
+    fn new(scene: &Scene) -> Self {
+        let at = |area: Option<Area>, all: &[Area]| {
+            area.and_then(|area| all.iter().position(|known| *known == area))
+        };
+        Self {
+            kind: Kind::Area,
+            area: None,
+            window: at(scene.active, &scene.windows),
+            screen: at(scene.here(), &scene.screens).unwrap_or(0),
+            from: None,
+            delay: 0,
+            pointer: false,
+        }
+    }
+
+    /// The part that Enter takes.
+    fn meant(&self, scene: &Scene) -> Option<Area> {
+        match self.kind {
+            Kind::Area => self.area,
+            Kind::Window => scene.windows.get(self.window?).copied(),
+            Kind::Screen => scene.screens.get(self.screen).copied(),
+        }
+    }
+
+    /// Arrows move or resize the area, and go through windows and screens.
+    fn arrow(&mut self, scene: &Scene, by: [i32; 2], resize: bool, fine: bool) {
+        let back = by[0] + by[1] < 0;
+        match self.kind {
+            Kind::Window => self.window = choose::step(self.window, scene.windows.len(), back),
+            Kind::Screen => {
+                let next = choose::step(Some(self.screen), scene.screens.len(), back);
+                self.screen = next.unwrap_or(0);
+            }
+            Kind::Area => {
+                let step = if fine { 1 } else { 16 };
+                let screen = scene.screens.get(self.screen).copied();
+                let screen = screen.unwrap_or_else(|| scene.picture.whole());
+                self.area = Some(match self.area {
+                    // The first press only shows the area.
+                    None => choose::start(screen),
+                    Some(area) => {
+                        let by = by.map(|way| way * step);
+                        choose::nudged(area, by, resize, scene.picture.whole())
+                    }
+                });
+            }
+        }
+    }
+}
+
+/// Between points of the window and pixels of the picture.
+#[derive(Clone, Copy)]
+struct Fit {
+    window: Rect,
+    scale: f32,
+}
+
+impl Fit {
+    fn new(window: Rect, picture: [usize; 2]) -> Self {
+        let scale = picture[0] as f32 / window.width().max(1.);
+        Self { window, scale }
+    }
+
+    fn pixel(self, at: Pos2) -> [i32; 2] {
+        let at = (at - self.window.min) * self.scale;
+        [at.x.round() as i32, at.y.round() as i32]
+    }
+
+    fn points(self, [left, top, right, bottom]: Area) -> Rect {
+        let at = |x: i32, y: i32| self.window.min + egui::vec2(x as f32, y as f32) / self.scale;
+        Rect::from_min_max(at(left, top), at(right, bottom))
+    }
+}
+
+struct Picker {
+    scene: Rc<Scene>,
+    state: State,
+    /// Without and with the pointer.
+    textures: [TextureHandle; 2],
+    window: isize,
+    frames: u8,
+    chosen: Rc<RefCell<Option<Chosen>>>,
+}
+
+impl Picker {
+    fn take(&self, ctx: &egui::Context, area: Option<Area>) {
+        let whole = self.scene.picture.whole();
+        let Some(area) = area.and_then(|area| choose::within(area, whole)) else {
+            return;
+        };
+        *self.chosen.borrow_mut() = Some(Chosen {
+            area,
+            delay: self.state.delay,
+            pointer: self.state.pointer,
+        });
+        close(ctx);
+    }
+
+    fn keys(&mut self, ctx: &egui::Context) {
+        let none = Modifiers::NONE;
+        if pressed(ctx, none, Key::Escape) {
+            return close(ctx);
+        }
+        for (key, kind) in [
+            (Key::A, Kind::Area),
+            (Key::W, Kind::Window),
+            (Key::S, Kind::Screen),
+        ] {
+            if pressed(ctx, none, key) {
+                self.state.kind = kind;
+            }
+        }
+        if pressed(ctx, none, Key::P) {
+            self.state.pointer = !self.state.pointer;
+        }
+        if pressed(ctx, none, Key::D) {
+            let now = DELAYS.iter().position(|delay| *delay == self.state.delay);
+            self.state.delay = DELAYS[(now.unwrap_or(0) + 1) % DELAYS.len()];
+        }
+        // A button of the bar that has the keyboard gets these itself.
+        if busy(ctx) {
+            return;
+        }
+        for (key, by) in [
+            (Key::ArrowLeft, [-1, 0]),
+            (Key::ArrowRight, [1, 0]),
+            (Key::ArrowUp, [0, -1]),
+            (Key::ArrowDown, [0, 1]),
+        ] {
+            let held = ctx.input(|input| input.modifiers);
+            if pressed(ctx, held, key) {
+                self.state.arrow(&self.scene, by, held.shift, held.ctrl);
+            }
+        }
+        if pressed(ctx, none, Key::Enter) {
+            self.take(ctx, self.state.meant(&self.scene));
+        }
+    }
+
+    fn pointer(&mut self, ui: &egui::Ui, fit: Fit) {
+        let sense = Sense::click_and_drag();
+        let response = ui.interact(fit.window, ui.id().with("screen"), sense);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        let moved = ui.input(|input| input.pointer.delta() != egui::Vec2::ZERO);
+        let at = response.hover_pos().map(|at| fit.pixel(at));
+        let state = &mut self.state;
+        match (state.kind, at) {
+            (Kind::Window, Some(at)) if moved || response.clicked() => {
+                state.window = choose::at(&self.scene.windows, at);
+            }
+            (Kind::Screen, Some(at)) if moved || response.clicked() => {
+                state.screen = choose::at(&self.scene.screens, at).unwrap_or(state.screen);
+            }
+            _ => {}
+        }
+        if state.kind != Kind::Area {
+            if response.clicked() {
+                let meant = state.meant(&self.scene);
+                self.take(ui.ctx(), meant);
+            }
+            return;
+        }
+        let pressed_at = ui.input(|input| input.pointer.press_origin());
+        if response.drag_started() {
+            state.from = pressed_at.map(|at| fit.pixel(at));
+        }
+        let now = response.interact_pointer_pos().map(|at| fit.pixel(at));
+        if let (Some(from), Some(now)) = (state.from, now) {
+            state.area = Some(choose::dragged(from, now));
+        }
+        if response.drag_stopped() {
+            state.from = None;
+            let meant = state.meant(&self.scene);
+            self.take(ui.ctx(), meant);
+        }
+    }
+
+    fn paint(&self, ui: &egui::Ui, fit: Fit) {
+        let texture = self.textures[usize::from(self.state.pointer)].id();
+        let painter = ui.painter();
+        let all = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
+        painter.image(texture, fit.window, all, Color32::WHITE);
+        painter.rect_filled(fit.window, 0., DIMMED);
+        let whole = self.scene.picture.whole();
+        let meant = self.state.meant(&self.scene);
+        let Some(area) = meant.and_then(|area| choose::within(area, whole)) else {
+            return;
+        };
+        let place = fit.points(area);
+        let size = self.scene.picture.size;
+        let part = |x: i32, y: i32| pos2(x as f32 / size[0] as f32, y as f32 / size[1] as f32);
+        let part = Rect::from_min_max(part(area[0], area[1]), part(area[2], area[3]));
+        painter.image(texture, place, part, Color32::WHITE);
+        let accent = wiz_ui::palette(ui.ctx()).accent;
+        let edge = Stroke::new(2_f32, accent);
+        painter.rect_stroke(place, 0., edge, StrokeKind::Outside);
+        let text = format!("{} × {}", area[2] - area[0], area[3] - area[1]);
+        let font = egui::FontId::proportional(13.);
+        let text = painter.layout_no_wrap(text, font, Color32::WHITE);
+        // Under the area, or inside of it at the lower edge of the screen.
+        let below = place.left_bottom() + egui::vec2(0., 8.);
+        let at = if below.y + text.size().y + 8. > fit.window.bottom() {
+            place.left_bottom() + egui::vec2(8., -text.size().y - 10.)
+        } else {
+            below
+        };
+        let back = Rect::from_min_size(at, text.size()).expand2(egui::vec2(6., 3.));
+        painter.rect_filled(back, 5., Color32::from_black_alpha(200));
+        painter.galley(at, text, Color32::WHITE);
+    }
+
+    /// The bar at the top of the screen in use.
+    fn bar(&mut self, ctx: &egui::Context, fit: Fit) {
+        let screen = self.scene.here().unwrap_or(self.scene.picture.whole());
+        let screen = fit.points(screen);
+        let at = pos2(screen.center().x, screen.top() + 16.);
+        egui::Area::new("bar".into())
+            .pivot(egui::Align2::CENTER_TOP)
+            .fixed_pos(at)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.horizontal(|ui| self.choices(ui));
+                });
+            });
+    }
+
+    fn choices(&mut self, ui: &mut egui::Ui) {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Default);
+        for (kind, icon, name) in [
+            (Kind::Area, Icon::Scan, "Area"),
+            (Kind::Window, Icon::Application, "Window"),
+            (Kind::Screen, Icon::View, "Screen"),
+        ] {
+            let chosen = self.state.kind == kind;
+            if ui.add(Button::tab(chosen, icon, name)).clicked() {
+                self.state.kind = kind;
+            }
+        }
+        ui.separator();
+        ui.label("Delay");
+        for delay in DELAYS {
+            let chosen = self.state.delay == delay;
+            let text = format!("{delay} s");
+            if ui.selectable_label(chosen, text).clicked() {
+                self.state.delay = delay;
+            }
+        }
+        ui.separator();
+        wiz_ui::checkbox(ui, &mut self.state.pointer, "Pointer");
+        ui.separator();
+        // Windows and screens are taken with a click, so the bar has no
+        // button for that; with a delay it is the same.
+        let close_it = Button::quiet(Icon::Close, "Close").icon_only();
+        if ui.add(close_it).clicked() {
+            close(ui.ctx());
+        }
+    }
+}
+
+impl eframe::App for Picker {
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        // The window can only get the keyboard once it is on the screen.
+        if self.frames < 3 {
+            self.frames += 1;
+            native::take_keyboard(self.window);
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        let fit = Fit::new(ui.max_rect(), self.scene.picture.size);
+        self.keys(&ctx);
+        self.pointer(ui, fit);
+        self.paint(ui, fit);
+        self.bar(&ctx, fit);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scene() -> Scene {
+        let picture = Picture::new([60, 30], vec![0; 60 * 30 * 4]).unwrap();
+        Scene {
+            pointed: picture.clone(),
+            picture,
+            windows: vec![[1, 1, 9, 9], [0, 0, 30, 30]],
+            screens: vec![[0, 0, 30, 30], [30, 0, 60, 30]],
+            active: Some([0, 0, 30, 30]),
+            here: 1,
+            units: [0, 0, 60, 30],
+        }
+    }
+
+    #[test]
+    fn the_keyboard_alone_chooses_each_kind() {
+        let scene = scene();
+        let mut state = State::new(&scene);
+        assert_eq!(state.meant(&scene), None);
+        state.arrow(&scene, [1, 0], false, false);
+        assert_eq!(state.meant(&scene), Some([40, 10, 50, 20]));
+        state.arrow(&scene, [1, 0], false, true);
+        assert_eq!(state.meant(&scene), Some([41, 10, 51, 20]));
+        state.arrow(&scene, [0, 1], true, false);
+        assert_eq!(state.meant(&scene), Some([41, 10, 51, 30]));
+        state.kind = Kind::Window;
+        assert_eq!(state.meant(&scene), Some([0, 0, 30, 30]));
+        state.arrow(&scene, [1, 0], false, false);
+        assert_eq!(state.meant(&scene), Some([1, 1, 9, 9]));
+        state.kind = Kind::Screen;
+        assert_eq!(state.meant(&scene), Some([30, 0, 60, 30]));
+    }
+
+    #[test]
+    fn places_are_found_again_after_scaling() {
+        let window = Rect::from_min_size(pos2(0., 0.), egui::vec2(30., 15.));
+        let fit = Fit::new(window, [60, 30]);
+        assert_eq!(fit.pixel(pos2(10., 5.)), [20, 10]);
+        assert_eq!(fit.points([20, 10, 40, 20]).max, pos2(20., 10.));
+    }
+}

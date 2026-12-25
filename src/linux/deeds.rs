@@ -39,6 +39,8 @@ pub enum Deed {
     Pause,
     Window(OnWindow),
     Workspace(Go),
+    /// A screenshot or the color picker.
+    Shot(crate::shots::Take),
 }
 
 /// What happens to the window in use.
@@ -81,7 +83,7 @@ impl Deed {
 
     /// Whether it may also be done by somebody who cannot open the screen.
     pub fn harmless(self) -> bool {
-        !matches!(self, Self::Window(_) | Self::Workspace(_))
+        !matches!(self, Self::Window(_) | Self::Workspace(_) | Self::Shot(_))
     }
 
     /// Two steps in a row are one larger step.
@@ -142,6 +144,7 @@ fn carry_out(deed: Deed) -> Result<(), String> {
             Some(player) => press_on(&player.id, Press::Toggle),
             None => Ok(()),
         },
+        Deed::Shot(take) => crate::shots::start(take),
         Deed::Window(what) => {
             let windows = wm::get();
             match windows.active() {
@@ -384,6 +387,7 @@ mod tests {
         assert!(Deed::Volume(5).harmless() && Deed::Pause.harmless());
         assert!(!Deed::Window(OnWindow::Size).harmless());
         assert!(!Deed::Workspace(Go::Next).harmless());
+        assert!(!Deed::Shot(crate::shots::Take::Screen).harmless());
     }
 
     #[test]
