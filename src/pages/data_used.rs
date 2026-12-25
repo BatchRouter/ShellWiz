@@ -43,7 +43,7 @@ impl Card {
             switch_row(ui, COUNT, on);
             center::muted(
                 ui,
-                "Counted once a minute and kept here for 60 days. Turning it off deletes it.",
+                "Counted once a minute and kept on this computer for 60 days. Turning it off deletes it.",
             );
             if before && !*on {
                 self.forget.start(ui, native::forget);
