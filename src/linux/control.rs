@@ -327,7 +327,8 @@ pub fn run_with(
 }
 
 /// Runs a system tool with administrator rights. The system asks for the
-/// password. `program` must be a full path, or `pkexec` refuses it.
+/// password. `program` must be a full path, or `pkexec` takes the first one of
+/// that name on the person's own `PATH`.
 pub fn run_as_admin(program: &str, arguments: &[&str]) -> Result<String, String> {
     let arguments: Vec<_> = std::iter::once(program)
         .chain(arguments.iter().copied())
