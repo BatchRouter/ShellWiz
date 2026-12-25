@@ -3,7 +3,7 @@ use super::Shown;
 use crate::{
     art,
     desktop::{choice_frame, colors, switch_row},
-    model::{Appearance, BarSize, Grouping, Launcher, SearchStyle, StartMark},
+    model::{Appearance, BarSize, BatteryText, Grouping, Launcher, SearchStyle, StartMark},
     sketch::{self, Part},
     surfaces::wheel::MiddleClick,
 };
@@ -17,7 +17,7 @@ use wiz_ui::{
 pub const PAGE: super::Page = super::Page {
     id: "taskbar",
     title: "Taskbar",
-    words: "start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close height compact normal large size hide automatically cover maximized group combine names super number",
+    words: "start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close height battery percent time left compact normal large size hide automatically cover maximized group combine names super number",
     rows: &[
         "Open apps from",
         "Start button",
@@ -28,6 +28,7 @@ pub const PAGE: super::Page = super::Page {
         "Group windows",
         "Taskbar search",
         "Show pinned apps",
+        "Battery text",
         "Middle click",
         "Scroll on an app",
     ],
@@ -102,6 +103,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
             &mut look.show_pins
         });
     });
+    battery_text(ui, look);
     settings_card(ui, "Apps on the taskbar", None, |ui| {
         let choices = ui.horizontal_wrapped(|ui| {
             ui.label("Middle click");
@@ -117,6 +119,22 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         let heading = ui.label("Scroll on an app").rect;
         crate::mark::show(ui, "", "Scroll on an app", heading);
         switch_row(ui, "Changes its windows", &mut m.appearance.scroll_windows);
+    });
+}
+
+fn battery_text(ui: &mut Ui, look: &mut Appearance) {
+    let hint = "Beside the battery picture, on a computer with a battery.";
+    settings_card(ui, "Battery text", Some(hint), |ui| {
+        let choices = ui.horizontal_wrapped(|ui| {
+            for (choice, name) in [
+                (BatteryText::None, "No text"),
+                (BatteryText::Percent, "Percent"),
+                (BatteryText::TimeLeft, "Time left"),
+            ] {
+                wiz_ui::radio_value(ui, &mut look.battery_text, choice, name);
+            }
+        });
+        crate::mark::show(ui, "", "Battery text", choices.response.rect);
     });
 }
 

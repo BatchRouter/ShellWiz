@@ -1,5 +1,12 @@
-//! Numbers for the desktop widgets.
-use std::fs;
+//! What the desktop widgets ask of the system: numbers, files and a way for
+//! Settings to start their edit mode.
+use std::{
+    fs, io,
+    io::Write,
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, AtomicU32, Ordering},
+};
 
 /// Counters since the computer started.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -77,6 +84,63 @@ fn parse_memory(text: &str) -> (u64, u64) {
     (total.saturating_sub(value("MemAvailable")), total)
 }
 
+pub fn file(name: &str) -> Option<PathBuf> {
+    shellwiz::settings_dir().map(|folder| folder.join(name))
+}
+
+/// The old file stays whole until the new one is on the disk.
+pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    static DRAFT: AtomicU32 = AtomicU32::new(0);
+    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    fs::create_dir_all(folder)?;
+    let number = DRAFT.fetch_add(1, Ordering::Relaxed);
+    let draft = path.with_extension(format!("{}-{number}.tmp", std::process::id()));
+    let written = fs::File::options()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        // Notes are only for the person who wrote them.
+        .mode(0o600)
+        .open(&draft)
+        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_data()))
+        .and_then(|()| fs::rename(&draft, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&draft);
+    }
+    written
+}
+
+static EDIT: AtomicBool = AtomicBool::new(false);
+
+/// Left by one of our processes for the one that draws the desktop.
+fn request() -> Option<PathBuf> {
+    let folder = shellwiz::native::absolute("XDG_RUNTIME_DIR")?;
+    Some(folder.join("shellwiz-edit-widgets"))
+}
+
+/// Starts the edit mode, from any of our windows.
+pub fn ask_to_edit() {
+    EDIT.store(true, Ordering::Relaxed);
+    if let Some(path) = request()
+        && let Err(error) = fs::write(path, "")
+    {
+        crate::log(&format!("Edit widgets: {error}"));
+    }
+}
+
+/// Whether somebody has asked for the edit mode since the last call. The
+/// desktop is drawn whenever it looks for changed settings, and asks then.
+pub fn asked() -> bool {
+    let here = EDIT.swap(false, Ordering::Relaxed);
+    let there = request().is_some_and(|path| fs::remove_file(path).is_ok());
+    here || there
+}
+
+/// Drops a request from before the desktop was there.
+pub fn forget_requests() {
+    asked();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,5 +154,19 @@ mod tests {
         assert_eq!(network(devices), (100, 50));
         let memory = "MemTotal:       1000 kB\nMemFree: 1 kB\nMemAvailable:    400 kB\n";
         assert_eq!(parse_memory(memory), (600 * 1024, 1000 * 1024));
+    }
+
+    #[test]
+    fn a_file_is_replaced_whole_and_leaves_no_draft() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::env::temp_dir().join(format!("shellwiz-replace-{}", std::process::id()));
+        let path = folder.join("notes.txt");
+        replace(&path, b"first").unwrap();
+        replace(&path, b"second").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"second");
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        fs::remove_dir_all(folder).unwrap();
     }
 }

@@ -23,11 +23,13 @@ const WIDTH: f32 = 320.0;
 const HEADER: f32 = 52.0;
 const INSET: f32 = 7.0;
 const DIVIDER: f32 = 7.0;
-const MAX_BODY_HEIGHT: f32 = 355.0;
+// Room for the recent files and tasks of an app above its window commands.
+const MAX_BODY_HEIGHT: f32 = 640.0;
 const DANGER: Color32 = Color32::from_rgb(255, 174, 160);
 
 mod rows;
 use rows::{Row, menu_rows};
+mod extras;
 
 type WindowId = (isize, u32);
 
@@ -53,6 +55,7 @@ pub(crate) struct AppMenu {
     confirmation: Option<Confirmation>,
     error: Option<String>,
     executable: HashMap<WindowId, Option<Entry>>,
+    extras: extras::Reading,
     focus: Option<Command>,
     last_focused: Option<Command>,
 }
@@ -87,6 +90,8 @@ enum Command {
     End,
     CancelEnd,
     ConfirmEnd,
+    Task(usize),
+    Recent(usize),
 }
 
 impl AppMenu {
@@ -101,6 +106,7 @@ impl AppMenu {
             confirmation: None,
             error: None,
             executable: HashMap::new(),
+            extras: Default::default(),
             focus: Some(Command::Switch),
             last_focused: None,
         }
@@ -142,7 +148,8 @@ impl AppMenu {
                 + usize::from(has_location);
             let dividers = usize::from(original > 0) * (1 + usize::from(has_entry || has_location));
             let message = if self.error.is_some() { 65.0 } else { 0.0 };
-            rows as f32 * CONTROL_HEIGHT + dividers as f32 * DIVIDER + message
+            let extra = self.extras.get().map_or(0.0, extras::Extras::height);
+            rows as f32 * CONTROL_HEIGHT + dividers as f32 * DIVIDER + message + extra
         }
         .min(MAX_BODY_HEIGHT);
         let margin = INSET.min(bounds.width() * 0.25);
@@ -195,6 +202,11 @@ impl AppMenu {
         });
         let location = selected.and(executable.as_ref()).and_then(file_location);
         let entry = catalog_entry(&app, data).cloned().or(executable);
+        if let Some(entry) = &entry
+            && entry.path.extension().is_some_and(|ext| ext == "desktop")
+        {
+            self.extras.start(ui.ctx(), &entry.path);
+        }
 
         let surface = ui.max_rect();
         let painter = ui.painter();
@@ -297,18 +309,19 @@ impl AppMenu {
             }));
             (rows, None)
         } else {
+            let commands = menu_rows(
+                is_group,
+                live_group.len(),
+                selected,
+                self.opened_windows
+                    .as_ref()
+                    .is_some_and(|windows| !windows.is_empty()),
+                entry.is_some(),
+                app.pin.is_some(),
+                location.is_some(),
+            );
             (
-                menu_rows(
-                    is_group,
-                    live_group.len(),
-                    selected,
-                    self.opened_windows
-                        .as_ref()
-                        .is_some_and(|windows| !windows.is_empty()),
-                    entry.is_some(),
-                    app.pin.is_some(),
-                    location.is_some(),
-                ),
+                rows::with_extras(self.extras.get(), commands),
                 self.error.clone(),
             )
         };
@@ -382,6 +395,16 @@ impl AppMenu {
                 }
             }
             Command::NewWindow => return entry.map(Action::Launch),
+            #[cfg(target_os = "linux")]
+            Command::Task(number) => {
+                let (_, id) = self.extras.get()?.tasks.get(number)?;
+                return Some(Action::AppTask(entry?, id.clone()));
+            }
+            #[cfg(target_os = "linux")]
+            Command::Recent(number) => {
+                let file = self.extras.get()?.recent.get(number)?;
+                return Some(Action::OpenWith(entry?, vec![file.clone()]));
+            }
             Command::OpenLocation => return location.map(Action::Launch),
             Command::Pin => return entry.map(Action::Pin),
             Command::CloseGroup if live_windows.len() > 1 && self.preview.is_none() => {

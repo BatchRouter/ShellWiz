@@ -45,6 +45,7 @@ impl Surfaces {
         } else {
             at(left, top + 20.0, right - left, 43.0)
         };
+        let finished = self.begin_search(ui.ctx(), data);
         let keys = self.search(ui, data, search, launcher);
         let query_present = !self.query.trim().is_empty();
         if !query_present {
@@ -101,32 +102,20 @@ impl Surfaces {
                 colors().text,
             );
         }
-        let query = self.query.trim();
-        let mut answers = Vec::new();
-        if self.scope == Scope::All {
-            answers = crate::zones::answers(query, data.appearance.clock_12h);
-            if answers.is_empty() {
-                answers.extend(crate::calculator::answer(query));
-            } else {
-                // The time goes on while the answer is there.
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_secs(1));
-            }
-        }
-        let mut groups = menu_groups(data, self.all_apps, query, !keys.changed, self.scope);
-        if !answers.is_empty() {
-            let items = answers.iter().map(|answer| MenuItem::Answer(answer));
-            groups.insert(
-                0,
-                Group {
-                    label: "Result",
-                    layout: GroupLayout::Rows,
-                    items: items.collect(),
-                },
-            );
-        }
+        let found = self.found(ui.ctx(), data);
+        let query = self.query.trim().to_owned();
+        let query = query.as_str();
+        let groups = search::results(
+            data,
+            self.all_apps,
+            query,
+            !keys.changed,
+            self.scope,
+            &found,
+        );
         let searchable = self.all_apps || !query.is_empty();
-        let searching = self.scope.includes(Scope::Files)
+        let searching = !found.only
+            && self.scope.includes(Scope::Files)
             && data.file_search
             && query.chars().count() >= 2
             && (data.searching || keys.changed);
@@ -151,6 +140,14 @@ impl Surfaces {
             .filter(|_| keys.launch || keys.pin)
             .and_then(item)
             .and_then(|item| item.action(keys.pin));
+        let mut asked = entries::Asked::default();
+        match selected.and_then(item) {
+            Some(MenuItem::Extra(row)) if keys.launch => asked.row = Some(row.clone()),
+            Some(MenuItem::Entry(entry)) if keys.actions && query_present => {
+                asked.actions_of = Some(entry.clone());
+            }
+            _ => {}
+        }
 
         let mut body_bottom = footer_top - 9.0;
         if let Some(status) = data.status {
@@ -213,10 +210,10 @@ impl Surfaces {
                                 ui,
                                 group,
                                 data,
-                                selected,
-                                base_index,
+                                selected.and_then(|at| at.checked_sub(base_index)),
                                 keys.move_by != 0,
                                 heading,
+                                &mut asked,
                             ) {
                                 action = Some(a);
                             }
@@ -242,6 +239,17 @@ impl Surfaces {
             }
         }
 
+        drop(groups);
+        // Only what was chosen among the results is counted.
+        if query_present && let Some(action) = &action {
+            crate::learned::record(data.appearance.learn_from_use, &self.query, action);
+        }
+        if let Some(row) = asked.row {
+            action = self.perform(ui.ctx(), data, row.does);
+        } else if let Some(entry) = asked.actions_of {
+            self.show_actions(ui.ctx(), entry);
+        }
+        let action = finished.or(action);
         let footer = if launcher {
             at(left, footer_top + 6.0, right - left, 34.0)
         } else {

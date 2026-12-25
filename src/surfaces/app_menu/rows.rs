@@ -6,6 +6,8 @@ pub(super) struct Row {
     icon: Icon,
     enabled: bool,
     divider: bool,
+    /// Shown under the pointer, where the label does not say everything.
+    hint: Option<String>,
 }
 
 impl Row {
@@ -21,6 +23,7 @@ impl Row {
             icon,
             enabled,
             divider: false,
+            hint: None,
         }
     }
 
@@ -183,6 +186,43 @@ impl AppMenu {
     }
 }
 
+/// The recent files and the tasks of the app, above the commands.
+pub(super) fn with_extras(extras: Option<&extras::Extras>, commands: Vec<Row>) -> Vec<Row> {
+    let Some(extras) = extras else {
+        return commands;
+    };
+    let recent = extras.recent.iter().enumerate().map(|(number, file)| {
+        let name = file.file_name().unwrap_or(file.as_os_str());
+        let mut row = Row::new(
+            Command::Recent(number),
+            name.to_string_lossy(),
+            Icon::Document,
+            true,
+        );
+        row.hint = Some(file.to_string_lossy().into_owned());
+        row
+    });
+    let tasks = extras.tasks.iter().enumerate().map(|(number, (name, _))| {
+        Row::new(Command::Task(number), name.as_str(), Icon::Create, true)
+    });
+    let mut rows: Vec<Row> = recent.collect();
+    for (index, task) in tasks.enumerate() {
+        rows.push(if index == 0 && !rows.is_empty() {
+            task.section()
+        } else {
+            task
+        });
+    }
+    for (index, command) in commands.into_iter().enumerate() {
+        rows.push(if index == 0 && !rows.is_empty() {
+            command.section()
+        } else {
+            command
+        });
+    }
+    rows
+}
+
 pub(super) fn menu_rows(
     group: bool,
     live_count: usize,
@@ -331,7 +371,9 @@ fn draw_row(ui: &Ui, rect: Rect, row: &Row) -> Response {
         tint,
         Align::Min,
     );
-    if matches!(row.command, Command::Choose | Command::ChooseWindow(_)) {
+    if let Some(hint) = &row.hint {
+        response.on_hover_text(hint)
+    } else if matches!(row.command, Command::Choose | Command::ChooseWindow(_)) {
         response.on_hover_text(&row.label)
     } else {
         response

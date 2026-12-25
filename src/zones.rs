@@ -244,12 +244,42 @@ fn place_named(text: &str) -> Option<Place> {
     if let Some((name, zone)) = known {
         return Some(there(name, zone));
     }
-    static ZONES: OnceLock<Vec<String>> = OnceLock::new();
-    ZONES.get_or_init(system::names).iter().find_map(|zone| {
-        let city = zone.split_once('/')?.1.rsplit('/').next()?;
-        let city = city.replace('_', " ");
+    zones().iter().find_map(|zone| {
+        let city = city(zone)?;
         city.eq_ignore_ascii_case(text).then(|| there(&city, zone))
     })
+}
+
+fn zones() -> &'static [String] {
+    static ZONES: OnceLock<Vec<String>> = OnceLock::new();
+    ZONES.get_or_init(system::names)
+}
+
+/// `America/Argentina/Buenos_Aires` as `Buenos Aires`.
+fn city(zone: &str) -> Option<String> {
+    let city = zone.split_once('/')?.1.rsplit('/').next()?;
+    Some(city.replace('_', " "))
+}
+
+/// Every name that a time can be asked for, with the name of its zone. It reads
+/// files, so not while drawing.
+pub fn places() -> Vec<(String, String)> {
+    let listed = zones()
+        .iter()
+        .filter(|zone| !zone.starts_with("Etc/"))
+        .filter_map(|zone| Some((city(zone)?, zone.clone())));
+    let named = PLACES
+        .iter()
+        .map(|(name, zone)| ((*name).to_owned(), (*zone).to_owned()));
+    let mut places: Vec<_> = named.chain(listed).collect();
+    places.sort();
+    places.dedup_by(|one, other| one.0 == other.0);
+    places
+}
+
+/// Seconds to add to UTC in a zone at that moment. It reads files.
+pub fn offset(zone: &str, utc: i64) -> Option<i64> {
+    system::offset(Some(zone), utc)
 }
 
 /// A time at the start of the text, in seconds, and what follows it. A number

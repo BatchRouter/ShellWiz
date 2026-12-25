@@ -44,6 +44,11 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | T-03 | Done. Windows of one app share a button always, only when it gets tight, or never |
 | T-05 | Done. Middle click and the wheel can be changed under Taskbar |
 | T-06 | Done on Linux, for the numbers that the desktop does not use itself. In our own window manager the numbers do not show while Super is held |
+| T-08 | Done on Linux with X11. Dropping files on the bar under Wayland is not tried |
+| T-09 | Done on Linux. Turned off together with recent files |
+| T-10 | Partly. A format of one's own is missing |
+| T-11 | Done. Two batteries count as one, as the system reports them. Not tried on a computer with two |
+| T-15 | Done on Linux with made-up networks for all five states |
 | Q-01 | Done. Tiles can be added, removed and moved. Tested with made-up services |
 | Q-02 | Done on Linux |
 | Q-03 | Done on Linux |
@@ -53,8 +58,16 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
 | S-15 | Done. Linux is tested in the box, and Windows with pictures of the built program |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |
-| S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |
+| S-03 | Done. `>` starts a program with its arguments, also in a terminal. Nothing is given to a shell |
+| S-06 | Partly. Opening as administrator and uninstalling are missing |
+| S-08 | Done on Linux. Windows has lock, sleep and mute. Emptying the Trash and ending the session have to be picked |
+| S-09 | Done on Linux, with a switch under Privacy. Off on Windows, which has no Privacy page yet |
+| S-11 | Done on Linux. On other systems `kill` finds programs with a window and asks those windows to close |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
+| D-01 | Done on Linux. Not tried with two displays |
+| D-02 | Partly. Notes, world clock and network are there. Weather, player, photos and tasks are missing |
+| D-05 | Done on Linux. Pictures for several displays are not tried |
+| D-06 | Done on Linux |
 | W-01, W-02, W-03, W-04, W-07, W-09, W-10, W-11 | Built in our own window manager and tested in the box. Not yet used in a real session |
 | W-06 | Built in our own window manager. The decisions are tested, plugging displays in and out is not |
 | W-12 | Done in our own window manager. The case `together` shows it |

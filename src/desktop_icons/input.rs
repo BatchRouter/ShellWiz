@@ -72,6 +72,7 @@ impl Icons {
                 pick(ui, "Open a terminal here", Act::Terminal);
             }
             pick(ui, "Arrange the icons", Act::Arrange);
+            self.own_entries(ui);
             ui.separator();
             let page = Action::SettingsPage("desktop");
             pick(ui, "Background and widgets", Act::Go(page));

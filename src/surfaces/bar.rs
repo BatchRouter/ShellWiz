@@ -10,7 +10,8 @@ impl Surfaces {
         tray: &mut crate::tray::Tray,
         picker: Option<&mut WindowPicker>,
     ) -> Option<Action> {
-        let indicator_width = tray.indicator_width(ui.ctx());
+        let battery_text = data.appearance.battery_text;
+        let indicator_width = tray.indicator_width(ui.ctx(), battery_text);
         self.bar_with_indicators(ui, data, indicator_width, picker, |ui, rect| {
             tray.indicators(ui, rect)
         })
@@ -35,10 +36,14 @@ impl Surfaces {
             return asked;
         }
         // A low bar has one line for the clock, and the date is in its tooltip.
-        let dated = data.appearance.show_date && !data.date.is_empty();
+        let face = crate::clock::face(data.clock, data.date, &data.appearance);
+        let dated = data.appearance.show_date && !face.date.is_empty();
         let show_date = dated && data.appearance.bar_size != BarSize::Compact;
-        let clock_width =
-            taskbar_clock_width(ui.painter(), data.clock, show_date.then_some(data.date));
+        let clock_width = taskbar_clock_width(
+            ui.painter(),
+            &face.widest_time(),
+            show_date.then_some(face.date.as_str()),
+        ) + face.other_width(ui.painter(), show_date);
         let right = taskbar_right(surface, clock_width, indicator_width);
         let background = ui.interact(
             surface,
@@ -154,7 +159,11 @@ impl Surfaces {
         }
 
         let count = if indicator_width > 70.0 { 3 } else { 2 };
-        let width = right.status.width() / count as f32;
+        let width = if count == 3 {
+            crate::tray::SIGN
+        } else {
+            right.status.width() / 2.0
+        };
         panel(painter, right.status, 9.0, colors().surface, colors().line);
         for (i, (name, selected, command)) in [
             ("Network", Panel::Network, Action::Network),
@@ -165,10 +174,16 @@ impl Surfaces {
         .take(count)
         .enumerate()
         {
+            // The last one has the battery and its text.
+            let own = if i + 1 == count && count == 3 {
+                right.status.width() - 2.0 * width
+            } else {
+                width
+            };
             let rect = at(
                 right.status.left() + width * i as f32,
                 right.status.top(),
-                width,
+                own,
                 right.status.height(),
             );
             let response = control(ui, rect, ("status", i), name);
@@ -205,29 +220,9 @@ impl Surfaces {
         let calendar = control(ui, clock, "calendar", "Calendar");
         let painter = ui.painter();
         tray_background(painter, clock, &calendar, data.panel == Panel::Calendar);
-        let position = clock.right_center() - vec2(9.0, 0.0);
-        text(
-            painter,
-            position - vec2(0.0, if show_date { 7.5 } else { 0.0 }),
-            Align2::RIGHT_CENTER,
-            data.clock,
-            14.0,
-            fonts::LABEL,
-            colors().text,
-        );
-        if show_date {
-            text(
-                painter,
-                position + vec2(0.0, 8.5),
-                Align2::RIGHT_CENTER,
-                data.date,
-                10.5,
-                fonts::REGULAR,
-                colors().muted,
-            );
-        }
+        face.paint(painter, clock, show_date);
         let tip = if dated && !show_date {
-            format!("{}\nCalendar", data.date)
+            format!("{}\nCalendar", face.date)
         } else {
             "Calendar".to_owned()
         };

@@ -35,6 +35,7 @@ mod current;
 mod displays;
 mod hover;
 mod layouts;
+mod learned;
 mod machine;
 mod mark;
 mod mixer;

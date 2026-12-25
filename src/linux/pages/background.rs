@@ -1,14 +1,17 @@
 //! The desktop's background picture and its slideshow.
 use crate::{
     control,
-    desktop_picture::{file, schema},
+    desktop_picture::{file, is_picture, schema},
+    displays,
 };
 use eframe::egui::ColorImage;
 use std::{
     fs,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
 };
 
+pub use crate::desktop_picture::{Mode, Own};
 pub use control::pick_file;
 
 const CINNAMON: &str = "org.cinnamon.desktop.background";
@@ -24,6 +27,10 @@ pub struct Status {
     /// `None` on desktops without a slideshow.
     pub slideshow: Option<Slideshow>,
     pub pictures: Vec<PathBuf>,
+    /// What we show in place of the system's picture.
+    pub own: Own,
+    /// The names of the displays.
+    pub displays: Vec<String>,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -37,6 +44,7 @@ pub enum Change {
     Picture(PathBuf),
     Fit(&'static str),
     Slideshow(Slideshow),
+    Own(Own),
 }
 
 pub fn read() -> Option<Status> {
@@ -64,10 +72,19 @@ pub fn read() -> Option<Status> {
         fit: control::get(schema, "picture-options").unwrap_or_default(),
         slideshow,
         pictures,
+        own: Own::load(),
+        displays: displays::all()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|display| display.device)
+            .collect(),
     })
 }
 
 pub fn apply(change: Change) -> Result<(), String> {
+    if let Change::Own(own) = change {
+        return own.store();
+    }
     let schema = schema().ok_or("This desktop keeps its background somewhere else.")?;
     match change {
         Change::Picture(path) => {
@@ -87,7 +104,26 @@ pub fn apply(change: Change) -> Result<(), String> {
             control::set(SLIDESHOW, "random-order", &show.random.to_string())?;
             control::set(SLIDESHOW, "slideshow-enabled", &show.on.to_string())
         }
+        // Saved above.
+        Change::Own(_) => Ok(()),
     }
+}
+
+/// Lets the person choose a folder. `None` when they cancel.
+pub fn pick_folder(title: &str) -> Result<Option<PathBuf>, String> {
+    let picked = Command::new("zenity")
+        .args([
+            "--file-selection",
+            "--directory",
+            &format!("--title={title}"),
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|_| "No window for choosing folders is installed.".to_owned())?;
+    let path = String::from_utf8_lossy(&picked.stdout);
+    let path = path.trim_end_matches('\n');
+    Ok((picked.status.success() && !path.is_empty()).then(|| path.into()))
 }
 
 /// The system's pictures and the person's own, by name.
@@ -120,16 +156,6 @@ fn collect(folder: &Path, deeper: usize, found: &mut Vec<PathBuf>) {
             found.push(path);
         }
     }
-}
-
-fn is_picture(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            ["jpg", "jpeg", "png"]
-                .iter()
-                .any(|known| extension.eq_ignore_ascii_case(known))
-        })
 }
 
 /// A small copy, cut to the shape of a display.
