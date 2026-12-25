@@ -133,7 +133,7 @@ fn without_animations_everything_is_in_place_at_once() {
 fn a_panel_grows_out_of_its_button_and_stays_between_its_sides() {
     let frame = place_of(100.0);
     for button in [None, Some(120.0), Some(-50.0), Some(5000.0)] {
-        let start = transform(UNBORN, frame, From::Bar(button)).mul_rect(frame);
+        let start = transform(UNBORN, frame, From::Bar(button), Dock::default()).mul_rect(frame);
         assert!((start.width() - 400.0 * SMALL).abs() < 0.01);
         assert!((start.bottom() - frame.bottom() - OPEN_DROP).abs() < 0.01);
         assert!(
@@ -141,21 +141,24 @@ fn a_panel_grows_out_of_its_button_and_stays_between_its_sides() {
             "{start:?}"
         );
         assert_eq!(
-            transform(REST, frame, From::Bar(button)),
+            transform(REST, frame, From::Bar(button), Dock::default()),
             TSTransform::IDENTITY
         );
     }
-    let left = transform(UNBORN, frame, From::Bar(Some(100.0))).mul_rect(frame);
+    let left = transform(UNBORN, frame, From::Bar(Some(100.0)), Dock::default()).mul_rect(frame);
     assert!((left.left() - 100.0).abs() < 0.01);
 }
 
 #[test]
 fn the_launcher_grows_in_its_place() {
     let frame = Rect::from_min_size(pos2(300.0, 100.0), vec2(600.0, 400.0));
-    let start = transform(UNBORN, frame, From::Middle).mul_rect(frame);
+    let start = transform(UNBORN, frame, From::Middle, Dock::default()).mul_rect(frame);
     assert_eq!(start.center(), frame.center());
     assert!(frame.contains_rect(start) && start.width() < frame.width());
-    assert_eq!(transform(REST, frame, From::Middle), TSTransform::IDENTITY);
+    assert_eq!(
+        transform(REST, frame, From::Middle, Dock::default()),
+        TSTransform::IDENTITY
+    );
 }
 
 #[test]

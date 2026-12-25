@@ -1,4 +1,4 @@
-"""bar_windows.py NAME:COUNT ... [at=X,Y,W,H] [max] [urgent]: windows of made-up apps that stay open."""
+"""bar_windows.py NAME:COUNT ... [at=X,Y,W,H] [max] [full] [urgent]: windows of made-up apps that stay open."""
 import ctypes as C, sys, time
 X = C.CDLL('libX11.so.6')
 X.XOpenDisplay.restype = C.c_void_p
@@ -22,6 +22,9 @@ for spec in (a for a in sys.argv[1:] if ':' in a):
         if 'max' in options:
             states = (C.c_ulong * 2)(atom(b'_NET_WM_STATE_MAXIMIZED_VERT'), atom(b'_NET_WM_STATE_MAXIMIZED_HORZ'))
             X.XChangeProperty(d, w, atom(b'_NET_WM_STATE'), C.c_ulong(4), 32, 0, states, 2)
+        if 'full' in options:
+            states = (C.c_ulong * 1)(atom(b'_NET_WM_STATE_FULLSCREEN'))
+            X.XChangeProperty(d, w, atom(b'_NET_WM_STATE'), C.c_ulong(4), 32, 0, states, 1)
         X.XMapWindow(d, w)
         if 'urgent' in options:
             X.XSetWMHints(d, w, C.byref(WmHints(flags=1 << 8)))
