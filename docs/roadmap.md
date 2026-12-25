@@ -42,6 +42,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-07 | Done |
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
 | M-10 | Done on Linux with made-up apps. Swiping was tried with the mouse, not with a finger |
+| M-11 | Done in the shared library. An app gets it when it moves to the new version, so far this one, KeyWiz and FileWiz |
 | M-12 | Done |
 | M-13 | Done on Linux. Filmed with and without animations and with 100 icons |
 | M-14 | Done in our own window manager, for volume, brightness, the microphone, Caps Lock, Num Lock and the layout. Other desktops show their own bar |

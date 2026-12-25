@@ -71,6 +71,8 @@ Left of the tray, a sign shows while a USB drive or memory card is connected, to
 
 **More tools** still opens the system's own window for app sources, drivers, disks, restoring a snapshot and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
 
+Some changes can leave you without a picture, without a way to point and type, or without the old addresses. After one of those, Settings asks **Keep this change?** and puts the old value back after 15 seconds without an answer, also when it was closed. Someone who uses the computer from another one is also asked after turning off Wi-Fi or turning on the firewall.
+
 Pages that need administrator rights ask through the system's own password window. A refused password changes nothing, and each page shows the real value after a change.
 
 **What I changed** lists every value that differs from the default, with a button to set it back. It also saves all settings to a file. Loading that file on another computer first shows what will change. Passwords, networks, own commands and own files stay out of it, and the file cannot turn on the new lock screen.
@@ -168,7 +170,6 @@ How the parts fit:
 - **Always open like this** in the menu of a window or of an app in the taskbar keeps its place, size, display, workspace and look for the next time the app opens. **Forget how it opens** takes that back.
 - **Save the open windows as a set** in search, or **Settings → Windows & workspaces**, keeps which windows are open and where. Choosing the set in search moves the windows that are open and starts the apps that are not. Workspaces are kept on every Linux desktop that has them. See-through windows and staying on top are kept only with our own window manager.
 - A question or a dialog opens over the window it belongs to.
-- A change that could leave you without a picture, a way to point and type, or the old addresses asks **Keep this change?** and comes back after 15 seconds without an answer. Closing Settings does not keep it. From another computer, turning off Wi-Fi or turning on the firewall asks too.
 - Shortcuts come from **Settings → Shortcuts**. The shell reads them and tells the window manager, which hands every press back. Special keys for volume, brightness and music work without being chosen, and a small bar shows what they changed. While the screen is locked, only those keys and the power button work. The power button asks first, unless **Settings → Power & sleep** says otherwise.
 - `wiz-windows --window 1280x800` runs it in a window, for trying a change.
 - Other shells and tools can use the usual protocols for window lists and screenshots.

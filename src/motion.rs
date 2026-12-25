@@ -28,7 +28,6 @@ mod native {
 
 use eframe::egui::Context;
 pub use native::{allowed, also_show, blends};
-use wiz_ui::motion::LENGTH;
 
 /// Call once per frame. `still` is for pictures and checks.
 pub fn follow(ctx: &Context, still: bool) {
@@ -37,10 +36,7 @@ pub fn follow(ctx: &Context, still: bool) {
     if !still {
         native::tell(moving);
     }
-    let length = if moving { LENGTH } else { 0. };
-    if ctx.global_style().animation_time != length {
-        ctx.all_styles_mut(|style| style.animation_time = length);
-    }
+    wiz_ui::motion::set(ctx, moving);
 }
 
 pub fn on(ctx: &Context) -> bool {

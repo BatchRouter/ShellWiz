@@ -2781,7 +2781,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "wiz-ui"
 version = "0.4.0"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=dc8d02957eb11440fa273bb97a1723bfe05336a2#dc8d02957eb11440fa273bb97a1723bfe05336a2"
+source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=0d8a0843baadad19b0cf93043b4521ab8ce87d80#0d8a0843baadad19b0cf93043b4521ab8ce87d80"
 dependencies = [
  "egui",
  "png",
