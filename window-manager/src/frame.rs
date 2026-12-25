@@ -83,7 +83,8 @@ impl Frame {
 
     /// The color of the line around the window.
     pub fn line(&self) -> [f32; 4] {
-        let color = wiz_ui::palette(&self.context).line;
+        let active = self.shown.as_ref().is_some_and(|shown| shown.active);
+        let color = wiz_ui::window::outline(&wiz_ui::palette(&self.context), active);
         [color.r(), color.g(), color.b(), color.a()].map(|part| f32::from(part) / 255.0)
     }
 
@@ -252,7 +253,8 @@ fn header(ui: &mut egui::Ui, look: &Look, icon: Option<&TextureHandle>) {
     if !look.maximized {
         // The line of the sides goes on along the header.
         let area = ui.ctx().viewport_rect();
-        let pen = egui::Stroke::new(1.0_f32, palette.line);
+        let line = wiz_ui::window::outline(&palette, look.active);
+        let pen = egui::Stroke::new(1.0_f32, line);
         let painter = ui.ctx().debug_painter();
         painter.hline(area.x_range(), area.top() + 0.5, pen);
         painter.vline(area.left() + 0.5, area.y_range(), pen);
