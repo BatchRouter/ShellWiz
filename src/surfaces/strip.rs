@@ -287,14 +287,16 @@ pub(super) fn bar_app(
     if response.secondary_clicked() {
         return Some(Action::TaskMenu(app.key.clone(), anchor, target));
     }
+    // One window is enough where there are buttons to show under it.
+    let player = !app.windows.is_empty() && badges::shown().has_player(&badges::ids(app));
     if matches!(data.panel, Panel::Closed | Panel::Previews)
-        && app.windows.len() > 1
+        && (app.windows.len() > 1 || player)
         && response.hovered()
         && !ui.input(|i| i.pointer.any_down())
     {
         *hovered = Some((app.key.clone(), anchor));
     }
-    let alone = app.only.is_some() || app.windows.len() <= 1;
+    let alone = !player && (app.only.is_some() || app.windows.len() <= 1);
     let response = if data.panel == Panel::Closed && alone && !look.lifted {
         response.on_hover_text(window.map_or(label, |task| task.title.as_str()))
     } else {
