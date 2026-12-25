@@ -1,7 +1,7 @@
 //! Asks the disk service to do things. Every change is checked against fresh
 //! data right before it happens.
 use super::super::protect;
-use super::super::types::{Block, Disks, What};
+use super::super::types::{Block, Content, Disks, What};
 use super::read::{self, BLOCK, ENCRYPTED, FILES, Item, LOOP, SERVICE};
 use super::{format, objects, system};
 use crate::control;
@@ -92,24 +92,39 @@ fn disconnect(bus: &Connection, block: &Block) -> Result<(), Failure> {
     })
 }
 
-/// Disconnects what is on a block, locks it, and so on down.
-pub(super) fn close(bus: &Connection, disks: &Disks, block: &Block) -> Result<(), Failure> {
-    for above in disks.above(&block.name) {
-        close(bus, disks, above)?;
+/// These blocks and all that is on them, each once and the top ones first.
+fn top_first<'a>(disks: &'a Disks, blocks: &[&'a Block]) -> Vec<&'a Block> {
+    fn add<'a>(disks: &'a Disks, block: &'a Block, found: &mut Vec<&'a Block>) {
+        if found.iter().any(|known| known.name == block.name) {
+            return;
+        }
+        for above in disks.above(&block.name) {
+            add(disks, above, found);
+        }
+        found.push(block);
     }
-    disconnect(bus, block)?;
-    if block.content == super::super::types::Content::Open {
-        call(bus, &block.object, ENCRYPTED, "Lock", &(Options::new(),))?;
+    let mut found = Vec::new();
+    for block in blocks {
+        add(disks, block, &mut found);
+    }
+    found
+}
+
+/// Disconnects what is on these blocks and locks what was opened. The service
+/// refuses a second time, so nothing is asked twice.
+pub(super) fn close(bus: &Connection, disks: &Disks, blocks: &[&Block]) -> Result<(), Failure> {
+    for block in top_first(disks, blocks) {
+        disconnect(bus, block)?;
+        if block.content == Content::Open {
+            call(bus, &block.object, ENCRYPTED, "Lock", &(Options::new(),))?;
+        }
     }
     Ok(())
 }
 
 fn eject(bus: &Connection, disks: &Disks, drive: &str) -> Result<(), Failure> {
-    for (block, depth) in disks.parts(drive) {
-        if depth == 0 {
-            close(bus, disks, block)?;
-        }
-    }
+    let parts: Vec<_> = disks.parts(drive).into_iter().map(|one| one.0).collect();
+    close(bus, disks, &parts)?;
     let options = (Options::new(),);
     if let Some(image) = disks.block(drive).filter(|block| block.image) {
         return Ok(call(bus, &image.object, LOOP, "Delete", &options)?);
@@ -200,7 +215,7 @@ fn perform(
             call(bus, &part(&name)?.object, FILES, "Mount", &(options,))?;
         }
         What::Disconnect(name) => disconnect(bus, part(&name)?)?,
-        What::Lock(name) => close(bus, disks, part(&name)?)?,
+        What::Lock(name) => close(bus, disks, &[part(&name)?])?,
         What::Unlock(name, password) => {
             let body = (password.text(), options);
             call(bus, &part(&name)?.object, ENCRYPTED, "Unlock", &body)?;
@@ -262,6 +277,29 @@ mod tests {
             busy(&["xed".into(), "vlc".into()]),
             "It is still in use by xed, vlc. Close it and try again."
         );
+    }
+
+    #[test]
+    fn each_block_is_closed_once_and_what_is_on_top_first() {
+        let block = |name: &str, on: &[&str]| Block {
+            name: name.into(),
+            on: on.iter().map(|name| (*name).into()).collect(),
+            ..Block::default()
+        };
+        let disks = Disks {
+            blocks: vec![
+                block("sdb", &[]),
+                block("sdb1", &["sdb"]),
+                block("dm-0", &["sdb1"]),
+            ],
+            ..Disks::default()
+        };
+        let all: Vec<_> = disks.blocks.iter().collect();
+        let names: Vec<_> = top_first(&disks, &all)
+            .iter()
+            .map(|block| &*block.name)
+            .collect();
+        assert_eq!(names, ["dm-0", "sdb1", "sdb"]);
     }
 
     #[test]

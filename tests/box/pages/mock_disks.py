@@ -44,6 +44,7 @@ class Thing(Obj):
         log('Unmount',s.p)
         if s.p==b('sdb1') and not getattr(s,'tried',False):
             s.tried=True; raise Busy('Error unmounting: target is busy')
+        if not s.props[FILES]['MountPoints']: log('Refused, not mounted'); raise Failed('Not mounted')
         s.set(FILES,'MountPoints',raws([]))
         info=os.path.join(os.environ['T'],'diskroot/proc/self/mountinfo')
         lines=[l for l in open(info) if not l.rstrip().endswith(s.p.rsplit('/',1)[1]+' rw')]
@@ -51,6 +52,12 @@ class Thing(Obj):
     @dbus.service.method(FILES,in_signature='sa{sv}')
     def SetLabel(s,label,o):
         log('SetLabel',s.p,label); s.set(BLOCK,'IdLabel',str(label))
+    @dbus.service.method(BLOCK,in_signature='sa{sv}')
+    def Format(s,kind,o):
+        log('Format',s.p,kind,*sorted(o))
+    @dbus.service.method(TABLE,in_signature='ttssa{sv}sa{sv}',out_signature='o')
+    def CreatePartitionAndFormat(s,offset,size,kind,name,o,fs,fo):
+        log('CreatePartitionAndFormat',s.p,kind,fs,*sorted(fo)); return path(s.p+'1')
     @dbus.service.method(CRYPT,in_signature='sa{sv}',out_signature='o')
     def Unlock(s,password,o):
         ok=password=='open sesame'

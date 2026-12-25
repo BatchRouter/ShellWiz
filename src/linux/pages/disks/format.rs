@@ -51,9 +51,7 @@ pub(super) fn erase(
     if targets.is_empty() {
         return Err(gone());
     }
-    for block in targets {
-        close(bus, disks, block)?;
-    }
+    close(bus, disks, &targets)?;
     // Disconnecting takes a while, so it is all looked at once more.
     let now = super::read().map_err(Failure::Said)?;
     let what = What::Format(part.map(str::to_owned), fs);
