@@ -4,11 +4,18 @@ use super::*;
 impl Surfaces {
     pub fn menu(&mut self, ui: &mut Ui, data: &View<'_>) -> Option<Action> {
         let surface = ui.max_rect();
-        let inset = if surface.width() < 400.0 { 14.0 } else { 27.0 };
+        let launcher = data.appearance.launcher == Launcher::Middle;
+        let inset = match surface.width() {
+            ..400.0 => 14.0,
+            _ if launcher => 20.0,
+            _ => 27.0,
+        };
         let left = surface.left() + inset;
         let right = surface.right() - inset;
-        let top = surface.top();
-        let footer_top = surface.bottom() - 55.0;
+        // The field of the launcher is taller, and all else has the same steps.
+        let top = surface.top() + if launcher { 4.0 } else { 0.0 };
+        let footer_height = if launcher { 45.0 } else { 55.0 };
+        let footer_top = surface.bottom() - footer_height;
         let painter = ui.painter();
         painter.rect_filled(surface, 12.0, colors().panel);
         painter.rect_filled(
@@ -32,8 +39,13 @@ impl Surfaces {
             footer_top,
             Stroke::new(1.0_f32, colors().line),
         );
-        let search = at(left, top + 20.0, right - left, 43.0);
-        let keys = self.search(ui, data, search);
+        let search = if launcher {
+            let width = surface.width();
+            at(surface.left(), surface.top(), width, LAUNCHER_FIELD)
+        } else {
+            at(left, top + 20.0, right - left, 43.0)
+        };
+        let keys = self.search(ui, data, search, launcher);
         let query_present = !self.query.trim().is_empty();
         if !query_present {
             self.scope = Scope::All;
@@ -175,6 +187,7 @@ impl Surfaces {
         }
 
         let body = Rect::from_min_max(pos2(left, top + 115.0), pos2(right, body_bottom));
+        let mut content = 0.0;
         if body.height() > 0.0 {
             let reset_scroll = std::mem::take(&mut self.reset_scroll);
             let result = ui
@@ -189,40 +202,52 @@ impl Surfaces {
                     if reset_scroll {
                         scroll = scroll.vertical_scroll_offset(0.0);
                     }
-                    scroll
-                        .show(ui, |ui| {
-                            let mut action = None;
-                            let mut base_index = 0;
-                            if groups.is_empty() {
-                                empty_results(ui, searching, query, self.scope);
+                    let shown = scroll.show(ui, |ui| {
+                        let mut action = None;
+                        let mut base_index = 0;
+                        if groups.is_empty() {
+                            empty_results(ui, searching, query, self.scope);
+                        }
+                        for group in &groups {
+                            if let Some(a) = draw_group(
+                                ui,
+                                group,
+                                data,
+                                selected,
+                                base_index,
+                                keys.move_by != 0,
+                                heading,
+                            ) {
+                                action = Some(a);
                             }
-                            for group in &groups {
-                                if let Some(a) = draw_group(
-                                    ui,
-                                    group,
-                                    data,
-                                    selected,
-                                    base_index,
-                                    keys.move_by != 0,
-                                    heading,
-                                ) {
-                                    action = Some(a);
-                                }
-                                base_index += group.items.len();
-                            }
-                            if searching && count > 0 {
-                                body_note(ui, "Searching indexed files…");
-                            }
-                            action
-                        })
-                        .inner
+                            base_index += group.items.len();
+                        }
+                        if searching && count > 0 {
+                            body_note(ui, "Searching indexed files…");
+                        }
+                        action
+                    });
+                    content = shown.content_size.y;
+                    shown.inner
                 })
                 .inner;
             action = result.or(action);
         }
+        if launcher {
+            let around = body.top() - surface.top() + surface.bottom() - body_bottom;
+            let height = (around + content).round().min(LAUNCHER_H);
+            if height != self.launcher_height {
+                self.launcher_height = height;
+                ui.ctx().request_repaint();
+            }
+        }
 
-        let footer = at(left, footer_top + 10.0, right - left, 34.0);
-        let action = footer_controls(ui, footer, data).or(action);
+        let footer = if launcher {
+            at(left, footer_top + 6.0, right - left, 34.0)
+        } else {
+            at(left, footer_top + 10.0, right - left, 34.0)
+        };
+        let action = footer_controls(ui, footer, data, launcher).or(action);
         if matches!(action, Some(Action::Pin(_))) {
             self.focus_search = true;
             ui.ctx().request_repaint();
@@ -231,8 +256,36 @@ impl Surfaces {
     }
 }
 
-fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
-    let painter = ui.painter();
+/// What the keys do, for those who never touch the mouse here.
+fn key_hints(ui: &Ui, rect: Rect) {
+    let mut x = rect.left();
+    for (key, does) in [
+        ("↑↓", "Choose"),
+        ("Enter", "Open"),
+        ("Ctrl+Enter", "Pin"),
+        ("Esc", "Close"),
+    ] {
+        let font = |size, face| fonts::font(ui.ctx(), size, face);
+        let painter = ui.painter();
+        let line = |text: &str, size, face, color| {
+            painter.layout_no_wrap(text.to_owned(), font(size, face), color)
+        };
+        let key = line(key, 11.0, fonts::LABEL, colors().text);
+        let does = line(does, 11.5, fonts::REGULAR, colors().muted);
+        let cap = at(x, rect.center().y - 10.0, key.size().x + 12.0, 20.0);
+        let end = cap.right() + 6.0 + does.size().x;
+        if end > rect.right() {
+            return;
+        }
+        panel(painter, cap, 5.0, colors().surface, colors().line);
+        painter.galley(cap.center() - key.size() * 0.5, key, colors().text);
+        let place = pos2(cap.right() + 6.0, rect.center().y - does.size().y * 0.5);
+        painter.galley(place, does, colors().muted);
+        x = end + 16.0;
+    }
+}
+
+fn person(painter: &Painter, rect: Rect, data: &View<'_>) {
     crate::sunset::paint(
         painter,
         square(rect.left_center() + vec2(13.0, 0.0), 25.0),
@@ -252,6 +305,15 @@ fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
         fonts::LABEL,
         colors().text,
     );
+}
+
+fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>, launcher: bool) -> Option<Action> {
+    if launcher {
+        // The buttons at the other end need this much.
+        key_hints(ui, rect.with_max_x(rect.right() - 190.0));
+    } else {
+        person(ui.painter(), rect, data);
+    }
     let exit = at(rect.right() - 30.0, rect.top(), 30.0, rect.height());
     // Without a taskbar underneath, signing out in the power menu is the way out.
     let closable = !crate::desktop::own_session();
@@ -289,7 +351,7 @@ fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>) -> Option<Action> {
         return Some(action);
     }
     if cfg!(windows) && !data.session {
-        let show_label = rect.width() >= 340.0;
+        let show_label = rect.width() >= 340.0 && !launcher;
         let width = if show_label { 153.0 } else { 30.0 };
         let session = at(
             settings.left() - width - 6.0,

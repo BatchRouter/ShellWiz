@@ -310,6 +310,7 @@ pub struct Host {
     shared: bool,
     hidden_by_app: bool,
     last_shape: Option<Shape>,
+    room: f32,
 }
 impl Host {
     pub fn new(
@@ -378,6 +379,7 @@ impl Host {
             shared,
             hidden_by_app: false,
             last_shape: None,
+            room: crate::PANEL_ROOM,
         };
         if floating {
             if !session && !shared && installed {
@@ -434,6 +436,13 @@ impl Host {
         self.display = Some(display);
         if changed {
             self.reposition()
+        }
+    }
+    /// How much room panels need above the bar. The launcher needs all of it.
+    pub fn make_room(&mut self, room: f32) {
+        if self.room != room {
+            self.room = room;
+            self.reposition();
         }
     }
     pub fn conceal(&mut self, hidden: bool) {
@@ -523,7 +532,7 @@ impl Host {
         } else {
             r.bottom - r.top
         };
-        let win_h = bar_window_height(px, available);
+        let win_h = bar_window_height(self.room, px, available);
         let z = if FULLSCREEN.load(Ordering::Relaxed) {
             HWND_BOTTOM
         } else {
@@ -606,8 +615,8 @@ impl Host {
         }
     }
 }
-fn bar_window_height(px: f32, available: i32) -> i32 {
-    (((crate::MENU_H + crate::BAR_H + 22.0) * px).round() as i32).min(available.max(1))
+fn bar_window_height(room: f32, px: f32, available: i32) -> i32 {
+    (((room + crate::BAR_H) * px).round() as i32).min(available.max(1))
 }
 
 fn should_hide_for_app(
@@ -751,7 +760,10 @@ mod tests {
             (-243, 1677, 1., 680),
             (200, 800, 1.25, 600),
         ] {
-            assert_eq!(bar_window_height(scale, bottom - top), height);
+            assert_eq!(
+                bar_window_height(crate::PANEL_ROOM, scale, bottom - top),
+                height
+            );
         }
     }
     #[test]

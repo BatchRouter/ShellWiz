@@ -52,22 +52,21 @@ impl Surfaces {
         let context = ui.ctx().clone();
         self.moves.update(&context, &apps);
         let moved = self.drag_apps(ui, data, surface, &apps);
-        let start = layout.start;
-        let start_shift = moves::slide(&context, "start", surface, start.left());
-        let start_response = control(ui, start, "start", "Start");
-        let shown = start.translate(vec2(start_shift, 0.0));
-        tray_background(painter, shown, &start_response, data.panel == Panel::Start);
-        start_mark(
-            painter,
-            square(shown.center(), 23.0),
-            data.appearance.start_mark,
-        );
-        let start_response = start_response.on_hover_text(shortcut_label("Start", data.hotkey));
-        let mut action = if start_response.secondary_clicked() || background.secondary_clicked() {
-            Some(Action::Settings)
-        } else {
-            start_response.clicked().then_some(Action::Toggle)
-        };
+        let mut action = background.secondary_clicked().then_some(Action::Settings);
+        if let Some(start) = layout.start {
+            let shift = moves::slide(&context, "start", surface, start.left());
+            let response = control(ui, start, "start", "Start");
+            let shown = start.translate(vec2(shift, 0.0));
+            tray_background(painter, shown, &response, data.panel == Panel::Start);
+            let mark = square(shown.center(), 23.0);
+            start_mark(painter, mark, data.appearance.start_mark);
+            if response.secondary_clicked() {
+                action = Some(Action::Settings);
+            } else if response.clicked() {
+                action = Some(Action::Toggle);
+            }
+            response.on_hover_text(shortcut_label("Start", data.hotkey));
+        }
         if layout.search.is_some_and(|rect| {
             let shift = moves::slide(&context, "search", surface, rect.left());
             taskbar_search(ui, rect, shift, data.hotkey).clicked()
@@ -432,7 +431,7 @@ fn tray_bell(painter: &Painter, center: Pos2, emphasized: bool) {
 }
 
 pub(super) struct TaskbarLayout {
-    pub(super) start: Rect,
+    pub(super) start: Option<Rect>,
     pub(super) search: Option<Rect>,
     pub(super) apps: Rect,
 }
@@ -445,21 +444,21 @@ pub(super) fn taskbar_layout(
 ) -> TaskbarLayout {
     let row_left = surface.left() + 8.0;
     let row_available = (row_right - row_left).max(0.0);
-    let start_width = 40.0;
+    let start_width = if appearance.start_button { 40.0 } else { 0.0 };
+    let start_room = if appearance.start_button { 44.0 } else { 0.0 };
     let preferred_search_width: f32 = match appearance.search {
         SearchStyle::Box if surface.width() >= 710.0 => 152.0,
         SearchStyle::Box if surface.width() >= 485.0 => 104.0,
         SearchStyle::Box | SearchStyle::Icon => 37.0,
         SearchStyle::Hidden => 0.0,
     };
-    let search_width = preferred_search_width.min((row_available - start_width - 8.0).max(0.0));
+    let search_width = preferred_search_width.min((row_available - start_room - 4.0).max(0.0));
     let search_width = if search_width >= 25.0 {
         search_width
     } else {
         0.0
     };
-    let controls = start_width
-        + 4.0
+    let controls = start_room
         + if search_width > 0.0 {
             search_width + 4.0
         } else {
@@ -476,9 +475,9 @@ pub(super) fn taskbar_layout(
         (center.x - row_width * 0.5).clamp(row_left, (row_right - row_width).max(row_left))
     };
     let row_top = center.y - TASK_HEIGHT * 0.5;
-    let start = at(x, row_top, start_width, TASK_HEIGHT);
+    let start = (start_width > 0.0).then(|| at(x, row_top, start_width, TASK_HEIGHT));
     let search =
-        (search_width > 0.0).then(|| at(start.right() + 4.0, center.y - 16.0, search_width, 32.0));
+        (search_width > 0.0).then(|| at(x + start_room, center.y - 16.0, search_width, 32.0));
     let apps_left = x + controls;
     let apps = at(
         apps_left,

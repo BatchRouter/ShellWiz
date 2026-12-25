@@ -99,3 +99,15 @@ pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
     let popup = Rect::from_min_size(pos2(x, bar.top() - 10. - size.y), size);
     (bar, popup)
 }
+
+/// The launcher. Its top stays where it is while the results change.
+pub(super) fn launcher_layout(r: Rect, bar: Rect, height: f32) -> Rect {
+    let room = (bar.top() - r.top()).max(0.);
+    let above = (room * 0.18).round();
+    let size = vec2(
+        surfaces::LAUNCHER_W.min(r.width() - 24.),
+        height.min(room - above - 20.).max(0.),
+    );
+    let left = (r.center().x - size.x / 2.).round();
+    Rect::from_min_size(pos2(left, r.top() + above), size)
+}

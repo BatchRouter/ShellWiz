@@ -280,6 +280,7 @@ pub struct Host {
     scale: f32,
     last_shape: Option<Vec<[i32; 4]>>,
     opaque: [u32; 4],
+    room: f32,
 }
 
 impl Host {
@@ -305,6 +306,7 @@ impl Host {
             floating,
             last_shape: None,
             opaque: [0; 4],
+            room: crate::PANEL_ROOM,
         };
         host.clear_background();
         host.reposition();
@@ -352,7 +354,7 @@ impl Host {
     /// The bar and the room above it for open panels.
     fn place(&self) -> [i32; 4] {
         let screen = self.screen();
-        let height = (((crate::MENU_H + crate::BAR_H + 22.) * self.scale).round() as i32)
+        let height = (((self.room + crate::BAR_H) * self.scale).round() as i32)
             .min(screen.bottom - screen.top);
         [
             screen.left,
@@ -360,6 +362,14 @@ impl Host {
             screen.right,
             screen.bottom,
         ]
+    }
+
+    /// How much room panels need above the bar. The launcher needs all of it.
+    pub fn make_room(&mut self, room: f32) {
+        if self.room != room {
+            self.room = room;
+            self.reposition();
+        }
     }
 
     /// Panels stay visible. The window manager covers them for fullscreen apps.

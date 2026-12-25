@@ -169,6 +169,11 @@ impl App {
         }
         self.host
             .check(self.mode.floating(), self.mode.background());
+        if self.mode.floating() {
+            let middle = self.model.appearance.launcher == model::Launcher::Middle;
+            let room = if middle { f32::INFINITY } else { PANEL_ROOM };
+            self.host.make_room(room);
+        }
         motion::follow(&ctx, self.verify || self.capture);
         let prepare_sample = self.capture && !self.model.loaded;
         self.model.poll(&ctx, self.host.handle);

@@ -53,6 +53,10 @@ macro_rules! options {
 options! {
     Appearance {
         left: bool = false,
+        /// Where apps are found: at the taskbar or in the middle.
+        launcher: Launcher = Launcher::Start,
+        /// The Win key opens Start and the launcher without it as well.
+        start_button: bool = true,
         start_mark: StartMark = StartMark::Tiles,
         search: SearchStyle = SearchStyle::Box,
         show_pins: bool = true,
@@ -76,6 +80,15 @@ options! {
         /// The wheel over an app changes its windows.
         scroll_windows: bool = true,
     }
+}
+
+/// What the Win key opens.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Launcher {
+    #[default]
+    Start,
+    /// A search field in the middle of the screen.
+    Middle,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -159,6 +172,8 @@ mod tests {
         let look = Appearance {
             search: SearchStyle::Hidden,
             start_mark: StartMark::Spark,
+            launcher: Launcher::Middle,
+            start_button: false,
             desktop_calendar: true,
             middle_click: MiddleClick::Close,
             scroll_windows: false,

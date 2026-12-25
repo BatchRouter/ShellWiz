@@ -93,7 +93,15 @@ pub(super) fn glide(ctx: &Context, key: Id, top: f32) -> (f32, f32) {
 }
 
 impl Surfaces {
-    pub(super) fn search(&mut self, ui: &mut Ui, data: &View<'_>, rect: Rect) -> SearchKeys {
+    /// The search box. In the launcher it is as wide as the panel, with a line
+    /// below instead of a frame.
+    pub(super) fn search(
+        &mut self,
+        ui: &mut Ui,
+        data: &View<'_>,
+        rect: Rect,
+        launcher: bool,
+    ) -> SearchKeys {
         let id = ui.make_persistent_id("launcher_search");
         if std::mem::take(&mut self.focus_search) {
             ui.memory_mut(|memory| memory.request_focus(id));
@@ -115,21 +123,27 @@ impl Surfaces {
         } else {
             SearchKeys::default()
         };
-        panel(
-            ui.painter(),
-            rect,
-            22.0,
-            colors().bg,
-            if focused {
+        if launcher {
+            let line = Stroke::new(1.0_f32, colors().line);
+            ui.painter()
+                .hline(rect.shrink(1.0).x_range(), rect.bottom(), line);
+        } else {
+            let line = if focused {
                 colors().accent
             } else {
                 colors().line
-            },
-        );
+            };
+            panel(ui.painter(), rect, 22.0, colors().bg, line);
+        }
+        let (icon_at, icon_size, text_at, text_size) = if launcher {
+            (30.0, 22.0, 54.0, 19.0)
+        } else {
+            (22.0, 18.0, 41.0, 14.0)
+        };
         icon(
             ui.painter(),
-            pos2(rect.left() + 22.0, rect.center().y),
-            18.0,
+            pos2(rect.left() + icon_at, rect.center().y),
+            icon_size,
             Icon::Search,
             if focused {
                 colors().accent
@@ -138,16 +152,21 @@ impl Surfaces {
             },
         );
 
-        let right = rect.right() - if self.query.is_empty() { 12.0 } else { 38.0 };
+        let taken = match (self.query.is_empty(), launcher) {
+            (true, _) => 12.0,
+            (false, true) => 48.0,
+            (false, false) => 38.0,
+        };
+        let right = rect.right() - taken;
         let edit_rect = Rect::from_min_max(
-            pos2(rect.left() + 41.0, rect.top() + 2.0),
+            pos2(rect.left() + text_at, rect.top() + 2.0),
             pos2(right, rect.bottom() - 2.0),
         );
-        let font = fonts::font(ui.ctx(), 14.0, fonts::REGULAR);
+        let font = fonts::font(ui.ctx(), text_size, fonts::REGULAR);
         let hint = if data.file_search {
-            "Search apps, windows and files"
+            "Search apps, settings and files"
         } else {
-            "Search apps, windows and places"
+            "Search apps, settings and places"
         };
         let response = ui.place(
             edit_rect,
@@ -163,7 +182,8 @@ impl Surfaces {
                 .min_size(edit_rect.size())
                 .return_key(None),
         );
-        let clear = at(rect.right() - 34.0, rect.top() + 8.0, 27.0, 28.0);
+        let clear_at = rect.right() - if launcher { 44.0 } else { 34.0 };
+        let clear = at(clear_at, rect.center().y - 14.0, 27.0, 28.0);
         let cleared = !self.query.is_empty()
             && icon_control(
                 ui,
@@ -376,11 +396,13 @@ pub(super) fn menu_groups<'a>(
                 items: task_items(Some(&query)),
             });
         }
-        if scope == Scope::All {
+        if scope.includes(Scope::Settings) {
+            // The best few, so that places and files stay in sight.
+            let most = if scope == Scope::All { 6 } else { 40 };
             groups.push(Group {
                 label: "Settings and actions",
                 layout: GroupLayout::Rows,
-                items: settings_and_actions(&query, crate::pages::choices()),
+                items: settings_and_actions(&query, crate::pages::choices(), most),
             });
         }
         if scope.includes(Scope::Places) {
@@ -395,12 +417,13 @@ pub(super) fn menu_groups<'a>(
     groups
 }
 
-/// The best few, so that places and files stay in sight.
+/// Pages, single options and commands. A page that is asked for by its name
+/// also shows what can be chosen there.
 pub(super) fn settings_and_actions<'a>(
     query: &SearchQuery,
     choices: &'static [Choice],
+    most: usize,
 ) -> Vec<MenuItem<'a>> {
-    const MOST: usize = 6;
     if query.compact.len() < 2 {
         return Vec::new();
     }
@@ -436,12 +459,35 @@ pub(super) fn settings_and_actions<'a>(
     let guess = found
         .first()
         .is_some_and(|(rank, _)| *rank == MatchRank::Typo);
-    found
+    let mut found: Vec<_> = found
         .into_iter()
         .filter(|(rank, _)| guess || *rank != MatchRank::Typo)
-        .take(MOST)
         .map(|(_, item)| item)
-        .collect()
+        .collect();
+    let named = found.iter().find_map(|item| match item {
+        MenuItem::Page(page) => {
+            let rank = query.rank(page.title, false)?;
+            (rank <= MatchRank::WordPrefix).then_some(*page)
+        }
+        _ => None,
+    });
+    if let Some(page) = named {
+        let listed = |choice: &Choice, found: &[MenuItem<'_>]| {
+            found
+                .iter()
+                .any(|item| matches!(item, MenuItem::Choice(other) if other.place == choice.place))
+        };
+        for choice in choices.iter().filter(|choice| choice.page.id == page.id) {
+            if found.len() >= most {
+                break;
+            }
+            if !listed(choice, &found) {
+                found.push(MenuItem::Choice(choice));
+            }
+        }
+    }
+    found.truncate(most);
+    found
 }
 
 fn group<'a>(label: &'static str, layout: GroupLayout, entries: &'a [Entry]) -> Group<'a> {

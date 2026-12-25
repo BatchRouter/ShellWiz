@@ -193,7 +193,7 @@ fn taskbar_appearance_compacts_the_strip_and_supports_all_search_styles() {
         ..Appearance::default()
     };
     let centered = taskbar_layout(surface, 420.0, appearance, 3);
-    assert!(centered.start.left() > 8.0);
+    assert!(centered.start.unwrap().left() > 8.0);
     assert_eq!(centered.search.unwrap().width(), 104.0);
 
     let left = Appearance {
@@ -201,7 +201,7 @@ fn taskbar_appearance_compacts_the_strip_and_supports_all_search_styles() {
         ..appearance
     };
     let boxed = taskbar_layout(surface, 420.0, left, 6);
-    assert_eq!(boxed.start.left(), 8.0);
+    assert_eq!(boxed.start.unwrap().left(), 8.0);
     assert!(boxed.apps.right() <= 420.0);
     let icon = taskbar_layout(
         surface,
@@ -223,7 +223,22 @@ fn taskbar_appearance_compacts_the_strip_and_supports_all_search_styles() {
         6,
     );
     assert!(hidden.search.is_none());
-    assert_eq!(hidden.apps.left(), hidden.start.right() + 4.0);
+    assert_eq!(hidden.apps.left(), hidden.start.unwrap().right() + 4.0);
+
+    let no_button = Appearance {
+        start_button: false,
+        ..left
+    };
+    let layout = taskbar_layout(surface, 420.0, no_button, 6);
+    assert!(layout.start.is_none());
+    assert_eq!(layout.search.unwrap().left(), 8.0);
+    let bare = Appearance {
+        search: SearchStyle::Hidden,
+        ..no_button
+    };
+    let layout = taskbar_layout(surface, 420.0, bare, 6);
+    assert_eq!(layout.apps.left(), 8.0);
+    assert!(layout.start.is_none() && layout.search.is_none());
 }
 
 #[test]
@@ -232,10 +247,10 @@ fn compact_centered_strip_uses_spare_space_before_scrolling() {
     let layout = taskbar_layout(surface, 607., Appearance::default(), 6);
     assert!(layout.apps.width() >= 6. * TASK_PITCH);
     assert_eq!(layout.apps.right(), 607.);
-    assert!(layout.start.left() >= 8.);
+    assert!(layout.start.unwrap().left() >= 8.);
     let sparse = taskbar_layout(surface, 607., Appearance::default(), 2);
     assert_eq!(
-        (sparse.start.left() + sparse.apps.right()) * 0.5,
+        (sparse.start.unwrap().left() + sparse.apps.right()) * 0.5,
         surface.center().x
     );
 }
@@ -289,7 +304,7 @@ fn taskbar_tray_keeps_full_clock_width_and_distinct_hit_targets() {
                 Appearance::default(),
                 6,
             );
-            assert!(left.start.right() < right.shortcuts.left());
+            assert!(left.start.unwrap().right() < right.shortcuts.left());
             assert!(left.apps.right() < right.shortcuts.left());
         }
     });
@@ -412,7 +427,7 @@ fn taskbar_combines_app_aliases_and_cycles_through_windows() {
 #[test]
 fn search_finds_settings_and_actions_by_other_words() {
     let first = |text: &str| {
-        search::settings_and_actions(&search::SearchQuery::new(text), &[])
+        search::settings_and_actions(&search::SearchQuery::new(text), &[], 6)
             .first()
             .map(|item| match item {
                 MenuItem::Command(command) => command.id,
@@ -461,7 +476,7 @@ fn search_finds_single_options() {
         choice("display", "Night light", "Warmth"),
     ]));
     let found = |text: &str| -> Vec<_> {
-        search::settings_and_actions(&search::SearchQuery::new(text), choices)
+        search::settings_and_actions(&search::SearchQuery::new(text), choices, 6)
             .into_iter()
             .filter_map(|item| match item {
                 MenuItem::Choice(choice) => Some((choice.place.card, choice.place.title)),
@@ -480,10 +495,14 @@ fn search_finds_single_options() {
     );
     assert_eq!(found("speed").len(), 2);
     assert_eq!(found("wamrth"), [("Night light", "Warmth")]);
+    // A page that is asked for by its name also shows its options.
+    assert_eq!(found("display").len(), 2);
+    assert_eq!(found("disp").len(), 2);
+    assert_eq!(found("resolution").len(), 0);
     // "Right" is one letter from "night", and there are better answers.
     let right = |item: &MenuItem| matches!(item, MenuItem::Command(c) if c.id == "snap-right");
     let night = search::SearchQuery::new("night");
-    let answers = search::settings_and_actions(&night, choices);
+    let answers = search::settings_and_actions(&night, choices, 6);
     assert!(!answers.iter().any(right));
 }
 

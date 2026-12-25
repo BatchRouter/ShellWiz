@@ -15,7 +15,7 @@ use crate::{
     art::start_mark,
     catalog::{Entry, Kind},
     commands::Command,
-    model::{Appearance, Panel, SearchStyle},
+    model::{Appearance, Launcher, Panel, SearchStyle},
     pages::{Choice, Page},
     tasks::Task,
 };
@@ -52,6 +52,10 @@ fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
 }
 const RADIUS: f32 = 8.0;
+/// The launcher in the middle of the screen.
+pub const LAUNCHER_W: f32 = 680.0;
+const LAUNCHER_FIELD: f32 = 62.0;
+const LAUNCHER_H: f32 = 560.0;
 const TASK_PITCH: f32 = 42.0;
 const TASK_HEIGHT: f32 = 38.0;
 
@@ -64,6 +68,8 @@ pub struct Surfaces {
     focus_search: bool,
     reset_scroll: bool,
     moves: moves::Moves,
+    /// What the launcher needs for all it shows. It stays between openings.
+    pub launcher_height: f32,
 }
 
 impl Default for Surfaces {
@@ -77,13 +83,17 @@ impl Default for Surfaces {
             focus_search: true,
             reset_scroll: true,
             moves: moves::Moves::default(),
+            launcher_height: 420.0,
         }
     }
 }
 
 impl Surfaces {
     pub fn reset(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            launcher_height: self.launcher_height,
+            ..Self::default()
+        };
     }
 
     pub fn file_query(&self) -> &str {

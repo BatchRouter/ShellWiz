@@ -10,6 +10,9 @@ impl App {
             bounds.min.y += wiz_ui::header::HEIGHT;
         }
         let (bar, popup) = layout(bounds, self.model.panel, self.model.appearance.left);
+        if self.launcher_open() {
+            return (bar, launcher_layout(bounds, bar, self.ui.launcher_height));
+        }
         if self.model.panel == Panel::TaskMenu
             && let Some(menu) = &self.app_menu
         {
@@ -26,6 +29,12 @@ impl App {
             return (bar, picker.rect(bar, bounds, &self.model.view()));
         }
         (bar, popup)
+    }
+
+    /// Start opens in the middle of the screen.
+    pub(super) fn launcher_open(&self) -> bool {
+        self.model.panel == Panel::Start
+            && self.model.appearance.launcher == model::Launcher::Middle
     }
 
     pub(crate) fn panel(&mut self, new: Panel) {
