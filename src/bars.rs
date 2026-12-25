@@ -298,7 +298,7 @@ impl Bars {
             }
             let width = window.right - window.left;
             let height = window.bottom - window.top;
-            let strip = (crate::BAR_H * display.dpi as f32 / 96.0).round() as i32;
+            let strip = (crate::bar_h() * display.dpi as f32 / 96.0).round() as i32;
             let y = height - (strip.clamp(1, height) + 1) / 2;
             if !native::hit(hwnd as isize, width / 2, y) {
                 return Err(format!(

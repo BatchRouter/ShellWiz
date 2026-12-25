@@ -1,5 +1,6 @@
 //! The taskbar: where its parts go and how they look.
 use super::*;
+use crate::model::BarSize;
 
 impl Surfaces {
     pub fn bar(
@@ -23,9 +24,19 @@ impl Surfaces {
         mut picker: Option<&mut WindowPicker>,
         indicators: impl FnOnce(&mut Ui, Rect) -> String,
     ) -> Option<Action> {
-        let surface = ui.max_rect();
         self.hovered_group = None;
-        let show_date = data.appearance.show_date && !data.date.is_empty();
+        crate::bar_size::choose(data.appearance.bar_size);
+        let measures = data.appearance.bar_size.measures();
+        let apps = bar_apps(data);
+        let asked = self.asked_by_number(ui.ctx(), &apps, data.active);
+        let (surface, gone) = self.slid(ui, data);
+        if gone {
+            backdrop(ui, surface);
+            return asked;
+        }
+        // A low bar has one line for the clock, and the date is in its tooltip.
+        let dated = data.appearance.show_date && !data.date.is_empty();
+        let show_date = dated && data.appearance.bar_size != BarSize::Compact;
         let clock_width =
             taskbar_clock_width(ui.painter(), data.clock, show_date.then_some(data.date));
         let right = taskbar_right(surface, clock_width, indicator_width);
@@ -34,31 +45,32 @@ impl Surfaces {
             ui.make_persistent_id("taskbar_background"),
             Sense::CLICK,
         );
+        backdrop(ui, surface);
         let painter = ui.painter();
-        painter.rect_filled(surface, 0.0, colors().bg);
-        crate::rainbow::paint(ui, surface);
-        painter.hline(
-            surface.x_range(),
-            surface.top() + 0.5,
-            Stroke::new(1.0_f32, colors().line),
+        let row_right = right.shortcuts.left() - 8.0;
+        let room = taskbar_layout_for(surface, row_right, data.appearance, f32::MAX);
+        let (mut buttons, widths) = names::buttons(
+            &apps,
+            data.appearance.group_windows,
+            room.apps.width(),
+            measures.pitch,
         );
-        let apps = bar_apps(data);
-        let layout = taskbar_layout(
-            surface,
-            right.shortcuts.left() - 8.0,
-            data.appearance,
-            apps.len(),
-        );
+        if crate::bar_keys::shown() {
+            names::number(&mut buttons);
+        }
+        let taken: f32 = widths.iter().sum();
+        let layout = taskbar_layout_for(surface, row_right, data.appearance, taken);
         let context = ui.ctx().clone();
-        self.moves.update(&context, &apps);
-        let moved = self.drag_apps(ui, data, surface, &apps);
+        self.moves.update(&context, &buttons, &widths);
+        let app_widths = names::app_widths(&buttons, &widths);
+        let moved = self.drag_apps(ui, data, surface, &apps, &app_widths);
         let mut action = background.secondary_clicked().then_some(Action::Settings);
         if let Some(start) = layout.start {
             let shift = moves::slide(&context, "start", surface, start.left());
             let response = control(ui, start, "start", "Start");
             let shown = start.translate(vec2(shift, 0.0));
             tray_background(painter, shown, &response, data.panel == Panel::Start);
-            let mark = square(shown.center(), 23.0);
+            let mark = square(shown.center(), measures.start_mark);
             start_mark(painter, mark, data.appearance.start_mark);
             if response.secondary_clicked() {
                 action = Some(Action::Settings);
@@ -78,7 +90,7 @@ impl Surfaces {
         let strip_shift = moves::slide(&context, "apps", surface, app_strip.left());
         if app_strip.width() > 0.0 && !apps.is_empty() {
             let whole = ui.clip_rect();
-            let fits = apps.len() as f32 * TASK_PITCH <= app_strip.width() + 0.5;
+            let fits = taken <= app_strip.width() + 0.5;
             let selected = ui
                 .scope_builder(egui::UiBuilder::new().max_rect(app_strip), |ui| {
                     ui.set_clip_rect(ui.clip_rect().intersect(app_strip));
@@ -95,10 +107,10 @@ impl Surfaces {
                                     // Icons on their way may be next to the row.
                                     ui.set_clip_rect(whole);
                                 }
-                                let mut lifted = None;
-                                for (index, app) in apps.iter().enumerate() {
+                                let mut lifted = Vec::new();
+                                for (index, app) in buttons.iter().enumerate() {
                                     let (slot, _) = ui.allocate_exact_size(
-                                        vec2(TASK_PITCH, TASK_HEIGHT),
+                                        vec2(widths[index], measures.button),
                                         Sense::hover(),
                                     );
                                     if let Some(picker) = picker.as_deref_mut()
@@ -110,12 +122,12 @@ impl Surfaces {
                                     let look = self.moves.look(&context, index, strip_shift);
                                     // The one in the hand is drawn over the others.
                                     if look.lifted {
-                                        lifted = Some((slot, app, look));
+                                        lifted.push((slot, app, look));
                                     } else {
                                         action = self.app(ui, slot, app, data, look).or(action);
                                     }
                                 }
-                                if let Some((slot, app, look)) = lifted {
+                                for (slot, app, look) in lifted {
                                     action = self.app(ui, slot, app, data, look).or(action);
                                 }
                                 action
@@ -127,7 +139,7 @@ impl Surfaces {
                 .inner;
             action = selected.or(action);
         }
-        action = moved.or(action);
+        action = asked.or(moved).or(action);
 
         let shortcuts = control(ui, right.shortcuts, "shortcuts", "Tray apps and services")
             .on_hover_text("Tray apps and services\nRight-click for desktop shortcuts");
@@ -214,7 +226,12 @@ impl Surfaces {
                 colors().muted,
             );
         }
-        if calendar.on_hover_text("Calendar").clicked() {
+        let tip = if dated && !show_date {
+            format!("{}\nCalendar", data.date)
+        } else {
+            "Calendar".to_owned()
+        };
+        if calendar.on_hover_text(tip).clicked() {
             action = Some(Action::Calendar);
         }
 
@@ -266,12 +283,28 @@ impl Surfaces {
 }
 
 impl Surfaces {
+    /// What Super and a number asked for since the last frame.
+    fn asked_by_number(
+        &mut self,
+        ctx: &egui::Context,
+        apps: &[BarApp<'_>],
+        active: isize,
+    ) -> Option<Action> {
+        let app = apps.get(crate::bar_keys::take()?)?;
+        let action = names::chosen(app, active);
+        if matches!(action, Some(Action::Launch(_))) {
+            self.moves.start(ctx, &app.key);
+        }
+        action
+    }
+
     fn drag_apps(
         &mut self,
         ui: &Ui,
         data: &View<'_>,
         surface: Rect,
         apps: &[BarApp<'_>],
+        widths: &[f32],
     ) -> Option<Action> {
         let held = self.moves.drag.moving();
         let hand = ui.input_mut(|input| drag::Hand {
@@ -286,7 +319,7 @@ impl Surfaces {
             .take_while(|app| app.pin.is_some())
             .map(|app| app.key.as_str())
             .collect();
-        let action = self.moves.drag.update(hand, &pins);
+        let action = self.moves.drag.update(hand, &pins, widths);
         self.moves.drag.borrow_keys(ui.ctx(), held, data.active);
         action
     }
@@ -313,6 +346,18 @@ impl Surfaces {
         }
         pressed
     }
+}
+
+/// The bar without anything on it, which is all that a hidden one shows.
+fn backdrop(ui: &Ui, surface: Rect) {
+    let painter = ui.painter();
+    painter.rect_filled(surface, 0.0, colors().bg);
+    crate::rainbow::paint(ui, surface);
+    painter.hline(
+        surface.x_range(),
+        surface.top() + 0.5,
+        Stroke::new(1.0_f32, colors().line),
+    );
 }
 
 pub(super) struct TaskbarRight {
@@ -436,16 +481,33 @@ pub(super) struct TaskbarLayout {
     pub(super) apps: Rect,
 }
 
+/// The row with `app_count` apps that have only their icons.
+#[cfg(test)]
 pub(super) fn taskbar_layout(
     surface: Rect,
     row_right: f32,
     appearance: Appearance,
     app_count: usize,
 ) -> TaskbarLayout {
+    let apps = app_count as f32 * appearance.bar_size.measures().pitch;
+    taskbar_layout_for(surface, row_right, appearance, apps)
+}
+
+/// The row from Start to the last app, when the apps take `apps_width`.
+pub(super) fn taskbar_layout_for(
+    surface: Rect,
+    row_right: f32,
+    appearance: Appearance,
+    apps_width: f32,
+) -> TaskbarLayout {
+    let measures = appearance.bar_size.measures();
     let row_left = surface.left() + 8.0;
     let row_available = (row_right - row_left).max(0.0);
-    let start_width = if appearance.start_button { 40.0 } else { 0.0 };
-    let start_room = if appearance.start_button { 44.0 } else { 0.0 };
+    let (start_width, start_room) = if appearance.start_button {
+        (measures.button + 2.0, measures.button + 6.0)
+    } else {
+        (0.0, 0.0)
+    };
     let preferred_search_width: f32 = match appearance.search {
         SearchStyle::Box if surface.width() >= 710.0 => 152.0,
         SearchStyle::Box if surface.width() >= 485.0 => 104.0,
@@ -464,7 +526,7 @@ pub(super) fn taskbar_layout(
         } else {
             0.0
         };
-    let desired = controls + app_count as f32 * TASK_PITCH;
+    let desired = controls + apps_width;
     let center = surface.center();
     // Start centered. As the strip fills, spend the empty space on the left
     // before introducing a scrollbar or hiding any running apps.
@@ -474,16 +536,17 @@ pub(super) fn taskbar_layout(
     } else {
         (center.x - row_width * 0.5).clamp(row_left, (row_right - row_width).max(row_left))
     };
-    let row_top = center.y - TASK_HEIGHT * 0.5;
-    let start = (start_width > 0.0).then(|| at(x, row_top, start_width, TASK_HEIGHT));
+    let row_top = center.y - measures.button * 0.5;
+    let start = (start_width > 0.0).then(|| at(x, row_top, start_width, measures.button));
+    let search_top = center.y - measures.search * 0.5;
     let search =
-        (search_width > 0.0).then(|| at(x + start_room, center.y - 16.0, search_width, 32.0));
+        (search_width > 0.0).then(|| at(x + start_room, search_top, search_width, measures.search));
     let apps_left = x + controls;
     let apps = at(
         apps_left,
         row_top,
         (row_width - controls).max(0.0),
-        TASK_HEIGHT + 3.0,
+        measures.button + 3.0,
     );
     TaskbarLayout {
         start,

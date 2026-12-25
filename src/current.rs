@@ -222,7 +222,7 @@ impl Desktop {
         }
 
         let visibility = if fullscreen {
-            let bar_height = (crate::BAR_H * ctx.pixels_per_point()).round() as i32;
+            let bar_height = (crate::bar_h() * ctx.pixels_per_point()).round() as i32;
             ctx.request_repaint_after(Duration::from_millis(60));
             if self.edge.update(app, now, screen, bar_height, pointer) {
                 Visibility::Edge

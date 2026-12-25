@@ -2,7 +2,7 @@
 //! from the options themselves, so a picture always fits what will happen.
 use crate::{
     art, desktop,
-    model::{Appearance, Launcher, SearchStyle},
+    model::{Appearance, BarSize, Grouping, HideBar, Launcher, SearchStyle},
 };
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, Mesh, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2,
@@ -26,11 +26,40 @@ pub enum Part {
     Load,
     Storage,
     Calendar,
+    /// How high the taskbar is.
+    Height,
+    /// The taskbar leaving the screen.
+    Hide,
+    /// Buttons with names.
+    Names,
 }
 
 /// The size of the drawing before it is scaled to its place.
 const SCREEN: Vec2 = vec2(160.0, 96.0);
-const BAR: f32 = 13.0;
+/// The height of the taskbar in the drawing.
+fn bar_height(look: &Appearance) -> f32 {
+    match look.bar_size {
+        BarSize::Compact => 10.0,
+        BarSize::Normal => 13.0,
+        BarSize::Large => 17.0,
+    }
+}
+
+/// Whether the picture shows the bar gone. Where it is about something on the
+/// bar, the bar stays.
+fn gone(look: &Appearance, part: Part) -> bool {
+    let about_the_desktop = matches!(
+        part,
+        Part::Hide
+            | Part::Files
+            | Part::Shortcuts
+            | Part::Clock
+            | Part::Load
+            | Part::Storage
+            | Part::Calendar
+    );
+    about_the_desktop && look.hide_bar != HideBar::Never && !cfg!(windows)
+}
 
 struct Pen<'a> {
     painter: &'a Painter,
@@ -105,19 +134,28 @@ impl Pen<'_> {
 
     /// The taskbar. Returns where its row of apps starts.
     fn bar(&self, look: &Appearance) -> f32 {
-        let top = SCREEN.y - BAR;
-        self.fill((0.0, top, SCREEN.x, BAR), 0.0, self.colors.bg);
-        let line = Stroke::new(1.0_f32, self.colors.line);
+        let height = bar_height(look);
+        let top = SCREEN.y - height;
+        self.fill((0.0, top, SCREEN.x, height), 0.0, self.colors.bg);
+        let line = if self.part == Part::Height {
+            Stroke::new(1.5_f32, self.colors.accent)
+        } else {
+            Stroke::new(1.0_f32, self.colors.line)
+        };
         self.painter
             .hline(self.place.x_range(), self.at(0.0, top).y, line);
-        let start = if look.start_button { 10.0 } else { 0.0 };
+        // Everything on the bar sits around its middle and grows with it.
+        let middle = top + height * 0.5;
+        let icon = (height * 0.5).round() - 0.5;
+        let start = if look.start_button { icon + 4.0 } else { 0.0 };
         let search = match look.search {
             SearchStyle::Box => 26.0,
             SearchStyle::Icon => 10.0,
             SearchStyle::Hidden => 0.0,
         };
-        let pins = if look.show_pins { 4 } else { 2 };
-        let width = start + search + pins as f32 * 9.0;
+        let pins = if look.show_pins { 2 } else { 0 };
+        let open = open_apps(look);
+        let width = start + search + pins as f32 * (icon + 3.0) + open.0 as f32 * (open.1 + 3.0);
         let mut x = if look.left {
             4.0
         } else {
@@ -125,14 +163,16 @@ impl Pen<'_> {
         };
         let first = x;
         if self.part == Part::Row {
-            let frame = (x - 2.0, top + 1.0, width + 2.0, BAR - 2.0);
+            let frame = (x - 2.0, top + 1.0, width + 2.0, height - 2.0);
             self.fill(frame, 3.0, blend(self.colors.bg, self.colors.accent, 0.3));
         }
         if look.start_button {
-            let mark = self.rect(x, top + 2.0, 8.0, 8.0);
+            let size = icon + 2.0;
+            let mark = self.rect(x, middle - size * 0.5, size, size);
             if self.part == Part::Start {
                 let color = blend(self.colors.bg, self.colors.accent, 0.4);
-                self.fill((x - 1.0, top + 1.0, 10.0, 10.0), 2.5, color);
+                let frame = (x - 1.0, middle - size * 0.5 - 1.0, size + 2.0, size + 2.0);
+                self.fill(frame, 2.5, color);
             }
             art::start_mark(self.painter, mark.shrink(self.scale()), look.start_mark);
             x += start;
@@ -140,39 +180,82 @@ impl Pen<'_> {
         let ink = self.ink(Part::Search);
         match look.search {
             SearchStyle::Box => {
-                self.fill((x, top + 3.0, 23.0, 6.0), 3.0, self.colors.surface);
-                let rect = self.rect(x, top + 3.0, 23.0, 6.0);
+                self.fill((x, middle - 3.5, 23.0, 6.0), 3.0, self.colors.surface);
+                let rect = self.rect(x, middle - 3.5, 23.0, 6.0);
                 let radius = CornerRadius::same((3.0 * self.scale()).round() as u8);
                 let line = Stroke::new(1.0_f32, ink);
                 self.painter
                     .rect_stroke(rect, radius, line, StrokeKind::Inside);
-                self.glass(x + 4.0, top + 6.0, ink);
+                self.glass(x + 4.0, middle - 0.5, ink);
             }
-            SearchStyle::Icon => self.glass(x + 4.0, top + 6.0, ink),
+            SearchStyle::Icon => self.glass(x + 4.0, middle - 0.5, ink),
             SearchStyle::Hidden => {}
         }
         x += search;
+        let calm = blend(self.colors.panel, self.colors.muted, 0.7);
+        let square = (x, middle - icon * 0.5 - 0.5, icon, icon);
         for index in 0..pins {
-            // The last two are open, and stay without pins.
-            let open = index + 2 >= pins;
-            let color = match (open, self.part) {
-                (false, Part::Pins) => self.colors.accent,
-                _ => blend(self.colors.panel, self.colors.muted, 0.7),
+            let color = if self.part == Part::Pins {
+                self.colors.accent
+            } else {
+                calm
             };
-            self.fill((x, top + 3.0, 6.0, 6.0), 1.5, color);
-            if open {
-                self.fill((x + 1.5, top + 10.2, 3.0, 1.0), 0.5, self.colors.text);
+            let place = (square.0 + index as f32 * (icon + 3.0), square.1, icon, icon);
+            self.fill(place, 1.5, color);
+        }
+        x += pins as f32 * (icon + 3.0);
+        let (count, wide) = open;
+        for _ in 0..count {
+            if look.group_windows == Grouping::Always {
+                self.fill((x, square.1, icon, icon), 1.5, calm);
+            } else {
+                let button = (x, top + 1.5, wide, height - 3.0);
+                self.fill(button, 2.0, self.colors.surface);
+                self.fill((x + 1.5, square.1, icon, icon), 1.5, calm);
+                let name = wide - icon - 5.0;
+                self.line_of_text(x + icon + 3.0, middle - 1.5, name, self.ink(Part::Names));
             }
-            x += 9.0;
+            let under = (x + (wide - 3.0) * 0.5, top + height - 2.3, 3.0, 1.0);
+            self.fill(under, 0.5, self.colors.text);
+            x += wide + 3.0;
         }
         let ink = self.ink(Part::Date);
-        if look.show_date {
-            self.fill((139.0, top + 3.2, 16.0, 2.2), 1.0, self.colors.muted);
-            self.fill((142.0, top + 7.0, 13.0, 1.8), 0.9, ink);
+        // A low bar has no room for the date.
+        if look.show_date && look.bar_size != BarSize::Compact {
+            self.fill((139.0, middle - 3.3, 16.0, 2.2), 1.0, self.colors.muted);
+            self.fill((142.0, middle + 0.5, 13.0, 1.8), 0.9, ink);
         } else {
-            self.fill((139.0, top + 5.0, 16.0, 2.2), 1.0, self.colors.muted);
+            self.fill((139.0, middle - 1.5, 16.0, 2.2), 1.0, self.colors.muted);
         }
         first
+    }
+
+    /// Where a hidden bar was: its outline, the edge that brings it back and,
+    /// when only that hides it, the window that did.
+    fn hidden_bar(&self, look: &Appearance) {
+        let height = bar_height(look);
+        let top = SCREEN.y - height;
+        if look.hide_bar == HideBar::Covered {
+            let window = (18.0, 14.0, SCREEN.x - 36.0, SCREEN.y - 17.0);
+            self.card(window, 3.0, Part::Apps);
+            self.line_of_text(24.0, 19.0, 30.0, self.colors.muted);
+        }
+        let outline = self.rect(1.0, top, SCREEN.x - 2.0, height - 2.0);
+        let dashes = egui::Shape::dashed_line(
+            &[
+                outline.left_top(),
+                outline.right_top(),
+                outline.right_bottom(),
+                outline.left_bottom(),
+                outline.left_top(),
+            ],
+            Stroke::new(1.0_f32, self.colors.muted),
+            3.0 * self.scale(),
+            2.0 * self.scale(),
+        );
+        self.painter.extend(dashes);
+        let edge = (0.0, SCREEN.y - 2.0, SCREEN.x, 2.0);
+        self.fill(edge, 0.0, self.ink(Part::Hide));
     }
 
     fn glass(&self, x: f32, y: f32, color: Color32) {
@@ -197,7 +280,7 @@ impl Pen<'_> {
         } else {
             (SCREEN.x - width) * 0.5
         };
-        let y = SCREEN.y - BAR - 4.0 - height;
+        let y = SCREEN.y - bar_height(look) - 4.0 - height;
         self.card((x, y, width, height), 4.0, Part::Apps);
         self.fill((x + 5.0, y + 5.0, width - 10.0, 7.0), 3.5, self.colors.bg);
         self.glass(x + 9.5, y + 8.5, self.colors.accent);
@@ -266,7 +349,7 @@ impl Pen<'_> {
             }
         }
         // Widgets stand on the taskbar's end and pile up.
-        let mut bottom = SCREEN.y - BAR - 5.0;
+        let mut bottom = SCREEN.y - bar_height(look) - 5.0;
         let mut card = |part, height: f32| {
             bottom -= height;
             let place = (SCREEN.x - 47.0, bottom, 40.0, height);
@@ -311,7 +394,8 @@ impl Part {
     /// How much closer the picture looks, and at which corner or side.
     fn view(self, look: &Appearance) -> (f32, Vec2) {
         match self {
-            Self::Apps | Self::Row => (1.0, Vec2::ZERO),
+            Self::Apps | Self::Row | Self::Hide => (1.0, Vec2::ZERO),
+            Self::Height | Self::Names => (1.6, vec2(0.5, 1.0)),
             Self::Start | Self::Search | Self::Pins => {
                 (1.9, vec2(if look.left { 0.0 } else { 0.5 }, 1.0))
             }
@@ -340,12 +424,26 @@ pub fn paint(painter: &Painter, place: Rect, look: &Appearance, part: Part) {
     if closer < 1.5 && part != Part::Apps {
         pen.widgets(look);
     }
+    if gone(look, part) {
+        pen.hidden_bar(look);
+        return;
+    }
     let first = pen.bar(look);
     if part == Part::Apps {
         match look.launcher {
             Launcher::Start => pen.start(first, look),
             Launcher::Middle => pen.launcher(),
         }
+    }
+}
+
+/// How many buttons the open apps have in the drawing, and how wide each is.
+fn open_apps(look: &Appearance) -> (usize, f32) {
+    let icon = (bar_height(look) * 0.5).round() - 0.5;
+    match look.group_windows {
+        Grouping::Always => (2, icon),
+        Grouping::WhenFull => (3, 17.0),
+        Grouping::Never => (3, 25.0),
     }
 }
 
@@ -439,5 +537,36 @@ mod tests {
             ..start
         };
         assert_ne!(painted(start, Part::Apps), painted(middle, Part::Apps));
+    }
+
+    #[test]
+    fn a_hidden_bar_takes_its_apps_out_of_the_desktop_pictures() {
+        let shown = Appearance::default();
+        let hidden = Appearance {
+            hide_bar: HideBar::Always,
+            ..shown
+        };
+        assert!(!gone(&shown, Part::Hide) && !gone(&hidden, Part::Pins));
+        if !cfg!(windows) {
+            assert!(gone(&hidden, Part::Hide));
+            let (bar, edge) = (painted(shown, Part::Hide), painted(hidden, Part::Hide));
+            assert!(edge.0 > 0 && edge.1 < bar.1, "{bar:?} {edge:?}");
+        }
+    }
+
+    #[test]
+    fn height_and_names_change_the_drawing() {
+        let normal = Appearance::default();
+        let large = Appearance {
+            bar_size: BarSize::Large,
+            ..normal
+        };
+        assert!(bar_height(&large) > bar_height(&normal));
+        let named = Appearance {
+            group_windows: Grouping::Never,
+            ..normal
+        };
+        assert_eq!(painted(normal, Part::Names).0, 0);
+        assert!(painted(named, Part::Names).0 > 0);
     }
 }

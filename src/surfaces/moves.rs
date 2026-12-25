@@ -10,14 +10,26 @@ const PULSE: f64 = 0.9;
 
 #[derive(Default)]
 pub(super) struct Moves {
-    /// The apps of the last frame, each with the number of its arrival, so
-    /// that one that returns does not come from where it was before.
-    apps: Vec<(String, u32)>,
+    /// The buttons of the last frame.
+    buttons: Vec<Button>,
+    /// The width of each app with all its buttons.
+    widths: Vec<f32>,
     arrivals: u32,
     /// The app that was started last, and when.
     starting: Option<(String, f64)>,
     pub(super) drag: drag::Drag,
     pub(super) wheel: wheel::Wheel,
+}
+
+struct Button {
+    /// The app, and the window where one app has several buttons.
+    id: (String, isize),
+    /// Which app of the bar it belongs to.
+    app: usize,
+    x: f32,
+    /// The number of its arrival, so that one that returns does not come from
+    /// where it was before.
+    arrival: u32,
 }
 
 /// How to draw an app right now. Clicks always count for its real place.
@@ -34,26 +46,39 @@ pub(super) struct Look {
 }
 
 impl Moves {
-    pub(super) fn update(&mut self, context: &Context, apps: &[BarApp<'_>]) {
+    pub(super) fn update(&mut self, context: &Context, apps: &[BarApp<'_>], widths: &[f32]) {
         let now = context.input(|input| input.time);
-        let first = self.apps.is_empty();
-        let arrivals = &mut self.arrivals;
-        self.apps = apps
-            .iter()
-            .map(|app| {
-                let known = self.apps.iter().find(|(key, _)| *key == app.key);
-                let arrival = known.map_or_else(
-                    || {
-                        *arrivals += 1;
-                        // What was there from the start does not move in.
-                        motion::enter(context, ("bar app", *arrivals), first);
-                        *arrivals
-                    },
-                    |(_, arrival)| *arrival,
-                );
-                (app.key.clone(), arrival)
-            })
-            .collect();
+        let first = self.buttons.is_empty();
+        self.widths = names::app_widths(apps, widths);
+        let (mut x, mut app, mut last) = (0.0, 0, None);
+        let mut buttons = Vec::with_capacity(apps.len());
+        for (button, width) in apps.iter().zip(widths) {
+            let other = last != Some(&button.key);
+            app += usize::from(other && last.is_some());
+            last = Some(&button.key);
+            // The first button of an app keeps its place in the eye when the
+            // app gets or loses windows.
+            let window = button.only.filter(|_| !other).map_or(0, |window| window.id);
+            let id = (button.key.clone(), window);
+            let known = self.buttons.iter().find(|known| known.id == id);
+            let arrival = known.map_or_else(
+                || {
+                    self.arrivals += 1;
+                    // What was there from the start does not move in.
+                    motion::enter(context, ("bar app", self.arrivals), first);
+                    self.arrivals
+                },
+                |known| known.arrival,
+            );
+            buttons.push(Button {
+                id,
+                app,
+                x,
+                arrival,
+            });
+            x += width;
+        }
+        self.buttons = buttons;
         if let Some((key, since)) = &self.starting {
             let waiting = apps
                 .iter()
@@ -70,17 +95,22 @@ impl Moves {
 
     /// `strip` is how far the whole row still is from its place.
     pub(super) fn look(&self, context: &Context, index: usize, strip: f32) -> Look {
-        let (key, arrival) = &self.apps[index];
-        let place = index as f32 * TASK_PITCH;
+        let Button {
+            id: (key, _),
+            app,
+            x: place,
+            arrival,
+        } = &self.buttons[index];
+        let (app, place) = (*app, *place);
         let lift = self.drag.lift();
         let held = lift
-            .filter(|lift| lift.from == index)
+            .filter(|lift| lift.from == app)
             .and_then(|lift| lift.dx);
         let (goal, speed) = match (held, lift) {
             (Some(dx), _) => (place + dx, Speed::None),
             (None, Some(lift)) => {
-                let at = drag::shown_at(index, lift.from, lift.to);
-                (at as f32 * TASK_PITCH, Speed::Large)
+                let shift = drag::shift(&self.widths, app, lift.from, lift.to);
+                (place + shift, Speed::Large)
             }
             (None, None) => (place, Speed::Large),
         };
@@ -126,6 +156,8 @@ mod tests {
                 key: (*key).to_owned(),
                 pin: None,
                 windows: Vec::new(),
+                only: None,
+                number: None,
             })
             .collect()
     }
@@ -146,7 +178,7 @@ mod tests {
         let mut looks = Vec::new();
         let _ = context.run_ui(input, |ui| {
             let apps = apps(keys);
-            moves.update(ui.ctx(), &apps);
+            moves.update(ui.ctx(), &apps, &vec![TASK_PITCH; apps.len()]);
             looks = (0..apps.len())
                 .map(|index| moves.look(ui.ctx(), index, 0.0))
                 .collect();
@@ -213,13 +245,17 @@ mod tests {
                 escape,
                 top: 0.0,
             };
-            moves.drag.update(hand(2.0 * TASK_PITCH, false), &keys);
+            moves
+                .drag
+                .update(hand(2.0 * TASK_PITCH, false), &keys, &[TASK_PITCH; 3]);
             let looks = at(&mut moves, &context, 1.0, &keys);
             assert!(looks[0].lifted);
             assert_eq!(looks[0].shift, 2.0 * TASK_PITCH);
             let looks = at(&mut moves, &context, 2.0, &keys);
             assert_eq!([looks[1].shift, looks[2].shift], [-TASK_PITCH; 2]);
-            moves.drag.update(hand(2.0 * TASK_PITCH, true), &keys);
+            moves
+                .drag
+                .update(hand(2.0 * TASK_PITCH, true), &keys, &[TASK_PITCH; 3]);
             let looks = at(&mut moves, &context, 3.0, &keys);
             assert!(!looks[0].lifted);
             // With animations off all are back in the same frame.

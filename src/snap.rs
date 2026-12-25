@@ -85,7 +85,7 @@ impl Monitor {
         // The standalone shell draws its bar on the primary display without
         // writing the shared system work area.
         if shell && info.dwFlags & MONITORINFOF_PRIMARY != 0 {
-            let bottom = info.rcMonitor.bottom - scaled(crate::BAR_H.round() as i32, dpi);
+            let bottom = info.rcMonitor.bottom - scaled(crate::bar_h().round() as i32, dpi);
             work.bottom = work.bottom.min(bottom).max(work.top + 1);
         }
         Some(Self {

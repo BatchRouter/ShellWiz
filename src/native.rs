@@ -311,6 +311,8 @@ pub struct Host {
     hidden_by_app: bool,
     last_shape: Option<Shape>,
     room: f32,
+    /// The height of the bar that the window was made for.
+    bar_h: f32,
 }
 impl Host {
     pub fn new(
@@ -380,6 +382,7 @@ impl Host {
             hidden_by_app: false,
             last_shape: None,
             room: crate::PANEL_ROOM,
+            bar_h: crate::bar_h(),
         };
         if floating {
             if !session && !shared && installed {
@@ -501,11 +504,12 @@ impl Host {
         }
     }
     fn reposition(&mut self) {
+        self.bar_h = crate::bar_h();
         let px = self
             .display
             .as_ref()
             .map_or_else(dpi, |display| display.dpi as f32 / 96.);
-        let height = (crate::BAR_H * px).round() as i32;
+        let height = (crate::bar_h() * px).round() as i32;
         let mut r = if self.session || self.shared {
             self.display
                 .as_ref()
@@ -558,7 +562,7 @@ impl Host {
         let hidden = panel == Panel::Closed
             && active.is_some_and(|id| {
                 let screen = self.location().0;
-                let height = (crate::BAR_H * px).round() as i32;
+                let height = (crate::bar_h() * px).round() as i32;
                 let mut cursor = POINT::default();
                 let pointer = (unsafe { GetCursorPos(&mut cursor) } != 0).then_some(cursor);
                 should_hide_for_app(screen, positioned(id), height, pointer, self.hidden_by_app)
@@ -570,6 +574,9 @@ impl Host {
     }
 
     pub fn shape(&mut self, panel: Panel, popup: egui::Rect, px: f32, tip: Option<egui::Rect>) {
+        if self.bar_h != crate::bar_h() {
+            self.reposition();
+        }
         let (w, h) = dim(self.handle);
         if w < 1 || h < 1 {
             return;
@@ -577,7 +584,7 @@ impl Host {
         let top = if self.hidden_by_app && panel == Panel::Closed {
             h
         } else {
-            h - (crate::BAR_H * px).round() as i32
+            h - (crate::bar_h() * px).round() as i32
         };
         let pixels = |r: egui::Rect| {
             [r.left(), r.top(), r.right(), r.bottom()].map(|v| (v * px).round() as i32)
@@ -616,7 +623,7 @@ impl Host {
     }
 }
 fn bar_window_height(room: f32, px: f32, available: i32) -> i32 {
-    (((room + crate::BAR_H) * px).round() as i32).min(available.max(1))
+    (((room + crate::bar_h()) * px).round() as i32).min(available.max(1))
 }
 
 fn should_hide_for_app(
