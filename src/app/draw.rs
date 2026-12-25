@@ -175,6 +175,8 @@ impl App {
             let middle = self.model.appearance.launcher == model::Launcher::Middle;
             // A full screen Start needs the whole height as well.
             let full = self.model.appearance.start_size == model::StartSize::Full;
+            #[cfg(target_os = "linux")]
+            let full = full || notices::tall_stack();
             let room = if middle || full {
                 f32::INFINITY
             } else {
@@ -445,6 +447,8 @@ impl App {
         let banner = (!self.mode.background())
             .then(|| notices::banners(&ctx, Rect::from_min_max(r.min, bar.right_top())))
             .flatten();
+        #[cfg(target_os = "linux")]
+        let action = action.or_else(|| notices::take_more_asked().then_some(Action::Notifications));
         if self.mode.floating() {
             let extra = native::tooltip_bounds(&ctx);
             #[cfg(target_os = "linux")]

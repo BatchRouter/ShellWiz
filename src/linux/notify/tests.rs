@@ -9,7 +9,7 @@ const NOON: Moment = Moment {
 fn shown(transient: bool) -> Note {
     Note {
         transient,
-        banner: Some(Banner { left: None }),
+        banner: Some(Banner::default()),
         ..Default::default()
     }
 }
@@ -71,10 +71,8 @@ fn a_flood_stays_small_and_tells_the_apps() {
     assert_eq!(inbox.notes.len(), MAX_NOTES);
     assert_eq!(signals.len(), 100 - MAX_NOTES);
     assert!(signals.contains(&Signal::Closed(1, DROPPED)));
-    assert_eq!(
-        inbox.notes.iter().filter(|n| n.banner.is_some()).count(),
-        MAX_BANNERS
-    );
+    // How many pop-ups show is decided when they are drawn.
+    assert!(inbox.notes.iter().all(|n| n.banner.is_some()));
 }
 
 #[test]
