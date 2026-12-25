@@ -103,7 +103,7 @@ pub fn set_automatic(on: bool) -> Result<(), String> {
         control::run_with(
             "pkexec",
             &["/bin/sh", "-c", AUTOMATIC_ON],
-            Some(&skip_lines()),
+            Some(skip_lines().as_bytes()),
             limit,
         )
         .map(drop)
@@ -143,7 +143,7 @@ pub fn set_skipped(entries: Vec<String>) -> Result<(), String> {
         Ok(text) if file_entries(&text).ne(entries.iter().cloned()) => control::run_with(
             "pkexec",
             &[AUTOMATION, "blacklist", "enable"],
-            Some(&skip_lines()),
+            Some(skip_lines().as_bytes()),
             Duration::from_secs(600),
         )
         .map(drop),

@@ -520,7 +520,8 @@ pub fn reset_password(uid: u32, new: &Secret) -> Result<(), String> {
     for part in [&name, ":", new.text(), "\n"] {
         line.push_str(part);
     }
-    let result = control::run_with("pkexec", &["/usr/sbin/chpasswd"], Some(&line), ADMIN_LIMIT);
+    let input = Some(line.as_bytes());
+    let result = control::run_with("pkexec", &["/usr/sbin/chpasswd"], input, ADMIN_LIMIT);
     secret::wipe(&mut line);
     result.map(drop).map_err(|error| {
         if error.starts_with("Nothing changed") {
