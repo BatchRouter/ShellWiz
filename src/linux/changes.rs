@@ -49,6 +49,12 @@ impl Changes {
 
     /// Returns when it is time to look at the windows again.
     pub fn wait(&mut self, _session: bool) {
+        if let Some(ours) = crate::wm::ours::get() {
+            if !ours.wait(IDLE) {
+                thread::sleep(WITHOUT_EVENTS);
+            }
+            return;
+        }
         if self.server.is_none() {
             return thread::sleep(WITHOUT_EVENTS);
         }

@@ -261,6 +261,10 @@ impl App {
                 self.model.active = 1;
             }
         }
+        #[cfg(target_os = "linux")]
+        if self.mode == Mode::Current {
+            self.switch_windows(&ctx);
+        }
         if self.mode == Mode::Current && native::win_start_requested() {
             self.action(Action::Toggle, &ctx);
         }

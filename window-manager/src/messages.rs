@@ -1,0 +1,258 @@
+//! What the window manager and the shell tell each other: one JSON text per
+//! line. The shell reads this file too, so both always mean the same.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+/// Names the socket. Programs started by the window manager find it here.
+pub const SOCKET: &str = "WIZ_WINDOWS";
+
+/// Left, top, right and bottom, in the units that windows are laid out in.
+pub type Bounds = [i32; 4];
+
+/// Everything that is open. The window manager sends it whenever it changes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Desk {
+    /// From the lowest to the one on top.
+    pub windows: Vec<Window>,
+    /// The window with the keyboard, unless a panel has it.
+    pub active: Option<u64>,
+    pub screens: Vec<Screen>,
+    /// Counted from 0.
+    pub workspace: usize,
+    pub workspaces: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Window {
+    /// Never used again for another window, and never 0.
+    pub id: u64,
+    /// 0 when it is not known.
+    pub pid: u32,
+    pub title: String,
+    /// The Wayland app ID or the X11 class.
+    pub app: String,
+    /// The X11 instance.
+    pub instance: String,
+    pub area: Bounds,
+    pub minimized: bool,
+    pub maximized: bool,
+    pub fullscreen: bool,
+    pub on_top: bool,
+    /// `None` when it is on all workspaces.
+    pub workspace: Option<usize>,
+    /// The app does not answer any more.
+    pub stuck: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Screen {
+    pub name: String,
+    pub area: Bounds,
+    /// Without the bars.
+    pub free: Bounds,
+    pub scale: f64,
+    pub primary: bool,
+}
+
+/// What the window manager says.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "snake_case")]
+pub enum News {
+    Desk(Desk),
+    /// The shortcut with this ID was pressed.
+    Pressed {
+        id: i32,
+    },
+    /// The Super key was pressed and released with nothing in between.
+    Super,
+    /// The picture is in this file, which the shell deletes. It starts with
+    /// the width and the height, and then has four bytes for every pixel.
+    Captured {
+        file: Option<PathBuf>,
+    },
+    /// The person goes through the open windows with the keyboard.
+    Switch {
+        step: Step,
+    },
+}
+
+/// One step on the way to another window. It starts with Alt and Tab, and ends
+/// when Alt is released.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    Next,
+    Previous,
+    Up,
+    Down,
+    /// The next window of the same app.
+    Same,
+    /// Closes the chosen window and goes on.
+    Close,
+    Cancel,
+    Done,
+    /// All windows and workspaces at once. The keyboard is not held then.
+    Overview,
+}
+
+/// A shortcut, with the XKB symbol that the key types on its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Key {
+    pub id: i32,
+    pub symbol: u32,
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub logo: bool,
+}
+
+/// A place for something that belongs to an app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spot {
+    /// The window of the app.
+    pub id: u64,
+    /// Counted from the corner of the shell's window.
+    pub area: Bounds,
+}
+
+/// How the shell shows one of its own windows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// An app like all others.
+    #[default]
+    App,
+    /// Behind all windows.
+    Desktop,
+    /// Always on screen. Large windows leave it free.
+    Bar,
+    /// In front of everything, for as long as it is open.
+    Panel,
+}
+
+/// What the shell asks for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "do")]
+pub enum Ask {
+    Activate {
+        id: u64,
+    },
+    Minimize {
+        id: u64,
+    },
+    Maximize {
+        id: u64,
+        on: bool,
+    },
+    Close {
+        id: u64,
+    },
+    /// Puts a window into this area.
+    Place {
+        id: u64,
+        area: Bounds,
+    },
+    /// Gives a window back the place it had before `Place` or `Maximize`.
+    Restore {
+        id: u64,
+    },
+    OnTop {
+        id: u64,
+        on: bool,
+    },
+    /// 100 is solid.
+    SeeThrough {
+        id: u64,
+        percent: u8,
+    },
+    /// `None` shows it on all workspaces.
+    MoveTo {
+        id: u64,
+        workspace: Option<usize>,
+    },
+    Workspace {
+        number: usize,
+    },
+    Workspaces {
+        count: usize,
+    },
+    /// Closes all apps, then ends the session.
+    SignOut,
+    /// Minimizes all windows, or brings back the ones that were.
+    ShowDesktop {
+        on: bool,
+    },
+    /// The asking program's window with this title gets a role and a place.
+    /// A bar with `reserve` keeps so many units of its edge free.
+    Dress {
+        title: String,
+        role: Role,
+        area: Option<Bounds>,
+        reserve: i32,
+    },
+    /// Only these parts of that window take clicks, counted from its corner.
+    Shape {
+        title: String,
+        parts: Vec<Bounds>,
+    },
+    /// Shows live pictures of apps on that window, instead of those before.
+    Pictures {
+        title: String,
+        pictures: Vec<Spot>,
+    },
+    /// Where the buttons of apps are on that window. Minimized apps go there.
+    Buttons {
+        title: String,
+        buttons: Vec<Spot>,
+    },
+    /// Asks for a picture of this part of the desktop. `Captured` answers.
+    Capture {
+        area: Bounds,
+        cursor: bool,
+    },
+    /// Whether windows move to their places.
+    Animate {
+        on: bool,
+    },
+    /// That window gets the keyboard, or gives it back to the last app.
+    Keyboard {
+        title: String,
+        on: bool,
+    },
+    /// What helps while a window is dragged: parts of the screen at its edges,
+    /// and the distance at which windows stick to each other, or 0.
+    Moving {
+        snap: bool,
+        stick: i32,
+    },
+    /// The shortcuts that this program wants to hear about, instead of those
+    /// it named before.
+    Keys {
+        keys: Vec<Key>,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_words_stay_the_same() {
+        let ask = Ask::Maximize { id: 7, on: true };
+        let text = r#"{"do":"maximize","id":7,"on":true}"#;
+        assert_eq!(serde_json::to_string(&ask).unwrap(), text);
+        assert_eq!(serde_json::from_str::<Ask>(text).unwrap(), ask);
+        let text = r#"{"do":"dress","title":"Bar","role":"bar","area":[0,0,8,4],"reserve":4}"#;
+        assert!(matches!(
+            serde_json::from_str(text).unwrap(),
+            Ask::Dress {
+                role: Role::Bar,
+                area: Some([0, 0, 8, 4]),
+                ..
+            }
+        ));
+        assert!(serde_json::from_str::<Ask>(r#"{"do":"format"}"#).is_err());
+    }
+}

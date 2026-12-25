@@ -27,6 +27,8 @@ pub(crate) use window_picker::WindowPicker;
 mod previews;
 pub(crate) use previews::Previews;
 mod app_menu;
+#[cfg(target_os = "linux")]
+pub(crate) mod switcher;
 pub(crate) use app_menu::AppMenu;
 mod bar;
 mod draw;
@@ -90,6 +92,13 @@ impl Surfaces {
         } else {
             ""
         }
+    }
+
+    /// Goes on with a search that was begun somewhere else.
+    #[cfg(target_os = "linux")]
+    pub fn search_for(&mut self, text: String) {
+        self.reset();
+        self.query = text;
     }
 
     pub fn back_from_search(&mut self) -> bool {

@@ -9,6 +9,8 @@ mod launch;
 pub(super) use launch::file_browser_command;
 pub(super) use launch::{launch_files, open_entry};
 mod panels;
+#[cfg(target_os = "linux")]
+mod switch;
 pub(crate) type LaunchResult = Result<Option<std::process::Child>, String>;
 
 pub(crate) struct App {
@@ -32,6 +34,8 @@ pub(crate) struct App {
     pub(crate) ui: surfaces::Surfaces,
     pub(crate) window_picker: Option<surfaces::WindowPicker>,
     pub(crate) previews: Option<surfaces::Previews>,
+    #[cfg(target_os = "linux")]
+    pub(crate) switcher: Option<surfaces::switcher::Switcher>,
     pub(crate) app_menu: Option<surfaces::AppMenu>,
     pub(crate) hover: hover::Hover,
     pub(crate) started: Instant,

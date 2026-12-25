@@ -1,8 +1,14 @@
 //! ShellWiz as the whole desktop, chosen on the login screen.
 //!
-//! The session manager starts the window manager and ShellWiz, keeps both
-//! running and handles sign-out. See `packaging/linux`.
-use crate::{app_theme, bars, native, power_menu::Power};
+//! With X11, the session manager starts the window manager and ShellWiz, keeps
+//! both running and handles sign-out. With Wayland, our own window manager
+//! does. See `packaging/linux`.
+use crate::{
+    app_theme, autostart, bars, native,
+    power_menu::Power,
+    window::Op,
+    wm::{self, WindowManager, ours::messages::Ask},
+};
 use std::{
     collections::HashMap,
     os::unix::process::CommandExt,
@@ -11,6 +17,7 @@ use std::{
         Once,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, Instant},
 };
 use zbus::{
     blocking::{Connection, Proxy},
@@ -19,12 +26,17 @@ use zbus::{
 
 const MANAGER: &str = "org.gnome.SessionManager";
 const STARTUP_ID: &str = "DESKTOP_AUTOSTART_ID";
+/// Our own window manager.
+const WINDOWS: &str = "wiz-windows";
 
 static OWN: AtomicBool = AtomicBool::new(false);
 static ENDING: AtomicBool = AtomicBool::new(false);
 
 /// Turns this process into the session manager. Returns only when that fails.
 pub fn sign_in(arguments: &[String]) -> Result<(), String> {
+    if arguments.first().is_some_and(|first| first == "--wayland") {
+        return sign_in_with_own_windows();
+    }
     let mut manager = Command::new("cinnamon-session");
     manager.args(["--session", "shellwiz"]).args(arguments);
     if std::env::var_os(app_theme::VARIABLE).is_none() {
@@ -35,6 +47,26 @@ pub fn sign_in(arguments: &[String]) -> Result<(), String> {
         }
     }
     Err(format!("Starting cinnamon-session: {}", manager.exec()))
+}
+
+/// Our own window manager is the display server too. It starts this program
+/// again as the taskbar and ends when that ends.
+fn sign_in_with_own_windows() -> Result<(), String> {
+    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    // A copy that was not installed has both programs in one folder.
+    let beside = program.with_file_name(WINDOWS);
+    let windows = if beside.is_file() {
+        beside
+    } else {
+        WINDOWS.into()
+    };
+    let mut manager = Command::new(windows);
+    // Most settings of apps have their home there, on every system.
+    if std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|names| names.is_empty()) {
+        manager.env("XDG_CURRENT_DESKTOP", "Wiz:GNOME");
+    }
+    manager.arg("--").arg(program).arg("--session");
+    Err(format!("Starting the window manager: {}", manager.exec()))
 }
 
 /// Turns this process into the window manager. Returns only when that fails.
@@ -89,7 +121,12 @@ pub fn ending() -> bool {
 /// frame, when tray icons have a place to go.
 pub fn ready() {
     static READY: Once = Once::new();
-    if own() {
+    if !own() {
+        return;
+    }
+    if wm::ours::get().is_some() {
+        READY.call_once(autostart::run);
+    } else {
         READY.call_once(|| {
             std::thread::spawn(|| {
                 if let Err(error) = follow() {
@@ -139,8 +176,23 @@ pub fn sign_out() {
     });
 }
 
-/// The session manager asks before it ends anything.
+/// The session manager asks before it ends anything. In our own session, an
+/// app with unsaved work asks, and the rest closes.
 pub fn power(choice: Power) -> Result<(), String> {
+    if let Some(ours) = wm::ours::get().filter(|_| own()) {
+        match choice {
+            Power::SignOut => return ours.ask(&Ask::SignOut),
+            Power::Restart | Power::ShutDown => {
+                close_all(ours)?;
+                let (method, failed) = match choice {
+                    Power::Restart => ("Reboot", "Couldn’t restart"),
+                    _ => ("PowerOff", "Couldn’t shut down"),
+                };
+                return login(method).map_err(|error| format!("{failed}: {error}"));
+            }
+            Power::Lock | Power::Sleep => {}
+        }
+    }
     let manage = |method: &str| {
         let bus = Connection::session()?;
         let manager = Proxy::new(&bus, MANAGER, "/org/gnome/SessionManager", MANAGER)?;
@@ -190,7 +242,36 @@ fn lock() -> zbus::Result<()> {
         })
 }
 
+/// Asks every app to close and waits until they have. One that asks back stops
+/// the whole thing, so no work is lost.
+fn close_all(ours: &wm::ours::Ours) -> Result<(), String> {
+    const PATIENCE: Duration = Duration::from_secs(20);
+    for window in ours.windows() {
+        ours.apply(Op::Close, window.id)?;
+    }
+    let start = Instant::now();
+    while !ours.windows().is_empty() {
+        if start.elapsed() > PATIENCE {
+            let names: Vec<_> = ours
+                .windows()
+                .into_iter()
+                .map(|window| window.title)
+                .collect();
+            return Err(format!("Still open: {}", names.join(", ")));
+        }
+        if !ours.wait(Duration::from_secs(1)) {
+            break;
+        }
+    }
+    Ok(())
+}
+
 fn suspend() -> zbus::Result<()> {
+    login("Suspend")
+}
+
+/// Asks the part of the system that looks after the whole computer.
+fn login(method: &str) -> zbus::Result<()> {
     const LOGIN: &str = "org.freedesktop.login1";
     let bus = Connection::system()?;
     // True lets the system ask for a password when its rules need one.
@@ -200,7 +281,7 @@ fn suspend() -> zbus::Result<()> {
         "/org/freedesktop/login1",
         "org.freedesktop.login1.Manager",
     )?
-    .call("Suspend", &true)
+    .call(method, &true)
 }
 
 #[cfg(test)]

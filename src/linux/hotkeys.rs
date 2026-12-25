@@ -1,5 +1,6 @@
 //! Global shortcuts through X11 key grabs. On Wayland the window manager has
 //! the shortcuts and starts `shellwiz --toggle` and similar commands.
+use crate::wm::ours::{self, Ask, Key};
 use shellwiz::keywiz::Shortcut;
 use std::{
     sync::{
@@ -38,10 +39,21 @@ struct Shared {
     outdated: AtomicBool,
 }
 
-pub struct Hotkeys(Option<Arc<Shared>>);
+pub struct Hotkeys(Option<Arc<Shared>>, Vec<Key>);
 
 impl Hotkeys {
     pub fn new(window: isize) -> Self {
+        if ours::get().is_some() {
+            let _ = ours::PRESSED.set(|id| {
+                match id {
+                    Some(id) if !super::accept(id as usize) => return,
+                    Some(_) => {}
+                    None => super::request(shellwiz::keywiz::Action::Start),
+                }
+                crate::native::wake();
+            });
+            return Self(None, Vec::new());
+        }
         // No X11 window means that this taskbar runs on Wayland.
         let shared = (window != 0).then(connect).and_then(|result| {
             result
@@ -51,10 +63,12 @@ impl Hotkeys {
         if let Some(shared) = shared.clone() {
             std::thread::spawn(move || listen(&shared));
         }
-        Self(shared)
+        Self(shared, Vec::new())
     }
 
     pub fn clear(&mut self) {
+        self.1.clear();
+        self.tell();
         let Some(shared) = &self.0 else { return };
         for grab in shared.grabs.lock().unwrap().drain(..) {
             shared.release(grab.key, grab.modifiers);
@@ -64,7 +78,24 @@ impl Hotkeys {
     }
 
     pub fn register(&mut self, id: i32, shortcut: Shortcut) -> bool {
-        // The Wayland window manager owns the shortcuts, so none is missing.
+        if ours::get().is_some() {
+            let Some(symbol) = keysym(shortcut.key) else {
+                return false;
+            };
+            let Shortcut {
+                shift, ctrl, alt, ..
+            } = shortcut;
+            self.1.push(Key {
+                id,
+                symbol,
+                shift,
+                ctrl,
+                alt,
+                logo: false,
+            });
+            return self.tell();
+        }
+        // Another Wayland window manager owns the shortcuts, so none is missing.
         let Some(shared) = &self.0 else { return true };
         let modifiers = [
             (shortcut.shift, 1),
@@ -86,6 +117,12 @@ impl Hotkeys {
             .unwrap()
             .push(Grab { id, key, modifiers });
         true
+    }
+
+    /// Names all shortcuts to our own window manager.
+    fn tell(&self) -> bool {
+        let keys = self.1.clone();
+        ours::get().is_some_and(|ours| ours.ask(&Ask::Keys { keys }).is_ok())
     }
 
     pub fn outdated(&self) -> bool {

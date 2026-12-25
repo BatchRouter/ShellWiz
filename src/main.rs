@@ -12,6 +12,9 @@ mod app;
 #[path = "linux/app_theme.rs"]
 mod app_theme;
 mod art;
+#[cfg(target_os = "linux")]
+#[path = "linux/autostart.rs"]
+mod autostart;
 #[cfg_attr(target_os = "linux", path = "linux/bars.rs")]
 mod bars;
 mod bindings;
@@ -556,6 +559,8 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 ui: Default::default(),
                 window_picker: None,
                 previews: None,
+                #[cfg(target_os = "linux")]
+                switcher: None,
                 app_menu: None,
                 hover: Default::default(),
                 tray: Default::default(),
