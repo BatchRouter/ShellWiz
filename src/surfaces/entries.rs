@@ -386,7 +386,7 @@ fn named_button(
     (title, kind): (&str, &str),
     selected: bool,
 ) -> bool {
-    let response = control(ui, rect, ("named", title), title);
+    let response = control(ui, rect, ("named", title, kind), title);
     let painter = ui.painter();
     row_background(painter, rect, &response, selected, true);
     icon(

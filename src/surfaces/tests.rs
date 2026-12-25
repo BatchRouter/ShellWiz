@@ -743,3 +743,23 @@ fn the_launcher_opens_what_is_marked() {
     let last = Menu::row(&menu.frame(1.0, []).1, "Notes");
     assert!(last.bottom() < menu.surfaces.launcher_height - 40.0);
 }
+
+#[test]
+fn an_action_and_a_page_of_the_same_name_are_two_results() {
+    let mut menu = launcher();
+    menu.text("notifications");
+    let output = menu.frame(1.0, []).1;
+    let texts: Vec<_> = output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) => Some(text.galley.text()),
+            _ => None,
+        })
+        .collect();
+    let named = texts.iter().filter(|text| **text == "Notifications");
+    assert_eq!(named.count(), 2, "{texts:?}");
+    // The toolkit writes over the picture when two of them share an ID.
+    let clash = texts.iter().find(|text| text.contains("use of widget ID"));
+    assert_eq!(clash, None);
+}
