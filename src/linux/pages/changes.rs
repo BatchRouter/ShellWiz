@@ -30,15 +30,6 @@ pub const PAGES: [&str; 14] = [
     "sound",
     "themes",
 ];
-/// The page called `clock` in the tables.
-pub fn page_of(table: &'static str) -> &'static str {
-    match table {
-        "clock" => "date",
-        "access" => "accessibility",
-        other => other,
-    }
-}
-
 /// A larger file is not one of ours.
 pub const LARGEST: u64 = 1 << 20;
 const UNDO: &str = "settings-before-load.json";
@@ -62,7 +53,7 @@ pub enum Write {
 pub fn read() -> Vec<Table> {
     let pages: Vec<_> = PAGES
         .iter()
-        .map(|&table| (page_of(table), options::read(table)))
+        .map(|&page| (page, options::read(page)))
         .collect();
     let schemas: HashSet<String> = pages
         .iter()

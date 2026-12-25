@@ -299,9 +299,15 @@ impl Page {
     fn apply(&mut self, ui: &Ui, shown: &mut Shown<'_>, plan: Plan) {
         put(shown, plan.ours);
         pin(shown.model, &plan.pin, &plan.unpin);
-        let writes = plan.writes;
+        let (writes, undo) = (plan.writes, self.undoing);
         self.work.start(ui, move || {
-            native::store(writes).map(|()| "The settings were changed.")
+            native::store(writes).map(|()| {
+                // Kept until it worked, so that it can be tried again.
+                if undo {
+                    native::forget_kept();
+                }
+                "The settings were changed."
+            })
         });
     }
 
@@ -341,13 +347,9 @@ impl Page {
                 if let Some(plan) = self.plan.take() {
                     let before = plan.before.clone();
                     // Undoing does not keep itself, so it cannot be undone.
-                    self.keeping.start(ui, move || {
-                        if undo {
-                            native::forget_kept();
-                            Ok(())
-                        } else {
-                            native::keep(&before)
-                        }
+                    self.keeping.start(ui, move || match undo {
+                        true => Ok(()),
+                        false => native::keep(&before),
                     });
                     self.applying = Some(plan);
                 }

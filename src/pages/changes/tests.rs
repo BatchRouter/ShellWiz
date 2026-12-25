@@ -13,9 +13,9 @@ use std::collections::HashMap;
 
 /// Every row of every table, as a computer with all of them would read it, with
 /// the first value each row offers.
-fn table(page: &'static str, cards: &'static str) -> Table {
+fn table(page: &'static str) -> Table {
     use crate::pages::options::native::cards as listed;
-    let shown: Vec<_> = listed(cards)
+    let shown: Vec<_> = listed(page)
         .iter()
         .map(|card| ReadCard {
             card,
@@ -70,10 +70,7 @@ fn usual(row: &Row) -> Vec<(&'static str, String)> {
 }
 
 fn tables() -> Vec<Table> {
-    native::PAGES
-        .iter()
-        .map(|&page| table(native::page_of(page), page))
-        .collect()
+    native::PAGES.iter().map(|&page| table(page)).collect()
 }
 
 /// The place of a row that is kept under this key.

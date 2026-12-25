@@ -85,12 +85,12 @@ pub const OWN: &[Own] = &[
     own("scroll_windows", "taskbar", "Scroll on an app"),
     own("sunset_icons", "icons", "Icon style")
         .names(&[("true", "Wiz Sunset"), ("false", "System defaults")]),
-    own("show_date", "date", "Show date"),
-    own("clock_12h", "date", "Time format").names(&[("true", "12 hours"), ("false", "24 hours")]),
-    own("clock_seconds", "date", "Show seconds"),
-    own("show_weekday", "date", "Show the weekday"),
-    own("week_number", "date", "Show the week number"),
-    own("second_zone", "date", "Second clock"),
+    own("show_date", "clock", "Show date"),
+    own("clock_12h", "clock", "Time format").names(&[("true", "12 hours"), ("false", "24 hours")]),
+    own("clock_seconds", "clock", "Show seconds"),
+    own("show_weekday", "clock", "Show the weekday"),
+    own("week_number", "clock", "Show the week number"),
+    own("second_zone", "clock", "Second clock"),
     own("own_desktop", "desktop", "Show them on the desktop"),
     own("own_picture", "desktop", "Behind the icons")
         .names(&[("true", "Your picture"), ("false", "A painting")]),
