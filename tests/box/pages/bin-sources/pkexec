@@ -1,0 +1,6 @@
+#!/bin/bash
+# Runs the scripts of the page against the made-up computer. Never the real one.
+echo "pkexec ${5} ${6-}" | head -c 80 | tr '\n' ' ' >> "$CALLS"; echo >> "$CALLS"
+grep -qxF pkexec "${CALLS%/*}/refuse" 2>/dev/null && exit 126
+[[ $1 == /bin/sh && $5 == /tmp/sources-root ]] || exit 1
+exec "$@"

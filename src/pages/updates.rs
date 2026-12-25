@@ -11,6 +11,12 @@ use native::{Activity, Listing, Place, Restart, State, Target, Update};
 use std::time::Duration;
 use wiz_ui::{Button, Icon, settings::settings_card};
 
+/// For the page of the sources, where a change needs a new search.
+#[cfg(target_os = "linux")]
+pub(super) fn search() {
+    native::check();
+}
+
 pub const PAGE: super::Page = super::Page {
     id: "updates",
     title: "Updates",

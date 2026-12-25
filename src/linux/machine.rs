@@ -25,12 +25,10 @@ macro_rules! pages {
 const CINNAMON: &[Page] = pages! {
     "Apps" {
         "App store" "apps" [["mintinstall"], ["gnome-software"]]
-        "App sources" "sources" [["pkexec", "/usr/bin/mintsources"]]
     }
     "Disks" {
         "Disks" "disks" [["gnome-disks"]]
         "Disk usage" "storagesense" [["baobab"]]
-        "Restore a snapshot" "restore" [["timeshift-launcher"]]
     }
     "Accounts" {
         "Online accounts" "online" [["gnome-online-accounts-gtk"]]

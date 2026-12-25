@@ -63,7 +63,7 @@ pub fn options() -> Options {
         security_only: flag(SECURITY_ONLY),
         skipped: skipped(),
         history: parse_history(&std::fs::read_to_string(HISTORY).unwrap_or_default()),
-        sources: Path::new(SOURCES).exists(),
+        sources: Path::new(super::APT_GET).exists(),
     }
 }
 
@@ -153,13 +153,16 @@ pub fn set_skipped(entries: Vec<String>) -> Result<(), String> {
     result
 }
 
+/// Opens our own page for them in the settings window.
 pub fn open_sources() -> Result<(), String> {
-    let mut child = Command::new(SOURCES)
+    let failed = || "The page could not be opened.".to_owned();
+    let mut child = Command::new(std::env::current_exe().map_err(|_| failed())?)
+        .args(["--settings", "sources"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "The program could not be opened.".to_owned())?;
+        .map_err(|_| failed())?;
     thread::spawn(move || child.wait());
     Ok(())
 }
