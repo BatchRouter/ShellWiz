@@ -70,7 +70,8 @@ runs() {
 }
 is() { [ "$1" = "$2" ] && echo "OK: $3" || echo "NOT OK: $3: $1"; }
 unset DISPLAY WAYLAND_DISPLAY WIZ_WINDOWS
-greetd >"$T/greetd.txt" 2>&1 &
+# As systemd does it: when greetd ends, it starts again.
+while :; do greetd; sleep 1; done >"$T/greetd.txt" 2>&1 &
 runs _greetd wiz-greeter true "the sign-in screen starts"
 sleep 6
 ready sign-in
@@ -90,6 +91,17 @@ is "$(cat /var/lib/wiz-greeter/last.json)" '{"login":"ada","desktop":"wayland/sm
 sleep 5
 ready back
 sleep 3
+# greetd still waits for the password when the screen breaks.
+rm /tmp/leave
+pkill -x wiz-greeter
+sleep 6
+ready broke-once
+wait_for typed-again
+runs ada wiz-windows true "after a crash the right password still opens the desktop"
+sleep 2
+touch /tmp/leave
+runs _greetd wiz-greeter true "and the sign-in screen comes back again"
+sleep 5
 cp /bin/false /usr/bin/new && mv /usr/bin/new /usr/bin/wiz-greeter
 pkill -x wiz-greeter
 runs _greetd agreety true "a broken sign-in screen gives way to the plain one"

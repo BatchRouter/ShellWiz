@@ -3,7 +3,7 @@
 #   loginwiz.sh [folder]
 # Build it there with cargo afterwards.
 set -eu
-revision=23b66a2596568b369de4b87c725371d022b85d7f
+revision=0a1539e062d9d1ef74a6aa4daa6ee783e1e4db4d
 folder=${1:-$(dirname "$0")/../../target/loginwiz}
 [ "$(git -C "$folder" rev-parse --verify --quiet HEAD 2>/dev/null)" = "$revision" ] && [ -e "$folder/.git" ] && exit 0
 mkdir -p "$folder"

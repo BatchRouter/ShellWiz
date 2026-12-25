@@ -23,6 +23,16 @@ wait desktop
 shot 4-desktop
 wait back
 shot 5-back
+wait broke-once
+key a
+key b
+key c
+key spc
+key 1
+key 2
+key 3
+key ret
+say typed-again
 wait broken
 shot 6-plain
 key a
