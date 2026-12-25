@@ -126,11 +126,12 @@ impl App {
                 .map_or(Some(Action::Dismiss), |picker| {
                     picker.show(pane, &self.model.view())
                 }),
-            Panel::TrayApps => self.tray_apps.show(
+            Panel::TrayApps => self.tray_apps.show_beside(
                 pane,
                 self.model.shared,
                 self.capture,
                 self.model.appearance.sunset_icons,
+                &mut self.ui.shelf,
             ),
             Panel::Shortcuts => {
                 let mut view = self.model.view();
@@ -358,7 +359,9 @@ impl App {
         let popup = panels::panel_motion::whole_pixels(popup, ctx.pixels_per_point());
         let showing = self.model.panel != Panel::Closed;
         if showing && !self.capture && !self.verify {
-            let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+            // While a tray icon is in the hand, Escape gives that up.
+            let escape = !self.ui.shelf.moving()
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
                 && !(self.model.panel == Panel::Start && self.ui.back_from_search());
             let outside = ctx.input(|i| {
                 i.pointer.any_pressed()

@@ -14,8 +14,6 @@ use wiz_ui::{
     settings::settings_card,
 };
 
-const COUNTS: &str = "Counts and progress on app icons";
-
 pub const PAGE: super::Page = super::Page {
     id: "taskbar",
     title: "Taskbar",
@@ -33,7 +31,7 @@ pub const PAGE: super::Page = super::Page {
         "Battery text",
         "Middle click",
         "Scroll on an app",
-        COUNTS,
+        "Counts and progress on app icons",
     ],
     show,
 };
@@ -122,7 +120,8 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         let heading = ui.label("Scroll on an app").rect;
         crate::mark::show(ui, "", "Scroll on an app", heading);
         switch_row(ui, "Changes its windows", &mut m.appearance.scroll_windows);
-        switch_row(ui, COUNTS, &mut m.appearance.icon_counts);
+        let counts = &mut m.appearance.icon_counts;
+        switch_row(ui, "Counts and progress on app icons", counts);
     });
 }
 

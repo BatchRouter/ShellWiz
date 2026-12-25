@@ -29,6 +29,7 @@ impl Surfaces {
                 .map(|point| whole.bottom() - point.y),
             held: data.panel != Panel::Closed
                 || self.moves.drag.moving()
+                || self.shelf.moving()
                 || down
                 || crate::bar_keys::shown()
                 || bar_hide::attention()

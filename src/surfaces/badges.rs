@@ -9,6 +9,7 @@ use std::time::Duration;
 mod native;
 
 /// An app that reports all the time still changes the bar only this often.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const GAP: Duration = Duration::from_millis(100);
 /// Far more than there are apps, so that a broken sender cannot fill memory.
 const MOST: usize = 64;
@@ -144,6 +145,7 @@ impl Store {
     }
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 static LATEST: Mutex<Option<Store>> = Mutex::new(None);
 static SHOWN: Mutex<Option<Arc<Store>>> = Mutex::new(None);
 
