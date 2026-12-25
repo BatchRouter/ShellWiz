@@ -521,6 +521,7 @@ mod tests {
             read: Vec::new(),
             unsent: Vec::new(),
             told: None,
+            displays: 0,
             keys: Vec::new(),
         };
         (partner, other)

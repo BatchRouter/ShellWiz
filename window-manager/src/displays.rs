@@ -203,7 +203,8 @@ impl State {
         for monitor in &mut self.monitors {
             let name = monitor.output.name();
             if let Some(index) = find(&name) {
-                monitor.put(wanted[index].at.into());
+                let [x, y] = wanted[index].at;
+                monitor.put((x, y).into());
             }
             let mut known = self.displays.known.iter();
             let known = known.find(|known| known.name == name);
