@@ -3,7 +3,7 @@
 use super::super::*;
 use super::extra::{Do, Extra};
 use super::state::{FolderTile, Found, Shows};
-use crate::model::folders::{self, Cell, Folder, FolderEdit};
+use crate::model::folders::{self, Folder, FolderEdit};
 use std::path::PathBuf;
 
 fn tile(folder: &Folder, pins: &[Entry]) -> FolderTile {

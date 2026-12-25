@@ -265,6 +265,7 @@ impl MenuItem<'_> {
         match (self, pin) {
             (Self::Entry(entry), false) => Some(Action::Launch(entry.clone())),
             (Self::Entry(entry), true) => Some(Action::Pin(entry.clone())),
+            (Self::Folder(_), _) => None,
             (Self::Recent(recent), false) => Some(Action::Launch(recent.entry.clone())),
             (Self::Recent(recent), true) => Some(Action::Pin(recent.entry.clone())),
             (Self::Task(task), false) => Some(Action::Task(task.id)),
