@@ -15,6 +15,10 @@ use windows_sys::Win32::Networking::WinSock::{
 use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 
 pub(super) fn network() -> Network {
+    reach().into()
+}
+
+fn reach() -> Reach {
     let mut hint = NL_NETWORK_CONNECTIVITY_HINT::default();
     if unsafe { GetNetworkConnectivityHint(&mut hint) } != 0 {
         return Reach::Unknown;
