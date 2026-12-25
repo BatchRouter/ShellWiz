@@ -20,9 +20,9 @@ pub struct Measures {
 impl BarSize {
     pub const fn measures(self) -> Measures {
         let (height, button, pitch, icon, search, start_mark) = match self {
-            Self::Compact => (40.0, 34.0, 38.0, 26.0, 28.0, 21.0),
+            Self::Compact => (40.0, 34.0, 38.0, 22.0, 28.0, 21.0),
             Self::Normal => (48.0, 38.0, 42.0, 26.0, 32.0, 23.0),
-            Self::Large => (56.0, 46.0, 50.0, 36.0, 36.0, 27.0),
+            Self::Large => (56.0, 46.0, 50.0, 32.0, 36.0, 27.0),
         };
         Measures {
             height,

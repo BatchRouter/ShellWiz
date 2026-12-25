@@ -64,7 +64,7 @@ pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
         r.right_bottom(),
     );
     let (width, height) = match panel {
-        Panel::Quick => (355f32, 260f32),
+        Panel::Quick => (355f32, 580f32),
         Panel::Mixer | Panel::Network => (412., 576.),
         Panel::TrayApps => (412., 546.),
         Panel::Shortcuts => (356., 252.),
