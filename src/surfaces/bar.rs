@@ -10,6 +10,7 @@ impl Surfaces {
         tray: &mut crate::tray::Tray,
         picker: Option<&mut WindowPicker>,
     ) -> Option<Action> {
+        badges::start(ui.ctx());
         let battery_text = data.appearance.battery_text;
         let indicator_width = tray.indicator_width(ui.ctx(), battery_text);
         self.bar_with_indicators(ui, data, indicator_width, picker, |ui, rect| {
@@ -51,8 +52,18 @@ impl Surfaces {
             Sense::CLICK,
         );
         backdrop(ui, surface);
+        let around = crate::tray_apps::Around {
+            arrow: right.shortcuts,
+            surface,
+            open: data.panel == Panel::TrayApps,
+            panel_closed: data.panel == Panel::Closed,
+            active: data.active,
+            sunset: data.appearance.sunset_icons,
+        };
+        let (tray_icons, tray_asked) = self.shelf.begin(ui, around);
+        let meters = self.meters.begin(ui.ctx(), &data.appearance);
         let painter = ui.painter();
-        let row_right = right.shortcuts.left() - 8.0;
+        let row_right = right.shortcuts.left() - 8.0 - tray_icons - meters;
         let room = taskbar_layout_for(surface, row_right, data.appearance, f32::MAX);
         let (mut buttons, widths) = names::buttons(
             &apps,
@@ -144,7 +155,15 @@ impl Surfaces {
                 .inner;
             action = selected.or(action);
         }
-        action = asked.or(moved).or(action);
+        action = asked.or(moved).or(tray_asked).or(action);
+        self.shelf.show(ui, around);
+        let meters_right = right.shortcuts.left() - 4.0 - tray_icons;
+        if self
+            .meters
+            .show(ui, meters_right, right.shortcuts.center().y)
+        {
+            action = Some(Action::TaskManager);
+        }
 
         let shortcuts = control(ui, right.shortcuts, "shortcuts", "Tray apps and services")
             .on_hover_text("Tray apps and services\nRight-click for desktop shortcuts");

@@ -17,7 +17,7 @@ use wiz_ui::{
 pub const PAGE: super::Page = super::Page {
     id: "taskbar",
     title: "Taskbar",
-    words: "start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close height battery percent time left compact normal large size hide automatically cover maximized group combine names super number",
+    words: "start button launcher spotlight alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close height battery percent time left compact normal large size hide automatically cover maximized group combine names super number badge count progress unread meters cpu processor memory graphics gpu network",
     rows: &[
         "Open apps from",
         "Start button",
@@ -28,9 +28,16 @@ pub const PAGE: super::Page = super::Page {
         "Group windows",
         "Taskbar search",
         "Show pinned apps",
+        #[cfg(target_os = "linux")]
+        "Processor meter",
+        #[cfg(target_os = "linux")]
+        "Memory meter",
+        #[cfg(target_os = "linux")]
+        "Network meter",
         "Battery text",
         "Middle click",
         "Scroll on an app",
+        "Counts and progress on app icons",
     ],
     show,
 };
@@ -103,6 +110,8 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
             &mut look.show_pins
         });
     });
+    #[cfg(target_os = "linux")]
+    meters(ui, look);
     battery_text(ui, look);
     settings_card(ui, "Apps on the taskbar", None, |ui| {
         let choices = ui.horizontal_wrapped(|ui| {
@@ -119,6 +128,21 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         let heading = ui.label("Scroll on an app").rect;
         crate::mark::show(ui, "", "Scroll on an app", heading);
         switch_row(ui, "Changes its windows", &mut m.appearance.scroll_windows);
+        let counts = &mut m.appearance.icon_counts;
+        switch_row(ui, "Counts and progress on app icons", counts);
+    });
+}
+
+#[cfg(target_os = "linux")]
+fn meters(ui: &mut Ui, look: &mut Appearance) {
+    let hint = "The last 30 seconds. A click opens the task manager.";
+    settings_card(ui, "Meters on the taskbar", Some(hint), |ui| {
+        switch_row(ui, "Processor meter", &mut look.meter_processor);
+        switch_row(ui, "Memory meter", &mut look.meter_memory);
+        if crate::surfaces::meters::has_graphics() == Some(true) {
+            switch_row(ui, "Graphics meter", &mut look.meter_graphics);
+        }
+        switch_row(ui, "Network meter", &mut look.meter_network);
     });
 }
 
