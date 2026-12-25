@@ -9,6 +9,7 @@ mod alive;
 mod arrange;
 #[cfg(target_os = "linux")]
 mod capture;
+mod closing;
 #[cfg(target_os = "linux")]
 mod displays;
 #[cfg(target_os = "linux")]

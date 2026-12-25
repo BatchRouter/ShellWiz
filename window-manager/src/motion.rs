@@ -18,7 +18,15 @@ pub fn turn(on: bool) {
     ON.store(on, Ordering::Relaxed);
 }
 
+pub fn on() -> bool {
+    ON.load(Ordering::Relaxed)
+}
+
 const LENGTH: Duration = Duration::from_millis(170);
+/// Nobody waits for a window that is already closed.
+const CLOSING: Duration = Duration::from_millis(120);
+/// Across the whole screen.
+const SLIDING: Duration = Duration::from_millis(240);
 /// New windows start this much smaller.
 const SMALLER: f64 = 0.94;
 
@@ -41,6 +49,34 @@ impl Shown {
             solid: mix(from.solid.into(), to.solid.into()) as f32,
         }
     }
+
+    fn smaller(self) -> Self {
+        let whole = self.area.size.to_point();
+        let size = whole.upscale(SMALLER);
+        let by = (whole - size).downscale(2.0);
+        Self {
+            area: Rectangle::new(self.area.loc + by, size.to_size()),
+            solid: 0.0,
+        }
+    }
+
+    fn beside(self, by: i32) -> Self {
+        let mut area = self.area;
+        area.loc.x += f64::from(by);
+        Self { area, ..self }
+    }
+
+    /// Where something around the window is while the window looks like this:
+    /// `whole` is to `real` as the answer is to this.
+    pub fn with_edge(&self, real: Area, whole: Area) -> Rectangle<f64, Logical> {
+        let (real, whole) = (real.to_f64(), whole.to_f64());
+        let x = self.area.size.w / real.size.w.max(1.0);
+        let y = self.area.size.h / real.size.h.max(1.0);
+        let by = whole.loc - real.loc;
+        let loc = (self.area.loc.x + by.x * x, self.area.loc.y + by.y * y);
+        let size = (whole.size.w * x, whole.size.h * y);
+        Rectangle::new(loc.into(), size.into())
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -49,18 +85,41 @@ pub struct Motion {
     from: Shown,
     /// Where it goes. `None` is wherever the window is.
     to: Option<Shown>,
+    length: Duration,
 }
 
 impl Motion {
     pub fn open(now: Instant, place: Area) -> Self {
-        let place = place.to_f64();
-        let size = place.size.to_point().upscale(SMALLER).to_size();
-        let by = (place.size.to_point() - size.to_point()).downscale(2.0);
-        let area = Rectangle::new(place.loc + by, size);
+        let whole = Shown {
+            area: place.to_f64(),
+            solid: 1.0,
+        };
+        Self::go(now, whole.smaller())
+    }
+
+    pub fn close(now: Instant, from: Shown) -> Self {
         Self {
-            start: now,
-            from: Shown { area, solid: 0.0 },
-            to: None,
+            to: Some(from.smaller()),
+            length: CLOSING,
+            ..Self::go(now, from)
+        }
+    }
+
+    /// From a workspace that is so far to the right, or left when below 0.
+    /// `now_at` is where a window is that was still on its way out.
+    pub fn from_side(now: Instant, real: Shown, now_at: Option<Shown>, by: i32) -> Self {
+        Self {
+            length: SLIDING,
+            ..Self::go(now, now_at.unwrap_or(real.beside(by)))
+        }
+    }
+
+    /// To such a workspace, from where the window is at the moment.
+    pub fn to_side(now: Instant, real: Shown, from: Shown, by: i32) -> Self {
+        Self {
+            to: Some(real.beside(by)),
+            length: SLIDING,
+            ..Self::go(now, from)
         }
     }
 
@@ -70,6 +129,7 @@ impl Motion {
             start: now,
             from,
             to: None,
+            length: LENGTH,
         }
     }
 
@@ -91,10 +151,13 @@ impl Motion {
             solid: 0.0,
         };
         Self {
-            start: now,
-            from,
             to: Some(to),
+            ..Self::go(now, from)
         }
+    }
+
+    pub fn slides(&self) -> bool {
+        self.length == SLIDING
     }
 
     /// Whether the window is on its way out.
@@ -105,10 +168,11 @@ impl Motion {
     /// Its look now, or nothing when it has arrived. `real` is where the
     /// window is.
     pub fn at(&self, now: Instant, real: Shown) -> Option<Shown> {
-        let part = now.saturating_duration_since(self.start).as_secs_f64() / LENGTH.as_secs_f64();
+        let part = now.saturating_duration_since(self.start).as_secs_f64();
+        let part = part / self.length.as_secs_f64();
         // Fast at first and soft at the end.
         let eased = 1.0 - (1.0 - part.min(1.0)).powi(3);
-        let moves = part < 1.0 && ON.load(Ordering::Relaxed);
+        let moves = part < 1.0 && on();
         moves.then(|| Shown::between(self.from, self.to.unwrap_or(real), eased))
     }
 }
@@ -149,6 +213,63 @@ mod tests {
         assert!(motion.leaves());
         let last = motion.at(start + LENGTH * 99 / 100, real(place)).unwrap();
         assert!(last.solid < 0.01 && (last.area.loc.x - 40.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn a_closed_window_gets_smaller_and_goes() {
+        let (start, place) = (Instant::now(), real(area(100, 100, 200, 100)));
+        let motion = Motion::close(start, place);
+        assert_eq!(motion.at(start, place), Some(place));
+        let last = motion.at(start + CLOSING * 99 / 100, place).unwrap();
+        assert!(last.solid < 0.01 && last.area.size.w < 189.0 && last.area.loc.x > 105.0);
+        assert_eq!(motion.at(start + CLOSING, place), None);
+    }
+
+    #[test]
+    fn workspaces_lie_beside_each_other() {
+        let (start, place) = (Instant::now(), real(area(100, 50, 200, 100)));
+        let left = |motion: Motion, part| motion.at(start + SLIDING * part / 100, place).unwrap();
+        let (come, go) = (
+            Motion::from_side(start, place, None, 1000),
+            Motion::to_side(start, place, place, -1000),
+        );
+        assert_eq!(left(come, 0).area.loc.x, 1100.0);
+        assert!((left(come, 99).area.loc.x - 100.0).abs() < 0.1);
+        assert_eq!(left(go, 0), place);
+        assert!((left(go, 99).area.loc.x + 900.0).abs() < 0.1);
+        // Both keep the same distance all the way, and stay solid.
+        for part in [10, 50, 80] {
+            let (one, two) = (left(come, part), left(go, part));
+            assert!((one.area.loc.x - two.area.loc.x - 1000.0).abs() < 0.001);
+            assert_eq!((one.solid, one.area.loc.y), (1.0, 50.0));
+        }
+        assert!(come.slides() && !come.leaves() && go.leaves());
+    }
+
+    #[test]
+    fn a_quick_way_back_begins_where_the_window_is() {
+        let (start, place) = (Instant::now(), real(area(100, 50, 200, 100)));
+        let half = start + SLIDING / 4;
+        let on_the_way = Motion::to_side(start, place, place, -1000).at(half, place);
+        assert!(on_the_way.unwrap().area.loc.x < 0.0);
+        let back = Motion::from_side(half, place, on_the_way, -1000);
+        assert_eq!(back.at(half, place), on_the_way);
+        // And away again goes to the same place as before.
+        let turn = half + SLIDING / 4;
+        let again = Motion::to_side(turn, place, back.at(turn, place).unwrap(), -1000);
+        assert_eq!(again.at(turn, place), back.at(turn, place));
+        let last = again.at(turn + SLIDING * 99 / 100, place).unwrap();
+        assert!((last.area.loc.x + 900.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn a_shadow_goes_along_with_its_window() {
+        let half = Shown {
+            area: area(100, 100, 50, 50).to_f64(),
+            solid: 1.0,
+        };
+        let whole = half.with_edge(area(0, 0, 100, 100), area(-20, -10, 140, 130));
+        assert_eq!(whole, area(90, 95, 70, 65).to_f64());
     }
 
     #[test]

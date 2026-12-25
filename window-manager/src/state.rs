@@ -27,6 +27,7 @@ use smithay::{
 
 use crate::{
     capture,
+    closing::Closing,
     displays::Displays,
     frame::Command,
     handlers::Focus,
@@ -85,6 +86,8 @@ pub struct State {
 
     /// From the lowest to the one on top.
     pub windows: Vec<Managed>,
+    /// Windows that are on their way out because their app has closed them.
+    pub closing: Vec<Closing>,
     /// Menus and tooltips of old X11 apps, which place themselves.
     pub loose: Vec<X11Surface>,
     pub xwm: Option<X11Wm>,
@@ -164,6 +167,7 @@ impl State {
             monitors: Vec::new(),
             popups: PopupManager::default(),
             windows: Vec::new(),
+            closing: Vec::new(),
             loose: Vec::new(),
             xwm: None,
             next_id: 0,
@@ -420,10 +424,31 @@ impl State {
     }
 
     pub fn show_workspace(&mut self, number: usize) {
+        let old = self.workspace;
         self.workspace = number.min(self.workspaces - 1);
-        for managed in &mut self.windows {
+        let now = Instant::now();
+        for index in 0..self.windows.len() {
+            let wide = self.whole(self.monitor_of(self.windows[index].area)).size.w;
+            let managed = &mut self.windows[index];
             managed.workspace = managed.workspace.map(|own| own.min(self.workspaces - 1));
-            managed.away = managed.workspace.is_some_and(|own| own != self.workspace);
+            let was = std::mem::replace(
+                &mut managed.away,
+                managed.workspace.is_some_and(|own| own != self.workspace),
+            );
+            let seen = managed.placed && !managed.minimized;
+            let Some(own) = managed.workspace.filter(|_| seen && managed.away != was) else {
+                continue;
+            };
+            // The workspaces lie beside each other, the first one on the left.
+            let other = if was { old } else { self.workspace };
+            let side = if own < other { -wide } else { wide };
+            let (real, (shown, moves)) = (managed.real(), managed.shown(now));
+            let at = (moves && managed.slides(now)).then_some(shown);
+            managed.motion = Some(if was {
+                Motion::from_side(now, real, at, side)
+            } else {
+                Motion::to_side(now, real, shown, side)
+            });
         }
         let gone = |managed: &Managed| self.is_active(&managed.window) && !managed.visible();
         if self.windows.iter().any(gone) || !matches!(self.focus, Some(Focus::Window(_))) {
@@ -519,6 +544,10 @@ impl State {
             .filter(|index| {
                 let managed = &self.windows[*index];
                 let moving = managed.shown(now).0.area.to_i32_up::<i32>();
+                // On its way to another workspace it must not cross a second screen.
+                if managed.slides(now) && self.monitor_of(managed.area) != Some(monitor) {
+                    return false;
+                }
                 managed.drawable(now) && (managed.outer().overlaps(here) || moving.overlaps(here))
             })
             .collect();

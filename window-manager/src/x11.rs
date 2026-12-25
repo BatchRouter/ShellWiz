@@ -98,11 +98,7 @@ impl XwmHandler for State {
     fn unmapped_window(&mut self, _: XwmId, window: X11Surface) {
         self.loose.retain(|loose| *loose != window);
         if let Some(index) = self.find_x11(&window) {
-            let mut managed = self.windows.remove(index);
-            managed.unlist();
-            if self.is_active(&managed.window) {
-                self.focus_next();
-            }
+            self.remove(index);
         }
         if !window.is_override_redirect() {
             let _ = window.set_mapped(false);

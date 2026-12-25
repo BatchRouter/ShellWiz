@@ -145,7 +145,7 @@ impl Hardware {
     pub fn draw(
         &mut self,
         surface: &mut Surface,
-        elements: &[Elements<GlesRenderer>],
+        elements: &[Elements],
         background: [f32; 4],
     ) -> Result<bool, Box<dyn Error>> {
         surface.off = false;
@@ -270,7 +270,7 @@ impl State {
         // The display gets its size first, because the surface asks for it.
         let mut monitor = Monitor::new(&self.display, name, size, Target::Window(None));
         monitor.set(Mode::from(mode), one);
-        let nothing: DrmOutputRenderElements<GlesRenderer, Elements<GlesRenderer>> =
+        let nothing: DrmOutputRenderElements<GlesRenderer, Elements> =
             DrmOutputRenderElements::new();
         let picture = hardware.card.initialize_output(
             crtc,
@@ -299,7 +299,7 @@ impl State {
         {
             let connector = hardware.connector(&one.name)?;
             let mode = mode_of(connector, one).ok_or("it has no such size")?;
-            let nothing: DrmOutputRenderElements<GlesRenderer, Elements<GlesRenderer>> =
+            let nothing: DrmOutputRenderElements<GlesRenderer, Elements> =
                 DrmOutputRenderElements::new();
             let renderer = &mut hardware.renderer;
             surface.picture.use_mode(mode, renderer, &nothing)?;

@@ -140,12 +140,17 @@ impl Managed {
         self.framed && self.role == Role::App && self.mode != Mode::Fullscreen
     }
 
-    /// Its look on the screen right now, and whether it is still moving.
-    pub fn shown(&self, now: Instant) -> (Shown, bool) {
-        let real = Shown {
+    /// Its look when nothing moves.
+    pub fn real(&self) -> Shown {
+        Shown {
             area: self.outer().to_f64(),
             solid: self.solid,
-        };
+        }
+    }
+
+    /// Its look on the screen right now, and whether it is still moving.
+    pub fn shown(&self, now: Instant) -> (Shown, bool) {
+        let real = self.real();
         let moving = self.motion.and_then(|motion| motion.at(now, real));
         (moving.unwrap_or(real), moving.is_some())
     }
@@ -153,7 +158,12 @@ impl Managed {
     /// Whether it is drawn: also on its way out.
     pub fn drawable(&self, now: Instant) -> bool {
         let leaving = || self.motion.is_some_and(|motion| motion.leaves()) && self.shown(now).1;
-        self.visible() || self.placed && !self.away && self.window.alive() && leaving()
+        self.visible() || self.placed && self.window.alive() && leaving()
+    }
+
+    /// Whether it is on its way to or from another workspace.
+    pub fn slides(&self, now: Instant) -> bool {
+        self.motion.is_some_and(|motion| motion.slides()) && self.shown(now).1
     }
 
     /// Whether this place on the desktop belongs to the window.
