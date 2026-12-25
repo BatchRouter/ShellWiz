@@ -201,6 +201,8 @@ impl Shared {
                 ours.push((key, place));
             }
         }
+        let places = ours.iter().fold(0, |all, &(_, place)| all | 1 << place);
+        crate::bar_keys::take_over(places);
         let _ = self.connection.flush();
     }
 

@@ -56,7 +56,7 @@ impl Surfaces {
             measures.pitch,
         );
         if crate::bar_keys::shown() {
-            names::number(&mut buttons);
+            names::number(&mut buttons, crate::bar_keys::ours());
         }
         let taken: f32 = widths.iter().sum();
         let layout = taskbar_layout_for(surface, row_right, data.appearance, taken);

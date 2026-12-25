@@ -26,4 +26,7 @@ for spec in (a for a in sys.argv[1:] if ':' in a):
         if 'urgent' in options:
             X.XSetWMHints(d, w, C.byref(WmHints(flags=1 << 8)))
         X.XFlush(d); made += 1; time.sleep(.15)
+        # The window manager places new windows itself, so move them after.
+        if any(a.startswith('at=') for a in options):
+            time.sleep(.3); X.XMoveWindow(d, w, x, y); X.XFlush(d)
 time.sleep(120)

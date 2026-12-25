@@ -153,7 +153,10 @@ impl Pen<'_> {
             SearchStyle::Icon => 10.0,
             SearchStyle::Hidden => 0.0,
         };
-        let pins = if look.show_pins { 2 } else { 0 };
+        // The picture of the names needs its room for them.
+        let names = self.part == Part::Names;
+        let search = if names { 0.0 } else { search };
+        let pins = if look.show_pins && !names { 2 } else { 0 };
         let open = open_apps(look);
         let width = start + search + pins as f32 * (icon + 3.0) + open.0 as f32 * (open.1 + 3.0);
         let mut x = if look.left {
@@ -179,6 +182,7 @@ impl Pen<'_> {
         }
         let ink = self.ink(Part::Search);
         match look.search {
+            _ if names => {}
             SearchStyle::Box => {
                 self.fill((x, middle - 3.5, 23.0, 6.0), 3.0, self.colors.surface);
                 let rect = self.rect(x, middle - 3.5, 23.0, 6.0);

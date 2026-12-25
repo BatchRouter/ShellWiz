@@ -62,15 +62,17 @@ pub(super) fn app_widths(buttons: &[BarApp<'_>], widths: &[f32]) -> Vec<f32> {
     found
 }
 
-/// The first button of each of the first ten apps gets its number.
-pub(super) fn number(buttons: &mut [BarApp<'_>]) {
+/// The first button of each of the first ten apps gets its number, unless the
+/// desktop has that key. `ours` has a bit for each place that is ours.
+pub(super) fn number(buttons: &mut [BarApp<'_>], ours: u16) {
     let mut last = String::new();
     let mut place = 0;
     for button in buttons {
         if button.key != last {
             last.clone_from(&button.key);
             place += 1;
-            button.number = (place <= 10).then_some((place % 10) as u8);
+            let ours = place <= 10 && ours & (1 << (place - 1)) != 0;
+            button.number = ours.then_some((place % 10) as u8);
         }
     }
 }
@@ -193,10 +195,14 @@ mod tests {
         let data = data(&pins, &tasks);
         let apps = bar_apps(&data);
         let (mut all, widths) = buttons(&apps, Grouping::Never, 900.0, 42.0);
-        number(&mut all);
+        number(&mut all, 0x3ff);
         let numbers: Vec<_> = all.iter().map(|button| button.number).collect();
         assert_eq!(numbers, [Some(1), None, Some(2), Some(3)]);
         assert_eq!(app_widths(&all, &widths), [320.0, 42.0, 160.0]);
+        // The desktop has Super and 2.
+        number(&mut all, 0x3ff & !2);
+        let numbers: Vec<_> = all.iter().map(|button| button.number).collect();
+        assert_eq!(numbers, [Some(1), None, None, Some(3)]);
         let shown = |place: usize, active| match chosen(&apps[place], active) {
             Some(Action::WindowOp(Op::Activate, id, _)) => Some(id),
             _ => None,

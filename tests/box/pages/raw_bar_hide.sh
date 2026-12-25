@@ -1,5 +1,5 @@
 # A hidden taskbar: gone, back at the edge, gone again, a window that covers it,
-# never again, and without animations.
+# and without animations. Choosing "never" again is in bar_settings.
 window_manager
 picture() { "$XT" shot "$T/bar_hide-$1.png"; }
 area() { echo "$1 work area: $(xprop -root _NET_WORKAREA | cut -d= -f2 | cut -d, -f1-4)"; }
@@ -19,10 +19,6 @@ start
 # A panel holds it: Super opens Start.
 "$XT" key Super_L sleep 1; picture 7-start
 "$XT" key Escape sleep 1.5; picture 8-closed
-# Turned off in the settings, the room is taken again.
-"$BIN" --settings taskbar; "$XT" sleep 1.5 still
-picture 9-settings
-"$XT" click ${NEVER:-0 0} sleep 1 still; picture 10-never; area never
 stop
 option Covered
 start
