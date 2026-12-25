@@ -97,7 +97,7 @@ impl App {
     }
 
     /// Draws the open panel.
-    fn pane(&mut self, pane: &mut Ui) -> Option<Action> {
+    pub(super) fn pane(&mut self, pane: &mut Ui) -> Option<Action> {
         match self.model.panel {
             Panel::Closed => None,
             Panel::Start => {
@@ -342,6 +342,7 @@ impl App {
             }
         }
         let (bar, popup) = self.panel_layout(r);
+        let popup = panels::panel_motion::whole_pixels(popup, ctx.pixels_per_point());
         let showing = self.model.panel != Panel::Closed;
         if showing && !self.capture && !self.verify {
             let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -390,6 +391,8 @@ impl App {
             };
             action = self.desktop_area(ui, area);
         }
+        // Where the panel takes clicks, and where else it can be seen.
+        let mut moving = (popup, None);
         if !self.mode.background() {
             let mut strip = region(ui, bar, "taskbar");
             self.tray
@@ -403,19 +406,9 @@ impl App {
                     self.window_picker.as_mut(),
                 )
                 .or(action);
-            let entered = wiz_ui::motion::enter(&ctx, "panel", self.model.panel as u8);
-            if self.model.panel != Panel::Closed {
-                if !self.mode.floating() {
-                    ui.painter().rect_filled(
-                        popup.expand(3.),
-                        15,
-                        egui::Color32::from_black_alpha(30),
-                    );
-                }
-                let mut pane = region(ui, popup, "popup");
-                let chosen = motion::panel(&mut pane, popup, entered, |pane| self.pane(pane));
-                action = chosen.or(action);
-            }
+            let drawn = self.draw_panel(ui, bar, popup);
+            action = drawn.action.or(action);
+            moving = (drawn.shaped, drawn.also);
         }
         #[cfg(target_os = "linux")]
         let banner = (!self.mode.background())
@@ -426,7 +419,8 @@ impl App {
             #[cfg(target_os = "linux")]
             let extra = extra.into_iter().chain(banner);
             self.host
-                .shape(self.model.panel, popup, ctx.pixels_per_point(), extra);
+                .shape(self.model.panel, moving.0, ctx.pixels_per_point(), extra);
+            self.show_around_panel(&ctx, moving.1);
             self.replacement.sync(
                 &self.host,
                 self.model.appearance.replace_taskbar,
