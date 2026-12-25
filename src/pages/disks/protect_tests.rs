@@ -1,5 +1,5 @@
 use super::*;
-use crate::pages::disks::types::{Drive, What};
+use crate::pages::disks::types::{Drive, Portable, What};
 
 fn block(name: &str, drive: &str, content: Content) -> Block {
     Block {
@@ -59,18 +59,45 @@ fn computer(others: Vec<Block>) -> Disks {
 
 #[test]
 fn folders_of_the_system_are_known() {
-    for folder in [
+    let system = [
         "/",
+        "/bin",
         "/boot",
         "/boot/efi",
+        "/dev",
+        "/efi",
+        "/etc",
         "/home",
+        "/lib",
+        "/lib64",
+        "/nix",
+        "/opt",
+        "/proc",
+        "/root",
+        "/sbin",
+        "/snap",
+        "/srv",
+        "/sys",
+        "/sysroot",
+        "/tmp",
         "/usr",
         "/var",
         "/var/log",
-    ] {
+    ];
+    for folder in system {
         assert!(system_folder(folder), "{folder}");
     }
-    for folder in ["/media/anna/stick", "/mnt/data", "/variable", "/homework"] {
+    let free = [
+        "/media/anna/stick",
+        "/mnt/data",
+        "/run/media/anna/x",
+        "/data",
+        "/variable",
+        "/homework",
+        "/optical",
+        "/etcetera",
+    ];
+    for folder in free {
         assert!(!system_folder(folder), "{folder}");
     }
 }
@@ -297,4 +324,45 @@ fn each_action_is_checked_for_what_it_can_take_away() {
     let mut lost = disks.clone();
     lost.lost = true;
     assert!(guard(&What::Eject, &stick, &lost, "sdb").is_err());
+}
+
+/// Erasing one drive would destroy the other, and the question names only one.
+fn assert_spread(disks: &Disks, part: &str, drive: &str) {
+    assert_eq!(protection(disks, drive), Some(Why::Spread), "{drive}");
+    let seen = identity(disks, drive).unwrap();
+    let allowed = |what| guard(&what, &seen, disks, drive).is_ok();
+    assert!(!allowed(What::Rename(part.into(), "x".into())));
+    assert!(!allowed(What::Format(None, Portable::Linux)));
+    assert!(allowed(What::Disconnect(part.into())));
+    assert!(allowed(What::Eject));
+}
+
+#[test]
+fn a_file_system_over_two_drives_keeps_both_from_being_erased() {
+    let pooled = |mut block: Block| {
+        block.fs = "btrfs".into();
+        block.uuid = "pool".into();
+        block
+    };
+    let disks = computer(vec![
+        whole("sdb"),
+        at(pooled(part("sdb1", "sdb", Content::Files)), "/mnt/pool"),
+        whole("sdc"),
+        pooled(part("sdc1", "sdc", Content::Files)),
+    ]);
+    assert_spread(&disks, "sdb1", "sdb");
+    assert_spread(&disks, "sdc1", "sdc");
+}
+
+#[test]
+fn a_volume_or_mirror_over_two_drives_keeps_both_from_being_erased() {
+    let disks = computer(vec![
+        whole("sdb"),
+        part("sdb1", "sdb", Content::Member),
+        whole("sdc"),
+        part("sdc1", "sdc", Content::Member),
+        at(layer("md0", &["sdb1", "sdc1"], Content::Files), "/mnt/pool"),
+    ]);
+    assert_spread(&disks, "sdb1", "sdb");
+    assert_spread(&disks, "sdc1", "sdc");
 }

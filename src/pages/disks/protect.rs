@@ -3,11 +3,27 @@
 use super::types::{Block, Content, Disks, What};
 use std::collections::HashSet;
 
-/// Folders without which the computer does not run. The last three are where a
+/// Folders without which the computer does not run. The last ones are where a
 /// system that was started from a stick keeps that stick.
-const SYSTEM: [&str; 7] = [
+const SYSTEM: [&str; 23] = [
+    "/bin",
     "/boot",
+    "/dev",
+    "/efi",
+    "/etc",
     "/home",
+    "/lib",
+    "/lib64",
+    "/nix",
+    "/opt",
+    "/proc",
+    "/root",
+    "/sbin",
+    "/snap",
+    "/srv",
+    "/sys",
+    "/sysroot",
+    "/tmp",
     "/usr",
     "/var",
     "/cdrom",
@@ -30,6 +46,8 @@ pub enum Why {
     System,
     /// What it holds cannot be told.
     Unsure,
+    /// Erasing it would also destroy what is on another drive.
+    Spread,
 }
 
 /// `None` only when it is certain that the drive holds nothing of the system.
@@ -51,10 +69,26 @@ pub fn protection(disks: &Disks, drive: &str) -> Option<Why> {
             Content::Locked | Content::Open | Content::Member
         ) && disks.above(&block.name).next().is_none()
     };
-    parts
-        .iter()
-        .any(|(block, _)| closed(block))
-        .then_some(Why::Unsure)
+    if parts.iter().any(|(block, _)| closed(block)) {
+        return Some(Why::Unsure);
+    }
+    spread(disks, &parts).then_some(Why::Spread)
+}
+
+/// Whether something on these parts also lives on another drive.
+fn spread(disks: &Disks, parts: &[(&Block, usize)]) -> bool {
+    let here = |name: &str| parts.iter().any(|(block, _)| block.name == name);
+    parts.iter().any(|(block, _)| {
+        // A volume or mirror with a piece somewhere else.
+        let reaches_out = block.layered && block.on.iter().any(|below| !here(below));
+        // One file system with more than one device has one identity.
+        let shared = ["btrfs", "bcachefs"].contains(&&*block.fs)
+            && !block.uuid.is_empty()
+            && disks.blocks.iter().any(|other| {
+                other.fs == block.fs && other.uuid == block.uuid && !here(&other.name)
+            });
+        reaches_out || shared
+    })
 }
 
 /// The names of all blocks that the system needs, down to the drives. `None`
@@ -140,21 +174,28 @@ pub const CHANGED: &str = "The drives have changed, so nothing was done. Look ag
 
 /// Run right before any action, on fresh data.
 pub fn guard(what: &What, seen: &Identity, now: &Disks, drive: &str) -> Result<(), &'static str> {
-    match what {
+    if identity(now, drive).as_ref() != Some(seen) {
+        return Err(CHANGED);
+    }
+    let allowed = match what {
         // These take nothing away.
-        What::Connect(_) | What::Unlock(..) | What::CheckHealth => {
-            let same = identity(now, drive).as_ref() == Some(seen);
-            same.then_some(()).ok_or(CHANGED)
+        What::Connect(_) | What::Unlock(..) | What::CheckHealth => true,
+        // What is spread may still be disconnected.
+        What::Disconnect(_) | What::Lock(_) | What::AtStart(..) => {
+            protection(now, drive) == Some(Why::Spread)
         }
         // A locked part is no reason to keep a stick in the computer.
-        What::Eject => match check(seen, now, drive) {
-            Err(_) if identity(now, drive).as_ref() == Some(seen) => match protection(now, drive) {
-                Some(Why::Unsure) if system_blocks(now).is_some() => Ok(()),
-                _ => check(seen, now, drive),
-            },
-            result => result,
+        What::Eject => match protection(now, drive) {
+            Some(Why::Spread) => true,
+            Some(Why::Unsure) => system_blocks(now).is_some(),
+            _ => false,
         },
-        _ => check(seen, now, drive),
+        What::Rename(..) | What::Format(..) => false,
+    };
+    if allowed {
+        Ok(())
+    } else {
+        check(seen, now, drive)
     }
 }
 
@@ -167,6 +208,7 @@ pub fn check(seen: &Identity, now: &Disks, drive: &str) -> Result<(), &'static s
         None => Ok(()),
         Some(Why::System) => Err("This drive holds the system, so nothing was done."),
         Some(Why::Unsure) => Err("What is on this drive cannot be told, so nothing was done."),
+        Some(Why::Spread) => Err("Its files are spread over several drives, so nothing was done."),
     }
 }
 

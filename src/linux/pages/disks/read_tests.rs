@@ -98,6 +98,16 @@ fn the_kernels_lists_and_layers_are_put_together() {
 }
 
 #[test]
+fn a_part_keeps_its_number() {
+    let mut values = block("sda2", 0x802, "filesystem", "ext4");
+    values.push(("Drive", link("/d/stick")));
+    let part = vec![("Number", owned(2_u32)), ("Table", link("/b/sda"))];
+    let (path, interfaces) = object("/b/sda2", vec![(BLOCK, values), (PARTITION, part)]);
+    let one = found(path.as_str(), &interfaces).unwrap();
+    assert_eq!(one.block.part, Some(2));
+}
+
+#[test]
 fn swap_that_cannot_be_placed_makes_every_drive_unsure() {
     let mut blocks = Vec::new();
     assert!(mounted(&mut blocks, &[], &["/dev/sdz9".into()]));

@@ -33,6 +33,9 @@ pub fn protected_line(why: Why) -> &'static str {
         Why::System => {
             "This drive holds the system. It cannot be erased, disconnected or renamed here."
         }
+        Why::Spread => {
+            "Its files are spread over several drives, so it cannot be erased or renamed here."
+        }
         Why::Unsure => {
             "What is on this drive cannot be told, so it cannot be erased, disconnected or renamed here."
         }
@@ -128,16 +131,18 @@ pub struct Can {
 
 pub fn can(block: &Block, kind: Kind, protected: Option<Why>) -> Can {
     let free = protected.is_none();
+    let may_disconnect = matches!(protected, None | Some(Why::Spread));
     let mounted = !block.mounts.is_empty();
     let files = block.can_mount && block.content == Content::Files;
     Can {
         open: mounted,
         connect: files && !mounted,
-        disconnect: files && mounted && free,
-        rename: files && free,
+        disconnect: files && mounted && may_disconnect,
+        // Discs and packed images cannot be written to.
+        rename: files && free && !["iso9660", "squashfs"].contains(&&*block.fs),
         unlock: block.content == Content::Locked,
-        lock: block.content == Content::Open && free,
-        at_start: files && free && kind != Kind::Image && !block.uuid.is_empty(),
+        lock: block.content == Content::Open && may_disconnect,
+        at_start: files && may_disconnect && kind != Kind::Image && !block.uuid.is_empty(),
         // Whole drives have their own button, and dividing is not done here.
         erase: free
             && kind != Kind::Image

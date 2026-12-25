@@ -244,7 +244,7 @@ fn found(object: &str, interfaces: &Interfaces) -> Option<Found> {
             fs: text(values, "IdType"),
             label: text(values, "IdLabel"),
             uuid: text(values, "IdUUID"),
-            part: part.map(|values| number(values, "Number") as u32),
+            part: part.and_then(|values| value::<u32>(values, "Number")),
             swapping: interfaces
                 .get(SWAP)
                 .is_some_and(|values| yes(values, "Active")),

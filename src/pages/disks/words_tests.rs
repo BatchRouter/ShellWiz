@@ -66,6 +66,13 @@ fn a_protected_drive_offers_nothing_that_takes_it_away() {
     let free = can(&block, Kind::Usb, None);
     assert!(free.disconnect && free.rename && free.at_start && !free.connect);
     assert!(!can(&block, Kind::Image, None).at_start);
+    let disc = Block {
+        fs: "iso9660".into(),
+        ..block.clone()
+    };
+    assert!(!can(&disc, Kind::Image, None).rename);
+    let spread = can(&block, Kind::Usb, Some(Why::Spread));
+    assert!(spread.disconnect && !spread.rename && !spread.erase);
     let drive = Drive {
         kind: Kind::Usb,
         power_off: true,

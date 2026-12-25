@@ -28,7 +28,7 @@ class Manager(dbus.service.Object):
         log('Unplug'); gone(b('sdb1')); gone(b('sdb')); gone(d('Stick'))
     @dbus.service.method('org.mock.Control')
     def Swap(s):
-        log('Swap'); objects[d('Spare')].put(DRIVE,'Serial','another')
+        log('Swap'); objects[d('Stick')].put(DRIVE,'Serial','another')
 
 def gone(p):
     o=objects.pop(p); manager.InterfacesRemoved(path(p),list(o.props)); o.remove_from_connection()
