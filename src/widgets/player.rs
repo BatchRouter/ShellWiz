@@ -80,10 +80,10 @@ impl Player {
         }
         let id = player.id.clone();
         let (send, done) = mpsc::channel();
-        let ctx = ctx.clone();
+        let back = ctx.clone();
         std::thread::spawn(move || {
             let _ = send.send(players::press(&id, command).is_ok());
-            ctx.request_repaint();
+            back.request_repaint();
         });
         self.pressed = Some(done);
         self.failed = false;

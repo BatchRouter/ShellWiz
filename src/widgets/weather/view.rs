@@ -8,7 +8,7 @@ use super::{
 };
 use crate::widgets::{chip, colors, layout::Size, short, words};
 use eframe::egui::{self, Align2, Key, Painter, Rect, Sense, Ui, UiBuilder, pos2, vec2};
-use wiz_ui::{Button, Icon, Role, fonts};
+use wiz_ui::{Button, Role, fonts};
 
 const NAMED: &str = "Weather from MET Norway";
 

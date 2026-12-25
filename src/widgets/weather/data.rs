@@ -164,6 +164,7 @@ pub struct Day {
 pub fn coming_days(hours: &[Hour], offset: i64, now: i64, most: usize) -> Vec<Day> {
     let today = (now + offset).div_euclid(86_400);
     let mut found: Vec<(Day, i64)> = Vec::new();
+    let mut count = 0;
     for hour in hours {
         let local = hour.time + offset;
         let day = local.div_euclid(86_400);
@@ -180,8 +181,9 @@ pub fn coming_days(hours: &[Hour], offset: i64, now: i64, most: usize) -> Vec<Da
                     last.symbol.clone_from(&hour.symbol);
                 }
             }
-            _ if found.len() == most => break,
+            _ if count == most => break,
             _ => {
+                count += 1;
                 let new = Day {
                     day,
                     low: hour.temperature,

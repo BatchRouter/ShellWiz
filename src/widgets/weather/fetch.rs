@@ -147,14 +147,14 @@ fn answer(head: &str, body: &[u8], whole: bool) -> Result<Answer, Failure> {
 
 /// Waits for the service, so call this on a thread of its own.
 pub fn ask(lat: &str, lon: &str, since: Option<&str>) -> Result<Answer, Failure> {
-    let missing = |error: io::Error| error.kind() == io::ErrorKind::NotFound;
+    let missing = |error: &io::Error| error.kind() == io::ErrorKind::NotFound;
     match run(curl(lat, lon, since)) {
         Ok(ran) => {
             let (printed, _, well) = ran.ok_or(Failure::NoAnswer)?;
             let (head, body) = split(&printed).ok_or(Failure::NoAnswer)?;
             return answer(head, body, well);
         }
-        Err(error) if missing(error) => {}
+        Err(error) if missing(&error) => {}
         Err(_) => return Err(Failure::NoAnswer),
     }
     let ran = run(wget(lat, lon, since)).map_err(|error| {
