@@ -47,6 +47,13 @@ impl App {
                 self.panel(Panel::Closed);
                 self.work(ctx, move || session::power(power).map(|()| None));
             }
+            #[cfg(not(windows))]
+            Action::PowerMenu => {
+                crate::power_menu::open(ctx);
+                self.panel(Panel::Start);
+            }
+            #[cfg(target_os = "linux")]
+            Action::Deed(deed) => crate::deeds::ask(deed),
             Action::Quick => self.toggle_panel(Panel::Quick),
             Action::Network => self.toggle_panel(Panel::Network),
             Action::Mixer => self.toggle_panel(Panel::Mixer),

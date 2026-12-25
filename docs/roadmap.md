@@ -26,7 +26,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | F-04 | Done. The gallery in `wiz-ui` shows every movement |
 | F-05 | Done. `tests/box/run.sh` |
 | F-06 | Done. `tests/box/compare.sh` |
-| F-07 | Partly. Shortcuts, the command line and search use the list in `src/commands.rs`. Gestures and screen corners do not exist yet |
+| F-07 | Partly. Shortcuts, the command line and search use the list in `src/commands.rs`, now also with volume, brightness, music and workspaces. Screen corners do not exist yet |
 | H-01 | Done. Checked on Linux. Nobody has looked at it on a real Windows or macOS screen |
 | H-02 | Done. Every Wiz app has the same bar |
 | H-03 | Done |
@@ -39,6 +39,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-07 | Done |
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
 | M-12 | Done |
+| M-14 | Done in our own window manager, for volume, brightness, the microphone, Caps Lock, Num Lock and the layout. Other desktops show their own bar |
 | M-15 | Done in our own window manager, also for apps that end without a word and for old X11 apps. The case `window_motion` films it |
 | M-16 | Done in our own window manager. Workspaces slide and follow three or four fingers, and a short swipe goes back. Tested with a made-up touchpad on a small virtual computer |
 | T-01 | Done on Linux. Windows keeps its own way of hiding the taskbar |

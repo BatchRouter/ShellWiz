@@ -1,6 +1,6 @@
 //! Keyboards, mice and touchpads, and how the person wants them.
 
-use std::thread;
+use std::{sync::PoisonError, thread};
 
 use smithay::{
     input::keyboard::{LedState, ModifiersState, XkbConfig, keysyms, xkb},
@@ -15,7 +15,7 @@ use smithay::{
 use zbus::blocking::{Connection, Proxy};
 
 use crate::{
-    messages::{Pad, PadClick, PadOn, Pointing, Scroll, Typing},
+    messages::{Keyboard, Pad, PadClick, PadOn, Pointing, Scroll, Typing},
     state::State,
 };
 
@@ -37,21 +37,26 @@ pub struct Devices {
 }
 
 /// A symbol, and whether Shift, Ctrl, Alt and Super are held.
-type Switch = (u32, [bool; 4]);
+pub type Switch = (u32, [bool; 4]);
 
 impl Devices {
     /// Whether this key goes to another keyboard layout, and if so whether to
     /// the one before. With a single layout nothing happens, but no app gets
     /// the key either.
     pub fn switches(&self, symbol: u32, held: &ModifiersState) -> Option<bool> {
-        let pressed = (symbol, [held.shift, held.ctrl, held.alt, held.logo]);
+        let pressed = (symbol, held_with(held));
         let mut found = self.switches.iter();
         Some(found.find(|(switch, _)| *switch == pressed)?.1)
     }
 }
 
+/// Shift, Ctrl, Alt and Super, in the order of a `Switch`.
+pub fn held_with(held: &ModifiersState) -> [bool; 4] {
+    [held.shift, held.ctrl, held.alt, held.logo]
+}
+
 /// Reads `<Shift><Super>space`.
-fn read_switch(text: &str) -> Option<Switch> {
+pub fn read_switch(text: &str) -> Option<Switch> {
     let (mut held, mut rest) = ([false; 4], text);
     while let Some((name, after)) = rest.strip_prefix('<').and_then(|rest| rest.split_once('>')) {
         let place = match name.to_ascii_lowercase().as_str() {
@@ -64,7 +69,9 @@ fn read_switch(text: &str) -> Option<Switch> {
         held[place] = true;
         rest = after;
     }
-    let symbol = xkb::keysym_from_name(rest, xkb::KEYSYM_NO_FLAGS).raw();
+    // The settings have this name for the key above Tab.
+    let name = if rest == "Above_Tab" { "grave" } else { rest };
+    let symbol = xkb::keysym_from_name(name, xkb::KEYSYM_NO_FLAGS).raw();
     (symbol != keysyms::KEY_NoSymbol).then_some((symbol, held))
 }
 
@@ -168,6 +175,23 @@ impl State {
         for device in &mut self.devices.known {
             device.led_update(lights.into());
         }
+        self.tell_keyboard();
+    }
+
+    pub fn keyboard(&mut self) -> Keyboard {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return Keyboard::default();
+        };
+        let held = keyboard.modifier_state();
+        let layout = keyboard.with_xkb_state(self, |state| {
+            let keys = state.xkb().lock().unwrap_or_else(PoisonError::into_inner);
+            keys.layout_name(keys.active_layout()).to_owned()
+        });
+        Keyboard {
+            layout,
+            caps: held.caps_lock,
+            num: held.num_lock,
+        }
     }
 
     pub fn use_pointing(&mut self, change: impl FnOnce(&mut Devices)) {
@@ -224,7 +248,10 @@ impl State {
         }
         if let Some(keyboard) = self.seat.get_keyboard() {
             match keyboard.set_xkb_config(self, keymap.config()) {
-                Ok(()) => self.devices.keymap = Some(keymap),
+                Ok(()) => {
+                    self.devices.keymap = Some(keymap);
+                    self.tell_keyboard();
+                }
                 Err(error) => {
                     eprintln!("This keyboard does not work, so the last one stays: {error}")
                 }

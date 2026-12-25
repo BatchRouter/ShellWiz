@@ -4,6 +4,8 @@ use super::*;
 mod actions;
 mod background;
 mod draw;
+#[cfg(target_os = "linux")]
+pub(crate) mod glance;
 mod launch;
 #[cfg(windows)]
 pub(super) use launch::file_browser_command;
@@ -42,6 +44,9 @@ pub(crate) struct App {
     pub(crate) switcher: Option<surfaces::switcher::Switcher>,
     #[cfg(target_os = "linux")]
     pub(crate) window_menu: Option<surfaces::window_menu::WindowMenu>,
+    /// Where the small bar is that says what a key changed.
+    #[cfg(target_os = "linux")]
+    pub(crate) glance_at: Option<Rect>,
     pub(crate) app_menu: Option<surfaces::AppMenu>,
     pub(crate) hover: hover::Hover,
     pub(crate) started: Instant,

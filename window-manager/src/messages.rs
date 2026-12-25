@@ -119,6 +119,9 @@ pub enum News {
     },
     /// The Super key was pressed and released with nothing in between.
     Super,
+    /// The keyboard layout in use and the locks that are on. The first one says
+    /// how it is, and the others that something changed.
+    Keyboard(Keyboard),
     /// The picture is in this file, which the shell deletes. It starts with
     /// the width and the height, and then has four bytes for every pixel.
     Captured {
@@ -185,6 +188,24 @@ pub struct Key {
     pub ctrl: bool,
     pub alt: bool,
     pub logo: bool,
+}
+
+/// A shortcut as the settings write it, such as `<Super>space`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Written {
+    pub id: i32,
+    pub keys: String,
+    /// It is pressed again and again while the key is held.
+    pub repeats: bool,
+    /// It also works on the lock screen.
+    pub locked: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Keyboard {
+    pub layout: String,
+    pub caps: bool,
+    pub num: bool,
 }
 
 /// How the keyboard types.
@@ -298,6 +319,9 @@ pub enum Role {
     Bar,
     /// In front of everything, for as long as it is open.
     Panel,
+    /// In front of everything for a moment. It never gets the keyboard, and
+    /// clicks go to what is behind it.
+    Glance,
 }
 
 /// What the shell asks for.
@@ -425,6 +449,10 @@ pub enum Ask {
     Keys {
         keys: Vec<Key>,
     },
+    /// The same for those from the settings.
+    Written {
+        keys: Vec<Written>,
+    },
 }
 
 #[cfg(test)]
@@ -454,6 +482,11 @@ mod tests {
                 even: None,
                 ..
             })
+        ));
+        let text = r#"{"do":"written","keys":[{"id":3,"keys":"<Super>Left","repeats":false,"locked":false}]}"#;
+        assert!(matches!(
+            serde_json::from_str(text).unwrap(),
+            Ask::Written { keys } if keys[0].keys == "<Super>Left"
         ));
         for ask in [
             Ask::Touchpad(Pad::default()),

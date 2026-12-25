@@ -184,9 +184,8 @@ impl Managed {
     /// Whether this place on the desktop belongs to the window.
     pub fn takes(&self, at: Point<f64, Logical>) -> bool {
         let at = at - self.area.loc.to_f64();
-        self.parts
-            .as_ref()
-            .is_none_or(|parts| parts.iter().any(|part| part.to_f64().contains(at)))
+        let inside = |parts: &Vec<Area>| parts.iter().any(|part| part.to_f64().contains(at));
+        self.role != Role::Glance && self.parts.as_ref().is_none_or(inside)
     }
 
     /// Its place together with the header.

@@ -7,7 +7,8 @@ use eframe::egui::{
     self, Align2, ComboBox, EventFilter, Id, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind,
     Ui, pos2, vec2,
 };
-use native::{Group, Light, Mode, Monitor, Output, Plan, Problem, State};
+use native::{Group, Mode, Monitor, Output, Plan, Problem, State};
+pub(crate) use native::{Light, brightness, set_brightness};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, fonts, palette, settings::settings_card};
 

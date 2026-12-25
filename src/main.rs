@@ -56,6 +56,9 @@ mod sound;
 #[cfg(not(target_os = "linux"))]
 mod system_controls;
 use shellwiz::{catalog, files, log};
+#[cfg(target_os = "linux")]
+#[path = "linux/deeds.rs"]
+mod deeds;
 mod desktop;
 #[cfg(target_os = "linux")]
 mod desktop_icons;
@@ -93,6 +96,9 @@ mod replacement;
 mod services;
 #[cfg_attr(target_os = "linux", path = "linux/session.rs")]
 mod session;
+#[cfg(target_os = "linux")]
+#[path = "linux/session_keys.rs"]
+mod session_keys;
 #[cfg_attr(target_os = "linux", path = "linux/show_desktop.rs")]
 mod show_desktop;
 mod sketch;
@@ -599,6 +605,8 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 switcher: None,
                 #[cfg(target_os = "linux")]
                 window_menu: None,
+                #[cfg(target_os = "linux")]
+                glance_at: None,
                 app_menu: None,
                 hover: Default::default(),
                 tray: Default::default(),

@@ -27,6 +27,15 @@ const CHOICES: [(Power, &str); 5] = [
     (Power::ShutDown, "Shut down"),
 ];
 
+/// Opens the menu as soon as its button is there.
+pub fn open(ctx: &egui::Context) {
+    ctx.data_mut(|data| data.insert_temp(wanted(), true));
+}
+
+fn wanted() -> egui::Id {
+    egui::Id::new("open-power-menu")
+}
+
 /// The Power button. Its menu opens above it.
 pub fn button(ui: &Ui, rect: Rect) -> Option<Action> {
     let response = ui.interact(rect, ui.id().with("power"), Sense::click());
@@ -34,6 +43,11 @@ pub fn button(ui: &Ui, rect: Rect) -> Option<Action> {
     row(ui, &response, "Power", |painter, center, color| {
         power_mark(painter, center, color);
     });
+    let asked = ui.data_mut(|data| data.remove_temp::<bool>(wanted()));
+    if asked.is_some() {
+        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&response));
+        response.request_focus();
+    }
     egui::Popup::menu(&response)
         .align(egui::RectAlign::TOP_END)
         .gap(6.0)

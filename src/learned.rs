@@ -83,7 +83,7 @@ pub fn key(action: &Action) -> Option<String> {
         Action::Launch(entry) => Some(entry.path.display().to_string()),
         Action::Copy(_) | Action::Task(_) | Action::Pin(_) | Action::Dismiss => None,
         #[cfg(not(windows))]
-        Action::Power(_) => None,
+        Action::Power(_) | Action::PowerMenu => None,
         other => Some(format!("{other:?}")),
     }
 }

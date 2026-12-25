@@ -56,6 +56,7 @@ impl Hotkeys {
             let _ = ours::PRESSED.set(|id| {
                 match id {
                     Some(id) if id < 0 => crate::bar_keys::ask((-1 - id) as usize),
+                    Some(id) if crate::session_keys::pressed(id) => return,
                     Some(id) if !super::accept(id as usize) => return,
                     Some(_) => {}
                     None => super::request(shellwiz::keywiz::Action::Start),

@@ -19,10 +19,17 @@ pub const PAGE: super::Page = super::Page {
         "Quiet from",
         "Quiet while an app fills the screen",
         "Show each one for",
+        "Show a small bar for special keys",
     ],
     show: |ui, shown| {
         let twelve = shown.model.appearance.clock_12h;
         shown.state::<Notifications>().show(ui, twelve);
+        if crate::session::own() && crate::wm::ours::get().is_some() {
+            settings_card(ui, "Volume, brightness and other keys", None, |ui| {
+                let on = &mut shown.model.appearance.key_bar;
+                switch_row(ui, "Show a small bar for special keys", on);
+            });
+        }
         shown.options(ui);
     },
 };

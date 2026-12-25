@@ -11,6 +11,7 @@ use eframe::egui::{
     ColorImage, ComboBox, Id, Image, Sense, TextureHandle, TextureOptions, Ui, load::SizedTexture,
     vec2,
 };
+pub(crate) use native::start_usual;
 use native::{Action, App, Media, Plan, Role, Source, Startup};
 use std::{
     path::PathBuf,

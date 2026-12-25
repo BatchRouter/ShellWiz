@@ -4,9 +4,13 @@ use std::{collections::HashMap, ffi::OsString, sync::Arc, time::Instant};
 
 use smithay::{
     desktop::{PopupManager, Window, layer_map_for_output, utils::output_update},
-    input::{Seat, SeatState, keyboard::XkbConfig, pointer::CursorImageStatus},
+    input::{
+        Seat, SeatState,
+        keyboard::{Keycode, XkbConfig},
+        pointer::CursorImageStatus,
+    },
     reexports::{
-        calloop::LoopHandle,
+        calloop::{LoopHandle, RegistrationToken},
         wayland_server::{DisplayHandle, Resource, protocol::wl_surface::WlSurface},
     },
     utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size},
@@ -57,6 +61,8 @@ pub struct State {
     pub running: bool,
     /// Alt is held to choose another window.
     pub switching: bool,
+    /// The key of a shortcut that repeats while it is held.
+    pub repeating: Option<(Keycode, RegistrationToken)>,
     /// When the person asked to sign out.
     pub leaving: Option<std::time::Instant>,
     pub desktop: crate::session::Shell,
@@ -164,6 +170,7 @@ impl State {
             handle,
             running: true,
             switching: false,
+            repeating: None,
             leaving: None,
             desktop: Default::default(),
             unanswered: Vec::new(),
@@ -536,6 +543,7 @@ impl State {
         let rank = |index: usize| {
             let managed = &self.windows[index];
             match managed.role {
+                Role::Glance => 6,
                 Role::Panel => 5,
                 // Its menus are open, so they go over a window on the whole screen.
                 Role::Bar if self.is_active(&managed.window) => 5,
