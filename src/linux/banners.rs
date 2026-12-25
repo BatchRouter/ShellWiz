@@ -154,7 +154,7 @@ impl Reply<'_> {
                 self.hint
             };
             let field = ui.add(
-                egui::TextEdit::singleline(self.draft)
+                wiz_ui::text_edit(ui, self.draft)
                     .id(Id::new(("notification-reply", self.id)))
                     .hint_text(hint)
                     .char_limit(MAX_REPLY)

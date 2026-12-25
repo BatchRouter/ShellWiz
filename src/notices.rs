@@ -46,6 +46,14 @@ impl History {
         });
         self.0.truncate(40);
     }
+    /// More than fits into the small panel.
+    pub fn many(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        let apps = server::inbox().notes.len();
+        #[cfg(not(target_os = "linux"))]
+        let apps = 0;
+        self.0.len() + apps > 1
+    }
     #[cfg(target_os = "linux")]
     pub fn show(&mut self, ui: &mut Ui) {
         cards::panel(ui, &mut self.0);
