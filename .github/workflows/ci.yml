@@ -126,6 +126,10 @@ jobs:
             libegl-dev libgbm-dev libinput-dev libpam0g-dev libseat-dev libudev-dev libxkbcommon-dev \
             busybox-static cpio dbus foot libegl-mesa0 libgl1-mesa-dri linux-image-generic \
             python3-dbus python3-gi python3-pil qemu-system-x86 x11-apps xwayland zstd
+          # Only unpacked, so that they do not take over this computer.
+          mkdir -p target/packages
+          (cd target/packages && apt-get download greetd seatd)
+          for package in target/packages/*.deb; do dpkg-deb -x "$package" target/greetd; done
       - name: Set up stable Rust
         run: rustup toolchain install stable --profile minimal
       - name: Build the programs
@@ -143,6 +147,7 @@ jobs:
             target/debug/shellwiz
             window-manager/target/debug/wiz-windows
             target/loginwiz/target/debug/wiz-lock
+            target/loginwiz/target/debug/wiz-greeter
           if-no-files-found: warn
           overwrite: true
           retention-days: 1
@@ -152,7 +157,7 @@ jobs:
           sudo chmod a+rw /dev/kvm || echo "This computer cannot speed it up."
           sudo chmod a+r /boot/vmlinuz-*-generic
           export KERNEL=$(ls /boot/vmlinuz-*-generic | tail -1)
-          for case in screen lock sleep; do
+          for case in screen lock sleep sign_in; do
             timeout 300 tests/vm/run.sh $case 240 ||
               echo "::warning::The small computer ended with an error"
             tail -n 40 target/vm/$case/*.txt
