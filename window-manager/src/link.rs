@@ -264,7 +264,7 @@ impl State {
         match ask {
             Ask::Activate { id } => {
                 if let Some(index) = of(self, id) {
-                    self.activate(Some(self.windows[index].window.clone()));
+                    self.choose(index);
                 }
             }
             Ask::Minimize { id } => {
