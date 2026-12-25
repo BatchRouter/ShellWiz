@@ -14,13 +14,13 @@ use smithay::{
 };
 
 use crate::{
-    displays::Home,
     frame::{Frame, Look},
     layout::{self, Area, Edges, Limits},
     layouts::Command,
     list::Line,
     messages::Role,
     motion::{Motion, Shown},
+    places::Places,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -70,8 +70,10 @@ pub struct Managed {
     pub solid: f32,
     pub role: Role,
     pub motion: Option<Motion>,
-    /// Where it was on a display that is gone.
-    pub home: Option<Home>,
+    /// Where it was with other displays.
+    pub places: Places,
+    /// The windows beside it that come to the front with it.
+    pub group: Option<u64>,
     /// Its button in the taskbar, where it goes when it is minimized.
     pub button: Option<Area>,
     /// The live pictures of other windows on this one.
@@ -104,7 +106,8 @@ impl Managed {
             frame: Frame::new(),
             mode: Mode::Normal,
             before: None,
-            home: None,
+            places: Places::default(),
+            group: None,
             minimized: false,
             away: false,
             workspace: None,

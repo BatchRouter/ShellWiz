@@ -6,15 +6,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use smithay::utils::{Logical, Point};
-
 use crate::{
     arrange::{self, Known, Memory},
     layout,
-    messages::{Arranged, Display, News, Refused, Role},
+    messages::{Arranged, Display, News, Refused},
     screen::Screen,
     state::State,
-    windows::Mode,
 };
 
 /// A layout that shows nothing is gone after this long.
@@ -38,23 +35,6 @@ pub struct Displays {
 struct Trial {
     until: Instant,
     before: Vec<Arranged>,
-}
-
-/// Where a window was, on a display that is gone.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Home {
-    display: String,
-    /// Counted from the corner of that display.
-    at: Point<i32, Logical>,
-    /// The place it got instead. A window that was moved since then stays.
-    moved_to: Point<i32, Logical>,
-}
-
-/// Where a window is on its display, while the displays move.
-struct Stood {
-    window: u64,
-    display: String,
-    at: Point<i32, Logical>,
 }
 
 /// `$XDG_CONFIG_HOME`, or `~/.config`.
@@ -184,7 +164,8 @@ impl State {
 
     /// Sets all displays up like this. Those that do not work stay off.
     fn arrange(&mut self, wanted: &[Arranged]) -> Result<(), ()> {
-        let stood = self.stood();
+        let old = self.set_of_displays();
+        self.remember_places(&old);
         let find = |name: &str| wanted.iter().position(|one| one.name == name);
         for index in (0..self.monitors.len()).rev() {
             if find(&self.monitors[index].output.name()).is_none() {
@@ -217,7 +198,9 @@ impl State {
         self.displays.now = wanted.iter().filter(works).cloned().collect();
         self.displays.version += 1;
         self.pointer = layout::within(&self.areas(), self.pointer);
-        self.move_along(stood);
+        if !self.monitors.is_empty() {
+            self.find_places(&old);
+        }
         self.fit_lock();
         self.dirty = true;
         result
@@ -236,114 +219,6 @@ impl State {
         match known.map(|(index, _)| index) {
             Some(index) => self.change_monitor(index, one),
             None => self.add_monitor(one),
-        }
-    }
-
-    fn stood(&self) -> Vec<Stood> {
-        let apps = self
-            .windows
-            .iter()
-            .filter(|managed| managed.placed && managed.role == Role::App);
-        let stood = apps.filter_map(|managed| {
-            let Some(monitor) = self.monitor_of(managed.area) else {
-                let home = managed.home.as_ref()?;
-                return Some(Stood {
-                    window: managed.id,
-                    display: home.display.clone(),
-                    at: home.at,
-                });
-            };
-            Some(Stood {
-                window: managed.id,
-                display: self.monitors[monitor].id.clone()?,
-                at: managed.area.loc - self.monitors[monitor].area.loc,
-            })
-        });
-        stood.collect()
-    }
-
-    /// Windows stay where they were on their display. Without it they go to
-    /// the first one, and return as soon as it is back.
-    fn move_along(&mut self, stood: Vec<Stood>) {
-        if self.monitors.is_empty() {
-            // They all wait. Their places are still those of the last display.
-            for Stood {
-                window,
-                display,
-                at,
-            } in stood
-            {
-                if let Some(managed) = self.windows.iter_mut().find(|other| other.id == window)
-                    && managed.home.is_none()
-                {
-                    let moved_to = managed.area.loc;
-                    managed.home = Some(Home {
-                        display,
-                        at,
-                        moved_to,
-                    });
-                }
-            }
-            return;
-        }
-        let place = |id: &str| {
-            let mut monitors = self.monitors.iter();
-            monitors.position(|monitor| monitor.id.as_deref() == Some(id))
-        };
-        let mut moves = Vec::new();
-        for Stood {
-            window,
-            display,
-            at,
-        } in stood
-        {
-            let Some(index) = self.windows.iter().position(|other| other.id == window) else {
-                continue;
-            };
-            let managed = &self.windows[index];
-            let home = managed
-                .home
-                .clone()
-                .filter(|home| managed.mode != Mode::Normal || home.moved_to == managed.area.loc);
-            let back = home
-                .as_ref()
-                .and_then(|home| Some((place(&home.display)?, home.at)));
-            let (monitor, at, home) = match (back, place(&display)) {
-                (Some((monitor, at)), _) => (monitor, at, None),
-                (None, Some(monitor)) => (monitor, at, home),
-                (None, None) => {
-                    let moved_to = Point::default();
-                    let new = Home {
-                        display,
-                        at,
-                        moved_to,
-                    };
-                    (0, at, home.or(Some(new)))
-                }
-            };
-            moves.push((index, monitor, at, home));
-        }
-        for (index, monitor, at, home) in &moves {
-            let area = self.monitors[*monitor].area;
-            let managed = &mut self.windows[*index];
-            let by = area.loc + *at - managed.area.loc;
-            if let Some(before) = &mut managed.before {
-                before.loc += by;
-            }
-            managed.home.clone_from(home);
-            if managed.mode == Mode::Normal {
-                managed.move_to(area.loc + *at);
-            } else {
-                // The middle of it says which display it fills.
-                managed.area = area;
-            }
-        }
-        self.refit();
-        for (index, ..) in moves {
-            let managed = &mut self.windows[index];
-            if let Some(home) = &mut managed.home {
-                home.moved_to = managed.area.loc;
-            }
         }
     }
 }
