@@ -108,6 +108,7 @@ pub(in crate::surfaces) struct Me {
 #[derive(Clone)]
 pub(in crate::surfaces) struct Program {
     pub name: String,
+    #[cfg(any(target_os = "linux", test))]
     pub processes: Vec<(u32, String)>,
     /// What the first of them was started with.
     pub line: String,
@@ -221,6 +222,7 @@ impl Program {
     pub(in crate::surfaces) fn named(name: &str) -> Self {
         Self {
             name: name.to_owned(),
+            #[cfg(any(target_os = "linux", test))]
             processes: Vec::new(),
             line: String::new(),
             windows: Vec::new(),
