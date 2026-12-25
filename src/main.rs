@@ -15,6 +15,7 @@ mod art;
 #[cfg(target_os = "linux")]
 #[path = "linux/autostart.rs"]
 mod autostart;
+mod bar_edge;
 mod bar_hide;
 mod bar_keys;
 mod bar_size;
@@ -152,6 +153,9 @@ const MENU_H: f32 = 610.0;
 const MENU_W: f32 = 616.0;
 /// The part of the taskbar window above the bar, where panels open.
 const PANEL_ROOM: f32 = MENU_H + 22.0;
+/// The same beside a bar on the left or the right.
+#[cfg(target_os = "linux")]
+const SIDE_ROOM: f32 = MENU_W + 22.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
     Current,
@@ -614,6 +618,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 #[cfg(target_os = "linux")]
                 glance_at: None,
                 app_menu: None,
+                popped_up: false,
                 hover: Default::default(),
                 tray: Default::default(),
                 tray_apps: Default::default(),

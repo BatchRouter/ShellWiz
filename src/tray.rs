@@ -103,15 +103,19 @@ impl Tray {
         let center = rect.center();
         let count = if status.battery.is_some() { 3.0 } else { 2.0 };
         // Text beside the battery widens only the room of the battery.
-        let pitch = if count > 2.0 {
-            SIGN
+        // In a column they stand on top of each other.
+        let tall = rect.height() > rect.width();
+        let length = if tall { rect.height() } else { rect.width() };
+        let pitch = if count > 2.0 { SIGN } else { length / 2.0 };
+        let (first, step, reach) = if tall {
+            let first = pos2(center.x, rect.top() + pitch * 0.5);
+            (first, vec2(0.0, pitch), vec2(24.0, pitch.min(20.0)))
         } else {
-            rect.width() / 2.0
+            let first = pos2(rect.left() + pitch * 0.5, center.y);
+            (first, vec2(pitch, 0.0), vec2(pitch.min(20.0), 24.0))
         };
-        let first = pos2(rect.left() + pitch * 0.5, center.y);
-        let speaker = first + vec2(pitch, 0.0);
-        let speaker_hit =
-            Rect::from_center_size(speaker, vec2(pitch.min(20.0), 24.0)).intersect(rect);
+        let speaker = first + step;
+        let speaker_hit = Rect::from_center_size(speaker, reach).intersect(rect);
         let now = ui.input(|input| input.time);
         if self.live_volume_wheel && status.audio.is_some() && ui.rect_contains_pointer(speaker_hit)
         {
@@ -146,7 +150,7 @@ impl Tray {
             speaker_icon(ui.painter(), speaker, 18.0, status.audio);
         }
         if let Some(battery) = status.battery {
-            let place = first + vec2(2.0 * pitch, 0.0);
+            let place = first + step * 2.0;
             battery_icon(ui.painter(), place, 18.0, battery);
             if let Some(words) = battery.text(self.battery_text) {
                 text(

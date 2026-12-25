@@ -30,8 +30,8 @@ mod loading;
 use loading::{Event, default_pins, stored_defaults};
 mod options;
 pub use options::{
-    Appearance, BarSize, BatteryText, Grouping, HideBar, Launcher, SearchStyle, StartMark,
-    StartSize,
+    Appearance, BarPosition, BarShape, BarSize, BatteryText, Grouping, HideBar, Launcher,
+    SearchStyle, StartMark, StartSize,
 };
 #[cfg(target_os = "linux")]
 pub use options::{IconSize, IconSort};

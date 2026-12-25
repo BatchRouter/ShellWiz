@@ -78,6 +78,8 @@ pub const OWN: &[Own] = &[
     own("search", "taskbar", "Taskbar search"),
     own("show_pins", "taskbar", "Show pinned apps"),
     own("bar_size", "taskbar", "Bar height"),
+    own("bar_position", "taskbar", "Position"),
+    own("bar_shape", "taskbar", "Shape").names(&[("Full", "Full width")]),
     own("hide_bar", "taskbar", "Hide the taskbar").names(&[("Covered", "When a window covers it")]),
     own("group_windows", "taskbar", "Group windows").names(&[("WhenFull", "When the bar is full")]),
     own("battery_text", "taskbar", "Battery text")
