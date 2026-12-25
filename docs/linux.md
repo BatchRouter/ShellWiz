@@ -29,6 +29,8 @@ sudo apt install ./package/shellwiz_*.deb
 
 Remove it with `sudo apt remove shellwiz`.
 
+ShellWiz writes its log to `~/.local/state/ShellWiz/ShellWiz.log`. Only your account can read it.
+
 To try only the taskbar without installing, run `packaging/linux/ewz.sh target/release/shellwiz package` with [ExeWiz](https://batchrouter.github.io/ExeWiz/) installed and open the file it makes.
 
 ## Change the code while you use it

@@ -48,12 +48,15 @@ pub const OS: &str = if cfg!(windows) { "Windows" } else { "Linux" };
 
 pub fn log(message: &str) {
     use std::io::Write;
-    let path = std::env::temp_dir().join("ShellWiz-prototype.log");
-    if let Ok(mut f) = std::fs::OpenOptions::new()
+    #[cfg(target_os = "linux")]
+    let file = native::log_file();
+    #[cfg(not(target_os = "linux"))]
+    let file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(path)
-    {
+        .open(std::env::temp_dir().join("ShellWiz-prototype.log"))
+        .ok();
+    if let Some(mut f) = file {
         let time = native::local_time();
         let line = format!(
             "{:02}:{:02}:{:02}  [{}] {}\n",
