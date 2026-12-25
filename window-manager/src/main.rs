@@ -50,8 +50,6 @@ mod pointers;
 #[cfg(target_os = "linux")]
 mod protocols;
 #[cfg(target_os = "linux")]
-mod raster;
-#[cfg(target_os = "linux")]
 mod screen;
 #[cfg(target_os = "linux")]
 mod session;

@@ -1,22 +1,23 @@
 #!/bin/sh
 # Builds a Debian package:
-#   deb.sh <shellwiz binary> <output folder> [wiz-windows binary] [wiz-lock binary]
+#   deb.sh <shellwiz binary> <output folder> [wiz-windows binary] [LoginWiz folder]
 #
 # The X11 session uses the window manager, session manager and settings
 # services of the Cinnamon project, which Debian, Ubuntu and Mint all carry.
 # The Wayland session uses wiz-windows and is only there when it is given. Its
-# lock screen is wiz-lock, which stays off until the person turns it on.
+# lock screen is wiz-lock from LoginWiz, which stays off until the person turns
+# it on. Get the right LoginWiz with loginwiz.sh and build it first.
 set -eu
-binary=$1 output=$2 windows=${3:-} lock=${4:-}
+binary=$1 output=$2 windows=${3:-} login=${4:-}
 here=$(cd "$(dirname "$0")" && pwd)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/../../Cargo.toml" | head -n 1)
 architecture=$(dpkg --print-architecture)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 chmod 755 "$root"
-"$here/stage.sh" "$binary" "$root" "$windows" "$lock"
+"$here/stage.sh" "$binary" "$root" "$windows" "$login"
 needs= wants=
-if [ -n "$lock" ]; then
+if [ -n "$login" ]; then
     needs=", libpam0g"
     # A change of the rules by an administrator survives an update.
     mkdir "$root/DEBIAN"
