@@ -131,7 +131,7 @@ impl Disks {
         let layers = self
             .blocks
             .iter()
-            .filter(|above| above.layered && above.on.iter().any(|name| *name == block.name));
+            .filter(|above| above.layered && above.on.contains(&block.name));
         for above in layers {
             self.add(above, depth + 1, found);
         }

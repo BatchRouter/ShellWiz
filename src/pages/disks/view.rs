@@ -123,7 +123,7 @@ impl Drive<'_> {
         let can = words::can(block, self.drive.kind, protected);
         ui.add_enabled_ui(!self.busy, |ui| {
             ui.horizontal_wrapped(|ui| {
-                let mut button = |ui: &mut Ui, shown: bool, icon, label| {
+                let button = |ui: &mut Ui, shown: bool, icon, label| {
                     shown && ui.add(Button::secondary(icon, label)).clicked()
                 };
                 let name = || block.name.clone();
