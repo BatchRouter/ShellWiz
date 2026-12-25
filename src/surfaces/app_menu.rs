@@ -255,8 +255,12 @@ impl AppMenu {
         let (rows, notice) = if let Some(confirmation) = &self.confirmation {
             let available = live_group.contains(&confirmation.target);
             let scope = if available {
+                #[cfg(target_os = "linux")]
+                let program = format!("{}, process", confirmation.pending.program);
+                #[cfg(not(target_os = "linux"))]
+                let program = "Process";
                 format!(
-                    "Process ID {}\n\nThis forces the entire process to close, including any other windows it owns. Unsaved work may be lost.\n\n{}",
+                    "{program} ID {}\n\nThis forces the entire process to close, including any other windows it owns. Unsaved work may be lost.\n\n{}",
                     confirmation.target.1,
                     confirmation.title.chars().take(100).collect::<String>(),
                 )
