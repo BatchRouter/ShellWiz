@@ -3,8 +3,8 @@
 mod native;
 
 use crate::center::{self, Job};
-use eframe::egui::Ui;
-use native::{Program, Setup, Snapshot, State};
+use eframe::egui::{DragValue, Ui};
+use native::{Program, Regular, Setup, Snapshot, State};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
@@ -34,6 +34,8 @@ pub struct Backup {
     comment: String,
     deleting: Option<String>,
     restoring: Option<Restore>,
+    /// How often was changed here and not saved yet.
+    schedule: Option<Vec<Regular>>,
     error: Option<String>,
 }
 
@@ -77,7 +79,7 @@ impl Backup {
             }
             Some(setup) => {
                 self.snapshots_card(ui, &state);
-                self.schedule_card(ui, &setup);
+                self.schedule_card(ui, &setup, state.doing.is_some());
             }
         }
         if Program::Files.installed() {
@@ -220,22 +222,43 @@ impl Backup {
         });
     }
 
-    fn schedule_card(&mut self, ui: &mut Ui, setup: &Setup) {
+    fn schedule_card(&mut self, ui: &mut Ui, setup: &Setup, busy: bool) {
         let Setup::Ready { place, schedule } = setup else {
             return;
         };
         settings_card(ui, "Automatic snapshots", None, |ui| {
-            if schedule.is_empty() {
-                center::muted(ui, "None are saved automatically.");
-            }
-            for (often, keep) in schedule {
-                center::row(ui, often, &format!("Keeps the newest {keep}"), |_| {});
-            }
+            let mut wanted = self.schedule.clone().unwrap_or_else(|| schedule.clone());
+            ui.add_enabled_ui(!busy, |ui| {
+                for one in &mut wanted {
+                    let detail = if one.on { "Keeps the newest" } else { "" };
+                    center::row(ui, one.often, detail, |ui| {
+                        center::switch(ui, &mut one.on, one.often);
+                        if one.on {
+                            ui.add(DragValue::new(&mut one.keep).range(1..=99));
+                        }
+                    });
+                }
+            });
+            // Saving is over once the file says the same.
+            self.schedule = (wanted != *schedule).then_some(wanted);
+            center::question(ui, "how often", self.schedule.is_some() && !busy, |ui| {
+                ui.horizontal(|ui| {
+                    if ui.add(Button::primary(Icon::Check, "Save")).clicked()
+                        && let Some(wanted) = &self.schedule
+                    {
+                        native::keep(wanted);
+                        self.last_read = None;
+                    }
+                    if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
+                        self.schedule = None;
+                    }
+                });
+            });
             match place {
                 Some(disk) => center::muted(ui, &format!("Saved on {disk}.")),
                 None => center::warning(ui, "The disk for snapshots is not connected."),
             }
-            self.open(ui, Program::Snapshots, "Change in Timeshift");
+            self.open(ui, Program::Snapshots, "Choose another disk in Timeshift");
         });
     }
 }

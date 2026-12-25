@@ -19,6 +19,16 @@ const LIMIT: Duration = Duration::from_secs(12 * 3600);
 /// what varies as separate arguments.
 const CHANGE: &str = r#"tool=$1; shift; "$tool" "$@" || exit; exec "$tool" --list --scripted"#;
 
+/// Snapshots that are saved by themselves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Regular {
+    pub often: &'static str,
+    /// How the settings file calls it.
+    level: &'static str,
+    pub on: bool,
+    pub keep: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Setup {
     Missing,
@@ -27,8 +37,7 @@ pub enum Setup {
     Ready {
         /// `None` when the disk is not connected.
         place: Option<String>,
-        /// Such as "daily" with the number that is kept.
-        schedule: Vec<(&'static str, String)>,
+        schedule: Vec<Regular>,
     },
     Unreadable,
 }
@@ -81,8 +90,12 @@ fn parse_setup(text: &str, disk: impl Fn(&str) -> Option<String>) -> Setup {
         ("At every start", "boot"),
     ]
     .into_iter()
-    .filter(|(_, level)| value(&format!("schedule_{level}")) == "true")
-    .map(|(name, level)| (name, value(&format!("count_{level}")).to_owned()))
+    .map(|(often, level)| Regular {
+        often,
+        level,
+        on: value(&format!("schedule_{level}")) == "true",
+        keep: value(&format!("count_{level}")).parse().unwrap_or(1),
+    })
     .collect();
     Setup::Ready {
         place: disk(device),
@@ -255,6 +268,43 @@ pub fn delete(name: &str) {
     }
 }
 
+/// `$1` is the program and `$2` its settings file. Each of the others is a level,
+/// `true` or `false`, and how many are kept. The program reads the new settings
+/// when it lists the snapshots, and sets its own timers by them.
+const SCHEDULE: &str = r#"
+tool=$1 file=$2; shift 2
+new=$(mktemp "$file.XXXXXX") && cat -- "$file" >"$new" || exit
+trap 'rm -f -- "$new"' EXIT
+for one; do
+    level=${one%%:*} rest=${one#*:}
+    for pair in "schedule_$level:${rest%%:*}" "count_$level:${rest#*:}"; do
+        key=${pair%%:*} value=${pair#*:}
+        sed -i "s/\(\"$key\" *: *\"\)[^\"]*\"/\1$value\"/" "$new"
+        grep -q "\"$key\" *: *\"$value\"" "$new" || {
+            echo "The settings of the snapshots look different than expected. Nothing was changed." >&2
+            exit 3
+        }
+    done
+done
+chmod --reference="$file" "$new" && mv -f -- "$new" "$file" || exit
+exec "$tool" --list --scripted
+"#;
+
+/// Keeps this from now on.
+pub fn keep(schedule: &[Regular]) {
+    let (program, config) = (program(), under(CONFIG));
+    let config = config.to_string_lossy();
+    let mut all: Vec<String> = ["/bin/sh", "-c", SCHEDULE, "backup", &program, &config]
+        .map(String::from)
+        .into();
+    all.extend(schedule.iter().map(argument));
+    start("Saving how often. It may ask for your password.", all);
+}
+
+fn argument(one: &Regular) -> String {
+    format!("{}:{}:{}", one.level, one.on, one.keep)
+}
+
 /// Looks once more that the snapshot is there, saves today if asked, and goes
 /// back. `$1` is the program, `$2` the snapshot and `$3` whether to save first.
 /// The boot loader stays as it is.
@@ -270,7 +320,10 @@ if [ "$first" = yes ]; then
         exit 4
     }
 fi
-"$tool" --restore --snapshot "$name" --skip-grub --scripted --yes || {
+# The program looks for the drive in the saved list of drives. Where that names
+# it by label, it finds none and stops, so it is told.
+root=$(findmnt -no UUID /)
+"$tool" --restore --snapshot "$name" ${root:+--target "$root"} --skip-grub --scripted --yes || {
     echo "SAY:Going back did not finish. Some system files may already have changed." >&2
     exit 5
 }
@@ -444,7 +497,9 @@ mod tests {
         let run = |name: &str, first: &str| {
             let tool = tool.to_string_lossy();
             // Run through the shell, so the file needs no right to run.
-            let script = RESTORE.replace("\"$tool\"", "sh \"$tool\"");
+            let script = RESTORE
+                .replace("\"$tool\"", "sh \"$tool\"")
+                .replace("findmnt -no UUID /", "echo ab-1");
             let arguments = ["-c", &script, "restore", &tool, name, first];
             control::run("/bin/sh", &arguments, Duration::from_secs(5))
         };
@@ -453,11 +508,71 @@ mod tests {
             std::fs::read_to_string(&calls).unwrap(),
             format!(
                 "--list --scripted\n--create --scripted --comments Before going back\n\
-                 --restore --snapshot {name} --skip-grub --scripted --yes\n"
+                 --restore --snapshot {name} --target ab-1 --skip-grub --scripted --yes\n"
             )
         );
         let gone = run("2025-01-01_00-00-00", "no").unwrap_err();
         assert!(restore_reason(&gone).starts_with("That snapshot"));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// All levels, with only these on.
+    fn levels(on: &[(&str, u32)]) -> Vec<Regular> {
+        let all = [
+            ("Every month", "monthly"),
+            ("Every week", "weekly"),
+            ("Every day", "daily"),
+            ("Every hour", "hourly"),
+            ("At every start", "boot"),
+        ];
+        all.map(|(often, level)| {
+            let found = on.iter().find(|(name, _)| *name == level);
+            Regular {
+                often,
+                level,
+                on: found.is_some(),
+                keep: found.map_or(1, |(_, keep)| *keep),
+            }
+        })
+        .into()
+    }
+
+    #[test]
+    fn how_often_is_written_and_read_again() {
+        let folder = std::env::temp_dir().join(format!("schedule-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("settings.json");
+        let mut parts = vec![
+            r#"  "backup_device_uuid" : "ab-1""#.to_owned(),
+            r#"  "do_first_run" : "false""#.into(),
+            r#"  "exclude" : [ "/home/one/**" ]"#.into(),
+        ];
+        for level in ["monthly", "weekly", "daily", "hourly", "boot"] {
+            parts.push(format!(r#"  "schedule_{level}" : "false""#));
+            parts.push(format!(r#"  "count_{level}" : "1""#));
+        }
+        let before = format!("{{\n{}\n}}", parts.join(",\n"));
+        std::fs::write(&file, &before).unwrap();
+        let path = file.to_string_lossy();
+        let run = |arguments: &[String]| {
+            let mut all = vec!["-c", SCHEDULE, "backup", "/bin/true", &path];
+            all.extend(arguments.iter().map(String::as_str));
+            control::run("/bin/sh", &all, Duration::from_secs(5))
+        };
+        let wanted = levels(&[("weekly", 3), ("boot", 12)]);
+        run(&wanted.iter().map(argument).collect::<Vec<_>>()).unwrap();
+        let after = std::fs::read_to_string(&file).unwrap();
+        let Setup::Ready { schedule, .. } = parse_setup(&after, |_| None) else {
+            panic!("{after}");
+        };
+        assert_eq!(schedule, wanted);
+        assert!(after.contains("/home/one/**"));
+
+        // A file that is written in another way stays as it is.
+        let error = run(&["yearly:true:2".into()]).unwrap_err();
+        assert!(error.contains("Nothing was changed"), "{error}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
@@ -470,7 +585,7 @@ mod tests {
             parse_setup(config, disk),
             Setup::Ready {
                 place: Some("Backups".into()),
-                schedule: vec![("Every day", "5".into())]
+                schedule: levels(&[("daily", 5)])
             }
         );
         let fresh = r#"{"backup_device_uuid":"","do_first_run":"true"}"#;
