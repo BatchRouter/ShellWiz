@@ -90,7 +90,7 @@ pub fn blends() -> bool {
 /// `None` shows only what takes clicks again.
 pub fn also_show(window: isize, area: Option<Rect>) {
     // Our own window manager shows the whole window and only asks where it takes clicks.
-    if super::ours::get().is_some() {
+    if crate::wm::ours::get().is_some() {
         return;
     }
     let Some(server) = x11::server() else { return };
