@@ -1,6 +1,96 @@
 //! The search box, and which apps, windows and files Start lists for it.
 use super::*;
 use crate::mark::Place;
+use eframe::egui::Context;
+use std::collections::HashMap;
+use wiz_ui::motion::{self, Speed};
+
+/// The heading over the body while something is searched for.
+pub(super) const RESULTS: &str = "Search results";
+
+/// Which result the person chose. Rows are known by their entry, so that the
+/// mark stays on it when the results change.
+#[derive(Clone, Copy, Default)]
+struct Mark {
+    chosen: Option<Id>,
+    /// Whether a row had the mark in the last frame.
+    marked: bool,
+    /// The chosen row may have left the sight.
+    follow: bool,
+}
+
+fn mark_id() -> Id {
+    Id::new("marked result")
+}
+
+fn mark(ctx: &Context) -> Mark {
+    ctx.data(|data| data.get_temp(mark_id()))
+        .unwrap_or_default()
+}
+
+/// Called with every result as it is drawn at `area`. Whether to bring it into
+/// sight.
+pub(super) fn drawn(ui: &Ui, key: Id, area: Rect, marked: bool, by_keys: bool) -> bool {
+    let mut mark = mark(ui.ctx());
+    mark.marked |= marked;
+    // Rows that glide under a pointer that rests are not pointed at.
+    let moved = |event: &egui::Event| matches!(event, egui::Event::PointerMoved(_));
+    let pointed =
+        ui.input(|input| input.events.iter().any(moved)) && ui.rect_contains_pointer(area);
+    if pointed || (marked && by_keys) {
+        if mark.chosen != Some(key) && !marked {
+            ui.ctx().request_repaint();
+        }
+        mark.chosen = Some(key);
+    }
+    let follow = marked && std::mem::take(&mut mark.follow);
+    ui.data_mut(|data| data.insert_temp(mark_id(), mark));
+    follow
+}
+
+#[derive(Clone, Default)]
+struct Rows {
+    pass: u64,
+    /// The rows of the last frame and of this one, each with the number of its
+    /// arrival, so that one that returns does not come from where it was.
+    before: HashMap<Id, u32>,
+    now: HashMap<Id, u32>,
+    arrivals: u32,
+}
+
+/// Where to draw a result whose place is `top`, counted from the top of the
+/// list, and how much of it has come in.
+pub(super) fn glide(ctx: &Context, key: Id, top: f32) -> (f32, f32) {
+    let pass = ctx.cumulative_pass_nr();
+    let id = Id::new("result rows");
+    let arrival = ctx.data_mut(|data| {
+        let rows = data.get_temp_mut_or_default::<Rows>(id);
+        if rows.pass != pass {
+            let now = std::mem::take(&mut rows.now);
+            rows.before = if rows.pass + 1 == pass {
+                now
+            } else {
+                HashMap::new()
+            };
+            rows.pass = pass;
+        }
+        let known = rows.before.get(&key).copied();
+        let arrival = known.unwrap_or_else(|| {
+            rows.arrivals += 1;
+            rows.arrivals
+        });
+        rows.now.insert(key, arrival);
+        (arrival, known.is_none(), rows.before.is_empty())
+    });
+    let (arrival, new, first) = arrival;
+    let id = ("result row", arrival);
+    if new {
+        // The first results do not move in.
+        motion::enter(ctx, id, first);
+    }
+    let place = motion::number(ctx, id, top, Speed::Panel);
+    (place, motion::enter(ctx, id, true))
+}
 
 impl Surfaces {
     pub(super) fn search(&mut self, ui: &mut Ui, data: &View<'_>, rect: Rect) -> SearchKeys {
@@ -91,10 +181,54 @@ impl Surfaces {
         keys.changed = response.changed() || cleared;
         if keys.changed {
             crate::rainbow::hear(ui.ctx(), &self.query);
-            self.selected = None;
-            self.reset_scroll = true;
         }
+        self.keep_mark(ui.ctx(), data, keys.changed);
         keys
+    }
+
+    /// Moves the mark to where the chosen result is now. Without a choice the
+    /// best result has it.
+    pub(super) fn keep_mark(&mut self, ctx: &Context, data: &View<'_>, changed: bool) {
+        let mut mark = mark(ctx);
+        // Somebody else took the mark away, so the choice is gone too.
+        if (self.selected.is_none() && mark.marked) || self.query.trim().is_empty() {
+            mark.chosen = None;
+        }
+        mark.marked = false;
+        let found = mark
+            .chosen
+            .and_then(|key| self.listed(data, changed).position(|other| other == key));
+        if found.is_some() {
+            self.selected = found;
+            mark.follow |= changed;
+        } else {
+            mark.chosen = None;
+            if changed {
+                self.selected = None;
+                self.reset_scroll = true;
+            }
+        }
+        ctx.data_mut(|data| data.insert_temp(mark_id(), mark));
+    }
+
+    /// The results in the order in which `menu` numbers them.
+    fn listed(&self, data: &View<'_>, changed: bool) -> impl Iterator<Item = Id> + use<> {
+        let query = self.query.trim();
+        let mut answers = Vec::new();
+        if self.scope == Scope::All {
+            answers = crate::zones::answers(query, data.appearance.clock_12h);
+            if answers.is_empty() {
+                answers.extend(crate::calculator::answer(query));
+            }
+        }
+        let groups = menu_groups(data, self.all_apps, query, !changed, self.scope);
+        let answers = answers
+            .iter()
+            .map(|answer| MenuItem::Answer(answer).key("Result"));
+        let rows = groups
+            .iter()
+            .flat_map(|group| group.items.iter().map(|item| item.key(group.label)));
+        answers.chain(rows).collect::<Vec<_>>().into_iter()
     }
 }
 
@@ -135,6 +269,22 @@ pub(super) enum MenuItem<'a> {
 }
 
 impl MenuItem<'_> {
+    /// What tells a result from the others, wherever it stands.
+    pub(super) fn key(self, group: &str) -> Id {
+        let id = Id::new(group);
+        match self {
+            Self::Entry(entry) => id.with((&entry.path, &entry.label)),
+            Self::Task(task) => id.with(("window", task.id, task.pid)),
+            Self::Answer(answer) => id.with(("answer", answer)),
+            Self::Command(command) => id.with(("command", command.id)),
+            Self::Page(page) => id.with(("page", page.id)),
+            Self::Choice(choice) => {
+                let place = choice.place;
+                id.with((choice.page.id, place.card, place.title))
+            }
+        }
+    }
+
     pub(super) fn action(self, pin: bool) -> Option<Action> {
         match (self, pin) {
             (Self::Entry(entry), false) => Some(Action::Launch(entry.clone())),

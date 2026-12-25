@@ -34,6 +34,7 @@ use draw::{
     at, clipped_text, control, control_with_sense, focus_ring, hover, icon, icon_control,
     labeled_control, panel, quiet_background, rule, square, text,
 };
+pub(crate) mod drag;
 mod entries;
 use entries::{
     draw_group, entry_icon, entry_id, filewiz_named, product_named, row_background, task_icon,
@@ -44,6 +45,7 @@ use search::{Group, GroupLayout, MenuItem, menu_groups, move_selection};
 mod start;
 use start::body_note;
 mod strip;
+pub(crate) mod wheel;
 use strip::{BarApp, app_key, bar_app, bar_apps};
 
 fn colors() -> wiz_ui::Palette {

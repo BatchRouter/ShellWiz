@@ -2,6 +2,7 @@
 //!
 //! A new option is one line in `options!`, with its type and what it is until
 //! somebody changes it.
+use crate::surfaces::wheel::MiddleClick;
 use serde::{Deserialize, Deserializer, Serialize};
 
 macro_rules! options {
@@ -70,6 +71,10 @@ options! {
         desktop_files: bool = true,
         /// The person's own picture instead of a Wiz wallpaper.
         own_picture: bool = true,
+        /// What the middle button does on an app of the taskbar.
+        middle_click: MiddleClick = MiddleClick::Open,
+        /// The wheel over an app changes its windows.
+        scroll_windows: bool = true,
     }
 }
 
@@ -155,6 +160,8 @@ mod tests {
             search: SearchStyle::Hidden,
             start_mark: StartMark::Spark,
             desktop_calendar: true,
+            middle_click: MiddleClick::Close,
+            scroll_windows: false,
             ..Appearance::default()
         };
         assert_eq!(read(&serde_json::to_string(&look).unwrap()), look);

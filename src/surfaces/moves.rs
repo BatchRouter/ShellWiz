@@ -16,6 +16,8 @@ pub(super) struct Moves {
     arrivals: u32,
     /// The app that was started last, and when.
     starting: Option<(String, f64)>,
+    pub(super) drag: drag::Drag,
+    pub(super) wheel: wheel::Wheel,
 }
 
 /// How to draw an app right now. Clicks always count for its real place.
@@ -27,6 +29,8 @@ pub(super) struct Look {
     pub(super) shown: f32,
     /// How bright it is while it starts.
     pub(super) light: f32,
+    /// Whether it is in the hand, above the others.
+    pub(super) lifted: bool,
 }
 
 impl Moves {
@@ -68,6 +72,18 @@ impl Moves {
     pub(super) fn look(&self, context: &Context, index: usize, strip: f32) -> Look {
         let (key, arrival) = &self.apps[index];
         let place = index as f32 * TASK_PITCH;
+        let lift = self.drag.lift();
+        let held = lift
+            .filter(|lift| lift.from == index)
+            .and_then(|lift| lift.dx);
+        let (goal, speed) = match (held, lift) {
+            (Some(dx), _) => (place + dx, Speed::None),
+            (None, Some(lift)) => {
+                let at = drag::shown_at(index, lift.from, lift.to);
+                (at as f32 * TASK_PITCH, Speed::Large)
+            }
+            (None, None) => (place, Speed::Large),
+        };
         let id = ("bar app", *arrival);
         let since = self
             .starting
@@ -78,9 +94,10 @@ impl Moves {
             context.request_repaint();
         }
         Look {
-            shift: motion::number(context, id, place, Speed::Large) - place + strip,
+            shift: motion::number(context, id, goal, speed) - place + strip,
             shown: motion::enter(context, id, true),
             light: since.map_or(1.0, pulse),
+            lifted: held.is_some(),
         }
     }
 }
@@ -180,6 +197,35 @@ mod tests {
                 .iter()
                 .all(at_rest)
         );
+    }
+
+    #[test]
+    fn neighbors_make_room_and_a_drag_given_up_goes_back() {
+        let keys = ["a", "b", "c"];
+        for length in [motion::LENGTH, 0.0] {
+            let (mut moves, context) = (Moves::default(), context(length));
+            at(&mut moves, &context, 0.0, &keys);
+            let origin = pos2(0.0, 20.0);
+            moves.drag.press("a", origin);
+            let hand = |x: f32, escape| drag::Hand {
+                pointer: Some(pos2(x, 20.0)),
+                down: true,
+                escape,
+                top: 0.0,
+            };
+            moves.drag.update(hand(2.0 * TASK_PITCH, false), &keys);
+            let looks = at(&mut moves, &context, 1.0, &keys);
+            assert!(looks[0].lifted);
+            assert_eq!(looks[0].shift, 2.0 * TASK_PITCH);
+            let looks = at(&mut moves, &context, 2.0, &keys);
+            assert_eq!([looks[1].shift, looks[2].shift], [-TASK_PITCH; 2]);
+            moves.drag.update(hand(2.0 * TASK_PITCH, true), &keys);
+            let looks = at(&mut moves, &context, 3.0, &keys);
+            assert!(!looks[0].lifted);
+            // With animations off all are back in the same frame.
+            assert_eq!(looks[0].shift == 0.0, length == 0.0);
+            assert!(at(&mut moves, &context, 4.0, &keys).iter().all(at_rest));
+        }
     }
 
     #[test]

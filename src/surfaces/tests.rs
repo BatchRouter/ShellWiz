@@ -486,3 +486,188 @@ fn search_finds_single_options() {
     let answers = search::settings_and_actions(&night, choices);
     assert!(!answers.iter().any(right));
 }
+
+pub(super) fn view<'a>(apps: &'a [Entry], tasks: &'a [Task], appearance: Appearance) -> View<'a> {
+    View {
+        taskbar_pins: None,
+        apps,
+        places: &[],
+        pins: &[],
+        files: &[],
+        tasks,
+        active: 2,
+        icons: Box::leak(Box::default()),
+        app_icons: Box::leak(Box::default()),
+        shortcut_ids: Box::leak(Box::default()),
+        hotkey: "",
+        clock: "",
+        date: "",
+        panel: Panel::Start,
+        session: false,
+        shared: false,
+        status: None,
+        searching: false,
+        file_search: false,
+        appearance,
+    }
+}
+
+pub(super) fn named(label: &str) -> Entry {
+    Entry {
+        label: label.to_owned(),
+        path: format!("{label}.exe").into(),
+        kind: Kind::App,
+    }
+}
+
+/// Start with a search box, fed one frame at a time.
+struct Menu {
+    context: egui::Context,
+    surfaces: Surfaces,
+    apps: [Entry; 3],
+    time: f64,
+}
+
+impl Menu {
+    fn new(length: f32) -> Self {
+        let context = egui::Context::default();
+        wiz_ui::configure_product_local(&context, Product::CoreWiz);
+        context.enable_accesskit();
+        context.global_style_mut(|style| style.animation_time = length);
+        let mut menu = Self {
+            context,
+            surfaces: Surfaces::default(),
+            apps: ["Nova", "Notes", "Notepad"].map(named),
+            time: 0.0,
+        };
+        // The box takes the keys from the second frame on.
+        menu.frame(1.0, []);
+        menu.frame(1.0, []);
+        menu
+    }
+
+    fn frame(
+        &mut self,
+        later: f64,
+        events: impl IntoIterator<Item = egui::Event>,
+    ) -> (Option<Action>, egui::FullOutput) {
+        self.time += later;
+        let data = view(&self.apps, &[], Appearance::default());
+        let surfaces = &mut self.surfaces;
+        let mut action = None;
+        let input = egui::RawInput {
+            screen_rect: Some(at(0.0, 0.0, crate::MENU_W, crate::MENU_H)),
+            time: Some(self.time),
+            predicted_dt: 0.0,
+            events: events.into_iter().collect(),
+            ..Default::default()
+        };
+        let output = self.context.run_ui(input, |ui| {
+            egui::Frame::NONE.show(ui, |ui| {
+                action = surfaces.menu(ui, &data).or(action.take());
+            });
+        });
+        (action, output)
+    }
+
+    fn text(&mut self, text: &str) -> egui::FullOutput {
+        self.frame(1.0, [egui::Event::Text(text.to_owned())]).1
+    }
+
+    fn key(&mut self, key: Key) -> Option<Action> {
+        let event = egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(1.0, [event]).0
+    }
+
+    /// The top of the row with this name, as it is drawn now.
+    fn row(output: &egui::FullOutput, name: &str) -> Rect {
+        let update = output.platform_output.accesskit_update.as_ref().unwrap();
+        let bounds = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(name))
+            .and_then(|(_, node)| node.bounds())
+            .expect("a row");
+        Rect::from_min_max(
+            pos2(bounds.x0 as f32, bounds.y0 as f32),
+            pos2(bounds.x1 as f32, bounds.y1 as f32),
+        )
+    }
+}
+
+pub(super) fn launched(action: Option<Action>) -> String {
+    match action {
+        Some(Action::Launch(entry)) => entry.label,
+        other => format!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_mark_the_person_moved_stays_on_its_entry() {
+    let mut menu = Menu::new(wiz_ui::motion::LENGTH);
+    menu.text("no");
+    menu.key(Key::ArrowDown);
+    menu.text("t");
+    assert_eq!(menu.surfaces.selected, Some(0));
+    assert_eq!(launched(menu.key(Key::Enter)), "Notes");
+}
+
+#[test]
+fn a_mark_nobody_moved_follows_the_best_result() {
+    let mut menu = Menu::new(wiz_ui::motion::LENGTH);
+    menu.text("no");
+    menu.frame(1.0, []);
+    menu.text("t");
+    assert_eq!(launched(menu.key(Key::Enter)), "Notes");
+}
+
+#[test]
+fn a_pointed_at_row_keeps_the_mark() {
+    let mut menu = Menu::new(0.0);
+    menu.text("no");
+    let row = Menu::row(&menu.frame(1.0, []).1, "Notepad").center();
+    menu.frame(1.0, [egui::Event::PointerMoved(row)]);
+    menu.frame(1.0, []);
+    assert_eq!(menu.surfaces.selected, Some(2));
+    menu.text("t");
+    assert_eq!(launched(menu.key(Key::Enter)), "Notepad");
+}
+
+#[test]
+fn a_click_counts_for_the_row_that_is_seen_while_it_glides() {
+    let mut menu = Menu::new(wiz_ui::motion::LENGTH);
+    menu.text("no");
+    let before = Menu::row(&menu.frame(1.0, []).1, "Notes").top();
+    menu.text("t");
+    let seen = Menu::row(&menu.frame(0.02, []).1, "Notes");
+    let end = before - 48.0;
+    assert!(seen.top() < before && seen.top() > end, "{seen:?} {before}");
+    let click = |pressed| egui::Event::PointerButton {
+        pos: seen.center(),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    menu.frame(
+        0.005,
+        [egui::Event::PointerMoved(seen.center()), click(true)],
+    );
+    let action = menu.frame(0.005, [click(false)]).0;
+    assert_eq!(launched(action), "Notes");
+}
+
+#[test]
+fn rows_are_at_once_in_place_when_animations_are_off() {
+    let mut menu = Menu::new(0.0);
+    menu.text("no");
+    let before = Menu::row(&menu.frame(1.0, []).1, "Notes").top();
+    menu.text("t");
+    let after = Menu::row(&menu.frame(0.001, []).1, "Notes").top();
+    assert_eq!(before - after, 48.0);
+}

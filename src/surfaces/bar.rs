@@ -51,6 +51,7 @@ impl Surfaces {
         );
         let context = ui.ctx().clone();
         self.moves.update(&context, &apps);
+        let moved = self.drag_apps(ui, data, surface, &apps);
         let start = layout.start;
         let start_shift = moves::slide(&context, "start", surface, start.left());
         let start_response = control(ui, start, "start", "Start");
@@ -95,6 +96,7 @@ impl Surfaces {
                                     // Icons on their way may be next to the row.
                                     ui.set_clip_rect(whole);
                                 }
+                                let mut lifted = None;
                                 for (index, app) in apps.iter().enumerate() {
                                     let (slot, _) = ui.allocate_exact_size(
                                         vec2(TASK_PITCH, TASK_HEIGHT),
@@ -105,18 +107,17 @@ impl Surfaces {
                                     {
                                         picker.follow(slot, app_strip);
                                     }
-                                    let pressed = bar_app(
-                                        ui,
-                                        slot.shrink2(vec2(1.0, 0.0)),
-                                        app,
-                                        data,
-                                        self.moves.look(&context, index, strip_shift),
-                                        &mut self.hovered_group,
-                                    );
-                                    if matches!(pressed, Some(Action::Launch(_))) {
-                                        self.moves.start(&context, &app.key);
+                                    let slot = slot.shrink2(vec2(1.0, 0.0));
+                                    let look = self.moves.look(&context, index, strip_shift);
+                                    // The one in the hand is drawn over the others.
+                                    if look.lifted {
+                                        lifted = Some((slot, app, look));
+                                    } else {
+                                        action = self.app(ui, slot, app, data, look).or(action);
                                     }
-                                    action = pressed.or(action);
+                                }
+                                if let Some((slot, app, look)) = lifted {
+                                    action = self.app(ui, slot, app, data, look).or(action);
                                 }
                                 action
                             })
@@ -127,6 +128,7 @@ impl Surfaces {
                 .inner;
             action = selected.or(action);
         }
+        action = moved.or(action);
 
         let shortcuts = control(ui, right.shortcuts, "shortcuts", "Tray apps and services")
             .on_hover_text("Tray apps and services\nRight-click for desktop shortcuts");
@@ -261,6 +263,56 @@ impl Surfaces {
             action = Some(Action::MinimizeAll);
         }
         action
+    }
+}
+
+impl Surfaces {
+    fn drag_apps(
+        &mut self,
+        ui: &Ui,
+        data: &View<'_>,
+        surface: Rect,
+        apps: &[BarApp<'_>],
+    ) -> Option<Action> {
+        let held = self.moves.drag.moving();
+        let hand = ui.input_mut(|input| drag::Hand {
+            pointer: input.pointer.latest_pos(),
+            down: input.pointer.primary_down(),
+            escape: held && input.consume_key(Modifiers::NONE, Key::Escape),
+            top: surface.top(),
+        });
+        // Pinned apps come first on the bar.
+        let pins: Vec<&str> = apps
+            .iter()
+            .take_while(|app| app.pin.is_some())
+            .map(|app| app.key.as_str())
+            .collect();
+        let action = self.moves.drag.update(hand, &pins);
+        self.moves.drag.borrow_keys(ui.ctx(), held, data.active);
+        action
+    }
+
+    fn app(
+        &mut self,
+        ui: &Ui,
+        slot: Rect,
+        app: &BarApp<'_>,
+        data: &View<'_>,
+        look: moves::Look,
+    ) -> Option<Action> {
+        let pressed = bar_app(
+            ui,
+            slot,
+            app,
+            data,
+            look,
+            &mut self.moves,
+            &mut self.hovered_group,
+        );
+        if matches!(pressed, Some(Action::Launch(_))) {
+            self.moves.start(ui.ctx(), &app.key);
+        }
+        pressed
     }
 }
 

@@ -34,20 +34,35 @@ pub(super) fn draw_group(
     };
     let item_width = (width - (columns - 1) as f32 * gap) / columns as f32;
     let mut action = None;
+    let results = fixed_heading == search::RESULTS;
     for (row_index, row) in group.items.chunks(columns).enumerate() {
         let (row_rect, _) = ui.allocate_exact_size(vec2(width, height + gap), Sense::hover());
         for (column, item) in row.iter().enumerate() {
             let index = base_index + row_index * columns + column;
-            let rect = at(
+            let mut rect = at(
                 row_rect.left() + column as f32 * (item_width + gap),
                 row_rect.top(),
                 item_width,
                 height,
             );
-            let selected = selected == Some(index);
-            if selected && scroll {
+            let marked = selected == Some(index);
+            if marked && scroll {
                 ui.scroll_to_rect(rect, None);
             }
+            let opacity = ui.opacity();
+            if results {
+                let key = item.key(group.label);
+                let place = rect;
+                let top = rect.top() - ui.min_rect().top();
+                let (now, shown) = search::glide(ui.ctx(), key, top);
+                // It is clicked where it is seen.
+                rect = rect.translate(vec2(0.0, now - top));
+                ui.multiply_opacity(shown);
+                if search::drawn(ui, key, rect, marked, scroll) {
+                    ui.scroll_to_rect(place, None);
+                }
+            }
+            let selected = marked;
             if ui.is_rect_visible(rect) {
                 let result = match item {
                     MenuItem::Entry(entry) => entry_button(
@@ -89,6 +104,7 @@ pub(super) fn draw_group(
                 };
                 action = result.or(action);
             }
+            ui.set_opacity(opacity);
         }
     }
     ui.add_space(14.0);

@@ -4,6 +4,7 @@ use crate::{
     art,
     desktop::{choice_frame, colors, switch_row},
     model::{SearchStyle, StartMark},
+    surfaces::wheel::MiddleClick,
 };
 use eframe::egui::{self, Align2, Rect, Sense, Ui, Vec2, vec2};
 use wiz_ui::{
@@ -14,8 +15,8 @@ use wiz_ui::{
 pub const PAGE: super::Page = super::Page {
     id: "taskbar",
     title: "Taskbar",
-    words: "start alignment left center tiles spark icon wiz pinned apps search box hidden",
-    rows: &["Show pinned apps"],
+    words: "start alignment left center tiles spark icon wiz pinned apps search box hidden middle click scroll wheel windows close",
+    rows: &["Show pinned apps", "Middle click", "Scroll on an app"],
     show,
 };
 
@@ -68,5 +69,21 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
             }
         });
         switch_row(ui, "Show pinned apps", &mut m.appearance.show_pins);
+    });
+    settings_card(ui, "Apps on the taskbar", None, |ui| {
+        let choices = ui.horizontal_wrapped(|ui| {
+            ui.label("Middle click");
+            for (choice, name) in [
+                (MiddleClick::Open, "Open a new window"),
+                (MiddleClick::Close, "Close the window"),
+                (MiddleClick::Nothing, "Nothing"),
+            ] {
+                wiz_ui::radio_value(ui, &mut m.appearance.middle_click, choice, name);
+            }
+        });
+        crate::mark::show(ui, "", "Middle click", choices.response.rect);
+        let heading = ui.label("Scroll on an app").rect;
+        crate::mark::show(ui, "", "Scroll on an app", heading);
+        switch_row(ui, "Changes its windows", &mut m.appearance.scroll_windows);
     });
 }
