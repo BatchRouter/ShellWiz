@@ -198,7 +198,10 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
         }
         display.flush_clients()?;
     }
-    Ok(())
+    match state.desktop.broken.take() {
+        Some(why) => Err(why.into()),
+        None => Ok(()),
+    }
 }
 
 /// A window on another desktop to test in.
