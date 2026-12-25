@@ -22,7 +22,8 @@ mod bar_size;
 mod bars;
 mod bindings;
 mod calculator;
-#[cfg(target_os = "linux")]
+// Other systems have only a few of the pages that use it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod center;
 mod clock;
 mod commands;
