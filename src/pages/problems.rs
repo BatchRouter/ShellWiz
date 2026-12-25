@@ -1,6 +1,6 @@
 //! The last lines of the program's own log, as they can be sent to someone.
 use crate::{Action, center};
-use eframe::egui::{RichText, TextEdit, Ui};
+use eframe::egui::{Margin, RichText, TextEdit, Ui};
 use shellwiz::entry::{Entry, Kind};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
@@ -226,7 +226,8 @@ fn show(ui: &mut Ui, shown: &mut super::Shown<'_>) {
         "Newest first. What is below is what gets copied. Names, addresses and paths are taken \
          out, but read it before you send it.",
     );
-    ui.add(TextEdit::singleline(&mut page.find).hint_text("Filter"));
+    let find = TextEdit::singleline(&mut page.find).hint_text("Filter");
+    ui.add(find.margin(Margin::symmetric(10, 4)));
     settings_card(ui, "Report", None, |ui| {
         ui.label(RichText::new(text).monospace().small());
     });

@@ -209,9 +209,7 @@ fn report(err: &str) {
 }
 fn main() {
     keeper::begin();
-    std::panic::set_hook(Box::new(|err| {
-        log(&format!("Startup/runtime panic: {err}"))
-    }));
+    std::panic::set_hook(Box::new(|err| log(&format!("Panic: {err}"))));
     if let Err(e) = dispatch() {
         log(&e);
         if matches!(

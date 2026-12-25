@@ -6,7 +6,7 @@ cat >"$HOME/.local/state/ShellWiz/ShellWiz.log" <<'END'
 10:00:02  [41] Could not reach 192.168.1.44 from aa:bb:cc:dd:ee:ff
 10:00:03  [41] Sending to anna@example.org failed
 10:00:04  [41] Opening "Letter to Bo" failed
-10:00:05  [41] Startup/runtime panic: panicked at src/app/draw.rs:12:5:
+10:00:05  [41] Panic: panicked at src/app/draw.rs:12:5:
 index 3 out of range
 10:00:06  [41] Still open: Tax 2025 - Editor
 END
