@@ -169,9 +169,9 @@ impl State {
             .windows
             .iter()
             .filter(|managed| managed.reserve > 0 && managed.placed && managed.role == Role::Bar);
-        let bars = bars.map(|managed| (managed.area, managed.reserve));
-        bars.fold(zone, |free, (bar, reserve)| {
-            layout::without(whole, free, bar, reserve)
+        let bars = bars.map(|managed| (managed.area, managed.reserve, managed.edge));
+        bars.fold(zone, |free, (bar, reserve, edge)| {
+            layout::without(whole, free, bar, reserve, edge)
         })
     }
 

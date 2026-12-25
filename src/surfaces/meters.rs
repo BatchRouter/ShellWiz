@@ -1,5 +1,6 @@
 //! Small meters on the taskbar for the processor, memory, graphics and network.
 use super::*;
+use crate::bar_edge::Dock;
 use std::collections::VecDeque;
 use std::sync::{
     Arc, Mutex, MutexGuard, OnceLock,
@@ -229,13 +230,19 @@ impl Meters {
         self.shown().count() as f32 * WIDTH
     }
 
-    /// Draws the meters so that they end at `right`. True if one was clicked.
-    pub(super) fn show(&self, ui: &Ui, right: f32, middle: f32) -> bool {
+    /// Draws the meters so that they end at `end` along the bar, with their
+    /// middle at `middle` across it. True if one was clicked.
+    pub(super) fn show(&self, ui: &Ui, dock: Dock, end: f32, middle: f32) -> bool {
         let shown: Vec<Meter> = self.shown().collect();
-        let left = right - shown.len() as f32 * WIDTH;
+        let start = end - shown.len() as f32 * WIDTH;
         let mut clicked = false;
         for (index, meter) in shown.into_iter().enumerate() {
-            let rect = at(left + index as f32 * WIDTH, middle - 18.0, WIDTH, 36.0);
+            let along = start + index as f32 * WIDTH;
+            let rect = if dock.vertical() {
+                at(middle - 18.0, along, 36.0, WIDTH)
+            } else {
+                at(along, middle - 18.0, WIDTH, 36.0)
+            };
             let line = lock(&self.lines)[meter as usize].clone();
             let name = if line.text.is_empty() {
                 meter.short()
@@ -248,7 +255,7 @@ impl Meters {
             focus_ring(painter, rect, &response);
             paint(painter, rect.shrink2(vec2(3.0, 3.0)), meter, &line);
             clicked |= response.clicked();
-            response.on_hover_text(name);
+            dock.tip(response, name);
         }
         clicked
     }

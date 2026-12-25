@@ -217,7 +217,7 @@ mod system {
     pub fn listen() {}
 
     #[derive(Default)]
-    pub struct Holds;
+    pub struct Holds {}
 
     impl Holds {
         pub fn run(&mut self, command: &mut Command) -> std::io::Result<ExitStatus> {

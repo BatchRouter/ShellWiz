@@ -1,6 +1,8 @@
 //! When a taskbar that hides itself is on the screen, and what the system
 //! has to know about it.
 use crate::model::HideBar;
+#[cfg(target_os = "linux")]
+use eframe::egui::Rect;
 use std::{
     cell::Cell,
     sync::atomic::{AtomicBool, Ordering},
@@ -19,7 +21,8 @@ const EARLY: f64 = 0.001;
 #[derive(Clone, Copy, Debug)]
 pub struct Seen {
     pub mode: HideBar,
-    /// How far the pointer is above the screen edge, while it is over us.
+    /// How far the pointer is inside the screen edge of the bar, while it is
+    /// beside it.
     pub above: Option<f32>,
     /// Something that belongs to the bar is open or in the hand, or an app
     /// asks for attention.
@@ -75,23 +78,39 @@ impl Hider {
 }
 
 thread_local! {
-    static VISIBLE: Cell<Option<f32>> = const { Cell::new(None) };
+    static SLID: Cell<(f32, f32)> = const { Cell::new((0.0, f32::MAX)) };
     static FREES: Cell<Option<bool>> = const { Cell::new(None) };
 }
 static COVERED: AtomicBool = AtomicBool::new(false);
 static ATTENTION: AtomicBool = AtomicBool::new(false);
 
-/// What the taskbar has drawn: how much of it can be seen, and whether the
-/// room of other windows has to be free.
-pub fn drawn(visible: f32, frees: bool) {
-    VISIBLE.set(Some(visible));
+/// What the taskbar has drawn: how far it has left the screen, how long it is,
+/// and whether the room of other windows has to be free.
+pub fn drawn(slid: f32, length: f32, frees: bool) {
+    SLID.set((slid, length));
     FREES.set(Some(frees));
 }
 
-/// How much of the bar is on the screen, in points.
+/// Where the bar is in a window of this size, in points. Part of it can be
+/// off the window.
 #[cfg(target_os = "linux")]
-pub fn visible() -> f32 {
-    VISIBLE.get().unwrap_or_else(crate::bar_h)
+pub fn place(window: Rect) -> Rect {
+    let (slid, length) = SLID.get();
+    let dock = crate::bar_edge::chosen();
+    dock.bar(window, length)
+        .translate(dock.out() * slid.round())
+}
+
+/// Where the bar takes the pointer. A floating one that hides takes it in its
+/// gap too, or a pointer resting at the screen edge would lose it again.
+#[cfg(target_os = "linux")]
+pub fn reach(window: Rect) -> Rect {
+    let bar = place(window);
+    if frees_space() == Some(true) {
+        crate::bar_edge::chosen().to_edge(bar)
+    } else {
+        bar
+    }
 }
 
 /// Nothing until the bar was drawn once, so that no room is taken and given

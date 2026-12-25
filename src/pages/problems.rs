@@ -141,8 +141,6 @@ fn private() -> Vec<String> {
         }
     }
     names.retain(|name| name.trim().chars().count() > 1);
-    // The longest first, so that a part of a name does not leave the rest.
-    names.sort_by_key(|name| std::cmp::Reverse(name.len()));
     names
 }
 

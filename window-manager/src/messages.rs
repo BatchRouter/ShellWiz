@@ -385,6 +385,17 @@ pub struct Spot {
     pub area: Bounds,
 }
 
+/// The edge of its screen that a bar is on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    #[default]
+    Bottom,
+    Top,
+    Left,
+    Right,
+}
+
 /// How the shell shows one of its own windows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -475,12 +486,14 @@ pub enum Ask {
         on: bool,
     },
     /// The asking program's window with this title gets a role and a place.
-    /// A bar with `reserve` keeps so many units of its edge free.
+    /// A bar with `reserve` keeps so many units of its `edge` free.
     Dress {
         title: String,
         role: Role,
         area: Option<Bounds>,
         reserve: i32,
+        #[serde(default)]
+        edge: Side,
     },
     /// Only these parts of that window take clicks, counted from its corner.
     Shape {
@@ -573,6 +586,7 @@ mod tests {
             Ask::Dress {
                 role: Role::Bar,
                 area: Some([0, 0, 8, 4]),
+                edge: Side::Bottom,
                 ..
             }
         ));

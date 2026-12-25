@@ -7,8 +7,11 @@ const GONE: &str = "[removed]";
 /// open windows.
 pub fn line(line: &str, private: &[String]) -> String {
     let mut line = line.to_owned();
+    // The longest first, so that a part of a name does not leave the rest.
+    let mut private: Vec<_> = private.iter().map(|word| word.trim()).collect();
+    private.sort_by_key(|word| std::cmp::Reverse(word.len()));
     for word in private {
-        line = without(&line, word.trim());
+        line = without(&line, word);
     }
     // A list of window names follows these words.
     if let Some(at) = line.find("Still open:") {
@@ -112,8 +115,11 @@ fn address(word: &str) -> bool {
         && start
             .chars()
             .all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.');
-    let dashed: Vec<_> = word.split('-').collect();
-    let mac = dashed.len() == 6 && dashed.iter().all(|part| part.len() == 2 && hex(part));
+    // Also inside a longer name, as Bluetooth writes it.
+    let pairs: Vec<_> = word.split(['-', '_']).collect();
+    let mac = pairs
+        .windows(6)
+        .any(|six| six.iter().all(|part| part.len() == 2 && hex(part)));
     let v4 = word
         .split(['.', '_', '-'])
         .collect::<Vec<_>>()
@@ -138,8 +144,9 @@ fn named(word: &str) -> bool {
 fn words(line: &str) -> String {
     let mut kept: Vec<&str> = Vec::new();
     for word in line.split_whitespace() {
-        let core = word.trim_matches(|c: char| "()[]{}<>,;:!?\"'".contains(c) && c != '~');
-        let core = core.trim_end_matches('.');
+        let core = word.trim_matches(|c: char| "()[]{}<>,;!?\"'".contains(c));
+        // Not at the front, where `::1` has its colons.
+        let core = core.trim_end_matches(['.', ':']);
         if core == "removed" || source(core) {
             kept.push(word);
         } else if address(core) {

@@ -26,6 +26,8 @@ pub const OVERLAY_FLAG: &str = "--overlay";
 const BACKDROP: &str = "--backdrop";
 /// Somebody asked to try again with everything.
 static AGAIN: AtomicBool = AtomicBool::new(false);
+/// A part ended, so the next look must not wait for its turn.
+static ENDED: AtomicBool = AtomicBool::new(false);
 
 /// A taskbar on another screen, or the wallpaper.
 struct Helper {
@@ -121,7 +123,7 @@ impl Bars {
     /// Follows display changes. False ends this taskbar.
     pub fn poll(&mut self, host: &mut native::Host) -> bool {
         let now = Instant::now();
-        if now < self.next {
+        if now < self.next && !ENDED.swap(false, Ordering::AcqRel) {
             return true;
         }
         self.next = now + REFRESH;
@@ -199,7 +201,11 @@ impl Bars {
             Next::Restart => {}
             Next::Safe => {
                 self.safe.push(arguments);
-                keeper::notice::tell(|| AGAIN.store(true, Ordering::Release));
+                keeper::notice::tell(|| {
+                    AGAIN.store(true, Ordering::Release);
+                    ENDED.store(true, Ordering::Release);
+                    native::wake();
+                });
             }
             Next::GiveUp => self.off.push(arguments),
         }
@@ -235,7 +241,25 @@ fn start(arguments: &[String], safe: bool) -> std::io::Result<Child> {
             Ok(())
         });
     }
-    command.spawn()
+    let child = command.spawn()?;
+    wake_at_the_end(child.id());
+    Ok(child)
+}
+
+/// Nothing is drawn while nothing changes, so the end of a part has to say so.
+/// It is left for `try_wait`, which reads how it ended.
+fn wake_at_the_end(process: u32) {
+    std::thread::spawn(move || {
+        // SAFETY: an empty record that the call fills in.
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        let flags = libc::WEXITED | libc::WNOWAIT;
+        // SAFETY: the pointer is valid for the call.
+        while unsafe { libc::waitid(libc::P_PID, process, &mut info, flags) } != 0
+            && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted
+        {}
+        ENDED.store(true, Ordering::Release);
+        native::wake();
+    });
 }
 
 impl Drop for Bars {

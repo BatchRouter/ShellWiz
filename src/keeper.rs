@@ -89,6 +89,7 @@ pub fn set_safe(on: bool) {
 }
 
 /// Has a new process start with less.
+#[cfg(target_os = "linux")]
 pub fn make_safe(command: &mut std::process::Command) {
     command.env(SAFE, "1");
 }

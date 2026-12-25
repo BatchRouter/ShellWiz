@@ -44,12 +44,6 @@ echo "second start ended with $?, processes without options: $(pgrep -fxc "$BIN"
 echo "page remembered: $(cat "$XDG_RUNTIME_DIR"/shellwiz/*.page)"
 processes before
 back taskbar "ShellWiz Taskbar" "$(kept "$keeper")"
-start=$(date +%s%N)
-for _ in $(seq 100); do
-    xprop -name "ShellWiz Desktop" _NET_WM_OPAQUE_REGION 2>/dev/null | grep -q = && break
-    sleep .1
-done
-echo "desktop drawn after the taskbar: $((($(date +%s%N) - start) / 1000000)) ms more"
 processes after
 "$XT" sleep 1
 echo "settings open again: $(xwininfo -name Settings 2>/dev/null | grep -c IsViewable)"
@@ -61,6 +55,9 @@ sleep 2
 back "taskbar with settings" "ShellWiz Taskbar" "$(kept "$keeper")"
 "$XT" sleep 1
 picture 4-after-settings
+# The wallpaper takes longer than the window, so look once more at the end.
+"$XT" sleep 10
+picture 5-at-the-end
 echo "open app windows: $(xwininfo -root -tree | grep -c '"App 0"')"
 panel
 "$BIN" --exit
