@@ -32,10 +32,10 @@ made_up_player
 "$XT" click 422 154 sleep 1.5 move 100 800; picture 4-paused
 cat "$T/player.log"
 # Tasks: add a line, tick the first and remove the finished ones.
-"$XT" click 790 247 sleep .5 type "feed the cat" key Return sleep 1; picture 5-added
+"$XT" click 790 234 sleep .5 type "feed the cat" key Return sleep 1; picture 5-added
 "$XT" click 710 75 sleep 1 move 100 800; picture 6-ticked
 cat "$config/tasks.json"; echo
-"$XT" click 802 217 sleep 1 move 100 800; picture 7-finished-gone
+"$XT" click 802 203 sleep 1 move 100 800; picture 7-finished-gone
 cat "$config/tasks.json"; echo
 "$XT" rclick 100 300 sleep .6; picture 8-menu
 "$XT" click 150 577 sleep 1 move 100 800; picture 9-edit

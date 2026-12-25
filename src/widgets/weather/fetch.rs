@@ -78,8 +78,14 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> mpsc::Receiver<Option<Vec<
     read
 }
 
-/// What it printed, and whether it says that all went well.
-fn run(mut command: Command) -> io::Result<Option<(Vec<u8>, Vec<u8>, bool)>> {
+struct Ran {
+    out: Vec<u8>,
+    errors: Vec<u8>,
+    /// Whether the program says that all went well.
+    well: bool,
+}
+
+fn run(mut command: Command) -> io::Result<Option<Ran>> {
     let mut child: Child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -94,7 +100,9 @@ fn run(mut command: Command) -> io::Result<Option<(Vec<u8>, Vec<u8>, bool)>> {
     }
     let well = child.wait()?.success();
     let errors = errors.recv_timeout(LIMIT).ok().flatten();
-    Ok(printed.zip(errors).map(|(out, errors)| (out, errors, well)))
+    Ok(printed
+        .zip(errors)
+        .map(|(out, errors)| Ran { out, errors, well }))
 }
 
 /// Reads the status and the headers that matter.
@@ -150,9 +158,9 @@ pub fn ask(lat: &str, lon: &str, since: Option<&str>) -> Result<Answer, Failure>
     let missing = |error: &io::Error| error.kind() == io::ErrorKind::NotFound;
     match run(curl(lat, lon, since)) {
         Ok(ran) => {
-            let (printed, _, well) = ran.ok_or(Failure::NoAnswer)?;
-            let (head, body) = split(&printed).ok_or(Failure::NoAnswer)?;
-            return answer(head, body, well);
+            let ran = ran.ok_or(Failure::NoAnswer)?;
+            let (head, body) = split(&ran.out).ok_or(Failure::NoAnswer)?;
+            return answer(head, body, ran.well);
         }
         Err(error) if missing(&error) => {}
         Err(_) => return Err(Failure::NoAnswer),
@@ -164,8 +172,9 @@ pub fn ask(lat: &str, lon: &str, since: Option<&str>) -> Result<Answer, Failure>
             Failure::NoAnswer
         }
     })?;
-    let (body, head, well) = ran.ok_or(Failure::NoAnswer)?;
-    answer(&String::from_utf8_lossy(&head), &body, well)
+    // wget prints the headers beside the body.
+    let ran = ran.ok_or(Failure::NoAnswer)?;
+    answer(&String::from_utf8_lossy(&ran.errors), &ran.out, ran.well)
 }
 
 #[cfg(test)]

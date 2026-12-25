@@ -5,9 +5,7 @@ use super::{
     notes::{self, Writer},
     *,
 };
-use eframe::egui::{
-    self, Context, Key, Sense, TextEdit, Ui, UiBuilder, scroll_area::ScrollBarVisibility,
-};
+use eframe::egui::{self, Context, Key, Sense, Ui, UiBuilder, scroll_area::ScrollBarVisibility};
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
@@ -18,11 +16,13 @@ use wiz_ui::{Button, Icon};
 const MOST: usize = 200;
 const LONGEST: usize = 200;
 const ROW: f32 = 24.;
+/// The height of the field for a new task.
+const FIELD: f32 = 32.;
 
 pub fn size(size: Size) -> Vec2 {
     of_size(
         size,
-        [vec2(188., 164.), vec2(WIDTH, 232.), vec2(320., 340.)],
+        [vec2(188., 188.), vec2(WIDTH, 232.), vec2(320., 340.)],
     )
 }
 
@@ -156,7 +156,7 @@ impl Todo {
         };
         let top = inner.top() + if problem.is_some() { 22. } else { 0. };
         let finished = list.iter().any(|task| task.done);
-        let bottom = inner.bottom() - 30. - if finished { 30. } else { 0. };
+        let bottom = inner.bottom() - FIELD - 2. - if finished { 30. } else { 0. };
         let rows = Rect::from_min_max(pos2(inner.left(), top), pos2(inner.right(), bottom));
         let mut edit = None;
         let mut child = ui.new_child(UiBuilder::new().max_rect(rows).id_salt("tasks"));
@@ -184,21 +184,19 @@ impl Todo {
                 edit = Some(Edit::RemoveFinished);
             }
         }
-        let place = at(inner.bottom() - 28.);
+        let place = Rect::from_min_max(pos2(inner.left(), inner.bottom() - FIELD), inner.max);
         let hint = if list.len() >= MOST {
             "The list is full"
         } else {
             "Add a task"
         };
         let mut child = ui.new_child(UiBuilder::new().max_rect(place).id_salt("new-task"));
-        let field = child.add(
-            TextEdit::singleline(&mut self.typed)
-                .hint_text(hint)
-                .font(fonts::font(child.ctx(), 13., fonts::REGULAR))
-                .char_limit(LONGEST)
-                .interactive(!editing)
-                .desired_width(place.width() - 8.),
-        );
+        let input = wiz_ui::text_edit(&child, &mut self.typed)
+            .hint_text(hint)
+            .char_limit(LONGEST)
+            .interactive(!editing)
+            .desired_width(place.width());
+        let field = child.add(input);
         let mut changed = false;
         if field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter)) {
             if add(list, &self.typed) {
