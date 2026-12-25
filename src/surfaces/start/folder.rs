@@ -9,7 +9,7 @@ pub(super) fn frame(look: Appearance, left: f32, top: f32, width: f32, apps: usi
     let rows = apps.div_ceil(columns) as f32;
     let lower = if size::full(look) { 11.0 } else { 0.0 };
     Rect::from_min_max(
-        pos2(left - 8.0, top + 71.0),
+        pos2(left - 8.0, top + 71.0 + lower / 2.0),
         pos2(
             left + width - 2.0,
             top + 140.0 + lower + rows * (height + 7.0),

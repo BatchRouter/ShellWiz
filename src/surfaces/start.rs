@@ -45,7 +45,7 @@ impl Surfaces {
                 ("All apps", Icon::List)
             };
             let high = size::hit(data.appearance, 28.0);
-            let rect = at(right - 89.0, top + 77.0, 89.0, high);
+            let rect = at(right - 89.0, top + 77.0 + lower / 2.0, 89.0, high);
             if compact {
                 self.all_apps = false;
             } else if labeled_control(ui, rect, "all_apps", label, icon, true).clicked() {
@@ -77,7 +77,7 @@ impl Surfaces {
             let high = size::hit(data.appearance, 30.0);
             if self.scope.show(
                 ui,
-                at(left, top + 76., right - left, high),
+                at(left, top + 76.0 + lower / 2.0, right - left, high),
                 data.file_search,
             ) {
                 self.selected = None;
@@ -88,7 +88,7 @@ impl Surfaces {
         } else if !asking && !folder {
             text(
                 ui.painter(),
-                pos2(left + 2.0, top + 91.0 + lower / 2.0),
+                pos2(left + 2.0, top + 91.0 + lower),
                 Align2::LEFT_CENTER,
                 heading,
                 15.0,
@@ -105,7 +105,12 @@ impl Surfaces {
         let frame = found.open.as_ref().map(|open| {
             let width = right - left;
             let frame = folder::frame(data.appearance, left, top, width, open.apps.len());
-            let row = at(left, top + 77.0, width, size::hit(data.appearance, 30.0));
+            let row = at(
+                left,
+                top + 77.0 + lower / 2.0,
+                width,
+                size::hit(data.appearance, 30.0),
+            );
             self.folder_header(ui, row, frame, open);
             frame
         });
