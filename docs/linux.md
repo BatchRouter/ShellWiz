@@ -103,7 +103,7 @@ On Windows and macOS, other apps keep the header their system gives them.
 - The network icon shows neither the signal strength nor a cable
 - FileWiz has no progress for long copies and no view of the Trash
 - Light themes. Every Wiz theme is dark today
-- Dragging files out of the desktop into other apps
+- Dragging files out of the desktop into other apps on Wayland. On X11 they are copied, and nothing leaves the desktop
 - Keeping KeyWiz shortcuts after ShellWiz is closed
 
 Lock, sleep, restart and shut down have not been tried on a real sign-in. The same goes for changes on real printers, firewalls, backups and accounts, several displays, NVIDIA cards, docks and waking from sleep. The settings pages were tested with made-up services in the test box.

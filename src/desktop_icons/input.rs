@@ -108,19 +108,16 @@ impl Icons {
         pointer: Option<Pos2>,
         sunset: bool,
     ) {
+        let out = self.out.as_ref();
+        if out.is_some_and(|out| out.released() && out.outside()) {
+            // Over another app's window the files are that app's business.
+            (self.drag, self.out) = (None, None);
+            ui.ctx().request_repaint();
+        }
         let (Some(from), Some(at)) = (self.drag, pointer) else {
             return;
         };
         let offset = at - from;
-        let outside = self.out.as_ref().is_some_and(DragOut::outside);
-        if outside {
-            let taken = self.out.as_ref().is_some_and(DragOut::taken);
-            ui.ctx().set_cursor_icon(if taken {
-                egui::CursorIcon::Copy
-            } else {
-                egui::CursorIcon::NoDrop
-            });
-        }
         let layer = egui::LayerId::new(egui::Order::Tooltip, ui.id().with("dragged"));
         let painter = ui.ctx().layer_painter(layer);
         for (item, &place) in self.items.iter().zip(places) {
@@ -132,10 +129,10 @@ impl Icons {
         if ui.input(|input| input.pointer.any_down()) {
             return;
         }
+        // The release came here although another window is under the pointer.
+        let outside = self.out.take().is_some_and(|out| out.outside());
         self.drag = None;
-        self.out = None;
         ui.ctx().request_repaint();
-        // Over another app's window the files are that app's business.
         if outside {
             return;
         }

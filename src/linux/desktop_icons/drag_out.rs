@@ -2,6 +2,7 @@
 //!
 //! The pointer stays with the desktop while its button is held, so a thread of
 //! its own only has to look where it is and tell the window there.
+use eframe::egui::Context;
 use std::{
     os::unix::ffi::OsStrExt,
     path::PathBuf,
@@ -54,8 +55,8 @@ x11rb::atom_manager! {
 #[derive(Default)]
 pub struct DragOut {
     outside: Arc<AtomicBool>,
-    taken: Arc<AtomicBool>,
     cancel: Arc<AtomicBool>,
+    released: Arc<AtomicBool>,
 }
 
 impl DragOut {
@@ -64,9 +65,10 @@ impl DragOut {
         self.outside.load(Ordering::Relaxed)
     }
 
-    /// The app there would take the files.
-    pub fn taken(&self) -> bool {
-        self.taken.load(Ordering::Relaxed)
+    /// The button was let go. The window gets no word of that once the pointer
+    /// has left it, so it has to be asked here.
+    pub fn released(&self) -> bool {
+        self.released.load(Ordering::Relaxed)
     }
 
     pub fn cancel(&self) {
@@ -74,21 +76,23 @@ impl DragOut {
     }
 
     /// `own` is the window of the desktop. Only X11 lets a program do this.
-    pub fn start(paths: Vec<PathBuf>, own: isize) -> Option<Self> {
+    /// Without files only the pointer is followed.
+    pub fn start(ctx: &Context, paths: Vec<PathBuf>, own: isize) -> Option<Self> {
         let own = Window::try_from(own).ok().filter(|own| *own != NONE)?;
-        if paths.is_empty() || std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
             return None;
         }
         let drag = Self::default();
         let shared = Self {
             outside: drag.outside.clone(),
-            taken: drag.taken.clone(),
             cancel: drag.cancel.clone(),
+            released: drag.released.clone(),
         };
+        let ctx = ctx.clone();
         std::thread::Builder::new()
             .name("drag to other apps".into())
             .spawn(move || {
-                if let Err(error) = run(&uri_list(&paths), own, &shared) {
+                if let Err(error) = run(&ctx, &uri_list(&paths), own, &shared) {
                     crate::log(&format!("Dragging to another app: {error}"));
                 }
             })
@@ -213,7 +217,12 @@ impl Source {
     }
 }
 
-fn run(files: &[u8], own: Window, drag: &DragOut) -> Result<(), Box<dyn std::error::Error>> {
+fn run(
+    ctx: &Context,
+    files: &[u8],
+    own: Window,
+    drag: &DragOut,
+) -> Result<(), Box<dyn std::error::Error>> {
     let (x, screen) = x11rb::connect(None)?;
     let root = x.setup().roots[screen].root;
     let atoms = Atoms::new(&x)?.reply()?;
@@ -253,7 +262,6 @@ fn run(files: &[u8], own: Window, drag: &DragOut) -> Result<(), Box<dyn std::err
                         if message.type_ == atoms.XdndStatus {
                             takes = data[1] & 1 != 0;
                             waiting = None;
-                            drag.taken.store(takes, Ordering::Relaxed);
                         } else if message.type_ == atoms.XdndFinished {
                             return Ok(());
                         }
@@ -274,14 +282,17 @@ fn run(files: &[u8], own: Window, drag: &DragOut) -> Result<(), Box<dyn std::err
             if held {
                 drag.outside.store(outside, Ordering::Relaxed);
             }
+            if !held && !drag.released.swap(true, Ordering::Relaxed) {
+                ctx.request_repaint();
+            }
             let cancelled = drag.cancel.load(Ordering::Relaxed);
+            let now = now.filter(|_| !source.files.is_empty());
             if now != target && held {
                 if let Some((old, _)) = target {
                     source.tell(old, atoms.XdndLeave, [me, 0, 0, 0, 0])?;
                 }
                 target = now;
                 (takes, waiting, told) = (false, None, None);
-                drag.taken.store(false, Ordering::Relaxed);
                 if let Some((new, version)) = target {
                     let data = [me, version << 24, atoms.URI_LIST, 0, 0];
                     source.tell(new, atoms.XdndEnter, data)?;

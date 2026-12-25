@@ -39,7 +39,7 @@ impl Icons {
         }
         if response.drag_started() {
             self.drag = ui.input(|input| input.pointer.press_origin());
-            self.out = DragOut::start(self.chosen(), window);
+            self.out = DragOut::start(ui.ctx(), self.chosen(), window);
         }
         // A stack opens and closes with one click.
         if response.clicked() && !several && matches!(item.origin, Origin::Stack(_)) {

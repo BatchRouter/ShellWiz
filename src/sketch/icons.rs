@@ -28,11 +28,11 @@ fn order(sort: IconSort) -> [usize; 6] {
 impl Pen<'_> {
     pub(super) fn icons(&self, look: &Appearance) {
         let side = match look.icon_size {
-            IconSize::Small => 14.0,
-            IconSize::Normal => 20.0,
-            IconSize::Large => 28.0,
+            IconSize::Small => 13.0,
+            IconSize::Normal => 18.0,
+            IconSize::Large => 26.0,
         };
-        let step = vec2(side + 18.0, side + 16.0);
+        let step = vec2(side + 14.0, side + 14.0);
         let rows = ((SCREEN.y - 10.0) / step.y).floor().max(1.0) as usize;
         let place = |at: usize| {
             let (column, row) = ((at / rows) as f32, (at % rows) as f32);
