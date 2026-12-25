@@ -5,6 +5,7 @@ mod native;
 
 mod board;
 mod calendar;
+pub mod cities;
 mod clock;
 mod editing;
 mod layout;

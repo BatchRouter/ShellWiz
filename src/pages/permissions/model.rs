@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum Kind {
     Camera,
     Microphone,
+    /// Only in the list of what is in use.
+    Screen,
     Location,
     Notifications,
     Background,
@@ -30,6 +32,7 @@ impl Kind {
         match self {
             Self::Camera => "Camera",
             Self::Microphone => "Microphone",
+            Self::Screen => "Screen",
             Self::Location => "Location",
             Self::Notifications => "Notifications",
             Self::Background => "Run in the background",
@@ -49,7 +52,7 @@ impl Kind {
             Self::Notifications => Some(("notifications", "notification")),
             Self::Background => Some(("background", "background")),
             Self::Screenshot => Some(("screenshot", "screenshot")),
-            Self::Devices | Self::Sound | Self::Files => None,
+            Self::Screen | Self::Devices | Self::Sound | Self::Files => None,
         }
     }
 }

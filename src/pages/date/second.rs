@@ -67,7 +67,10 @@ fn found_rows(ui: &mut Ui, query: &str, zone: &mut Zone) -> bool {
 }
 
 /// Cities with the typed text, and those that start with it first.
-fn matching<'a>(places: &'a [(String, String)], query: &str) -> Vec<&'a (String, String)> {
+pub(super) fn matching<'a>(
+    places: &'a [(String, String)],
+    query: &str,
+) -> Vec<&'a (String, String)> {
     let query = query.to_lowercase();
     let mut found: Vec<_> = places
         .iter()
