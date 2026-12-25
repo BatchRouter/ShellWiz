@@ -11,8 +11,8 @@ use crate::{
 };
 #[cfg(target_os = "linux")]
 use eframe::egui::ComboBox;
-use eframe::egui::{Id, Margin, Rect, RichText, TextEdit, Ui, pos2, vec2};
-use wiz_ui::{Button, CONTROL_HEIGHT, Icon, palette, settings::settings_card};
+use eframe::egui::{Id, Margin, Rect, TextEdit, Ui, pos2, vec2};
+use wiz_ui::{Button, CONTROL_HEIGHT, Icon, settings::settings_card};
 
 pub const PAGE: super::Page = super::Page {
     id: "multitasking",
@@ -76,15 +76,10 @@ fn marked(ui: &mut Ui, title: &'static str, add: impl FnOnce(&mut Ui)) {
     crate::mark::show(ui, "", title, Rect::from_min_max(top, end));
 }
 
-fn muted(ui: &mut Ui, text: &str) {
-    let color = palette(ui.ctx()).muted;
-    ui.label(RichText::new(text).color(color));
-}
-
 /// The sets that are saved, and a new one.
 fn sets(ui: &mut Ui, saved: &window_sets::Saved) -> Option<Wish> {
     let mut wish = None;
-    muted(
+    center::muted(
         ui,
         "Saves which windows are open and where. Opening a set moves windows that are open and starts the others.",
     );
@@ -133,7 +128,7 @@ fn rules(ui: &mut Ui, saved: &window_sets::Saved) -> Option<Wish> {
             "None. Put a window where you want it and choose “{}” in its menu.",
             window_sets::KEEP
         );
-        muted(ui, &text);
+        center::muted(ui, &text);
     }
     for rule in &saved.rules {
         ui.push_id(&rule.app, |ui| {
