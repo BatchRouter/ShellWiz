@@ -34,7 +34,7 @@ picture 11-choose-existing
 "$XT" key Down sleep .3 key Return sleep .8; picture 13-open-by-enter
 "$XT" key Down sleep .2 key Shift_L+F10 sleep .6; picture 14-menu-in-folder
 "$XT" key Down key Down key Return sleep 1; picture 15-taken-out
-"$XT" key Escape sleep .6; picture 16-escape-closes-folder
+"$XT" key Down sleep .3 key Return sleep .8 key Escape sleep .8; picture 16-escape-closes-folder
 close
 kill $app; wait $app 2>/dev/null
 desktop

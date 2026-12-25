@@ -184,6 +184,8 @@ fn async_sources(
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let mut cache = std::collections::VecDeque::<(String, Instant, Vec<Entry>)>::new();
+        #[cfg(target_os = "linux")]
+        let mut rules = crate::learned::rules::shown();
         while let Ok((mut generation, mut text)) = qrx.recv() {
             while let Ok((g, q)) = qrx.recv_timeout(Duration::from_millis(100)) {
                 generation = g;
@@ -196,6 +198,14 @@ fn async_sources(
             if obsolete() {
                 continue;
             }
+            #[cfg(target_os = "linux")]
+            {
+                let now = crate::learned::rules::read();
+                if now != rules {
+                    cache.clear();
+                    rules = now;
+                }
+            }
             let result = if verify && !text.eq_ignore_ascii_case("spacewiz.exe") {
                 Ok(Vec::new())
             } else if let Some((_, _, hits)) = cache
@@ -205,6 +215,9 @@ fn async_sources(
             {
                 Ok(hits.clone())
             } else {
+                #[cfg(target_os = "linux")]
+                let result = catalog::search_files_outside(&text, &rules.left_out, obsolete);
+                #[cfg(not(target_os = "linux"))]
                 let result = catalog::search_files(&text, obsolete);
                 if let Ok(hits) = &result {
                     cache.push_back((text, Instant::now(), hits.clone()));

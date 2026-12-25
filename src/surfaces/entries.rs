@@ -40,8 +40,14 @@ pub(super) fn draw_group(
         return None;
     }
     let (columns, height, gap) = match group.layout {
-        GroupLayout::Tiles => (((width + 7.0) / 78.0).clamp(1.0, 6.0) as usize, 82.0, 7.0),
-        GroupLayout::Places => (((width + 6.0) / 145.0).clamp(1.0, 3.0) as usize, 37.0, 6.0),
+        GroupLayout::Tiles => {
+            let (columns, height) = size::tiles(data.appearance, width);
+            (columns, height, 7.0)
+        }
+        GroupLayout::Places => {
+            let columns = ((width + 6.0) / 145.0).clamp(1.0, 3.0) as usize;
+            (columns, size::hit(data.appearance, 37.0), 6.0)
+        }
         GroupLayout::Rows => (1, 44.0, 4.0),
     };
     let item_width = (width - (columns - 1) as f32 * gap) / columns as f32;
@@ -76,11 +82,11 @@ pub(super) fn draw_group(
             }
             let selected = marked;
             if results
-                && let MenuItem::Entry(entry) = item
+                && item.about().is_some()
                 && ui.rect_contains_pointer(rect)
                 && ui.input(|input| input.pointer.secondary_clicked())
             {
-                asked.show = Some(search::Shows::Actions((*entry).clone()));
+                asked.show = item.about();
             }
             let pinned = group.label == "Pinned" || group.label == search::IN_FOLDER;
             if pinned

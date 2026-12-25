@@ -10,6 +10,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+pub mod rules;
+
 /// Only where the Privacy page can switch it off again.
 pub const AVAILABLE: bool = cfg!(target_os = "linux");
 /// After this long a count is worth half.
@@ -110,11 +112,11 @@ fn load(path: &Path) -> Learned {
     serde_json::from_slice(&bytes).unwrap_or_default()
 }
 
-fn store(path: &Path, learned: &Learned) -> io::Result<()> {
+fn store<T: Serialize>(path: &Path, saved: &T) -> io::Result<()> {
     let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(folder)?;
     let new = path.with_extension(format!("{}.tmp", std::process::id()));
-    let done = write(&new, &serde_json::to_vec(learned)?).and_then(|()| fs::rename(&new, path));
+    let done = write(&new, &serde_json::to_vec(saved)?).and_then(|()| fs::rename(&new, path));
     if done.is_err() {
         let _ = fs::remove_file(new);
     }

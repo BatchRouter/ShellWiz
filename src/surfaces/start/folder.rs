@@ -4,13 +4,16 @@ use crate::model::folders::{self, FolderEdit};
 use search::FolderTile;
 
 /// Around the name and the tiles. Letting an app go outside takes it out.
-pub(super) fn frame(left: f32, top: f32, width: f32, apps: usize) -> Rect {
-    // As `draw_group` lays the tiles out.
-    let columns = ((width - 10.0 + 7.0) / 78.0).clamp(1.0, 6.0) as usize;
+pub(super) fn frame(look: Appearance, left: f32, top: f32, width: f32, apps: usize) -> Rect {
+    let (columns, height) = size::tiles(look, width - 10.0);
     let rows = apps.div_ceil(columns) as f32;
+    let lower = if size::full(look) { 11.0 } else { 0.0 };
     Rect::from_min_max(
         pos2(left - 8.0, top + 71.0),
-        pos2(left + width - 2.0, top + 115.0 + rows * 89.0 + 4.0),
+        pos2(
+            left + width - 2.0,
+            top + 140.0 + lower + rows * (height + 7.0),
+        ),
     )
 }
 
@@ -36,7 +39,7 @@ impl Surfaces {
         folder: &FolderTile,
     ) {
         panel(ui.painter(), frame, 12.0, colors().surface, colors().line);
-        let back = at(row.left(), row.top(), 30.0, row.height());
+        let back = at(row.left(), row.top(), row.height(), row.height());
         let label = "Back to pinned apps";
         if icon_control(ui, back, "folder_back", label, Icon::Back, colors().accent).clicked() {
             self.folder = None;

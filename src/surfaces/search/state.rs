@@ -5,6 +5,7 @@ use super::extra::{Do, Extra};
 use super::programs::{self, Program};
 use super::recent::{self, Recent};
 use super::{command_line, native, pinned, quick};
+use crate::learned::rules::{self, Rules};
 use crate::model::folders::{self, Cell};
 use eframe::egui::Context;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -15,6 +16,11 @@ pub(in crate::surfaces) enum Shows {
     #[default]
     Results,
     Actions(Entry),
+    /// Of a result that is no app, file or folder.
+    Other {
+        name: String,
+        action: Action,
+    },
     /// Of an entry under Recent.
     Recent(Entry),
     /// Of a pinned one.
@@ -127,6 +133,7 @@ pub(in crate::surfaces) struct Found {
     pub folders: Vec<FolderTile>,
     /// The folder that is shown in place of everything.
     pub open: Option<FolderTile>,
+    pub rules: std::sync::Arc<Rules>,
 }
 
 impl Surfaces {
@@ -142,6 +149,13 @@ impl Surfaces {
             if !data.appearance.show_recent {
                 std::thread::spawn(recent::forget);
             }
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let before = rules::shown();
+                if rules::read() != before {
+                    ctx.request_repaint();
+                }
+            });
         }
         match state.doing.as_ref()?.try_recv() {
             Err(TryRecvError::Empty) => return None,
@@ -171,7 +185,10 @@ impl Surfaces {
             state.said = None;
             state.doing = None;
         }
-        let mut found = Found::default();
+        let mut found = Found {
+            rules: rules::shown(),
+            ..Found::default()
+        };
         if let Some(said) = &state.said {
             let row = Extra::note(Icon::Warning, said.clone(), "");
             found.extras.push(("Problem", vec![row]));
@@ -180,7 +197,10 @@ impl Surfaces {
             Shows::Results => None,
             Shows::Actions(entry) => {
                 let pinned = data.pins.iter().any(|pin| pin.path == entry.path);
-                Some(("Actions", quick::actions(entry, pinned)))
+                Some(("Actions", quick::actions(entry, pinned, &found.rules)))
+            }
+            Shows::Other { name, action } => {
+                Some(("Actions", quick::other(name, action, &found.rules)))
             }
             Shows::Recent(entry) => Some(("Actions", quick::recent_actions(entry))),
             Shows::Pin(entry) => {
@@ -218,12 +238,17 @@ impl Surfaces {
             }
             if query.is_empty()
                 && !self.all_apps
+                && size::of(data.appearance) != StartSize::Compact
                 && data.appearance.show_recent
                 && !data.apps.is_empty()
             {
                 let apps = data.apps.to_vec();
                 let recent = state.recent.get(ctx, move || recent::read(apps));
                 found.recent = recent.cloned().unwrap_or_default();
+                let rules = found.rules.clone();
+                found.recent.retain(|recent| {
+                    recent.entry.kind == Kind::App || !rules.hides(&recent.entry.path)
+                });
             }
             if self.scope == Scope::All {
                 found.answers = crate::zones::answers(&query, data.appearance.clock_12h);
@@ -312,6 +337,18 @@ impl Surfaces {
             Do::Folder(edit) => {
                 folders::ask(ctx, edit);
                 self.show_view(ctx, Shows::Results);
+                return None;
+            }
+            Do::Rule(change) => {
+                // The same results again, as the rule has them now.
+                self.show_view(ctx, Shows::Results);
+                let (sender, receiver) = mpsc::channel();
+                let ctx = ctx.clone();
+                rules::apply(change, move |saved| {
+                    let _ = sender.send(saved.map_or_else(Outcome::Failed, |()| Outcome::Stays));
+                    ctx.request_repaint();
+                });
+                self.work.doing = Some(receiver);
                 return None;
             }
             Do::Start { line, terminal } => Box::new(move || done(native::start(&line, terminal))),

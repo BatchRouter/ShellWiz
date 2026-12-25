@@ -30,6 +30,8 @@ pub(super) use sources::{matching, settings_and_actions};
 
 /// The heading over the body while something is searched for.
 pub(super) const RESULTS: &str = "Search results";
+/// Results that somebody keeps at the top.
+pub(super) const KEPT: &str = "Kept at the top";
 /// The apps of an open folder.
 pub(super) const IN_FOLDER: &str = "In the folder";
 
@@ -128,7 +130,13 @@ impl Surfaces {
                 .return_key(None),
         );
         let clear_at = rect.right() - if launcher { 44.0 } else { 34.0 };
-        let clear = at(clear_at, rect.center().y - 14.0, 27.0, 28.0);
+        let high = size::hit(data.appearance, 28.0);
+        let clear = at(
+            clear_at + 27.0 - high,
+            rect.center().y - high / 2.0,
+            high,
+            high,
+        );
         let cleared = !self.query.is_empty()
             && icon_control(
                 ui,
@@ -259,6 +267,22 @@ impl MenuItem<'_> {
             }
             Self::Extra(extra) => id.with(("extra", &extra.title, &extra.detail)),
         }
+    }
+
+    /// What can be done with it besides opening it.
+    pub(super) fn about(self) -> Option<Shows> {
+        if let Self::Entry(entry) = self {
+            return Some(Shows::Actions(entry.clone()));
+        }
+        let name = match self {
+            Self::Command(command) => command.title.to_owned(),
+            Self::Page(page) => page.title.to_owned(),
+            Self::Choice(choice) => format!("{} · {}", choice.place.title, choice.page.title),
+            _ => return None,
+        };
+        let action = self.action(false)?;
+        crate::learned::key(&action)?;
+        Some(Shows::Other { name, action })
     }
 
     pub(super) fn action(self, pin: bool) -> Option<Action> {

@@ -14,6 +14,7 @@ use wiz_ui::{
     settings::settings_card,
 };
 
+pub(super) mod rules;
 mod start;
 
 pub const PAGE: super::Page = super::Page {
@@ -30,8 +31,13 @@ pub const PAGE: super::Page = super::Page {
         "Group windows",
         "Taskbar search",
         "Show pinned apps",
+        "Start size",
         #[cfg(target_os = "linux")]
         "Show recent apps and files",
+        #[cfg(not(target_os = "linux"))]
+        "Left-out folders",
+        #[cfg(not(target_os = "linux"))]
+        "Kept at the top",
         #[cfg(target_os = "linux")]
         "Processor meter",
         #[cfg(target_os = "linux")]
@@ -109,8 +115,12 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         });
         crate::mark::show(ui, "", "Taskbar search", answer.rect);
     });
+    start::size(ui, look);
     #[cfg(target_os = "linux")]
     start::recent(ui, look);
+    // Linux has these with the other choices about search, under Privacy.
+    #[cfg(not(target_os = "linux"))]
+    rules::cards(ui);
     settings_card(ui, "Pinned apps", None, |ui| {
         sketch::switch_row(ui, "Show pinned apps", look, Part::Pins, |look| {
             &mut look.show_pins

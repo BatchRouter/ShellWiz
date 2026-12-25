@@ -109,7 +109,19 @@ options! {
         /// Apps installed lately and files used last, in Start. Off, nothing
         /// of it is read or kept.
         show_recent: bool = true,
+        /// How much room Start takes. The launcher has its own size.
+        start_size: StartSize = StartSize::Normal,
     }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum StartSize {
+    /// Search and pinned apps only.
+    Compact,
+    #[default]
+    Normal,
+    /// Covers the display.
+    Full,
 }
 
 /// What the Win key opens.

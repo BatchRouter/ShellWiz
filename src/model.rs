@@ -31,6 +31,7 @@ use loading::{Event, default_pins, stored_defaults};
 mod options;
 pub use options::{
     Appearance, BarSize, BatteryText, Grouping, HideBar, Launcher, SearchStyle, StartMark,
+    StartSize,
 };
 mod preferences;
 use preferences::{DesktopSettings, PinEdit, PreferenceEdits, Preferences, StoredPin, config_path};

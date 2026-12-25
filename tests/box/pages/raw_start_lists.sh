@@ -21,7 +21,7 @@ app=$!
 open; picture 1-recent
 # Down past the five pins to the first new app, then its menu.
 "$XT" key Down key Down key Down key Down key Down key Down sleep .3; picture 2-marked
-"$XT" key Down key Down key Down sleep .3 key Shift_L+F10 sleep .8; picture 3-menu-of-a-file
+"$XT" key Down key Down key Down key Down sleep .3 key Shift_L+F10 sleep .8; picture 3-menu-of-a-file
 "$XT" key Down key Down key Return sleep 1.2; picture 4-removed
 close
 open; picture 5-still-removed

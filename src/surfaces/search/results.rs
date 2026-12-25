@@ -1,7 +1,8 @@
 //! All that is listed, in the order in which it is numbered.
 use super::super::*;
 use super::state::Found;
-use super::{Group, GroupLayout, MenuItem};
+use super::{Group, GroupLayout, KEPT, MenuItem};
+use crate::learned::rules::Rules;
 use crate::model::folders::Cell;
 
 pub(in crate::surfaces) fn results<'a>(
@@ -35,6 +36,9 @@ pub(in crate::surfaces) fn results<'a>(
             })
             .collect();
     }
+    if query.is_empty() && !found.only && size::of(data.appearance) == StartSize::Compact {
+        groups.retain(|group| group.label == "Pinned");
+    }
     if query.is_empty() && !found.recent.is_empty() {
         let group = Group {
             label: "Recent",
@@ -64,10 +68,13 @@ pub(in crate::surfaces) fn results<'a>(
         };
         groups.insert(place.min(groups.len()), group);
     }
+    if !query.is_empty() && !found.only {
+        apply_rules(&mut groups, &found.rules);
+    }
     if !found.answers.is_empty() {
         let items = found.answers.iter().map(|answer| MenuItem::Answer(answer));
         groups.insert(
-            0,
+            usize::from(groups.first().is_some_and(|group| group.label == KEPT)),
             Group {
                 label: "Result",
                 layout: GroupLayout::Rows,
@@ -85,6 +92,40 @@ fn name<'a>(item: MenuItem<'a>) -> &'a str {
         MenuItem::Page(page) => page.title,
         MenuItem::Choice(choice) => choice.place.title,
         _ => "",
+    }
+}
+
+/// Takes out what lies in a left-out folder, and brings what is kept to the
+/// top, in the order in which it was kept.
+pub(in crate::surfaces) fn apply_rules(groups: &mut Vec<Group<'_>>, rules: &Rules) {
+    for group in groups.iter_mut() {
+        group.items.retain(|item| {
+            !matches!(item, MenuItem::Entry(entry)
+                if entry.kind != Kind::App && rules.hides(&entry.path))
+        });
+    }
+    let mut kept = Vec::new();
+    for wanted in &rules.kept {
+        let is = |item: &MenuItem<'_>| {
+            let key = item
+                .action(false)
+                .and_then(|does| crate::learned::key(&does));
+            key.is_some_and(|key| key == wanted.key)
+        };
+        let found = groups.iter_mut().find_map(|group| {
+            let at = group.items.iter().position(is)?;
+            Some(group.items.remove(at))
+        });
+        kept.extend(found);
+    }
+    groups.retain(|group| !group.items.is_empty());
+    if !kept.is_empty() {
+        let group = Group {
+            label: KEPT,
+            layout: GroupLayout::Rows,
+            items: kept,
+        };
+        groups.insert(0, group);
     }
 }
 
@@ -159,6 +200,53 @@ mod tests {
             .flat_map(|group| &group.items)
             .map(|&item| name(item).to_owned())
             .collect()
+    }
+
+    #[test]
+    fn kept_results_lead_and_left_out_folders_are_gone() {
+        let file = |path: &str| Entry {
+            label: path.into(),
+            path: path.into(),
+            kind: Kind::File,
+        };
+        let apps = [entry("Terminal"), entry("Text Editor")];
+        let files = [file("/a/foo/x"), file("/a/foobar/y"), file("/a/z")];
+        let group = |label, list: &'static str| Group {
+            label,
+            layout: GroupLayout::Rows,
+            items: match list {
+                "apps" => apps.iter().map(MenuItem::Entry).collect(),
+                _ => files.iter().map(MenuItem::Entry).collect(),
+            },
+        };
+        let mut groups = vec![group("Apps", "apps"), group("Files and folders", "files")];
+        let kept = |key: &str| crate::learned::rules::Kept {
+            key: key.into(),
+            name: key.into(),
+        };
+        let rules = Rules {
+            left_out: vec!["/a/foo".into()],
+            // One of them is not found this time, and one is left out.
+            kept: ["/a/z", "/gone", "/a/foo/x", "/made-up/Text Editor"]
+                .map(kept)
+                .into(),
+        };
+        apply_rules(&mut groups, &rules);
+        let found: Vec<_> = groups
+            .iter()
+            .map(|group| {
+                let names: Vec<_> = group.items.iter().map(|&item| name(item)).collect();
+                (group.label, names)
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (KEPT, vec!["/a/z", "Text Editor"]),
+                ("Apps", vec!["Terminal"]),
+                ("Files and folders", vec!["/a/foobar/y"]),
+            ]
+        );
     }
 
     #[test]

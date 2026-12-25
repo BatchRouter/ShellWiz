@@ -94,11 +94,12 @@ fn default_applications_keep_their_order() {
 fn search_output_is_filtered() {
     let results = parse_search_results(
         br#"{"results":[{"kind":"file","path":"/a/b.txt"},{"kind":"file","path":"rel"},{"kind":"other","path":"/x"},{"kind":"directory","path":"/a"},{"kind":"file","path":"/a/b.txt"}]}"#,
+        &[],
     )
     .unwrap();
     let labels: Vec<_> = results.iter().map(|e| (e.label.as_str(), e.kind)).collect();
     assert_eq!(labels, [("b.txt", Kind::File), ("a", Kind::Folder)]);
-    assert!(parse_search_results(b"no").is_err());
+    assert!(parse_search_results(b"no", &[]).is_err());
     for noisy in [
         "/h/.config/a",
         "/h/x/.hidden",

@@ -129,10 +129,20 @@ pub(super) fn entry_button(
     let id = (group.label, &entry.path, &entry.label);
     let tile = group.layout == GroupLayout::Tiles;
     let pinned = data.pins.iter().any(|pin| pin.path == entry.path);
-    let pin = if tile {
+    let full = size::full(data.appearance);
+    let pin = if tile && full {
+        at(rect.right() - 42.0, rect.top() + 2.0, 40.0, 40.0)
+    } else if tile {
         at(rect.right() - 25.0, rect.top() + 4.0, 21.0, 22.0)
+    } else if full {
+        at(rect.right() - 42.0, rect.center().y - 20.0, 40.0, 40.0)
     } else {
         at(rect.right() - 32.0, rect.center().y - 12.0, 25.0, 24.0)
+    };
+    let (middle, side, letters) = if full {
+        (48.0, 56.0, 13.0)
+    } else {
+        (30.0, 38.0, 11.5)
     };
     let movable = !matches!(held, Held::No);
     let response = if movable {
@@ -151,8 +161,8 @@ pub(super) fn entry_button(
     if tile {
         entry_icon(
             painter,
-            pos2(rect.center().x, rect.top() + 30.0),
-            38.0,
+            pos2(rect.center().x, rect.top() + middle),
+            side,
             entry,
             data,
         );
@@ -172,13 +182,14 @@ pub(super) fn entry_button(
                 "Windows PowerShell" => "PowerShell",
                 other => other,
             },
-            11.5,
+            letters,
             fonts::LABEL,
             colors().text,
             Align::Center,
         );
     } else {
-        let details = group.label == "Files and folders";
+        let details = group.label == "Files and folders"
+            || (group.label == search::KEPT && entry.kind != Kind::App);
         entry_icon(
             painter,
             pos2(rect.left() + 22.0, rect.center().y),
