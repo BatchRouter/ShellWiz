@@ -39,7 +39,7 @@ impl Surfaces {
             return asked;
         }
         // A low bar has one line for the clock, and the date is in its tooltip.
-        let face = crate::clock::face(data.clock, data.date, &data.appearance);
+        let face = crate::clock::face(ui.ctx(), data.clock, data.date, &data.appearance);
         let dated = data.appearance.show_date && !face.date.is_empty();
         let show_date = dated && data.appearance.bar_size != BarSize::Compact;
         let clock_width = taskbar_clock_width(

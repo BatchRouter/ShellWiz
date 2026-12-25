@@ -26,7 +26,6 @@ const CINNAMON: &[Page] = pages! {
     "Apps" {
         "App store" "apps" [["mintinstall"], ["gnome-software"]]
         "App sources" "sources" [["pkexec", "/usr/bin/mintsources"]]
-        "Drivers" "drivers" [["mintdrivers"], ["cinnamon-driver-manager"]]
     }
     "Disks" {
         "Disks" "disks" [["gnome-disks"]]

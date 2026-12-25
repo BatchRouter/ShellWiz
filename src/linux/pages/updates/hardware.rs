@@ -1,6 +1,7 @@
 //! Firmware and drivers.
 
 use super::*;
+use std::{fs, path::PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Firmware {
@@ -53,26 +54,56 @@ pub struct Driver {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Device {
     pub name: String,
+    /// Those that can be added.
     pub drivers: Vec<Driver>,
+    /// The part of the system that runs it now, such as `nvidia`.
+    pub uses: Option<String>,
+    /// Whether the system has a driver of its own for it.
+    pub own: bool,
+    /// Its folder in `/sys/devices`.
+    place: PathBuf,
 }
 
-/// `None` when this system has no driver finder or it found nothing to offer.
+impl Device {
+    /// The added drivers that are there now.
+    pub fn added(&self) -> Vec<String> {
+        let there = self.drivers.iter().filter(|driver| driver.installed);
+        there.map(|driver| driver.package.clone()).collect()
+    }
+}
+
+/// `None` when this system has no driver finder.
 pub fn drivers() -> Option<Vec<Device>> {
     let printed = control::run("ubuntu-drivers", &["devices"], READ_LIMIT).ok()?;
     let mut devices = parse_drivers(&printed);
-    for driver in devices.iter_mut().flat_map(|d| &mut d.drivers) {
-        let query = ["-W", "-f=${db:Status-Status}", "--", &driver.package];
-        driver.installed = control::run("dpkg-query", &query, READ_LIMIT)
-            .is_ok_and(|status| status == "installed");
+    for device in &mut devices {
+        device.uses = in_use(&device.place);
+        for driver in &mut device.drivers {
+            driver.installed = installed(&driver.package);
+        }
     }
-    (!devices.is_empty()).then_some(devices)
+    Some(devices)
+}
+
+fn installed(package: &str) -> bool {
+    let query = ["-W", "-f=${db:Status-Status}", "--", package];
+    control::run("dpkg-query", &query, READ_LIMIT).is_ok_and(|status| status == "installed")
+}
+
+pub(super) fn in_use(place: &Path) -> Option<String> {
+    let driver = fs::read_link(place.join("driver")).ok()?;
+    Some(driver.file_name()?.to_str()?.to_owned())
 }
 
 pub(super) fn parse_drivers(printed: &str) -> Vec<Device> {
     let mut devices: Vec<Device> = Vec::new();
     for line in printed.lines() {
-        if line.starts_with("== ") {
-            devices.push(Device::default());
+        if let Some(place) = line.strip_prefix("== ") {
+            let place = place.trim_end_matches([' ', '=']);
+            devices.push(Device {
+                place: PathBuf::from(place),
+                ..Default::default()
+            });
             continue;
         }
         let (Some(device), Some((key, value))) = (devices.last_mut(), line.split_once(':')) else {
@@ -88,7 +119,9 @@ pub(super) fn parse_drivers(printed: &str) -> Vec<Device> {
                 };
                 let has = |word| about.split_whitespace().any(|w| w == word);
                 // A built-in driver is already there and cannot be installed.
-                if valid_package(package) && !has("builtin") {
+                if has("builtin") {
+                    device.own = true;
+                } else if valid_package(package) {
                     device.drivers.push(Driver {
                         package: package.to_owned(),
                         free: has("free"),
@@ -160,9 +193,7 @@ pub(super) fn parse_plan(printed: &str) -> Vec<Change> {
 pub fn prepare_driver(package: String) {
     start(Place::Drivers, Activity::Preparing, move || {
         if !valid_package(&package) {
-            return Err("This driver has a name that cannot be used."
-                .to_owned()
-                .into());
+            return Err(odd_name());
         }
         let mut packages = vec![package.clone()];
         let listed = control::run("ubuntu-drivers", &["list"], READ_LIMIT).unwrap_or_default();
@@ -172,8 +203,21 @@ pub fn prepare_driver(package: String) {
     });
 }
 
+fn odd_name() -> Failure {
+    "This driver has a name that cannot be used."
+        .to_owned()
+        .into()
+}
+
 fn driver_plan(packages: &[String]) -> Result<Vec<Change>, Failure> {
-    let mut arguments = vec!["-s", "install", "--"];
+    plan(&["install"], packages)
+}
+
+/// What `apt-get` would do for these words and packages.
+fn plan(what: &[&str], packages: &[String]) -> Result<Vec<Change>, Failure> {
+    let mut arguments = vec!["-s"];
+    arguments.extend(what);
+    arguments.push("--");
     arguments.extend(packages.iter().map(String::as_str));
     let printed =
         control::run("apt-get", &arguments, READ_LIMIT).map_err(|error| tool_failure(&error))?;
@@ -187,7 +231,7 @@ fn driver_plan(packages: &[String]) -> Result<Vec<Change>, Failure> {
             .any(|u| u.name == change.name)
     }) {
         return Err(Failure::Other(format!(
-            "This driver would also change {}, which is held back. Use the driver manager for this.",
+            "Nothing was changed. This would also change {}, which is held back.",
             kept.name
         )));
     }
@@ -211,9 +255,7 @@ pub(super) fn driver_arguments<'a>(packages: &'a [String], agreed: &[Change]) ->
 pub fn install_driver(packages: Vec<String>, agreed: Vec<Change>) {
     start(Place::Drivers, Activity::InstallingDriver, move || {
         if !packages.iter().all(|package| valid_package(package)) {
-            return Err("This driver has a name that cannot be used."
-                .to_owned()
-                .into());
+            return Err(odd_name());
         }
         // The plan may have changed while the question was open.
         let now = driver_plan(&packages)?;
@@ -221,8 +263,71 @@ pub fn install_driver(packages: Vec<String>, agreed: Vec<Change>) {
             return Ok(Outcome::Ask(Target::Driver(packages), now));
         }
         install_with("pkexec", &driver_arguments(&packages, &agreed))?;
-        let mut state = shared();
-        state.restart = Some(Restart::Computer);
+        shared().restart = Some(Restart::Computer);
         Ok(Outcome::Done(Some("The driver was installed.")))
+    });
+}
+
+/// Shows what taking away the added drivers of a device would do, and asks.
+pub fn prepare_removal(device: &Device) {
+    let (mut packages, own) = (device.added(), device.own);
+    start(Place::Drivers, Activity::Preparing, move || {
+        let listed = control::run("ubuntu-drivers", &["list"], READ_LIMIT).unwrap_or_default();
+        let modules: Vec<_> = packages
+            .iter()
+            .filter_map(|package| modules_for(&listed, package))
+            .collect();
+        packages.extend(modules);
+        packages.retain(|package| installed(package));
+        // The kernel part of a driver came along with it. As long as that is
+        // there, the system's own driver stays off.
+        let all = plan(&["remove", "--auto-remove"], &packages)?;
+        let unrelated = plan(&["autoremove"], &[])?;
+        let changes = belonging(all, &unrelated);
+        if changes.is_empty() {
+            return Err("There is no added driver to take away.".to_owned().into());
+        }
+        Ok(Outcome::Ask(Target::NoDriver { own }, changes))
+    });
+}
+
+/// What goes because of a driver, without what nobody needed before either.
+pub(super) fn belonging(all: Vec<Change>, unrelated: &[Change]) -> Vec<Change> {
+    all.into_iter()
+        .filter(|change| !unrelated.contains(change))
+        .collect()
+}
+
+/// The packages that go, each with its architecture when it is not the usual.
+pub(super) fn going(changes: &[Change]) -> Vec<String> {
+    let going = changes.iter().filter(|c| c.kind == ChangeKind::Remove);
+    going
+        .map(|change| match change.arch.as_str() {
+            "" => change.name.clone(),
+            arch => format!("{}:{arch}", change.name),
+        })
+        .collect()
+}
+
+pub fn remove_drivers(own: bool, agreed: Vec<Change>) {
+    start(Place::Drivers, Activity::InstallingDriver, move || {
+        let packages = going(&agreed);
+        let named = |package: &String| {
+            let (name, arch) = package.split_once(':').unwrap_or((package, "any"));
+            valid_package(name) && arch.bytes().all(|b| b.is_ascii_alphanumeric())
+        };
+        if packages.is_empty() || !packages.iter().all(named) {
+            return Err(odd_name());
+        }
+        // The plan may have changed while the question was open.
+        let now = plan(&["remove"], &packages)?;
+        if !now.iter().all(|change| agreed.contains(change)) {
+            return Ok(Outcome::Ask(Target::NoDriver { own }, now));
+        }
+        let mut arguments = vec![APT_GET, "remove", "--yes", "--"];
+        arguments.extend(packages.iter().map(String::as_str));
+        install_with("pkexec", &arguments)?;
+        shared().restart = Some(Restart::Computer);
+        Ok(Outcome::Done(Some("The driver was taken away.")))
     });
 }
