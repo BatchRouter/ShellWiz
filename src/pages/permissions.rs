@@ -4,6 +4,12 @@ mod model;
 #[path = "../linux/pages/permissions.rs"]
 mod native;
 
+/// What the tray's sign for things in use asks as well.
+pub(crate) mod shared {
+    pub use super::model::{Kind, Use};
+    pub use super::native::uses;
+}
+
 use super::Shown;
 use crate::center::{self, Job};
 use eframe::egui::Ui;

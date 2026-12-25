@@ -73,6 +73,16 @@ pub(crate) fn region(ui: &mut Ui, r: Rect, name: &str) -> Ui {
     child
 }
 
+fn at_the_tray(panel: Panel) -> bool {
+    #[cfg(target_os = "linux")]
+    return panel == Panel::Signs;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = panel;
+        false
+    }
+}
+
 pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
     let bar = Rect::from_min_max(
         pos2(r.left(), (r.bottom() - bar_h()).max(r.top())),
@@ -85,6 +95,8 @@ pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
         Panel::Shortcuts => (356., 252.),
         Panel::Notifications => (366., 400.),
         Panel::Calendar => (355., 394.),
+        #[cfg(target_os = "linux")]
+        Panel::Signs => (crate::tray::signs::WIDTH, crate::tray::signs::height()),
         Panel::Confirm => (MENU_W, 337.),
         Panel::Settings => (744., 532.),
         #[cfg(not(windows))]
@@ -104,7 +116,8 @@ pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
             | Panel::Notifications
             | Panel::Mixer
             | Panel::Network
-    ) {
+    ) || at_the_tray(panel)
+    {
         r.right() - size.x - 12.
     } else if left {
         r.left() + 12.

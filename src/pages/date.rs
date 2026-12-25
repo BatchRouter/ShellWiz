@@ -4,12 +4,13 @@ use crate::sketch::{self, Part};
 use eframe::egui::Ui;
 use wiz_ui::settings::settings_card;
 
+mod cities;
 mod second;
 
 pub const PAGE: super::Page = super::Page {
     id: "clock",
     title: "Date & time",
-    words: "clock taskbar time zone timezone city format 12 24 hours date automatic internet ntp seconds weekday week number second world",
+    words: "clock taskbar time zone timezone city format 12 24 hours date automatic internet ntp seconds weekday week number second world calendar cities",
     rows: if cfg!(target_os = "linux") {
         &[
             "Show date",
@@ -17,6 +18,8 @@ pub const PAGE: super::Page = super::Page {
             "Show the weekday",
             "Show the week number",
             "Second clock",
+            "Week numbers in the calendar",
+            "Other cities in the calendar",
             "Set the time automatically",
         ]
     } else {
@@ -26,6 +29,8 @@ pub const PAGE: super::Page = super::Page {
             "Show the weekday",
             "Show the week number",
             "Second clock",
+            "Week numbers in the calendar",
+            "Other cities in the calendar",
         ]
     },
     show,
@@ -62,6 +67,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         },
     );
     second::card(ui, &mut shown.model.appearance.second_zone);
+    cities::card(ui, &mut shown.model.appearance);
     #[cfg(target_os = "linux")]
     {
         shown.state::<super::date_time::DateTime>().show(ui);

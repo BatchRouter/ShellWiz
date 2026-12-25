@@ -101,6 +101,9 @@ pub enum Action {
     TrayApps,
     Shortcuts,
     Calendar,
+    /// The panel of the drive and in-use signs.
+    #[cfg(target_os = "linux")]
+    Signs,
     /// The file manager.
     Files,
     TaskManager,
@@ -130,6 +133,8 @@ pub enum Panel {
     TrayApps,
     Shortcuts,
     Calendar,
+    #[cfg(target_os = "linux")]
+    Signs,
     #[cfg(not(windows))]
     Snap,
 }

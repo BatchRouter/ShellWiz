@@ -103,6 +103,14 @@ options! {
         /// Search puts first what was chosen for a word before.
         learn_from_use: bool = true,
         /// Seconds in the clock of the taskbar.
+        /// A tray sign while a drive can be removed.
+        drive_sign: bool = true,
+        /// A tray sign while the microphone, camera or screen is in use.
+        use_sign: bool = true,
+        /// Week numbers in the calendar of the taskbar.
+        calendar_weeks: bool = false,
+        /// The clocks of other cities below the calendar.
+        calendar_cities: bool = false,
         clock_seconds: bool = false,
         show_weekday: bool = true,
         week_number: bool = false,

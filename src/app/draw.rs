@@ -149,8 +149,10 @@ impl App {
             Panel::Network | Panel::Mixer => {
                 self.settings.flyout(pane, self.model.panel, self.capture)
             }
+            #[cfg(target_os = "linux")]
+            Panel::Signs => crate::tray::signs::panel(pane),
             Panel::Calendar => {
-                self.tray.calendar(pane);
+                self.tray.calendar(pane, &self.model.appearance);
                 None
             }
             _ => desktop::options(pane, &mut self.model),

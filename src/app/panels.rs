@@ -36,6 +36,11 @@ impl App {
             let room = bar.top() - bounds.top() - 20.;
             popup.min.y = popup.max.y - self.tray.quick_height().min(room);
         }
+        if self.model.panel == Panel::Calendar {
+            let room = bar.top() - bounds.top() - 20.;
+            let wanted = self.tray.calendar_height(&self.model.appearance);
+            popup.min.y = popup.max.y - wanted.min(room);
+        }
         if self.model.panel == Panel::Notifications && self.model.notifications.many() {
             let taller = popup.bottom() - 576.;
             popup.min.y = taller.max(bounds.top() + 20.).min(popup.top());

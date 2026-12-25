@@ -33,7 +33,9 @@ pub(crate) const SIGN: f32 = 88.0 / 3.0;
 const TEXT_SIZE: f32 = 11.5;
 
 mod calendar;
+pub use calendar::CITIES;
 use calendar::Date;
+mod week;
 #[cfg(any(test, target_os = "linux"))]
 pub use calendar::Month;
 mod glyphs;
@@ -41,6 +43,8 @@ use glyphs::{battery_icon, chevron, speaker_icon};
 mod network_glyph;
 use network_glyph::network_icon;
 mod quick;
+#[cfg(target_os = "linux")]
+pub mod signs;
 mod status;
 use status::{Audio, AudioChanges, Battery, BatteryPower, StatusWorker};
 pub(crate) use status::{Link, Network, Reach};
@@ -49,6 +53,7 @@ pub(crate) use status::{Link, Network, Reach};
 pub struct Tray {
     worker: Option<StatusWorker>,
     calendar_selection: Option<Date>,
+    clocks: crate::widgets::cities::Clocks,
     live_volume_wheel: bool,
     wheel_fraction: f32,
     volume_feedback_until: f64,

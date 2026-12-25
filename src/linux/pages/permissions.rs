@@ -134,6 +134,16 @@ pub fn uses() -> Option<Vec<Use>> {
     recording(&dump)
 }
 
+/// Whether a picture source is the screen rather than a camera.
+fn casts(source: &Json) -> bool {
+    ["node.name", "media.name"].into_iter().any(|name| {
+        let name = source[name].as_str().unwrap_or_default().to_lowercase();
+        ["screen", "portal", "desktop-capture"]
+            .iter()
+            .any(|word| name.contains(word))
+    })
+}
+
 /// Streams that take their sound or picture from a microphone or camera. Those
 /// that listen to what is played, such as a volume meter, do not count.
 fn recording(dump: &str) -> Option<Vec<Use>> {
@@ -158,16 +168,17 @@ fn recording(dump: &str) -> Option<Vec<Use>> {
         let (Some(from), Some(to)) = (end("output-node-id"), end("input-node-id")) else {
             continue;
         };
-        if !from["props"]["media.class"]
-            .as_str()
-            .is_some_and(|class| class.ends_with("/Source"))
-            || to["state"].as_str() != Some("running")
-        {
+        let source = &from["props"];
+        let class = source["media.class"].as_str().unwrap_or_default();
+        // A program that offers a picture of its own, such as a screen cast.
+        let offered = class == "Stream/Output/Video";
+        if !(class.ends_with("/Source") || offered) || to["state"].as_str() != Some("running") {
             continue;
         }
         let props = &to["props"];
         let kind = match props["media.class"].as_str() {
             Some("Stream/Input/Audio") => Kind::Microphone,
+            Some("Stream/Input/Video") if offered || casts(source) => Kind::Screen,
             Some("Stream/Input/Video") => Kind::Camera,
             _ => continue,
         };
@@ -217,7 +228,10 @@ mod tests {
       {"id":32,"type":"PipeWire:Interface:Link","info":{"output-node-id":11,"input-node-id":21}},
       {"id":33,"type":"PipeWire:Interface:Link","info":{"output-node-id":12,"input-node-id":22}},
       {"id":34,"type":"PipeWire:Interface:Link","info":{"output-node-id":10,"input-node-id":23}},
-      {"id":35,"type":"PipeWire:Interface:Link","info":{"output-node-id":99,"input-node-id":20}}
+      {"id":35,"type":"PipeWire:Interface:Link","info":{"output-node-id":99,"input-node-id":20}},
+      {"id":13,"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Video/Source","node.name":"xdg-desktop-portal-wlr"}}},
+      {"id":24,"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Video","application.name":"Caller"}}},
+      {"id":36,"type":"PipeWire:Interface:Link","info":{"output-node-id":13,"input-node-id":24}}
     ]"#;
 
     #[test]
@@ -232,6 +246,7 @@ mod tests {
             [
                 (Kind::Microphone, "Chat", "org.example.Chat"),
                 (Kind::Camera, "Camera app", ""),
+                (Kind::Screen, "Caller", ""),
             ]
         );
         assert_eq!(recording("[{\"id\":"), None);
