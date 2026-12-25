@@ -309,7 +309,9 @@ fn dispatch() -> Result<(), String> {
         Some(panel_guard::OPTION) => return panel_guard::run(),
         Some("--display-bar") => Mode::Secondary,
         Some("--backdrop") => {
-            desktop_icons::hold_signals();
+            if let Err(error) = desktop_icons::catch_signals() {
+                log(&format!("Closing after work on files: {error}"));
+            }
             Mode::Backdrop(0, 0)
         }
         // KeyWiz asks for this when shortcuts should stay after ShellWiz closes.

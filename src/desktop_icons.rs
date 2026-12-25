@@ -41,7 +41,7 @@ mod input;
 mod leaving;
 use grid::*;
 use input::*;
-pub use leaving::{hold_signals, when_asked};
+pub use leaving::{catch_signals, when_asked};
 
 const CELL: Vec2 = vec2(106., 104.);
 const ICON: f32 = 48.;
