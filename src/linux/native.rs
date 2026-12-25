@@ -19,8 +19,8 @@ use x11rb::{
     protocol::{
         shape::{self, ConnectionExt as _},
         xproto::{
-            AtomEnum, ClipOrdering, ConfigureWindowAux, ConnectionExt as _, PropMode, Rectangle,
-            StackMode, Window as XWindow,
+            AtomEnum, ChangeWindowAttributesAux, ClipOrdering, ConfigureWindowAux,
+            ConnectionExt as _, PropMode, Rectangle, StackMode, Window as XWindow,
         },
     },
     wrapper::ConnectionExt as _,
@@ -363,8 +363,20 @@ impl Host {
             opaque: [0; 4],
             dressed: None,
         };
+        host.clear_background();
         host.reposition();
         host
+    }
+
+    /// A part of the window that was hidden until now shows nothing before the
+    /// next picture. Without this, old contents of the memory flash up.
+    fn clear_background(&self) {
+        if let Some(server) = x11::server().filter(|_| self.floating) {
+            let clear = ChangeWindowAttributesAux::new().background_pixel(0);
+            let window = self.handle as XWindow;
+            let _ = server.connection.change_window_attributes(window, &clear);
+            let _ = server.connection.flush();
+        }
     }
 
     pub fn check(&mut self, _bar: bool, _background: bool) {}
