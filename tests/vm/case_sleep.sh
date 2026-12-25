@@ -26,6 +26,8 @@ tell sleep
 heard "may sleep" 1 "it may sleep"
 check "the screen is locked by then" true
 ready locked
+# Time for the picture.
+sleep 6
 tell awake
 heard "waits: sleep delay" 2 "it waits again the next time"
 desk ask '{"do":"locking","on":true,"sleep":false}'

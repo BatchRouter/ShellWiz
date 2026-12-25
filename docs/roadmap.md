@@ -39,9 +39,17 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-07 | Done |
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
 | M-12 | Done |
+| T-01 | Done on Linux. Windows keeps its own way of hiding the taskbar |
+| T-02 | Done: 40, 48 or 56 high |
+| T-03 | Done. Windows of one app share a button always, only when it gets tight, or never |
 | T-05 | Done. Middle click and the wheel can be changed under Taskbar |
+| T-06 | Done on Linux, for the numbers that the desktop does not use itself. In our own window manager the numbers do not show while Super is held |
+| Q-01 | Done. Tiles can be added, removed and moved. Tested with made-up services |
+| Q-02 | Done on Linux |
+| Q-03 | Done on Linux |
 | Q-04 | Done on Linux: groups by app, actions and replies also from the list |
 | Q-05 | Done on Linux |
+| Q-08 | Partly. Batteries, time left and the power mode are there. What uses the most is missing |
 | S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
 | S-15 | Done. Linux is tested in the box. Windows compiles and has not been tried on a real screen yet |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |
