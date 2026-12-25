@@ -1,6 +1,6 @@
 //! The person's own background picture, drawn at the size of each display.
 #[path = "desktop_picture/ground.rs"]
-mod ground;
+pub mod ground;
 #[path = "desktop_picture/own.rs"]
 mod own;
 pub use own::{Mode, Own, is_picture, pictures_in};
@@ -159,7 +159,8 @@ impl Picture {
                     continue;
                 }
                 let pictures = draw_each(&state);
-                ground::keep(&pictures, for_lock);
+                let first = pictures.first().filter(|_| for_lock);
+                ground::keep(first.map(|(_, picture)| picture));
                 lock = Some(for_lock);
                 if Some(&state) == last.as_ref() {
                     continue;

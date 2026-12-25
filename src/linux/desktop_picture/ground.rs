@@ -1,6 +1,5 @@
 //! A small, soft copy of the background for the lock screen, which opens no
 //! picture files itself. The layout is described in LoginWiz.
-use super::Screens;
 use eframe::egui::ColorImage;
 use image::{Rgb, RgbImage, imageops};
 use std::{fs, io, path::PathBuf};
@@ -16,13 +15,12 @@ fn path() -> Option<PathBuf> {
     Some(cache.join("loginwiz/ground"))
 }
 
-/// Keeps the picture of the first display, or takes it away.
-pub fn keep(pictures: &Screens<ColorImage>, wanted: bool) {
+/// Keeps this picture for the lock screen, or takes the last one away.
+pub fn keep(picture: Option<&ColorImage>) {
     let Some(path) = path() else {
         return;
     };
-    let picture = pictures.first().filter(|_| wanted);
-    let done = match picture.and_then(|(_, picture)| soft(picture)) {
+    let done = match picture.and_then(soft) {
         Some(small) if fs::read(&path).is_ok_and(|now| now == *small.as_raw()) => Ok(()),
         Some(small) => crate::widgets::replace(&path, small.as_raw()),
         None => fs::remove_file(&path).or_else(|error| match error.kind() {

@@ -74,8 +74,8 @@ pub struct Background {
 
 impl Background {
     /// True when the person chose something that needs our own drawing of the
-    /// background.
-    pub fn show(&mut self, ui: &mut Ui) -> bool {
+    /// background. `in_use` is false while a painting is there instead.
+    pub fn show(&mut self, ui: &mut Ui, in_use: bool) -> bool {
         if let Some(status) = self.read.finished() {
             self.status = Some(status);
         }
@@ -114,7 +114,7 @@ impl Background {
                 Mode::Displays => self.displays(ui, &status),
             }
             // Only our own lock screen can show it.
-            if crate::session::own() && crate::wm::ours::get().is_some() {
+            if in_use && crate::session::own() && crate::wm::ours::get().is_some() {
                 self.on_the_lock_screen(ui, &status.own);
             }
         });
