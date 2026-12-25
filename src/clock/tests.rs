@@ -12,7 +12,7 @@ const NOW: LocalTime = LocalTime {
 };
 
 fn made(look: Appearance, there: Option<i64>) -> Face {
-    compose("21:59", "Fri, 25 Dec", &look, NOW, there)
+    compose("21:59", "Fri, 25 Dec", &look, NOW, 52, there)
 }
 
 fn date(year: i32, month: u16, day: u16) -> LocalTime {
@@ -65,29 +65,46 @@ fn the_week_number_follows_the_date() {
 }
 
 #[test]
-fn weeks_are_counted_as_iso_8601_says() {
-    for (year, month, day, week) in [
-        (2026, 1, 1, 1),
-        (2026, 12, 31, 53),
-        (2027, 1, 3, 53),
-        (2027, 1, 4, 1),
-        (2024, 12, 30, 1),
-        (2021, 1, 1, 53),
-        (2026, 12, 28, 53),
-        (2026, 12, 27, 52),
+fn the_date_can_be_written_in_other_ways() {
+    let mut look = Appearance {
+        date_style: DateStyle::Dots,
+        ..Appearance::default()
+    };
+    assert_eq!(made(look, None).date, "Fri, 25.12.2026");
+    look.show_weekday = false;
+    look.week_number = true;
+    assert_eq!(made(look, None).date, "25.12.2026 · W52");
+    // One's own says by itself whether it has them.
+    look.date_style = DateStyle::Own;
+    look.date_own = Word::new("dddd d MMMM, 'week' w").unwrap();
+    assert_eq!(made(look, None).date, "Friday 25 December, week 52");
+    look.date_own = Word::NONE;
+    assert_eq!(made(look, None).date, "");
+}
+
+#[test]
+fn a_pattern_keeps_what_it_does_not_know() {
+    let second = date(2007, 3, 4);
+    for (pattern, text) in [
+        ("d/M/yy", "4/3/07"),
+        ("dd MMM yyyy", "04 Mar 2007"),
+        ("ww", "09"),
+        ("Tag d.", "Tag 4."),
+        ("'day' d", "day 4"),
+        ("d 'not closed", "4 not closed"),
+        ("år yyyy", "år 2007"),
+        ("", ""),
     ] {
-        assert_eq!(
-            iso_week(date(year, month, day)),
-            week,
-            "{year}-{month}-{day}"
-        );
+        assert_eq!(date::write(pattern, second, 9), text, "{pattern}");
     }
+    let odd = LocalTime::default();
+    assert_eq!(date::write("ddd MMM", odd, 1), "Sun Jan");
 }
 
 #[test]
 fn the_second_clock_names_its_city_and_day() {
     let mut look = Appearance {
-        second_zone: Zone::named("America/Argentina/Buenos_Aires").unwrap(),
+        second_zone: Word::new("America/Argentina/Buenos_Aires").unwrap(),
         ..Appearance::default()
     };
     let today = days(2026, 12, 25) * DAY;
@@ -105,11 +122,11 @@ fn the_second_clock_names_its_city_and_day() {
 }
 
 #[test]
-fn a_zone_is_saved_by_its_name() {
-    let zone = Zone::named("Asia/Tokyo").unwrap();
+fn a_word_is_saved_as_its_text() {
+    let zone = Word::new("Asia/Tokyo").unwrap();
     let text = serde_json::to_string(&zone).unwrap();
     assert_eq!(text, "\"Asia/Tokyo\"");
-    assert_eq!(serde_json::from_str::<Zone>(&text).unwrap(), zone);
-    assert_eq!(serde_json::from_str::<Zone>("\"\"").unwrap(), Zone::NONE);
-    assert!(Zone::named(&"x".repeat(41)).is_none());
+    assert_eq!(serde_json::from_str::<Word>(&text).unwrap(), zone);
+    assert_eq!(serde_json::from_str::<Word>("\"\"").unwrap(), Word::NONE);
+    assert!(Word::new(&"x".repeat(41)).is_none());
 }

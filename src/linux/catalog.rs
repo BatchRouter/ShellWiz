@@ -119,6 +119,7 @@ pub const REPLACED: &[(&str, &str)] = &[
     ("cinnamon-settings-windows", "multitasking"),
     ("cinnamon-settings-workspaces", "multitasking"),
     ("cinnamon-wacom-panel", "tablet"),
+    ("mintdrivers", "updates"),
 ];
 
 /// Our page for one of the desktop's own settings windows.

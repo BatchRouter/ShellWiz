@@ -30,6 +30,8 @@ use x11rb::{
 pub mod covered;
 
 /// Requests in the order they came, so that quick ones do not replace each other.
+/// The corner of the taskbar window, where only our window manager knows it.
+static CORNER: Mutex<Option<(i32, i32)>> = Mutex::new(None);
 static PENDING: Mutex<VecDeque<i32>> = Mutex::new(VecDeque::new());
 
 /// Physical pixels on the whole desktop. Shared screens use the Windows name.
@@ -358,6 +360,11 @@ fn reserve(server: &x11::Server, window: XWindow, screen: RECT, bar: i32) -> boo
 pub const TASKBAR: &str = "ShellWiz Taskbar";
 const DESKTOP: &str = "ShellWiz Desktop";
 
+/// The corner of the taskbar window in our own session.
+pub fn corner() -> Option<(i32, i32)> {
+    *CORNER.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub struct Host {
     pub handle: isize,
     display: Option<crate::displays::Display>,
@@ -599,6 +606,9 @@ impl Host {
             self.scale = 1.0;
             let area = self.place();
             self.dressed = Some(area);
+            if self.title == TASKBAR {
+                *CORNER.lock().unwrap_or_else(PoisonError::into_inner) = Some((area[0], area[1]));
+            }
             let bar = crate::bar_h().round() as i32;
             let hides = self.bar.1 == Some(true);
             self.dress(ours, Role::Bar, area, if hides { 0 } else { bar });
