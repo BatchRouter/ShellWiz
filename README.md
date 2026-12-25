@@ -15,7 +15,7 @@ Open the file with [ExeWiz](https://batchrouter.github.io/ExeWiz/). In StartWiz,
 
 **Windows 11 x64 · v0.1.16 preview**
 
-If ShellWiz is already running, open its taskbar chevron and choose **Exit ShellWiz** before updating. Run in PowerShell from the folder where you want the preview files.
+If ShellWiz is already running, right-click Start, then choose **Exit taskbar** in Settings before updating. Run in PowerShell from the folder where you want the preview files.
 
 ```powershell
 & {
