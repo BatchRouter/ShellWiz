@@ -9,9 +9,9 @@ use smithay::{
     backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
     utils::{Point, Rectangle, Size, Transform},
 };
-use wiz_ui::{Header, Product, header::HEIGHT};
+use wiz_ui::{Header, Product, header::HEIGHT, raster::Raster};
 
-use crate::{icons, layout::LINE, raster::Raster};
+use crate::{icons, layout::LINE};
 
 /// Everything a header shows.
 #[derive(Clone, Debug, PartialEq)]
