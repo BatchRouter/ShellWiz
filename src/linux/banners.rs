@@ -1,16 +1,15 @@
 //! One notification as a card, and the pop-ups.
 use super::server::{self, DISMISSED, Inbox, MAX_REPLY, Note};
-use eframe::egui::{
-    self, Align2, Id, Order, Pos2, Rect, RichText, Sense, Ui, UiBuilder, pos2, vec2,
-};
-use std::{sync::Arc, time::Instant};
+use eframe::egui::{self, Id, Response, RichText, Sense, Ui, UiBuilder, vec2};
+use std::sync::Arc;
 use wiz_ui::fonts;
 
 #[path = "banners/list.rs"]
 mod list;
+#[path = "banners/stack.rs"]
+mod stack;
 pub(super) use list::panel;
-
-const BANNER_WIDTH: f32 = 340.;
+pub use stack::banners;
 
 enum Hit {
     Dismiss,
@@ -35,6 +34,8 @@ struct Card<'a> {
     actions: &'a [(String, String)],
     reply: Option<Reply<'a>>,
     clickable: bool,
+    /// Can be dragged sideways.
+    swipe: bool,
     critical: bool,
     rows: usize,
 }
@@ -65,10 +66,12 @@ fn small(ui: &mut Ui, picture: &egui::TextureHandle) {
 }
 
 impl Card<'_> {
-    fn show(&mut self, ui: &mut Ui, width: f32, fill: egui::Color32) -> (Option<Hit>, Rect) {
+    fn show(&mut self, ui: &mut Ui, width: f32, fill: egui::Color32) -> (Option<Hit>, Response) {
         let p = wiz_ui::palette(ui.ctx());
         let mut hit = None;
-        let sense = if self.clickable {
+        let sense = if self.swipe {
+            Sense::click_and_drag()
+        } else if self.clickable {
             Sense::click()
         } else {
             Sense::hover()
@@ -117,7 +120,7 @@ impl Card<'_> {
         if hit.is_none() && self.clickable && card.response.clicked() {
             hit = Some(Hit::Open);
         }
-        (hit, card.response.rect)
+        (hit, card.response)
     }
 
     fn header(&self, ui: &mut Ui, hit: &mut Option<Hit>) {
@@ -211,6 +214,7 @@ fn card<'a>(note: &'a mut Note, ctx: &egui::Context, listed: bool) -> Card<'a> {
         actions,
         reply,
         clickable: note.default_action && !note.gone,
+        swipe: !listed,
         critical,
         rows: if listed { 6 } else { 3 },
     }
@@ -223,84 +227,4 @@ fn act(inbox: &mut Inbox, id: u32, hit: Hit) -> Vec<server::Signal> {
         Hit::Action(key) => inbox.invoke(id, &key),
         Hit::Reply => inbox.reply(id),
     }
-}
-
-/// Draws the current pop-ups in the bottom right of `area`, above the taskbar.
-/// Returns the space used, which must be part of the window's clickable region.
-pub fn banners(ctx: &egui::Context, area: Rect) -> Option<Rect> {
-    let mut inbox = server::inbox();
-    let now = Instant::now();
-    let passed = inbox
-        .ticked
-        .replace(now)
-        .map_or_else(Default::default, |then| now - then);
-    // The open history already shows everything.
-    let pass = ctx.cumulative_pass_nr();
-    let history = inbox.panel_pass.is_some_and(|at| pass <= at + 1);
-    let hovered = inbox.hovered.take();
-    let mut over = Vec::new();
-    for note in &mut inbox.notes {
-        let id = note.id;
-        if let Some(banner) = &mut note.banner {
-            if let Some(left) = &mut banner.left
-                && hovered != Some(id)
-            {
-                *left = left.saturating_sub(passed);
-                if left.is_zero() {
-                    over.push(id);
-                    continue;
-                }
-                ctx.request_repaint_after(*left);
-            }
-            if history {
-                over.push(id);
-            }
-        }
-    }
-    for id in over {
-        server::send(inbox.retire(id));
-    }
-    let shown: Vec<u32> = inbox
-        .notes
-        .iter()
-        .filter(|n| n.banner.is_some())
-        .map(|n| n.id)
-        .collect();
-    if shown.is_empty() {
-        return None;
-    }
-    let corner: Pos2 = pos2(area.right() - 12., area.bottom() - 10.);
-    let mut chosen = None;
-    let mut under_pointer = None;
-    let width = BANNER_WIDTH.min(area.width() - 24.);
-    let response = egui::Area::new(Id::new("shellwiz-banners"))
-        .order(Order::Foreground)
-        .pivot(Align2::RIGHT_BOTTOM)
-        .fixed_pos(corner)
-        .show(ctx, |ui| {
-            let p = wiz_ui::palette(ui.ctx());
-            ui.set_width(width);
-            // The newest sits next to the taskbar.
-            for &id in shown.iter().rev() {
-                let Some(note) = inbox.notes.iter_mut().find(|n| n.id == id) else {
-                    continue;
-                };
-                let mut view = card(note, ctx, false);
-                let (hit, rect) = ui.push_id(id, |ui| view.show(ui, width, p.panel)).inner;
-                if ui.rect_contains_pointer(rect) {
-                    under_pointer = Some(id);
-                }
-                if let Some(hit) = hit {
-                    chosen = Some((id, hit));
-                }
-            }
-        });
-    inbox.hovered = under_pointer;
-    if let Some((id, hit)) = chosen
-        && !ctx.will_discard()
-    {
-        server::send(act(&mut inbox, id, hit));
-        ctx.request_repaint();
-    }
-    Some(response.response.rect)
 }

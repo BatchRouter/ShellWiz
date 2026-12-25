@@ -108,6 +108,9 @@ impl Board {
             self.editing = true;
         }
         self.keys(ui);
+        if let Some(cities) = super::cities::latest(ui.ctx()) {
+            self.stored().cities = cities;
+        }
         if self.writer.failed() {
             self.failed = Some(Instant::now());
         }
@@ -346,6 +349,7 @@ impl Board {
                         }
                         world::Change::Remove(_) => {}
                     }
+                    super::cities::changed(&self.stored().cities);
                     self.save();
                     ui.ctx().request_repaint();
                 }
