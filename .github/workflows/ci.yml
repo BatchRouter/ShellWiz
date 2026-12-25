@@ -100,13 +100,16 @@ jobs:
           cargo +stable fmt --check
           cargo +stable clippy --locked --all-targets -- -D warnings
       - name: Test
+        if: ${{ !cancelled() }}
         working-directory: window-manager
         run: cargo +stable test --locked
       - name: Build both programs
+        if: ${{ !cancelled() }}
         run: |
           (cd window-manager && cargo +stable build --locked)
           cargo +stable build --locked --bin shellwiz
       - name: Take pictures of the desktop
+        if: ${{ !cancelled() }}
         run: |
           # The box is closed by namespaces that this system only gives to its own programs.
           sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
@@ -115,7 +118,7 @@ jobs:
             cat "target/box/$case/out.txt"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: desktop-pictures
           path: |

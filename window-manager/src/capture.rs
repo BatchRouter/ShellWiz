@@ -231,7 +231,7 @@ fn fits(data: &BufferData, size: Size<i32, Physical>) -> bool {
 /// Copies a picture into the memory of the program that asked for it.
 fn fill(buffer: &WlBuffer, picture: &Picture) -> Result<(), String> {
     let mut pixels = picture.pixels.clone();
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let filled = with_buffer_contents_mut(buffer, |memory, length, data| {

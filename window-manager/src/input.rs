@@ -60,6 +60,7 @@ pub struct Hint {
 
 /// What is under the pointer.
 #[derive(Clone)]
+#[allow(clippy::large_enum_variant, reason = "there is only one at a time")]
 pub enum Under {
     /// A surface of an app, with the place of its corner.
     Surface(WlSurface, Point<f64, Logical>, Option<Focus>),

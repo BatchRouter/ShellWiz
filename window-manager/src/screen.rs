@@ -171,6 +171,9 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("The shell cannot connect: {error}");
     }
     println!("WAYLAND_DISPLAY={}", state.socket.display());
+    if let Some(path) = &state.link.path {
+        println!("{}={}", crate::messages::SOCKET, path.display());
+    }
     start_x11(&mut state, options.program)?;
 
     while state.running {
@@ -493,7 +496,7 @@ impl State {
             )));
         }
         let hint = hint.as_ref().filter(|hint| hint.monitor == index);
-        let below = hint.and_then(|_| drag.as_ref()).map(|drag| &drag.window);
+        let below = hint.and(drag.as_ref()).map(|drag| &drag.window);
         for place in order {
             for (id, area) in windows[place].pictures.clone() {
                 let room = Area::new(windows[place].area.loc - here.loc + area.loc, area.size);

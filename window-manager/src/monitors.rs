@@ -21,6 +21,7 @@ use crate::{
 };
 
 /// Where the pictures of a screen go.
+#[allow(clippy::large_enum_variant, reason = "there is one for each screen")]
 pub enum Target {
     /// The window of a test, with the size it was last drawn in.
     Window(Option<(Size<i32, Physical>, OutputDamageTracker)>),

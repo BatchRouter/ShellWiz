@@ -87,8 +87,8 @@ impl Raster {
                 continue;
             };
             let clip = pixels(shape.clip_rect, scale, size);
-            for corner in mesh.indices.chunks_exact(3) {
-                let corners = [corner[0], corner[1], corner[2]].map(|i| mesh.vertices[i as usize]);
+            for corner in mesh.indices.as_chunks::<3>().0 {
+                let corners = corner.map(|i| mesh.vertices[i as usize]);
                 triangle(out, size[0], clip, scale, texture, &corners);
             }
         }

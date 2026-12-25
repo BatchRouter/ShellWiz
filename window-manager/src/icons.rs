@@ -94,7 +94,9 @@ fn read(path: &Path) -> Option<ColorImage> {
         png::ColorType::Rgba => Some(ColorImage::from_rgba_unmultiplied(size, &pixels)),
         png::ColorType::GrayscaleAlpha => {
             let full: Vec<u8> = pixels
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .flat_map(|p| [p[0], p[0], p[0], p[1]])
                 .collect();
             Some(ColorImage::from_rgba_unmultiplied(size, &full))
