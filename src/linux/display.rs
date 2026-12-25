@@ -602,10 +602,6 @@ fn apply(
                 }
             })
     };
-    // The screen cannot shrink around a display, so switch off the ones that move.
-    for (crtc, info) in &moving {
-        set(*crtc, 0, 0, 0, info.rotation, &[])?;
-    }
     let turn_on = |to_wanted: bool| -> Result<(), String> {
         for (crtc, info) in &moving {
             let (x, y, id) = match wanted(*crtc) {
@@ -640,11 +636,14 @@ fn apply(
             .check()
             .map_err(|_| "The display server rejected the new desktop size.".to_owned())
     };
-    let result = if resize {
-        resize_screen(width, height).and_then(|()| turn_on(true))
-    } else {
-        turn_on(true)
-    };
+    // The screen cannot shrink around a display, so switch off the ones that move.
+    let mut result = moving
+        .iter()
+        .try_for_each(|(crtc, info)| set(*crtc, 0, 0, 0, info.rotation, &[]));
+    if resize {
+        result = result.and_then(|()| resize_screen(width, height));
+    }
+    let result = result.and_then(|()| turn_on(true));
     if result.is_err() {
         // Put back what was on before reporting the failure.
         if resize {
