@@ -7,7 +7,7 @@ use crate::{
 #[cfg(target_os = "linux")]
 use crate::{
     desktop::{can_replace, own_session, switch_row},
-    model::Model,
+    model::{Appearance, IconSize, IconSort, Model},
 };
 use eframe::egui::Ui;
 use wiz_ui::settings::settings_card;
@@ -20,6 +20,9 @@ pub const PAGE: super::Page = super::Page {
         &[
             "Files, drives and Trash",
             "Folder shortcuts",
+            "Icon size",
+            "Sort icons",
+            "Stack by kind",
             "Clock",
             "System load",
             "Storage space",
@@ -112,6 +115,7 @@ fn desktop_choices(ui: &mut Ui, m: &mut Model) {
         sketch::switch_row(ui, "Folder shortcuts", look, Part::Shortcuts, |look| {
             &mut look.desktop_shortcuts
         });
+        icon_choices(ui, look);
     });
     settings_card(ui, "Widgets", None, |ui| {
         sketch::switch_row(ui, "Clock", look, Part::Clock, |look| {
@@ -133,4 +137,51 @@ fn desktop_choices(ui: &mut Ui, m: &mut Model) {
             crate::widgets::ask_to_edit();
         }
     });
+}
+
+#[cfg(target_os = "linux")]
+fn icon_choices(ui: &mut Ui, look: &mut Appearance) {
+    const WIDTH: f32 = 104.;
+    ui.add_space(8.);
+    ui.label("Icon size");
+    let row = ui.horizontal_wrapped(|ui| {
+        for (icon_size, label) in [
+            (IconSize::Small, "Small"),
+            (IconSize::Normal, "Normal"),
+            (IconSize::Large, "Large"),
+        ] {
+            let with = Appearance { icon_size, ..*look };
+            if sketch::choice(ui, &with, look.icon_size == icon_size, label, WIDTH) {
+                look.icon_size = icon_size;
+            }
+        }
+    });
+    crate::mark::show(ui, "", "Icon size", row.response.rect);
+    ui.add_space(8.);
+    ui.label("Sort icons");
+    let row = ui.horizontal_wrapped(|ui| {
+        for (icon_sort, label) in [
+            (IconSort::ByHand, "By hand"),
+            (IconSort::Name, "Name"),
+            (IconSort::Kind, "Kind"),
+            (IconSort::Changed, "Date changed"),
+            (IconSort::Size, "Size"),
+        ] {
+            let with = Appearance {
+                icon_sort,
+                icon_stacks: false,
+                ..*look
+            };
+            if sketch::choice(ui, &with, look.icon_sort == icon_sort, label, WIDTH) {
+                look.icon_sort = icon_sort;
+            }
+        }
+    });
+    crate::mark::show(ui, "", "Sort icons", row.response.rect);
+    sketch::switch_row(ui, "Stack by kind", look, Part::Icons, |look| {
+        &mut look.icon_stacks
+    });
+    if look.icon_stacks && look.icon_sort == IconSort::ByHand {
+        ui.weak("Stacks are kept in order of name.");
+    }
 }

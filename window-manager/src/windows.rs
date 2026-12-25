@@ -18,7 +18,7 @@ use crate::{
     layout::{self, Area, Edges, Limits},
     layouts::Command,
     list::Line,
-    messages::Role,
+    messages::{Manner, Role},
     motion::{Motion, Shown},
     places::Places,
 };
@@ -66,6 +66,8 @@ pub struct Managed {
     pub on_top: bool,
     /// The part of the screen that it was put into.
     pub part: Option<Command>,
+    /// How it opens, until it has, and whether that is a rule for its app.
+    pub manner: Option<(Manner, bool)>,
     /// How much of it can be seen, 1 for all.
     pub solid: f32,
     pub role: Role,
@@ -113,6 +115,7 @@ impl Managed {
             workspace: None,
             on_top: false,
             part: None,
+            manner: None,
             solid: 1.0,
             role: Role::App,
             motion: None,
@@ -129,6 +132,12 @@ impl Managed {
             id,
             lines: Vec::new(),
         }
+    }
+
+    /// Lets what is behind it shine through.
+    pub fn see_through(&mut self, percent: u8) {
+        // Nobody finds a window again that cannot be seen at all.
+        self.solid = f32::from(percent.clamp(20, 100)) / 100.0;
     }
 
     pub fn visible(&self) -> bool {
@@ -299,6 +308,10 @@ impl Managed {
                 set(xdg_toplevel::State::Fullscreen, mode == Mode::Fullscreen);
             });
             toplevel.send_pending_configure();
+        }
+        if self.placed && !resizing && area.size == self.area.size {
+            // The app has nothing new to draw, so nothing would move the window.
+            self.drawn(area.size);
         }
     }
 

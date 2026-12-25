@@ -43,7 +43,7 @@ impl App {
             // Widgets are on top of the empty part, which takes clicks as well.
             let icons = d
                 .icons
-                .show(&mut layer, surface, &self.model, self.host.handle);
+                .show(&mut layer, surface, &mut self.model, self.host.handle);
             return d.widgets(&mut layer, surface, &self.model).or(icons);
         }
         let result = d.ui(&mut layer, surface, &self.model, self.mode.background());
@@ -291,6 +291,14 @@ impl App {
             self.switch_windows(&ctx);
             self.show_window_menu(&ctx);
             self.show_glance(&ctx);
+        }
+        #[cfg(target_os = "linux")]
+        let placed = wm::ours::get().is_some();
+        #[cfg(not(target_os = "linux"))]
+        let placed = false;
+        // Only one of the programs does it, or they would all move a window.
+        if !placed && matches!(self.mode, Mode::Current | Mode::Shell | Mode::Bar) {
+            self.place_new_windows();
         }
         if self.mode == Mode::Current && native::win_start_requested() {
             self.action(Action::Toggle, &ctx);

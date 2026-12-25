@@ -128,6 +128,13 @@ pub static ALL: &[Command] = &[
         Action::TileUndo,
     )
     .found_by("tile undo arrange untile"),
+    Command::new(
+        "save-windows",
+        "Save the open windows as a set",
+        Icon::Copy,
+        Action::Windows(crate::window_sets::Wish::Save(None)),
+    )
+    .found_by("remember layout workspace session restore group"),
     Command::new("snap", "Window layouts", Icon::Grid, Action::SnapLayouts)
         .found_by("snap tile arrange split side")
         .key(Key::SnapLayouts),
@@ -238,6 +245,46 @@ pub static ALL: &[Command] = &[
         keys::Deed::Workspace(keys::Go::Back),
     )
     .found_by("desktop virtual left"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "screenshot",
+        "Screenshot",
+        Icon::Image,
+        keys::Deed::Shot(keys::Take::Pick),
+    )
+    .found_by("picture capture print screen snip"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "screenshot-area",
+        "Screenshot of an area",
+        Icon::Scan,
+        keys::Deed::Shot(keys::Take::Area),
+    )
+    .found_by("picture capture snip part"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "screenshot-window",
+        "Screenshot of the window",
+        Icon::Application,
+        keys::Deed::Shot(keys::Take::Window),
+    )
+    .found_by("picture capture print"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "screenshot-screen",
+        "Screenshot of the screen",
+        Icon::View,
+        keys::Deed::Shot(keys::Take::Screen),
+    )
+    .found_by("picture capture print whole"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "pick-color",
+        "Pick a color",
+        Icon::Edit,
+        keys::Deed::Shot(keys::Take::Color),
+    )
+    .found_by("colour picker pipette hex"),
     #[cfg(not(windows))]
     Command::new(
         "power",
@@ -288,6 +335,7 @@ mod keys {
         deeds::{Deed, Go},
         pages::monitors::Light,
         panels::players::Command as Press,
+        shots::Take,
     };
 
     pub const fn command(id: &'static str, title: &'static str, icon: Icon, deed: Deed) -> Command {

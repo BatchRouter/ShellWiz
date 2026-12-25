@@ -192,7 +192,7 @@ See the [Explorer replacement checklist](docs/explorer-readiness.md) for the sig
 - The shared taskbar can appear on multiple displays. Fullscreen apps hide the bar on the display they cover. Move to that display’s bottom edge to reveal it. The separate experimental desktop still has one primary taskbar and a background covering the virtual display area.
 - The shared taskbar relies on Explorer for Windows notifications, tray apps and standard shortcuts. Jump lists, a standalone tray host, native task view, shell extensions and full Explorer compatibility are unfinished. Some Windows shortcuts, startup integrations and brokered apps can behave differently without Explorer.
 - FileWiz has no full Explorer namespace, archive browsing, cloud status overlays, thumbnail gallery or full Explorer context menu. Windows still owns file associations and system file dialogs.
-- Releases are for Windows x64. Linux is a preview you can build yourself. macOS is planned. See [ShellWiz on Linux and macOS](docs/linux.md).
+- Releases are for Windows x64. Linux is a preview you can build yourself. macOS is planned. See [ShellWiz on Linux and macOS](docs/linux.md). The Linux preview also takes screenshots, keeps one floating on the screen and picks colors.
 
 ## Research and benchmarks
 

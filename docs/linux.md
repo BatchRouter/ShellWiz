@@ -63,7 +63,7 @@ Start and the search inside Settings find pages and single options, such as "nig
 
 With nothing typed, Start shows the pinned apps and, below them, apps of the last seven days and the files used last. This can be switched off, and the list stays without files when the system keeps none. Dropping one pinned app on the middle of another makes a folder, and the right-click menu does the same with the keyboard. A right click on a result can keep it at the top or leave its folder out; both are listed with a way back under **Settings → Privacy**. Start can be compact, normal or cover the screen, chosen on the **Taskbar** page.
 
-Left of the tray, a sign shows while a USB drive or memory card is connected, to open it or remove it safely, and while the microphone, camera or screen is in use, with the app's name and a button that mutes the microphone. Sharing of the screen is only seen where it goes through the sound and video service, and cannot be stopped from here. The calendar of the taskbar can show week numbers by the rules of the region and the clocks of up to four cities from the world clock. These choices are on the **Taskbar** and **Date & time** pages.
+Left of the tray, a sign shows while a USB drive or memory card is connected, to open it or remove it safely, and while the microphone, camera or screen is in use, with the app's name and a button that mutes the microphone. Sharing of the screen is only seen where it goes through the sound and video service, and cannot be stopped from here. The sign needs `pw-dump`, which tells about changes by itself, so nothing is asked again and again. The calendar of the taskbar can show week numbers by the rules of the region and the clocks of up to four cities from the world clock. These choices are on the **Taskbar** and **Date & time** pages.
 
 **App permissions** reads and changes the permission store of the desktop portals, and limits Flatpak apps with `flatpak override --user`. A guide with a few choices opens on the first start and again from **About this PC**; debug builds only open it by themselves with `SHELLWIZ_FIRST_START` set. **Network** shows the data used per network for 60 days, counted once a minute from the kernel's counters and saved every ten minutes in `data-used.json` in the settings folder. Turning the count off deletes the file.
 
@@ -78,6 +78,14 @@ Pages that need administrator rights ask through the system's own password windo
 `shellwiz --do <name>` does what the taskbar can do, for example `shellwiz --do mute` or `shellwiz --do snap-left`. `shellwiz --help` lists the names. The same actions are under **Settings → Shortcuts → Add a shortcut**, and the search in Start finds them along with the settings pages.
 
 Signing out, restarting and shutting down have to be picked in the search results. Typing and Enter alone never do it.
+
+## Screenshots
+
+`screenshot`, `screenshot-area`, `screenshot-window`, `screenshot-screen` and `pick-color` are actions. In our own session Print opens the picker, Shift+Print chooses an area and Alt+Print takes the window in use, and the shortcuts under **Settings → Shortcuts → Screenshots** are followed. Other desktops keep these keys.
+
+In the picker A, W and S choose area, window or screen, arrows move the area and Shift+arrows resize it, Ctrl makes the steps small, P adds the pointer, D sets a delay, Enter takes it and Escape leaves. Saved pictures go to `Screenshots` in the folder for pictures and never replace a file.
+
+Each window is a process of its own, started with `--shot`. So is the one that keeps a copied picture or color on the clipboard until something else is copied. On X11 the picture comes from the X server, and the pointer in it is a drawn arrow. Our own window manager writes it to a file in the runtime folder that only the person can read, and refuses while the screen is locked. A picture larger than about 16 MB as PNG cannot be copied yet.
 
 ## The same header everywhere
 
@@ -105,7 +113,7 @@ On Windows and macOS, other apps keep the header their system gives them.
 - The network icon shows neither the signal strength nor a cable
 - FileWiz has no progress for long copies and no view of the Trash
 - Light themes. Every Wiz theme is dark today
-- Dragging files out of the desktop into other apps
+- Dragging files out of the desktop into other apps on Wayland. On X11 they are copied, and nothing leaves the desktop
 - Keeping KeyWiz shortcuts after ShellWiz is closed
 
 Lock, sleep, restart and shut down have not been tried on a real sign-in. The same goes for changes on real printers, firewalls, backups and accounts, several displays, NVIDIA cards, docks and waking from sleep. The settings pages were tested with made-up services in the test box.
@@ -155,6 +163,9 @@ How the parts fit:
 - `wiz-windows -- shellwiz --session` is the session. The window manager starts the shell and starts it again when it stops. Open apps stay.
 - `window-manager/src/messages.rs` lists everything the two say to each other. The shell reads the same file. The socket is in `XDG_RUNTIME_DIR`, which only the signed-in user can open.
 - **Settings → Windows & workspaces** decides what a double, middle or right click on a header does, whether the pointer picks the window, which key drags a window from anywhere (the right button changes its size), how close windows stick to each other, and where new ones open. Only choices that this window manager follows are shown.
+- **Always open like this** in the menu of a window or of an app in the taskbar keeps its place, size, display, workspace and look for the next time the app opens. **Forget how it opens** takes that back.
+- **Save the open windows as a set** in search, or **Settings → Windows & workspaces**, keeps which windows are open and where. Choosing the set in search moves the windows that are open and starts the apps that are not. Workspaces are kept on every Linux desktop that has them. See-through windows and staying on top are kept only with our own window manager.
+- A question or a dialog opens over the window it belongs to.
 - Shortcuts come from **Settings → Shortcuts**. The shell reads them and tells the window manager, which hands every press back. Special keys for volume, brightness and music work without being chosen, and a small bar shows what they changed. While the screen is locked, only those keys and the power button work. The power button asks first, unless **Settings → Power & sleep** says otherwise.
 - `wiz-windows --window 1280x800` runs it in a window, for trying a change.
 - Other shells and tools can use the usual protocols for window lists and screenshots.

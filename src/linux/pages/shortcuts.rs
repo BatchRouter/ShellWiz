@@ -53,8 +53,10 @@ enum Group {
     Window,
     Media,
     Tile,
+    /// Screenshots, which GNOME keeps with its shell.
+    Shot,
 }
-use Group::{Media as M, Shell as S, Tile as T, Window as W};
+use Group::{Media as M, Shell as S, Shot as P, Tile as T, Window as W};
 
 #[path = "shortcuts/change.rs"]
 mod change;
@@ -189,9 +191,9 @@ actions! {
         S 0 "looking-glass-keybinding" "" "Desktop debugger";
     }
     SHOTS {
-        M 1 "screenshot" "" "Picture of the screen";
-        M 1 "area-screenshot" "" "Picture of an area";
-        M 1 "window-screenshot" "" "Picture of a window";
+        P 1 "screenshot" "show-screenshot-ui" "Picture of the screen";
+        P 1 "area-screenshot" "" "Picture of an area";
+        P 1 "window-screenshot" "screenshot-window" "Picture of a window";
         M 0 "screenshot-clip" "" "Copy a picture of the screen";
         M 0 "area-screenshot-clip" "" "Copy a picture of an area";
         M 0 "window-screenshot-clip" "" "Copy a picture of a window";
@@ -252,6 +254,7 @@ struct Flavor {
     window: &'static str,
     media: &'static str,
     tile: &'static str,
+    shots: &'static str,
     /// The list of own shortcuts.
     list: (&'static str, &'static str),
     custom: &'static str,
@@ -265,6 +268,7 @@ const CINNAMON: Flavor = Flavor {
     window: "org.cinnamon.desktop.keybindings.wm",
     media: "org.cinnamon.desktop.keybindings.media-keys",
     tile: "org.cinnamon.desktop.keybindings.wm",
+    shots: "org.cinnamon.desktop.keybindings.media-keys",
     list: ("org.cinnamon.desktop.keybindings", "custom-list"),
     custom: "org.cinnamon.desktop.keybindings.custom-keybinding",
     folder: "/org/cinnamon/desktop/keybindings/custom-keybindings/",
@@ -277,6 +281,7 @@ const GNOME: Flavor = Flavor {
     window: "org.gnome.desktop.wm.keybindings",
     media: "org.gnome.settings-daemon.plugins.media-keys",
     tile: "org.gnome.mutter.keybindings",
+    shots: "org.gnome.shell.keybindings",
     list: (
         "org.gnome.settings-daemon.plugins.media-keys",
         "custom-keybindings",
@@ -301,13 +306,14 @@ impl Flavor {
             W => self.window,
             M => self.media,
             T => self.tile,
+            P => self.shots,
         }
     }
 
     /// Every place with shortcuts, each of them once.
     fn schemas(&self) -> Vec<&'static str> {
         let mut all = vec![self.window, self.media];
-        for other in [self.shell, self.tile] {
+        for other in [self.shell, self.tile, self.shots] {
             if !all.contains(&other) {
                 all.push(other);
             }

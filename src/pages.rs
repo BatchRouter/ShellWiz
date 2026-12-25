@@ -45,7 +45,6 @@ mod language;
 pub(crate) mod lock_screen;
 mod more_tools;
 mod mouse;
-#[cfg(target_os = "linux")]
 mod multitasking;
 mod network;
 #[cfg(target_os = "linux")]
@@ -393,7 +392,6 @@ pages! {
         file_kinds,
         #[cfg(target_os = "linux")]
         notifications,
-        #[cfg(target_os = "linux")]
         multitasking,
         shortcuts,
     ],

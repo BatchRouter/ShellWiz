@@ -1,5 +1,6 @@
 //! The rows of the menu: which there are, how they look and the keyboard.
 use super::*;
+use crate::window_sets::{FORGET, KEEP};
 pub(super) struct Row {
     command: Command,
     label: String,
@@ -221,6 +222,21 @@ pub(super) fn with_extras(extras: Option<&extras::Extras>, commands: Vec<Row>) -
         });
     }
     rows
+}
+
+/// The first `count` of the rows about the way an app opens, after those that
+/// are about the window itself.
+pub(super) fn with_rule(count: usize, mut commands: Vec<Row>) -> Vec<Row> {
+    let rows = [
+        (Command::Keep, KEEP, Icon::Open),
+        (Command::Forget, FORGET, Icon::Close),
+    ];
+    let rows = rows.into_iter().take(count);
+    let rows = rows.map(|(command, label, icon)| Row::new(command, label, icon, true));
+    let end = commands.iter().position(|row| row.divider);
+    let end = end.unwrap_or(commands.len());
+    commands.splice(end..end, rows);
+    commands
 }
 
 pub(super) fn menu_rows(

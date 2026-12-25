@@ -11,6 +11,7 @@ mod launch;
 pub(super) use launch::file_browser_command;
 pub(super) use launch::{launch_files, open_entry};
 mod panels;
+mod sets;
 #[cfg(target_os = "linux")]
 mod switch;
 #[cfg(target_os = "linux")]
@@ -27,6 +28,7 @@ pub(crate) struct App {
     pub(crate) snap: snap::Snap,
     /// The windows that were put beside each other.
     pub(crate) tiled: Option<tile::Tiled>,
+    pub(crate) waiting: window_sets::Waiting,
     pub(crate) launch_tx: std::sync::mpsc::Sender<(u64, LaunchResult)>,
     pub(crate) launch_rx: std::sync::mpsc::Receiver<(u64, LaunchResult)>,
     pub(crate) action_serial: u64,

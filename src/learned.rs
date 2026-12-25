@@ -112,7 +112,7 @@ fn load(path: &Path) -> Learned {
     serde_json::from_slice(&bytes).unwrap_or_default()
 }
 
-fn store<T: Serialize>(path: &Path, saved: &T) -> io::Result<()> {
+pub(crate) fn store<T: Serialize>(path: &Path, saved: &T) -> io::Result<()> {
     let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(folder)?;
     let new = path.with_extension(format!("{}.tmp", std::process::id()));

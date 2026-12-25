@@ -3934,7 +3934,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=f0fdebb02bba15042fc43bcde7c0bdc0bddcbccd#f0fdebb02bba15042fc43bcde7c0bdc0bddcbccd"
+source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=944d1aabe3a95a8030988462dd78952ff2cace6c#944d1aabe3a95a8030988462dd78952ff2cace6c"
 dependencies = [
  "ahash",
  "android-activity",

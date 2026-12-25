@@ -5,6 +5,7 @@ use std::{
     io::{ErrorKind, Read, Write},
     os::unix::net::{UnixListener, UnixStream},
     path::PathBuf,
+    time::Instant,
 };
 
 use smithay::{
@@ -274,10 +275,12 @@ impl State {
     }
 
     fn desk(&self) -> Desk {
-        let apps = self
-            .windows
-            .iter()
-            .filter(|managed| managed.placed && managed.role == Role::App);
+        let all = self.windows.iter().enumerate();
+        let apps = all.filter(|(_, managed)| managed.placed && managed.role == Role::App);
+        let apps = apps.map(|(index, managed)| Window {
+            dialog: self.above_of(index).is_some(),
+            ..managed.about()
+        });
         let active = self
             .windows
             .iter()
@@ -294,7 +297,7 @@ impl State {
                 primary: index == 0,
             });
         Desk {
-            windows: apps.map(Managed::about).collect(),
+            windows: apps.collect(),
             active: active
                 .filter(|managed| managed.role == Role::App)
                 .map(|managed| managed.id),
@@ -345,8 +348,7 @@ impl State {
             }
             Ask::SeeThrough { id, percent } => {
                 if let Some(index) = of(self, id) {
-                    // Nobody finds a window again that cannot be seen at all.
-                    self.windows[index].solid = f32::from(percent.clamp(20, 100)) / 100.0;
+                    self.windows[index].see_through(percent);
                 }
             }
             Ask::MoveTo { id, workspace } => {
@@ -394,6 +396,15 @@ impl State {
             }
             Ask::Opening { at } => self.chosen.opening = at,
             Ask::Habits(habits) => self.chosen.habits = habits,
+            Ask::Manners { apps } => self.manners.apps = apps,
+            Ask::Expect { app, manner } => {
+                self.manners.expect(app, manner, Instant::now());
+            }
+            Ask::Settle { id, manner } => {
+                if let Some(index) = of(self, id) {
+                    self.settle(index, &manner);
+                }
+            }
             Ask::Keys { keys } => {
                 let partner = self
                     .link
@@ -564,6 +575,7 @@ impl Managed {
             solid: (self.solid * 100.0).round() as u8,
             workspace: self.workspace,
             stuck: self.stuck,
+            dialog: false,
         }
     }
 }

@@ -294,6 +294,7 @@ impl Model {
             taskbar_pins,
             files: vec![],
             tasks: vec![],
+            tasks_known: false,
             active: 0,
             icons: HashMap::new(),
             searching: false,
@@ -385,6 +386,7 @@ impl Model {
                         }
                     }
                     self.tasks = fresh;
+                    self.tasks_known = true;
                 }
                 Event::Results(generation, result) if generation == self.query_id => {
                     self.searching = false;

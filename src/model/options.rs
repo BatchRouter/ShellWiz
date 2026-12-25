@@ -132,7 +132,33 @@ options! {
         start_size: StartSize = StartSize::Normal,
         /// Keeps the bytes of each network and day.
         count_data: bool = true,
+        icon_size: IconSize = IconSize::Normal,
+        /// The order the desktop icons are kept in.
+        icon_sort: IconSort = IconSort::ByHand,
+        /// Files of one kind share one desktop icon.
+        icon_stacks: bool = false,
     }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum IconSize {
+    Small,
+    #[default]
+    Normal,
+    Large,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum IconSort {
+    /// Where the person put them.
+    #[default]
+    ByHand,
+    Name,
+    Kind,
+    /// The newest first.
+    Changed,
+    /// The largest first.
+    Size,
 }
 
 /// Where a new window opens.

@@ -6,24 +6,29 @@ pub(super) struct Grid {
     corner: Pos2,
     columns: u16,
     rows: u16,
+    cell: Vec2,
     pub(super) taken: Vec<Rect>,
 }
 
 impl Grid {
-    pub(super) fn new(area: Rect, taken: &[Rect]) -> Self {
+    pub(super) fn new(area: Rect, taken: &[Rect], cell: Vec2) -> Self {
         let room = area.shrink(MARGIN);
         let count = |length: f32, cell: f32| (length / cell).floor().clamp(1., 500.) as u16;
         Self {
             corner: room.min,
-            columns: count(room.width(), CELL.x),
-            rows: count(room.height(), CELL.y),
+            columns: count(room.width(), cell.x),
+            rows: count(room.height(), cell.y),
+            cell,
             taken: taken.to_vec(),
         }
     }
 
     pub(super) fn rect(&self, cell: Cell) -> Rect {
-        let offset = vec2(f32::from(cell.0) * CELL.x, f32::from(cell.1) * CELL.y);
-        Rect::from_min_size(self.corner + offset, CELL)
+        let offset = vec2(
+            f32::from(cell.0) * self.cell.x,
+            f32::from(cell.1) * self.cell.y,
+        );
+        Rect::from_min_size(self.corner + offset, self.cell)
     }
 
     fn free(&self, cell: Cell) -> bool {
@@ -31,6 +36,15 @@ impl Grid {
         cell.0 < self.columns
             && cell.1 < self.rows
             && !self.taken.iter().any(|taken| taken.intersects(rect))
+    }
+
+    /// The first free places, for icons the desktop orders itself. Those that
+    /// do not fit share the last one.
+    pub(super) fn in_order(&self, count: usize) -> Vec<Cell> {
+        let last = (self.columns - 1, self.rows - 1);
+        let mut places: Vec<_> = self.cells().take(count).collect();
+        places.resize(count, last);
+        places
     }
 
     /// Top to bottom, then the next column.

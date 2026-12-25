@@ -53,7 +53,13 @@ impl App {
                 self.panel(Panel::Start);
             }
             #[cfg(target_os = "linux")]
-            Action::Deed(deed) => crate::deeds::ask(deed),
+            Action::Deed(deed) => {
+                if matches!(deed, crate::deeds::Deed::Shot(_)) {
+                    // Otherwise the menu it was chosen in is in the picture.
+                    self.panel(Panel::Closed);
+                }
+                crate::deeds::ask(deed);
+            }
             Action::Quick => self.toggle_panel(Panel::Quick),
             Action::Network => self.toggle_panel(Panel::Network),
             Action::Mixer => self.toggle_panel(Panel::Mixer),
@@ -211,6 +217,12 @@ impl App {
                     Ok(new) => drop(self.tiled.get_or_insert(new)),
                     Err(message) => self.model.message(message),
                 }
+            }
+            Action::Windows(wish) => {
+                if !self.settings.open {
+                    self.panel(Panel::Closed);
+                }
+                self.windows_wish(ctx, wish);
             }
             Action::TileUndo => {
                 self.panel(Panel::Closed);
