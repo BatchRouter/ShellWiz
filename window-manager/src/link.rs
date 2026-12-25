@@ -10,7 +10,6 @@ use std::{
 use smithay::{
     input::keyboard::ModifiersState,
     reexports::calloop::{Interest, Mode as PollMode, PostAction, generic::Generic},
-    utils::Size,
 };
 
 use crate::{

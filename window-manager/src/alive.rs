@@ -5,7 +5,7 @@ use std::time::Duration;
 use smithay::{
     reexports::calloop::timer::{TimeoutAction, Timer},
     utils::SERIAL_COUNTER,
-    wayland::shell::xdg::{PingError, ShellClient},
+    wayland::shell::{PingError, xdg::ShellClient},
 };
 
 use crate::state::State;
