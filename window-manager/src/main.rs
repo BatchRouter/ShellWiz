@@ -44,6 +44,8 @@ mod monitors;
 #[cfg(target_os = "linux")]
 mod motion;
 #[cfg(target_os = "linux")]
+mod places;
+#[cfg(target_os = "linux")]
 mod pointers;
 #[cfg(target_os = "linux")]
 mod protocols;
@@ -57,6 +59,8 @@ mod session;
 mod snap;
 #[cfg(target_os = "linux")]
 mod state;
+#[cfg(target_os = "linux")]
+mod together;
 #[cfg(target_os = "linux")]
 mod windows;
 #[cfg(target_os = "linux")]

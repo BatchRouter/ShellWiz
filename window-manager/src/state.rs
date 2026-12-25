@@ -404,6 +404,7 @@ impl State {
         managed.part = None;
         let room = managed.fill(area);
         managed.ask(room, Edges::default(), false);
+        self.put_together(index);
         self.dirty = true;
     }
 
@@ -560,6 +561,7 @@ impl State {
     }
 
     pub fn minimize(&mut self, index: usize) {
+        self.part_ways(index);
         self.put_away(index);
         self.focus_next();
         self.dirty = true;
