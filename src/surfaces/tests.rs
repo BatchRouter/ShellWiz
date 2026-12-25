@@ -758,7 +758,9 @@ fn an_action_and_a_page_of_the_same_name_are_two_results() {
         })
         .collect();
     let named = texts.iter().filter(|text| **text == "Notifications");
-    assert_eq!(named.count(), 2, "{texts:?}");
+    // Windows keeps its own page for them.
+    let results = if cfg!(target_os = "linux") { 2 } else { 1 };
+    assert_eq!(named.count(), results, "{texts:?}");
     // The toolkit writes over the picture when two of them share an ID.
     let clash = texts.iter().find(|text| text.contains("use of widget ID"));
     assert_eq!(clash, None);
