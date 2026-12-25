@@ -25,6 +25,7 @@ mod calculator;
 // Other systems have only a few of the pages that use it.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod center;
+mod clips;
 mod clock;
 mod commands;
 #[cfg(target_os = "linux")]

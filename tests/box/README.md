@@ -39,6 +39,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_shots_x11.sh` | Takes, draws on, saves, copies and keeps screenshots on X11, and picks a color |
 | `pages/raw_shots_session.sh` | The same with the Print keys in our own session, and nothing while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
 | `pages/clipboard.py` | Writes what is on the clipboard into a file |
+| `pages/copy.py` | Holds text, a picture or other types on the clipboard, like another program |
+| `pages/raw_clips.sh` | Clipboard history: turned on, copies, filter, keyboard, pins across a restart, and what is never kept. Run with `LIMIT=150` |
 | `pages/raw_desk_displays.sh` | Icons and a widget on two displays made with RandR: drags to the second one, takes it away, puts it back and makes it smaller. Prints `OK` or `WRONG` for the saved places. Run with `SIZE=1920x1080` |
 | `pages/raw_icons_*.sh` | The desktop icons: size, order and stacks, the Trash, easing after a drop, and dragging into other apps |
 | `pages/raw_window_sets.sh` | Saves two open windows as a set, moves one and closes the other, and opens the set again. Then an app that always opens in its own place, going from one header menu to the next, and a question over the window that asks it |

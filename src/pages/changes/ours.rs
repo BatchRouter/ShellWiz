@@ -98,6 +98,7 @@ pub const OWN: &[Own] = &[
     own("show_recent", "taskbar", "Show recent apps and files"),
     own("start_size", "taskbar", "Start size").names(&[("Full", "Full screen")]),
     own("count_data", "network", "Count data used"),
+    own("clipboard_history", "privacy", "Clipboard history"),
     own("drive_sign", "taskbar", "Sign for removable drives"),
     own(
         "use_sign",

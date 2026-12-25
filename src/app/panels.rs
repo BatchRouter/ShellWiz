@@ -122,6 +122,10 @@ impl App {
     }
 
     pub(super) fn preview_hover(&mut self, ctx: &egui::Context, bar: Rect, popup: Rect) {
+        let listens = matches!(self.mode, Mode::Current | Mode::Shell | Mode::Bar);
+        if listens && !self.verify && !self.capture {
+            crate::clips::follow(self.model.appearance.clipboard_history);
+        }
         if self.verify
             || self.capture
             || !matches!(self.model.panel, Panel::Closed | Panel::Previews)

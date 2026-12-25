@@ -66,6 +66,22 @@ impl App {
             Action::TrayApps => self.toggle_panel(Panel::TrayApps),
             Action::Shortcuts => self.toggle_panel(Panel::Shortcuts),
             Action::Calendar => self.toggle_panel(Panel::Calendar),
+            // Only the first taskbar listens, so it has the list.
+            #[cfg(target_os = "linux")]
+            Action::Clipboard if self.mode == Mode::Secondary => {
+                self.panel(Panel::Closed);
+                let ask = ["--do".to_owned(), "clipboard".to_owned()];
+                // The answer can take a moment, so do not wait while drawing.
+                std::thread::spawn(move || {
+                    if let Err(error) = current::remote(&ask) {
+                        crate::log(&error);
+                    }
+                });
+            }
+            Action::Clipboard => {
+                crate::clips::opened();
+                self.toggle_panel(Panel::Clipboard);
+            }
             #[cfg(target_os = "linux")]
             Action::Signs => self.toggle_panel(Panel::Signs),
             Action::Toggle => self.toggle_panel(Panel::Start),

@@ -97,6 +97,7 @@ pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
         Panel::Shortcuts => (356., 252.),
         Panel::Notifications => (366., 400.),
         Panel::Calendar => (355., 394.),
+        Panel::Clipboard => (412., 546.),
         #[cfg(target_os = "linux")]
         Panel::Signs => (crate::tray::signs::WIDTH, crate::tray::signs::height()),
         Panel::Confirm => (MENU_W, 337.),
@@ -118,6 +119,7 @@ pub(super) fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
             | Panel::Notifications
             | Panel::Mixer
             | Panel::Network
+            | Panel::Clipboard
     ) || at_the_tray(panel)
     {
         r.right() - size.x - 12.

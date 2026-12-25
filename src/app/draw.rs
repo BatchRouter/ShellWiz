@@ -156,6 +156,7 @@ impl App {
                 self.tray.calendar(pane, &self.model.appearance);
                 None
             }
+            Panel::Clipboard => crate::clips::panel(pane, &mut self.model),
             _ => desktop::options(pane, &mut self.model),
         }
     }
