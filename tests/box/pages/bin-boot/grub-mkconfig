@@ -1,0 +1,5 @@
+#!/bin/bash
+# Makes the list from what this computer has now: grub-mkconfig -o <file>
+sleep 1
+. /tmp/boot-root/etc/default/grub
+{ echo "# $GRUB_TIMEOUT_STYLE $GRUB_TIMEOUT $GRUB_DEFAULT $GRUB_SAVEDEFAULT"; cat /tmp/boot-root/made; } > "$2"
