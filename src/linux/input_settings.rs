@@ -1,5 +1,5 @@
-//! Hands the choices about keyboard, mouse and touchpad to our own window
-//! manager. In other desktops their own programs read them.
+//! Hands the choices about keyboard, mouse, touchpad and workspaces to our own
+//! window manager. In other desktops their own programs read them.
 
 use std::{collections::HashMap, thread};
 
@@ -17,17 +17,19 @@ const PAD: &str = "org.gnome.desktop.peripherals.touchpad";
 const KEYS: &str = "org.gnome.desktop.peripherals.keyboard";
 const LAYOUTS: &str = "org.gnome.desktop.input-sources";
 const SHORTCUTS: &str = "org.gnome.desktop.wm.keybindings";
+const WINDOWS: &str = "org.gnome.desktop.wm.preferences";
 
 /// Reads a part of the settings, as it is told to the window manager.
 type Read = fn() -> Vec<Ask>;
 
 /// Sends everything once, and again whenever something changes.
 pub fn follow() {
-    let shared: [(&str, Read); 4] = [
+    let shared: [(&str, Read); 5] = [
         (MOUSE, pointing),
         (PAD, pointing),
         (KEYS, typing),
         (LAYOUTS, typing),
+        (WINDOWS, workspaces),
     ];
     for (schema, read) in shared {
         thread::spawn(move || {
@@ -41,6 +43,21 @@ pub fn follow() {
             });
         });
     }
+}
+
+fn workspaces() -> Vec<Ask> {
+    let count = Values::of(WINDOWS).number("num-workspaces");
+    let ask = count.map(|count| Ask::Workspaces { count });
+    ask.into_iter().collect()
+}
+
+/// Keeps a number of workspaces that was chosen outside of Settings.
+pub fn keep_workspaces(count: usize) {
+    thread::spawn(move || {
+        if let Err(error) = control::set(WINDOWS, "num-workspaces", &count.to_string()) {
+            crate::log(&error);
+        }
+    });
 }
 
 /// The values of one place in the settings, by key.

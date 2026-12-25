@@ -452,7 +452,9 @@ impl WindowManager for Ours {
     }
 
     fn set_workspaces(&self, count: usize) -> Result<(), String> {
-        self.ask(&Ask::Workspaces { count })
+        self.ask(&Ask::Workspaces { count })?;
+        crate::input_settings::keep_workspaces(count);
+        Ok(())
     }
 
     fn move_to(&self, id: isize, workspace: Option<usize>) -> Result<(), String> {
