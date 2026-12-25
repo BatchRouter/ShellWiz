@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs in the small computer: once to save, change and go back, and once more
-# after the restart to look what came of it. What it says goes to the console.
-exec >/dev/ttyS0 2>&1 </dev/null
+# after the restart to look what came of it. What it says goes to the console at
+# the end: the login prompt cuts off who writes there from the start.
+exec >>/home/ubuntu/said 2>&1 </dev/null
 state=/home/ubuntu/state
 say() { echo "WIZ $*"; }
 look() {
@@ -25,8 +26,8 @@ if [ -e "$state" ]; then
     say "== after the restart"
     say "restarted by itself: $(cat "$state")"
     look
-    say "end"
-    sleep 1
+    cat /home/ubuntu/said >/dev/ttyS0
+    sleep 3
     systemctl poweroff
     exit
 fi
