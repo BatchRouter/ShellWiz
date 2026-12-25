@@ -89,6 +89,10 @@ options! {
         snap_assist: bool = true,
         /// Locks with our own lock screen, where our window manager runs.
         own_lock: bool = false,
+        /// The song that plays, on our own lock screen.
+        lock_song: bool = true,
+        /// What our own lock screen says about notifications.
+        lock_notes: LockNotes = LockNotes::Apps,
         /// Search puts first what was chosen for a word before.
         learn_from_use: bool = true,
         /// Seconds in the clock of the taskbar.
@@ -162,6 +166,16 @@ pub enum Grouping {
     WhenFull,
     /// Every window has a button with its name.
     Never,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum LockNotes {
+    Nothing,
+    /// Which apps sent something, and how much.
+    #[default]
+    Apps,
+    /// Everybody who passes by can read it.
+    Text,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]

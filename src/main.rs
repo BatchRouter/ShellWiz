@@ -63,6 +63,9 @@ mod desktop_icons;
 #[path = "linux/desktop_picture.rs"]
 mod desktop_picture;
 mod display_controls;
+#[cfg(target_os = "linux")]
+#[path = "linux/lock_news.rs"]
+mod lock_news;
 mod model;
 #[cfg_attr(target_os = "linux", path = "linux/native.rs")]
 mod native;
