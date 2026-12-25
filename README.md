@@ -163,7 +163,7 @@ File operations affect real files. Try a scratch folder first. Native Windows ha
 | `--preview` | Opens the design in one ordinary application window. |
 | `--bar` | Optional experimental appbar on the existing desktop. It may temporarily adjust the available work area. |
 
-The offline `.ewz` preview opens `ShellWiz-Preview.exe` without arguments. It displays ShellWiz in its own window without attaching to the Windows desktop, registering system-wide shortcuts or saving ShellWiz preferences.
+The [offline `.ewz` preview](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/ShellWiz-Setup.ewz) opens `ShellWiz-Preview.exe` without arguments. It displays ShellWiz in its own window without attaching to the Windows desktop, registering system-wide shortcuts or saving ShellWiz preferences.
 
 In the independent modes the desktop is a background window, registered with Windows as the desktop shell window. The taskbar is an independent native window with a hit region shaped around its visible controls. FileWiz and launched applications have their own windows. Windows still handles drawing, focus, window positioning, input and process isolation. The standalone host checks that the registered window belongs to its own wallpaper process.
 

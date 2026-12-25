@@ -1,5 +1,9 @@
 //! Pieces shared by the pages of the control panel.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod question;
 use eframe::egui::{self, Align, Label, Layout, Response, RichText, Sense, Ui, vec2};
+#[cfg_attr(not(target_os = "linux"), allow(unused_imports))]
+pub use question::question;
 use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
     thread,

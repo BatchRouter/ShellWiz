@@ -26,7 +26,8 @@ impl App {
             let pri = native::primary();
             let px = ui.ctx().pixels_per_point();
             let origin = area.min + vec2(-v.left as f32, -v.top as f32) / px;
-            surface = Rect::from_min_size(origin, vec2(pri.right as f32, pri.bottom as f32) / px);
+            let corner = |x: i32, y: i32| origin + vec2(x as f32, y as f32) / px;
+            surface = Rect::from_min_max(corner(pri.left, pri.top), corner(pri.right, pri.bottom));
             if !d.paint_picture(ui, area, (v.left, v.top)) {
                 d.paint(ui, area);
                 d.paint(ui, surface);

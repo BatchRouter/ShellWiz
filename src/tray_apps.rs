@@ -13,6 +13,7 @@ mod order;
 mod shelf;
 pub(crate) use shelf::{Around, Shelf};
 
+use std::collections::HashMap;
 use std::sync::{
     Arc,
     mpsc::{self, Receiver, TryRecvError},
@@ -101,6 +102,13 @@ pub struct Flyout {
     seen: u64,
 }
 
+/// A click, or a right click, on an icon.
+fn pass_on(ui: &Ui, key: uia::Key, context: bool) -> Receiver<Reply> {
+    #[cfg(target_os = "linux")]
+    uia::remember_pointer(ui.ctx());
+    run(ui, move || activate(key, context))
+}
+
 fn run(ui: &Ui, work: impl FnOnce() -> Reply + Send + 'static) -> Receiver<Reply> {
     let (tx, rx) = mpsc::channel();
     let ctx = ui.ctx().clone();
@@ -129,7 +137,19 @@ fn receive(slot: &mut Option<Receiver<Reply>>) -> Option<Reply> {
     Some(reply)
 }
 
+/// A second icon with the same id gets a place of its own.
+fn numbered(id: String, seen: &mut HashMap<String, usize>) -> String {
+    let count = seen.entry(id.clone()).or_default();
+    *count += 1;
+    if *count == 1 {
+        id
+    } else {
+        format!("{id} {count}")
+    }
+}
+
 fn tiles_of(entries: Vec<(uia::Item, art::Artwork)>) -> Vec<Tile> {
+    let mut seen = HashMap::new();
     entries
         .into_iter()
         .map(|(item, icon)| {
@@ -137,9 +157,10 @@ fn tiles_of(entries: Vec<(uia::Item, art::Artwork)>) -> Vec<Tile> {
             let id = item.id.clone();
             #[cfg(not(target_os = "linux"))]
             let id = String::new();
+            let id = if id.is_empty() { item.name.clone() } else { id };
             let art = icon.image.map(Arc::new);
             Tile {
-                id: if id.is_empty() { item.name.clone() } else { id },
+                id: numbered(id, &mut seen),
                 target: Some(item.key),
                 name: item.name,
                 sunset_id: icon.sunset_id,
@@ -337,7 +358,7 @@ impl Flyout {
             && !ui.ctx().will_discard()
         {
             self.error = None;
-            self.activation = Some(run(ui, move || activate(key, context)));
+            self.activation = Some(pass_on(ui, key, context));
         }
     }
 
@@ -605,6 +626,14 @@ fn sample_icons() -> Vec<Tile> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_icons_of_one_app_have_places_of_their_own() {
+        let mut seen = HashMap::new();
+        let ids = ["mail", "chat", "chat", "mail", "chat"];
+        let ids = ids.map(|id| numbered(id.to_owned(), &mut seen));
+        assert_eq!(ids, ["mail", "chat", "chat 2", "mail 2", "chat 3"]);
+    }
 
     #[test]
     #[ignore = "read-only count of the live notification icons and local artwork"]

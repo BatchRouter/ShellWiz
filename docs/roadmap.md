@@ -35,11 +35,19 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | H-06 | Works in the test box and on a small virtual computer. Not yet used as a real session |
 | H-10 | Partly. One command compares the bars. It does not run on every change yet |
 | H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
-| M-05 | Partly. "More options" opens smoothly on every page. Questions still appear at once |
+| M-01 | Partly. Start rises, fades in and leaves faster. A finished build needs about 90 ms from the key to the first picture on a laptop that was busy with other work, and the goal is 50 |
+| M-02 | Done. The case `panel_motion` films it |
+| M-03 | Done |
+| M-04 | Done. A settings page comes in from the side it is on in the list. The case `page_motion` films it |
+| M-05 | Done for "More options" and the questions on settings pages |
+| C-05 | Done on Linux where `ubuntu-drivers` is there. The Updates page shows the driver each device runs with, installs another one and goes back to the one of the system. Not tried on a computer with a graphics card that needs one |
+| C-19 | Done on Linux. Displays in our own window manager, addresses, touchpad, main button and the layout in use come back after 15 seconds. Wi-Fi, airplane mode and the firewall only do so for someone who uses the computer from another one, because anyone else can switch them back. Not tried with real displays or from another computer |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
+| M-09 | Done |
 | M-10 | Done on Linux with made-up apps. Swiping was tried with the mouse, not with a finger |
+| M-11 | Done in the shared library. An app gets it when it moves to the new version, so far this one, KeyWiz and FileWiz |
 | M-12 | Done |
 | M-13 | Done on Linux. Filmed with and without animations and with 100 icons |
 | M-14 | Done in our own window manager, for volume, brightness, the microphone, Caps Lock, Num Lock and the layout. Other desktops show their own bar |
@@ -53,18 +61,19 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | T-06 | Done on Linux, for the numbers that the desktop does not use itself. In our own window manager the numbers do not show while Super is held |
 | T-08 | Done on Linux with X11. Dropping files on the bar under Wayland is not tried |
 | T-09 | Done on Linux. Turned off together with recent files |
-| T-10 | Partly. A format of one's own is missing |
+| T-10 | Done. The date has six ways to be written and one of your own |
 | T-11 | Done. Two batteries count as one, as the system reports them. Not tried on a computer with two |
+| T-13 | Done on Linux, on X11 where no other tray is there and in our own session. Tried with a GTK 3 icon and a bare X11 window, not yet with a Wine or Java app. The short messages that such an icon can send are not shown |
 | T-14 | Done on Linux. Icons begin behind the arrow and can be dragged onto the bar |
 | T-15 | Done on Linux with made-up networks for all five states |
-| T-16 | Partly. The meters for processor, memory and network work. Nobody has seen the one for graphics on a computer that reports it, and what the meters cost is not measured in a finished build |
+| T-16 | Partly. The meters for processor, memory and network work. Nobody has seen the one for graphics on a computer that reports it, and the others cost under 0.2 % of one core in a finished build |
 | T-18 | Done on Linux with a made-up player |
 | Q-01 | Done. Tiles can be added, removed and moved. Tested with made-up services |
 | Q-02 | Done on Linux |
 | Q-03 | Done on Linux |
 | Q-04 | Done on Linux: groups by app, actions and replies also from the list |
 | Q-05 | Done on Linux |
-| Q-07 | Done on Linux. Windows counts weeks the ISO way, and the number in the taskbar still does too |
+| Q-07 | Done on Linux. Windows counts weeks the ISO way |
 | Q-08 | Partly. Batteries, time left and the power mode are there. What uses the most is missing |
 | Q-09 | Done on Linux with a made-up disk service. Not tried on real drives |
 | Q-10 | Partly. Signs, names and muting work with a made-up sound service. Sharing of the screen cannot be stopped, and nothing was tried on a real one |
@@ -84,10 +93,11 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | D-01 | Done on Linux. Not tried with two displays |
 | D-02 | Partly. Notes, world clock and network are there. Weather, player, photos and tasks are missing |
 | D-03 | Partly. Works on X11, tried with a GTK window and the taskbar. A browser and FileWiz are not tried, and Wayland is missing |
-| D-04 | Partly. Size, grid, order and stacks by kind work. The icons are on the main display only, so there are no places per display |
+| D-04 | Done on Linux. Every display keeps its own places. In an automatic order and with stacks the icons stay on the main display. Tried on X11 with one screen cut in two, not with two real displays. A screen that comes back on another connector counts as a new one |
 | D-05 | Done on Linux. Pictures for several displays are not tried |
 | D-06 | Done on Linux |
 | D-07 | Done on Linux. Trash folders of other drives are only covered by unit tests |
+| D-08 | Done on Linux. Icons and widgets of a display that is gone show on the main one, and go back with it. Turning is covered by a test of the calculation only, and no real display was unplugged |
 | W-01, W-02, W-03, W-04, W-07, W-09, W-10, W-11 | Built in our own window manager and tested in the box. Not yet used in a real session |
 | W-05, W-08 | Built for every system. Shown in the box with our own window manager and on X11. Not tried on Windows or with two displays |
 | W-06 | Built in our own window manager. The decisions are tested, plugging displays in and out is not |
@@ -95,6 +105,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
 | C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
 | C-07, C-08, C-09 | Done on Linux with made-up devices. Not tried with real ones |
+| C-10 | Done for computers that start with GRUB, tested on a made-up one and with the real tools on a server of GitHub, where a copy of the drive started from the new list. A new list replaces the old one only after it was looked over. Nobody has restarted their own computer with it yet. Other start programs, such as systemd-boot, are not covered |
 | C-12 | Done on Linux with a made-up store and made-up apps. "Last use" only exists for location, and camera and microphone show "In use now". Ordinary packages cannot be limited. Not tried on real apps |
 | C-13 | Done on Linux |
 | C-14 | Done on Linux |
@@ -107,7 +118,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | L-03 | Built, and tested on a small virtual computer. The package of LoginWiz sets it up and brings back the old screen when ours fails. Off until someone outside has reviewed it |
 | T-07 | Done in our own session: the other windows fade while the pointer rests on a preview. Other window managers do not let us fade them |
 | T-12 | Done on Linux, with the choice of windows for each bar. Two displays were only tried as two halves of one X11 screen. Windows has a bar on each display, without the choice |
-| T-17 | Done on Linux, on X11 and in our own window manager. Windows keeps the taskbar at the bottom and does not show the two options. The desktop's clock and widgets still count on a bar at the bottom |
+| T-17 | Done on Linux, on X11 and in our own window manager. Windows keeps the taskbar at the bottom and does not show the two options. |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |

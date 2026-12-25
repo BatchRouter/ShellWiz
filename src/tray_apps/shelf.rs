@@ -319,7 +319,7 @@ impl Shelf {
             && self.activation.is_none()
             && !ui.ctx().will_discard()
         {
-            self.activation = Some(run(ui, move || activate(key, context)));
+            self.activation = Some(pass_on(ui, key, context));
         }
         self.paint_lifted(ui.ctx(), around.sunset);
     }

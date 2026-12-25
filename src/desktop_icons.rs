@@ -6,8 +6,10 @@ use crate::{
     Action,
     catalog::{Entry, Kind},
     center::Job,
+    displays::Display,
     model::{Appearance, IconSize, IconSort, Model},
     sunset::{self, NativeIcon},
+    widgets::Screen,
 };
 use eframe::egui::{
     self, Align, Color32, FontId, Key, Modifiers, Painter, Pos2, Rect, Response, Sense, Stroke,
@@ -17,7 +19,7 @@ use filewiz::{
     file_ops::{self, Operation},
     files::{ClipboardKey, clipboard_key, properties::Properties},
 };
-use native::{DragOut, Item, Origin, Shown, Summary, Thrown, Watcher};
+use native::{DragOut, Item, Origin, Saved, Shown, Summary, Thrown, Watcher};
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -106,7 +108,13 @@ pub struct Icons {
     out: Option<DragOut>,
     art: HashMap<String, (Arc<egui::ColorImage>, NativeIcon)>,
     /// Where the person put things. An icon without a free place is not here.
-    cells: HashMap<String, Cell>,
+    cells: HashMap<String, Saved>,
+    /// "Arrange the icons" was chosen.
+    tidy: bool,
+    /// Every display, as the widgets use them too.
+    pub screens: Vec<Screen>,
+    /// When the displays were last asked for, and how large the window was.
+    displays: Option<(Instant, Vec2, Vec<Display>)>,
     selected: HashSet<String>,
     /// Parts of the desktop that widgets use.
     pub taken: Vec<Rect>,
@@ -139,28 +147,30 @@ impl Icons {
         self.update(ui, model);
         // Enter in a name field is not a key for the desktop.
         let typing = self.rename.is_some();
-        let grid = Grid::new(area, &self.taken, view::measures(self.look.icon_size).0);
-        let places = if view::kept(&self.look) {
-            grid.in_order(self.items.len())
-        } else {
-            let keys: Vec<_> = self.items.iter().map(Item::key).collect();
-            let (places, added) = arrange(&keys, &mut self.cells, &grid);
-            if added {
-                self.save();
-            }
-            places
-        };
+        self.follow_screens(ui.ctx(), area, model);
+        // The icons of the other displays are outside the main one's part.
+        ui.set_clip_rect(ui.ctx().content_rect());
+        let desk = Desk::new(
+            &self.screens,
+            &self.taken,
+            view::measures(self.look.icon_size).0,
+        );
+        let main = self.screens.iter().find(|screen| screen.primary);
+        let area = main.map_or(area, |screen| screen.area);
+        let places = self.places(&desk);
         let mut acts = Vec::new();
-        let ground = ui.interact(area, ui.id().with("ground"), Sense::click_and_drag());
-        self.ground(ui, &ground, &grid, &places, &mut acts);
+        let whole = self.screens.iter().map(|screen| screen.area);
+        let whole = whole.reduce(Rect::union).unwrap_or(area);
+        let ground = ui.interact(whole, ui.id().with("ground"), Sense::click_and_drag());
+        self.ground(ui, &ground, &desk, &places, &mut acts);
         let sunset = model.appearance.sunset_icons;
         let pointer = ui.input(|input| input.pointer.latest_pos());
         for (index, &place) in places.iter().enumerate() {
-            self.icon(ui, index, grid.rect(place), sunset, window, &mut acts);
+            self.icon(ui, index, desk.rect(place), sunset, window, &mut acts);
         }
-        self.drop_items(ui, &grid, &places, pointer, sunset);
+        self.drop_items(ui, &desk, &places, pointer, sunset);
         if !typing {
-            self.keys(ui, &grid, &places, &mut acts);
+            self.keys(ui, &desk, &places, &mut acts);
         }
         self.dropped_files(ui, area, window);
         if self.work.busy() && self.copying.visible(ui.ctx()) {
@@ -185,6 +195,39 @@ impl Icons {
         }
         self.toast(ui, area, model);
         action
+    }
+
+    /// Displays can change without the window doing so, hence also by time.
+    fn follow_screens(&mut self, ctx: &egui::Context, area: Rect, model: &Model) {
+        let size = ctx.content_rect().size();
+        let fresh = self
+            .displays
+            .as_ref()
+            .is_some_and(|(at, seen, _)| at.elapsed() < Duration::from_secs(2) && *seen == size);
+        if !fresh {
+            let found = crate::displays::all().unwrap_or_default();
+            self.displays = Some((Instant::now(), size, found));
+        }
+        let found = self.displays.as_ref().map(|(_, _, found)| found.as_slice());
+        self.screens = crate::desktop::screens(ctx, found.unwrap_or_default(), area, model);
+    }
+
+    fn places(&mut self, desk: &Desk) -> Vec<Spot> {
+        if view::kept(&self.look) {
+            self.tidy = false;
+            return desk.in_order(self.items.len());
+        }
+        let keys: Vec<_> = self.items.iter().map(Item::key).collect();
+        let (mut places, mut changed) = arrange(&keys, &mut self.cells, desk);
+        if std::mem::take(&mut self.tidy) {
+            desk.tidy(&keys, &places, &mut self.cells);
+            places = arrange(&keys, &mut self.cells, desk).0;
+            changed = true;
+        }
+        if changed {
+            self.save();
+        }
+        places
     }
 
     fn update(&mut self, ui: &Ui, model: &Model) {

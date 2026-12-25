@@ -26,6 +26,9 @@ use templates::follow_templates;
 pub use templates::{from_template, templates};
 #[path = "desktop_icons/drag_out.rs"]
 mod drag_out;
+#[path = "desktop_icons/places.rs"]
+mod places;
+pub use places::{Saved, positions, save_positions};
 #[path = "desktop_icons/trash.rs"]
 mod trash;
 use super::view::Pile;
@@ -555,29 +558,6 @@ fn numbered(name: &str, number: u32, ending: &str) -> String {
     } else {
         format!("{name} {number}{ending}")
     }
-}
-
-type Cell = (u16, u16);
-
-fn positions_file() -> Option<PathBuf> {
-    shellwiz::settings_dir().map(|folder| folder.join("desktop-icons.json"))
-}
-
-pub fn positions() -> HashMap<String, Cell> {
-    positions_file()
-        .and_then(|file| fs::read(file).ok())
-        .and_then(|text| serde_json::from_slice(&text).ok())
-        .unwrap_or_default()
-}
-
-pub fn save_positions(cells: &HashMap<String, Cell>) -> std::io::Result<()> {
-    let file = positions_file().ok_or_else(|| std::io::Error::other("no settings folder"))?;
-    if let Some(folder) = file.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let draft = file.with_extension("json.new");
-    fs::write(&draft, serde_json::to_vec(cells)?)?;
-    fs::rename(draft, file)
 }
 
 #[cfg(test)]

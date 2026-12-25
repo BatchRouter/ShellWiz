@@ -127,19 +127,24 @@ impl Page {
             };
             if self.change.busy() {
                 center::waiting(ui, "Changing");
-            } else if let Some(app) = self.all.clone() {
-                self.ask_all(ui, &app);
-            } else if choices.apps.is_empty() {
-                center::muted(ui, "No installed app says it can open this kind.");
             } else {
-                ScrollArea::vertical()
-                    .id_salt("apps for a kind")
-                    .max_height(132.)
-                    .show(ui, |ui| {
-                        for app in &choices.apps {
-                            self.app_row(ui, &choices, app);
-                        }
-                    });
+                let asked = self.all.clone();
+                center::question(ui, "all kinds", asked.is_some(), |ui| {
+                    if let Some(app) = asked {
+                        self.ask_all(ui, &app);
+                    } else if choices.apps.is_empty() {
+                        center::muted(ui, "No installed app says it can open this kind.");
+                    } else {
+                        ScrollArea::vertical()
+                            .id_salt("apps for a kind")
+                            .max_height(132.)
+                            .show(ui, |ui| {
+                                for app in &choices.apps {
+                                    self.app_row(ui, &choices, app);
+                                }
+                            });
+                    }
+                });
             }
             self.choices = Some(choices);
         });

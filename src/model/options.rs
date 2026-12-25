@@ -2,7 +2,7 @@
 //!
 //! A new option is one line in `options!`, with its type and what it is until
 //! somebody changes it.
-use crate::clock::Zone;
+use crate::clock::{DateStyle, Word};
 use crate::surfaces::wheel::MiddleClick;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -118,7 +118,10 @@ options! {
         show_weekday: bool = true,
         week_number: bool = false,
         /// A second clock beside the first one.
-        second_zone: Zone = Zone::NONE,
+        second_zone: Word = Word::NONE,
+        date_style: DateStyle = DateStyle::Short,
+        /// The pattern of the date, for a style of one's own.
+        date_own: Word = Word::NONE,
         /// What the taskbar writes beside its battery.
         battery_text: BatteryText = BatteryText::None,
         /// Counts and progress that apps report, on their icons.

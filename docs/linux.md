@@ -57,7 +57,7 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 | Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
 | Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
 | Personal | Accounts, Lock screen, Sign-in screen, Privacy, Language & region, Date & time, Accessibility |
-| System | Power & sleep, Updates, Storage, Disks, Hardware, Backup, What I changed, About this PC |
+| System | Power & sleep, Computer start, Updates, Storage, Disks, Hardware, Backup, What I changed, About this PC |
 
 Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets and extensions stay in Start.
 
@@ -65,11 +65,15 @@ With nothing typed, Start shows the pinned apps and, below them, apps of the las
 
 Each display has its own taskbar, which shows all windows or only those of its display. In the session with its own window manager, resting the pointer on a window's preview shows only that window. Both are chosen on the **Taskbar** page. There it can also be moved to the top, the left or the right, and made to float as a short dock instead of filling the edge.
 
+Tray icons of older apps, which hand over a small X11 window, are shown as well. Only one program can keep them, so another tray that is already there, such as the one of Cinnamon, keeps its icons.
+
 Left of the tray, a sign shows while a USB drive or memory card is connected, to open it or remove it safely, and while the microphone, camera or screen is in use, with the app's name and a button that mutes the microphone. Sharing of the screen is only seen where it goes through the sound and video service, and cannot be stopped from here. The sign needs `pw-dump`, which tells about changes by itself, so nothing is asked again and again. The calendar of the taskbar can show week numbers by the rules of the region and the clocks of up to four cities from the world clock. These choices are on the **Taskbar** and **Date & time** pages.
 
 **App permissions** reads and changes the permission store of the desktop portals, and limits Flatpak apps with `flatpak override --user`. A guide with a few choices opens on the first start and again from **About this PC**; debug builds only open it by themselves with `SHELLWIZ_FIRST_START` set. **Network** shows the data used per network for 60 days, counted once a minute from the kernel's counters and saved every ten minutes in `data-used.json` in the settings folder. Turning the count off deletes the file.
 
-**More tools** still opens the system's own window for app sources, drivers, disks, restoring a snapshot and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
+**More tools** still opens the system's own window for app sources, disks, restoring a snapshot and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
+
+Some changes can leave you without a picture, without a way to point and type, or without the old addresses. After one of those, Settings asks **Keep this change?** and puts the old value back after 15 seconds without an answer, also when it was closed. Someone who uses the computer from another one is also asked after turning off Wi-Fi or turning on the firewall.
 
 Pages that need administrator rights ask through the system's own password window. A refused password changes nothing, and each page shows the real value after a change.
 

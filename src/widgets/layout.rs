@@ -96,6 +96,37 @@ impl Display {
     }
 }
 
+/// The widgets of one display, each with the display it is saved for. The main
+/// one also shows what belongs to displays that are not there now, one of each
+/// kind, unless it has that kind itself.
+pub fn shown<'a>(
+    displays: &'a BTreeMap<String, Display>,
+    name: &'a str,
+    main: bool,
+    there: &[&str],
+    switches: Switches,
+) -> (Vec<&'a Entry>, Vec<(&'a str, &'a Entry)>) {
+    let on = |display: &'a Display| display.entries.iter().filter(|entry| entry.on);
+    let own: Vec<_> = displays.get(name).into_iter().flat_map(on).collect();
+    let mut visiting: Vec<(&str, &Entry)> = Vec::new();
+    let away = displays
+        .iter()
+        .filter(|(home, _)| main && !there.contains(&home.as_str()));
+    for (home, display) in away {
+        for entry in on(display) {
+            let kind = entry.kind;
+            // A switch that was turned off counts wherever the widget was.
+            let off = entry.switch.is_some() && switches.of(kind) == Some(false);
+            let here = own.iter().any(|own| own.kind == kind)
+                || visiting.iter().any(|(_, other)| other.kind == kind);
+            if !off && !here {
+                visiting.push((home, entry));
+            }
+        }
+    }
+    (own, visiting)
+}
+
 /// The switches in Settings for the widgets that have one.
 #[derive(Clone, Copy, Default)]
 pub struct Switches {
@@ -279,5 +310,32 @@ mod tests {
         switches.clock = true;
         assert!(follow_switches(&mut display, switches));
         assert!(display.entry(Kind::Clock).unwrap().on);
+    }
+
+    #[test]
+    fn widgets_of_a_display_that_is_gone_visit_the_main_one() {
+        let stored = Stored::read(&json!({"displays": {
+            "eDP-1": [{"kind": "clock"}],
+            "HDMI-1": [{"kind": "clock"}, {"kind": "notes"}, {"kind": "world", "on": false}],
+        }}));
+        let kinds = |name, main, there: &[&str]| {
+            let (own, visiting) = shown(&stored.displays, name, main, there, Switches::default());
+            let visiting: Vec<_> = visiting.iter().map(|(home, e)| (*home, e.kind)).collect();
+            (own.iter().map(|e| e.kind).collect::<Vec<_>>(), visiting)
+        };
+        let both = ["eDP-1", "HDMI-1"];
+        assert_eq!(kinds("eDP-1", true, &both), (vec![Kind::Clock], vec![]));
+        assert_eq!(
+            kinds("eDP-1", true, &["eDP-1"]),
+            (vec![Kind::Clock], vec![("HDMI-1", Kind::Notes)])
+        );
+        // Back again.
+        assert_eq!(
+            kinds("HDMI-1", false, &both),
+            (vec![Kind::Clock, Kind::Notes], vec![])
+        );
+        // A name that nothing was saved for shows what is away.
+        assert_eq!(kinds("DP-7", true, &["DP-7"]).1.len(), 2);
+        assert_eq!(kinds("DP-7", false, &["eDP-1", "DP-7"]).1, []);
     }
 }

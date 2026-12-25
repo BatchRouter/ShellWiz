@@ -4,7 +4,7 @@ mod native;
 
 use crate::center::{self, Job};
 use eframe::egui::Ui;
-use native::{Program, Setup, State};
+use native::{Program, Setup, Snapshot, State};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
@@ -128,27 +128,32 @@ impl Backup {
                     }) {
                         self.deleting = Some(snapshot.name.clone());
                     }
-                    if self.deleting.as_ref() != Some(&snapshot.name) {
-                        continue;
-                    }
-                    center::warning(
-                        ui,
-                        &format!("Delete the snapshot from {when}? You can no longer go back to how the system was then."),
-                    );
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add(Button::primary(Icon::Trash, "Delete it"))
-                            .clicked()
-                        {
-                            self.deleting = None;
-                            native::delete(&snapshot.name);
-                        }
-                        if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
-                            self.deleting = None;
+                    let asked = self.deleting.as_ref() == Some(&snapshot.name);
+                    center::question(ui, ("delete", &snapshot.name), asked, |ui| {
+                        if asked {
+                            self.ask_delete(ui, snapshot, &when);
                         }
                     });
                 }
             });
+        });
+    }
+
+    fn ask_delete(&mut self, ui: &mut Ui, snapshot: &Snapshot, when: &str) {
+        center::warning(
+            ui,
+            &format!(
+                "Delete the snapshot from {when}? You can no longer go back to how the system was then."
+            ),
+        );
+        ui.horizontal(|ui| {
+            if ui.add(Button::primary(Icon::Trash, "Delete it")).clicked() {
+                self.deleting = None;
+                native::delete(&snapshot.name);
+            }
+            if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
+                self.deleting = None;
+            }
         });
     }
 
