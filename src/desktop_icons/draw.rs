@@ -259,8 +259,8 @@ impl Icons {
 /// Gives the new name the place of the old one. Not when the name is taken: the
 /// rename is refused then, and the other file keeps its own place. Returns
 /// whether anything changed.
-fn keep_place(cells: &mut HashMap<String, Cell>, key: &str, path: &Path, name: &str) -> bool {
-    let cell = cells.get(key).copied();
+fn keep_place(cells: &mut HashMap<String, Saved>, key: &str, path: &Path, name: &str) -> bool {
+    let cell = cells.get(key).cloned();
     match cell.filter(|_| path.with_file_name(name).symlink_metadata().is_err()) {
         Some(cell) => {
             cells.insert(name.to_owned(), cell);
@@ -296,11 +296,18 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("shellwiz-rename-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("b"), "b").unwrap();
-        let mut cells = HashMap::from([("a".to_owned(), (0, 0)), ("b".to_owned(), (1, 1))]);
+        let saved = |cell| Saved {
+            display: String::new(),
+            cell,
+        };
+        let mut cells = HashMap::from([
+            ("a".to_owned(), saved((0, 0))),
+            ("b".to_owned(), saved((1, 1))),
+        ]);
         assert!(!keep_place(&mut cells, "a", &folder.join("a"), "b"));
-        assert_eq!(cells["b"], (1, 1));
+        assert_eq!(cells["b"], saved((1, 1)));
         assert!(keep_place(&mut cells, "a", &folder.join("a"), "c"));
-        assert_eq!(cells["c"], (0, 0));
+        assert_eq!(cells["c"], saved((0, 0)));
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

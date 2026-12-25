@@ -12,8 +12,8 @@ impl Icons {
         &mut self,
         ui: &mut Ui,
         ground: &Response,
-        grid: &Grid,
-        places: &[Cell],
+        desk: &Desk,
+        places: &[Spot],
         acts: &mut Vec<Act>,
     ) {
         if ground.clicked() || ground.secondary_clicked() || ground.drag_started() {
@@ -33,7 +33,7 @@ impl Icons {
                     .items
                     .iter()
                     .zip(places)
-                    .filter(|(_, place)| grid.rect(**place).shrink(14.).intersects(band))
+                    .filter(|(_, place)| desk.rect(**place).shrink(14.).intersects(band))
                     .map(|(item, _)| item.key())
                     .collect();
             } else {
@@ -103,8 +103,8 @@ impl Icons {
     pub(super) fn drop_items(
         &mut self,
         ui: &Ui,
-        grid: &Grid,
-        places: &[Cell],
+        desk: &Desk,
+        places: &[Spot],
         pointer: Option<Pos2>,
         sunset: bool,
     ) {
@@ -122,7 +122,7 @@ impl Icons {
         let painter = ui.ctx().layer_painter(layer);
         for (item, &place) in self.items.iter().zip(places) {
             if self.selected.contains(&item.key()) {
-                let rect = grid.rect(place).shrink(4.).translate(offset);
+                let rect = desk.rect(place).shrink(4.).translate(offset);
                 self.draw(&painter, item, rect, sunset, 0.85, true);
             }
         }
@@ -139,7 +139,7 @@ impl Icons {
         let target = self.items.iter().zip(places).find(|(item, place)| {
             !self.selected.contains(&item.key())
                 && accepts(item)
-                && grid.rect(**place).shrink(4.).contains(at)
+                && desk.rect(**place).shrink(4.).contains(at)
         });
         if let Some((target, _)) = target {
             let operation = if target.origin == Origin::Trash {
@@ -159,12 +159,11 @@ impl Icons {
             }
             return;
         }
+        self.ease_from(ui, desk, places, offset);
         // Kept in order, the icons go back to their places.
         if view::kept(&self.look) {
-            self.ease_from(ui, grid, places, offset);
             return;
         }
-        self.ease_from(ui, grid, places, offset);
         let moved: Vec<_> = self
             .items
             .iter()
@@ -179,25 +178,23 @@ impl Icons {
             .filter(|(item, _)| !self.selected.contains(&item.key()))
             .map(|(_, place)| *place)
             .collect();
-        for (key, cell) in shift(&moved, still, offset, grid) {
-            self.cells.insert(key, cell);
-        }
+        self.cells.extend(shift(&moved, still, offset, desk));
         self.save();
     }
 
     /// Lets the dropped icons travel from where they were let go.
-    fn ease_from(&self, ui: &Ui, grid: &Grid, places: &[Cell], offset: Vec2) {
+    fn ease_from(&self, ui: &Ui, desk: &Desk, places: &[Spot], offset: Vec2) {
         for (item, &place) in self.items.iter().zip(places) {
             let key = item.key();
             if self.selected.contains(&key) {
-                let dropped = grid.rect(place).shrink(4.).translate(offset);
+                let dropped = desk.rect(place).shrink(4.).translate(offset);
                 let at_once = wiz_ui::motion::Speed::None;
                 wiz_ui::motion::rect(ui.ctx(), ("desktop icon", &key), dropped, at_once);
             }
         }
     }
 
-    pub(super) fn keys(&mut self, ui: &Ui, grid: &Grid, places: &[Cell], acts: &mut Vec<Act>) {
+    pub(super) fn keys(&mut self, ui: &Ui, desk: &Desk, places: &[Spot], acts: &mut Vec<Act>) {
         let clipboard = clipboard_key(ui.ctx());
         let free = ui.input(|input| input.focused)
             && ui.memory(|memory| memory.focused().is_none())
@@ -252,8 +249,8 @@ impl Icons {
                 .iter()
                 .zip(places)
                 .find(|(item, _)| self.selected.contains(&item.key()))
-                .map(|(_, place)| grid.rect(*place).center());
-            if let Some(next) = nearest(from, step, places, grid) {
+                .map(|(_, place)| desk.rect(*place).center());
+            if let Some(next) = nearest(from, step, places, desk) {
                 self.selected = HashSet::from([self.items[next].key()]);
             }
         }

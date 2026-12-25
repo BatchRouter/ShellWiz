@@ -1,6 +1,6 @@
 //! Where widgets go. All of it is calculation.
 use super::layout::{Kind, Place};
-use eframe::egui::{Rect, Vec2, pos2};
+use eframe::egui::{Rect, Vec2, pos2, vec2};
 
 /// The step of the grid that widgets are dragged on.
 const GRID: f32 = 16.;
@@ -25,6 +25,11 @@ pub fn inside(rect: Rect, area: Rect) -> Rect {
 }
 
 pub fn rect(place: Place, size: Vec2, area: Rect) -> Rect {
+    inside(at(place, size, area), area)
+}
+
+/// Where the place is, also when that is outside the display.
+fn at(place: Place, size: Vec2, area: Rect) -> Rect {
     let x = if place.right {
         area.right() - place.x - size.x
     } else {
@@ -35,7 +40,7 @@ pub fn rect(place: Place, size: Vec2, area: Rect) -> Rect {
     } else {
         area.top() + place.y
     };
-    inside(Rect::from_min_size(pos2(x, y), size), area)
+    Rect::from_min_size(pos2(x, y), size)
 }
 
 pub fn place_of(rect: Rect, area: Rect) -> Place {
@@ -97,6 +102,49 @@ pub fn settle(wanted: Rect, others: &[Rect], area: Rect) -> Rect {
         .unwrap_or(wanted)
 }
 
+/// Which place every card gets on this display. What fits where it was put
+/// stays there, the rest moves to the closest free place, and then those
+/// without a place find one. `taken` is already in use. The saved places do not
+/// change, so they count again when the display gets its old size back.
+pub fn seat(cards: &[(Kind, Option<Place>, Vec2)], taken: &[Rect], area: Rect) -> Vec<Rect> {
+    let mut used = taken.to_vec();
+    let mut seats: Vec<Option<Rect>> = cards
+        .iter()
+        .map(|&(_, place, size)| {
+            let rect = at(place?, size, area);
+            let clear = !used.iter().any(|other| other.intersects(rect.shrink(0.5)));
+            let fits = area.expand(0.5).contains_rect(rect) && clear;
+            fits.then(|| {
+                used.push(rect);
+                rect
+            })
+        })
+        .collect();
+    for placed in [true, false] {
+        for (&(kind, place, size), seat) in cards.iter().zip(&mut seats) {
+            if seat.is_some() || place.is_some() != placed {
+                continue;
+            }
+            let wanted = match place {
+                Some(place) => rect(place, size, area),
+                None => {
+                    let edge = inset(area);
+                    let corner = if kind == Kind::Clock {
+                        area.right_top() + vec2(-size.x - edge, edge)
+                    } else {
+                        area.right_bottom() - size - Vec2::splat(edge)
+                    };
+                    Rect::from_min_size(corner, size)
+                }
+            };
+            let found = settle(wanted, &used, area);
+            used.push(found);
+            *seat = Some(found);
+        }
+    }
+    seats.into_iter().flatten().collect()
+}
+
 /// The places of a display that nobody has changed: the clock at the top right
 /// and cards from the bottom up, as long as there is room.
 pub fn usual(sizes: &[(Kind, Vec2)], area: Rect) -> Vec<(Kind, Rect)> {
@@ -124,7 +172,6 @@ pub fn usual(sizes: &[(Kind, Vec2)], area: Rect) -> Vec<(Kind, Rect)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui::vec2;
 
     fn area(width: f32, height: f32) -> Rect {
         Rect::from_min_size(pos2(0., 0.), vec2(width, height))
@@ -178,5 +225,39 @@ mod tests {
         let small = area(260., 170.);
         let full = Rect::from_min_size(pos2(0., 0.), size);
         assert_eq!(settle(full, &[full], small), full);
+    }
+
+    fn put(x: f32, y: f32, size: Vec2, screen: Rect) -> (Kind, Option<Place>, Vec2) {
+        let place = place_of(Rect::from_min_size(pos2(x, y), size), screen);
+        (Kind::Notes, Some(place), size)
+    }
+
+    #[test]
+    fn a_smaller_or_turned_display_moves_cards_apart_and_back() {
+        let large = area(1920., 1080.);
+        let size = vec2(244., 152.);
+        let cards = [put(40., 40., size, large), put(700., 40., size, large)];
+        let before = seat(&cards, &[], large);
+        assert_eq!(before[1].min, pos2(700., 40.));
+        for small in [area(600., 1000.), area(560., 500.)] {
+            let found = seat(&cards, &[], small);
+            assert!(found.iter().all(|rect| small.contains_rect(*rect)));
+            assert!(!found[0].intersects(found[1]), "{found:?}");
+        }
+        assert_eq!(seat(&cards, &[], large), before);
+    }
+
+    #[test]
+    fn a_card_without_room_or_a_place_is_still_on_the_display() {
+        let screen = area(260., 170.);
+        let size = vec2(244., 152.);
+        let cards = [put(0., 0., size, screen), (Kind::Clock, None, size)];
+        let found = seat(&cards, &[], screen);
+        assert_eq!(found.len(), 2);
+        assert!(found.iter().all(|rect| screen.contains_rect(*rect)));
+        let large = area(1440., 852.);
+        let used = seat(&cards[1..], &[], large);
+        assert_eq!(used[0].right(), large.right() - inset(large));
+        assert!(!seat(&cards[1..], &used, large)[0].intersects(used[0]));
     }
 }

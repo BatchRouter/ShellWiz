@@ -1,7 +1,5 @@
 //! The desktop behind the windows: wallpaper, clock, shortcuts and cards.
 use super::*;
-#[cfg(target_os = "linux")]
-use crate::widgets::Screen;
 pub struct Desktop {
     wallpaper: Option<(usize, egui::TextureHandle)>,
     pending: Option<std::sync::mpsc::Receiver<(usize, egui::ColorImage)>>,
@@ -15,9 +13,6 @@ pub struct Desktop {
     picture: Option<Option<crate::desktop_picture::Picture>>,
     #[cfg(target_os = "linux")]
     board: crate::widgets::Board,
-    /// The displays and when they were last asked for.
-    #[cfg(target_os = "linux")]
-    displays: (std::time::Instant, Vec<crate::displays::Display>),
 }
 
 impl Desktop {
@@ -43,8 +38,6 @@ impl Desktop {
             picture: None,
             #[cfg(target_os = "linux")]
             board: Default::default(),
-            #[cfg(target_os = "linux")]
-            displays: (std::time::Instant::now(), Vec::new()),
         }
     }
     pub fn loaded(&self) -> bool {
@@ -268,56 +261,11 @@ impl Desktop {
         action
     }
 
-    /// Every display's widgets. `bounds` is the main one above the taskbar.
+    /// Every display's widgets, on the displays the icons were just drawn on.
     #[cfg(target_os = "linux")]
-    pub fn widgets(&mut self, ui: &mut Ui, bounds: Rect, model: &Model) -> Option<Action> {
-        let screens = self.screens(ui.ctx(), bounds, model);
-        let (action, taken) = self.board.show(ui, &screens, model, &self.disks);
+    pub fn widgets(&mut self, ui: &mut Ui, _: Rect, model: &Model) -> Option<Action> {
+        let (action, taken) = self.board.show(ui, &self.icons.screens, model, &self.disks);
         self.icons.taken = taken;
         action
-    }
-
-    /// The displays where they are in the window that covers them all.
-    #[cfg(target_os = "linux")]
-    fn screens(&mut self, ctx: &egui::Context, bounds: Rect, model: &Model) -> Vec<Screen> {
-        if self.displays.0.elapsed().as_secs() >= 2 || self.displays.1.is_empty() {
-            self.displays = (
-                std::time::Instant::now(),
-                crate::displays::all().unwrap_or_default(),
-            );
-        }
-        let px = ctx.pixels_per_point();
-        let whole = native::virtual_screen();
-        let zero = ctx.content_rect().min - vec2(whole.left as f32, whole.top as f32) / px;
-        let bar = model.appearance.bar_size.measures().height * native::dpi() / px;
-        let mut screens: Vec<_> = self
-            .displays
-            .1
-            .iter()
-            .map(|display| {
-                let at = display.bounds;
-                let corner = |x: i32, y: i32| zero + vec2(x as f32, y as f32) / px;
-                let mut area =
-                    Rect::from_min_max(corner(at.left, at.top), corner(at.right, at.bottom));
-                area.max.y -= bar;
-                Screen {
-                    name: display.device.clone(),
-                    area,
-                    primary: display.primary,
-                }
-            })
-            .collect();
-        // There is always a main display, also without an answer.
-        if !screens.iter().any(|screen| screen.primary) {
-            match screens.first_mut() {
-                Some(screen) => screen.primary = true,
-                None => screens.push(Screen {
-                    name: String::new(),
-                    area: bounds,
-                    primary: true,
-                }),
-            }
-        }
-        screens
     }
 }

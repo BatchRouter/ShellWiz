@@ -18,7 +18,11 @@ pub(crate) fn colors() -> wiz_ui::Palette {
 }
 
 mod popup;
+#[cfg(target_os = "linux")]
+mod screens;
 pub use popup::options;
+#[cfg(target_os = "linux")]
+pub(crate) use screens::screens;
 mod settings_window;
 pub use settings_window::settings;
 mod shortcut_menu;
