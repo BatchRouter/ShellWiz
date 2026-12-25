@@ -33,11 +33,6 @@ const CINNAMON: &[Page] = pages! {
         "Disk usage" "storagesense" [["baobab"]]
         "Restore a snapshot" "restore" [["timeshift-launcher"]]
     }
-    "Devices" {
-        "Color profiles" "color" [["cinnamon-settings", "color"]]
-        "Drawing tablet" "tablet" [["cinnamon-settings", "wacom"]]
-        "Thunderbolt" "thunderbolt" [["cinnamon-settings", "thunderbolt"]]
-    }
     "Accounts" {
         "Online accounts" "online" [["gnome-online-accounts-gtk"]]
         "Sign-in screen" "greeter" [["pkexec", "/usr/bin/lightdm-settings"]]

@@ -58,5 +58,7 @@ timeout $((limit + 10)) bwrap --ro-bind / / --tmpfs /tmp \
     --setenv LD_LIBRARY_PATH "$libraries" --setenv LABWC_ROOT "${LABWC_ROOT:-}" -- \
     timeout "$limit" dbus-run-session --config-file="$box/bus.conf" -- \
     "$labwc" -s "$box/inside.sh" >"$out/labwc.log" 2>&1
+[ $? = 124 ] && late=1
 cat "$out/out.txt" 2>/dev/null
 echo "Pictures and logs: $out"
+[ -z "${late:-}" ] || { echo "NOT OK: stopped after $limit seconds. LIMIT=... gives it more." >&2; exit 1; }

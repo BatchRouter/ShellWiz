@@ -1,7 +1,7 @@
 //! Pages, and parts of pages, that are a list of simple choices. Each one is
 //! stored as soon as it is made.
 #[path = "../linux/pages/options.rs"]
-mod native;
+pub(super) mod native;
 
 use crate::{
     center::{self, Job},
@@ -593,7 +593,7 @@ fn one(change: Option<Option<Change>>) -> Vec<Change> {
 }
 
 /// Without the noise of binary fractions.
-fn written(value: f64) -> String {
+pub(super) fn written(value: f64) -> String {
     let text = format!("{value:.3}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
     if text == "-0" { "0" } else { text }.to_owned()

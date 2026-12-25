@@ -204,6 +204,16 @@ pub(super) fn bar_app(
             colors().line.gamma_multiply(shown),
         );
     }
+    let badge = data
+        .appearance
+        .icon_counts
+        // One of several buttons of an app is enough.
+        .then(|| badges::shown().badge(&badges::ids(app)))
+        .filter(|_| app.only.is_none_or(|only| app.windows[0].id == only.id))
+        .unwrap_or_default();
+    if badge.urgent {
+        badges::paint_urgent(painter, rect);
+    }
     focus_ring(painter, rect, &response);
     let icon = data.appearance.bar_size.measures().icon;
     let (center, named) = names::icon_place(rect, icon, app.only.is_some());
@@ -235,9 +245,14 @@ pub(super) fn bar_app(
     if named && let Some(window) = window {
         names::name(&lit, rect, icon, &window.title);
     }
-    if !app.windows.is_empty() {
+    if let Some(part) = badge.progress {
+        badges::paint_progress(painter, rect, part);
+    } else if !app.windows.is_empty() {
         let multiple = app.only.is_none() && app.windows.len() > 1;
         running_indicator(painter, rect, response.id, active, multiple);
+    }
+    if let Some(count) = badge.count {
+        badges::paint_count(painter, square(center, icon), count);
     }
     if let Some(number) = app.number {
         names::badge(painter, square(center, icon), number);
@@ -272,14 +287,16 @@ pub(super) fn bar_app(
     if response.secondary_clicked() {
         return Some(Action::TaskMenu(app.key.clone(), anchor, target));
     }
+    // One window is enough where there are buttons to show under it.
+    let player = !app.windows.is_empty() && badges::shown().has_player(&badges::ids(app));
     if matches!(data.panel, Panel::Closed | Panel::Previews)
-        && app.windows.len() > 1
+        && (app.windows.len() > 1 || player)
         && response.hovered()
         && !ui.input(|i| i.pointer.any_down())
     {
         *hovered = Some((app.key.clone(), anchor));
     }
-    let alone = app.only.is_some() || app.windows.len() <= 1;
+    let alone = !player && (app.only.is_some() || app.windows.len() <= 1);
     let response = if data.panel == Panel::Closed && alone && !look.lifted {
         response.on_hover_text(window.map_or(label, |task| task.title.as_str()))
     } else {

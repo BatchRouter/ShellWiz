@@ -42,13 +42,17 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | T-01 | Done on Linux. Windows keeps its own way of hiding the taskbar |
 | T-02 | Done: 40, 48 or 56 high |
 | T-03 | Done. Windows of one app share a button always, only when it gets tight, or never |
+| T-04 | Done on Linux with made-up apps |
 | T-05 | Done. Middle click and the wheel can be changed under Taskbar |
 | T-06 | Done on Linux, for the numbers that the desktop does not use itself. In our own window manager the numbers do not show while Super is held |
 | T-08 | Done on Linux with X11. Dropping files on the bar under Wayland is not tried |
 | T-09 | Done on Linux. Turned off together with recent files |
 | T-10 | Partly. A format of one's own is missing |
 | T-11 | Done. Two batteries count as one, as the system reports them. Not tried on a computer with two |
+| T-14 | Done on Linux. Icons begin behind the arrow and can be dragged onto the bar |
 | T-15 | Done on Linux with made-up networks for all five states |
+| T-16 | Partly. The meters for processor, memory and network work. Nobody has seen the one for graphics on a computer that reports it, and what the meters cost is not measured in a finished build |
+| T-18 | Done on Linux with a made-up player |
 | Q-01 | Done. Tiles can be added, removed and moved. Tested with made-up services |
 | Q-02 | Done on Linux |
 | Q-03 | Done on Linux |
@@ -73,6 +77,11 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | W-12 | Done in our own window manager. The case `together` shows it |
 | C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
 | C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
+| C-07, C-08, C-09 | Done on Linux with made-up devices. Not tried with real ones |
+| C-13 | Done on Linux |
+| C-14 | Done on Linux |
+| C-15 | Done on Linux. The power mode, the colors and the switch for animations are not listed yet |
+| C-16 | Done on Linux. Own commands and sound files are left out |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
 | L-03 | Partly. The screen works with the login service greetd on a small virtual computer, and the plain sign-in of greetd takes over when it breaks. A package that sets it up and brings back the old screen is missing |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
@@ -82,7 +91,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 
 ## Already there
 
-On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 34 pages. Changes from Settings go straight to the system. All of this is a preview and waits for review.
+On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 41 pages, three of them only when the device is there. Changes from Settings go straight to the system. All of this is a preview and waits for review.
 
 ## One header everywhere, without hacks
 
