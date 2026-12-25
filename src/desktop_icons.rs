@@ -37,8 +37,11 @@ mod draw;
 mod grid;
 #[path = "desktop_icons/input.rs"]
 mod input;
+#[path = "desktop_icons/leaving.rs"]
+mod leaving;
 use grid::*;
 use input::*;
+pub use leaving::{hold_signals, when_asked};
 
 const CELL: Vec2 = vec2(106., 104.);
 const ICON: f32 = 48.;
@@ -217,7 +220,7 @@ impl Icons {
     }
 
     fn tell(&mut self, text: impl Into<String>) {
-        self.status = Some((text.into(), Instant::now() + Duration::from_secs(7)));
+        self.status = Some((text.into(), Instant::now() + leaving::READING));
     }
 
     fn save(&self) {

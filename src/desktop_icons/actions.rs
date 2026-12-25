@@ -217,6 +217,7 @@ impl Icons {
             self.tell("Wait until the last change is done.");
             return;
         }
+        let work = leaving::keep(work);
         self.work
             .start(ui, move || (work().map(|()| String::new()), None));
     }
@@ -233,9 +234,7 @@ impl Icons {
             return;
         }
         let progress = self.copying.follow();
-        self.work.start(ui, move || {
-            let result = file_ops::perform_with(window, operation, &progress);
-            (result, name)
-        });
+        let work = leaving::keep(move || file_ops::perform_with(window, operation, &progress));
+        self.work.start(ui, move || (work(), name));
     }
 }

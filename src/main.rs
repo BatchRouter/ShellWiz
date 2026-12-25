@@ -308,7 +308,10 @@ fn dispatch() -> Result<(), String> {
         Some("--files") => return browse(),
         Some(panel_guard::OPTION) => return panel_guard::run(),
         Some("--display-bar") => Mode::Secondary,
-        Some("--backdrop") => Mode::Backdrop(0, 0),
+        Some("--backdrop") => {
+            desktop_icons::hold_signals();
+            Mode::Backdrop(0, 0)
+        }
         // KeyWiz asks for this when shortcuts should stay after ShellWiz closes.
         Some("--keys") => {
             return Err(
@@ -450,6 +453,10 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
             #[cfg(target_os = "linux")]
             native::wake_with(&cc.egui_ctx);
+            #[cfg(target_os = "linux")]
+            if mode.background() {
+                desktop_icons::when_asked(&cc.egui_ctx);
+            }
             let hwnd = native::hwnd(cc);
             let mut host = native::Host::new(
                 hwnd,
