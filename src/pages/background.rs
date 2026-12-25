@@ -10,7 +10,7 @@ use crate::{
 use eframe::egui::{
     self, ComboBox, Rect, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, pos2, vec2,
 };
-use native::{Change, Status};
+use native::{Change, Mode, Own, Status};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -21,6 +21,23 @@ const COLUMNS: usize = 4;
 const SHAPE: f32 = 10. / 16.;
 /// Enough pixels for a tile on a display with double density.
 const THUMBNAIL: (u32, u32) = (320, 200);
+const MODES: [(Mode, &str); 4] = [
+    (Mode::System, "A picture"),
+    (Mode::Color, "A plain color"),
+    (Mode::Folder, "A folder in turn"),
+    (Mode::Displays, "One for each display"),
+];
+const COLORS: [[u8; 3]; 8] = [
+    [0, 0, 0],
+    [55, 60, 68],
+    [30, 58, 95],
+    [22, 84, 89],
+    [38, 82, 55],
+    [96, 62, 110],
+    [122, 48, 56],
+    [138, 88, 40],
+];
+const EVERY: [u32; 7] = [1, 5, 15, 30, 60, 180, 1440];
 const FITS: [(&str, &str); 6] = [
     ("zoom", "Fill the screen"),
     ("scaled", "Show the whole picture"),
@@ -30,12 +47,24 @@ const FITS: [(&str, &str); 6] = [
     ("spanned", "Span all displays"),
 ];
 
+#[derive(Default, Clone)]
+enum Picking {
+    #[default]
+    Picture,
+    Folder,
+    Display(String),
+}
+
 #[derive(Default)]
 pub struct Background {
     status: Option<Option<Status>>,
     read: Job<Option<Status>>,
     change: Job<Result<(), String>>,
     pick: Job<Result<Option<PathBuf>, String>>,
+    /// A color that is still being picked.
+    draft: Option<[u8; 3]>,
+    /// What the chosen file or folder is for.
+    picking: Picking,
     error: Option<String>,
     all: bool,
     tiles: HashMap<PathBuf, Option<TextureHandle>>,
@@ -44,7 +73,9 @@ pub struct Background {
 }
 
 impl Background {
-    pub fn show(&mut self, ui: &mut Ui) {
+    /// True when the person chose something that needs our own drawing of the
+    /// background.
+    pub fn show(&mut self, ui: &mut Ui) -> bool {
         if let Some(status) = self.read.finished() {
             self.status = Some(status);
         }
@@ -53,7 +84,7 @@ impl Background {
             self.read.start(ui, native::read);
         }
         match self.pick.finished() {
-            Some(Ok(Some(path))) => self.apply(ui, Change::Picture(path)),
+            Some(Ok(Some(path))) => self.picked(ui, path),
             Some(Err(error)) => self.error = Some(error),
             _ => {}
         }
@@ -68,14 +99,150 @@ impl Background {
             self.read.start(ui, native::read);
         }
         let Some(Some(status)) = self.status.clone() else {
-            return;
+            return false;
         };
+        let mut chose = false;
         settings_card(ui, "Background", None, |ui| {
             if let Some(error) = &self.error {
                 center::warning(ui, error);
             }
-            self.pictures(ui, &status);
-            ui.horizontal(|ui| {
+            chose = self.mode(ui, &status.own);
+            match status.own.mode {
+                Mode::System => self.system(ui, &status),
+                Mode::Color => self.color(ui, &status.own),
+                Mode::Folder => self.folder(ui, &status.own),
+                Mode::Displays => self.displays(ui, &status),
+            }
+        });
+        chose
+    }
+
+    fn mode(&mut self, ui: &mut Ui, own: &Own) -> bool {
+        let mut mode = own.mode;
+        ui.horizontal_wrapped(|ui| {
+            for (value, label) in MODES {
+                wiz_ui::radio_value(ui, &mut mode, value, label);
+            }
+        });
+        if mode == own.mode {
+            return false;
+        }
+        let own = Own {
+            mode,
+            ..own.clone()
+        };
+        self.apply(ui, Change::Own(own));
+        true
+    }
+
+    fn system(&mut self, ui: &mut Ui, status: &Status) {
+        self.pictures(ui, status);
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(
+                    !self.pick.busy(),
+                    Button::secondary(Icon::Image, "Choose a picture"),
+                )
+                .clicked()
+            {
+                self.choose(ui, Picking::Picture);
+            }
+            if status.pictures.len() > COLUMNS * 2 {
+                let label = if self.all { "Show fewer" } else { "Show all" };
+                if ui.add(Button::quiet(Icon::Grid, label)).clicked() {
+                    self.all = !self.all;
+                }
+            }
+        });
+        self.fit(ui, status);
+        self.slideshow(ui, status);
+    }
+
+    fn color(&mut self, ui: &mut Ui, own: &Own) {
+        let mut color = self.draft.unwrap_or(own.color);
+        ui.horizontal_wrapped(|ui| {
+            for choice in COLORS {
+                let (rect, response) = ui.allocate_exact_size(vec2(34., 34.), Sense::click());
+                let chosen = choice == own.color;
+                let [r, g, b] = choice;
+                response.widget_info(|| {
+                    let label = format!("Color {r} {g} {b}");
+                    egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, chosen, label)
+                });
+                let colors = palette(ui.ctx());
+                let line = if chosen || response.has_focus() {
+                    Stroke::new(3.0_f32, colors.accent)
+                } else {
+                    Stroke::new(1.0_f32, colors.line)
+                };
+                let fill = egui::Color32::from_rgb(r, g, b);
+                ui.painter().rect(rect, 8, fill, line, StrokeKind::Inside);
+                if response.clicked() {
+                    color = choice;
+                }
+            }
+            ui.color_edit_button_srgb(&mut color)
+                .on_hover_text("Another color");
+        });
+        if color != own.color {
+            self.draft = Some(color);
+        }
+        // Saved when it is let go, not while it is being dragged.
+        if !ui.input(|input| input.pointer.any_down())
+            && !self.change.busy()
+            && let Some(color) = self.draft.take()
+        {
+            let own = Own {
+                color,
+                ..own.clone()
+            };
+            self.apply(ui, Change::Own(own));
+        }
+    }
+
+    fn folder(&mut self, ui: &mut Ui, own: &Own) {
+        let shown = own.folder.as_ref().map_or_else(
+            || "No folder is chosen.".into(),
+            |folder| folder.display().to_string(),
+        );
+        center::row(ui, "Folder", &shown, |ui| {
+            if ui
+                .add_enabled(
+                    !self.pick.busy(),
+                    Button::secondary(Icon::Folder, "Choose a folder"),
+                )
+                .clicked()
+            {
+                self.choose(ui, Picking::Folder);
+            }
+        });
+        let mut minutes = own.minutes;
+        center::row(ui, "Every", "", |ui| {
+            ComboBox::from_id_salt("background-turn")
+                .selected_text(duration(minutes))
+                .show_ui(ui, |ui| {
+                    for choice in EVERY {
+                        ui.selectable_value(&mut minutes, choice, duration(choice));
+                    }
+                });
+        });
+        if minutes != own.minutes {
+            let own = Own {
+                minutes,
+                ..own.clone()
+            };
+            self.apply(ui, Change::Own(own));
+        }
+    }
+
+    fn displays(&mut self, ui: &mut Ui, status: &Status) {
+        for display in &status.displays {
+            let shown = status
+                .own
+                .displays
+                .get(display)
+                .map_or_else(|| "The picture of the system".into(), |path| name(path));
+            center::row(ui, display, &shown, |ui| {
                 if ui
                     .add_enabled(
                         !self.pick.busy(),
@@ -83,20 +250,33 @@ impl Background {
                     )
                     .clicked()
                 {
-                    self.pick.start(ui, || {
-                        native::pick_file("Choose a background", "Pictures", native::PICTURES)
-                    });
-                }
-                if status.pictures.len() > COLUMNS * 2 {
-                    let label = if self.all { "Show fewer" } else { "Show all" };
-                    if ui.add(Button::quiet(Icon::Grid, label)).clicked() {
-                        self.all = !self.all;
-                    }
+                    self.choose(ui, Picking::Display(display.clone()));
                 }
             });
-            self.fit(ui, &status);
-            self.slideshow(ui, &status);
+        }
+    }
+
+    fn choose(&mut self, ui: &Ui, picking: Picking) {
+        self.picking = picking.clone();
+        self.pick.start(ui, move || match picking {
+            Picking::Folder => native::pick_folder("Choose a folder of pictures"),
+            _ => native::pick_file("Choose a background", "Pictures", native::PICTURES),
         });
+    }
+
+    fn picked(&mut self, ui: &Ui, path: PathBuf) {
+        let Some(Some(status)) = &self.status else {
+            return;
+        };
+        let mut own = status.own.clone();
+        match &self.picking {
+            Picking::Picture => return self.apply(ui, Change::Picture(path)),
+            Picking::Folder => own.folder = Some(path),
+            Picking::Display(display) => {
+                own.displays.insert(display.clone(), path);
+            }
+        }
+        self.apply(ui, Change::Own(own));
     }
 
     fn apply(&mut self, ui: &Ui, change: Change) {

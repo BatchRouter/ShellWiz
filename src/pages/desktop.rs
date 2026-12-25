@@ -25,6 +25,9 @@ pub const PAGE: super::Page = super::Page {
             "Storage space",
             "Calendar",
             "Edit widgets",
+            "A plain color",
+            "A folder in turn",
+            "One for each display",
         ]
     } else {
         &["Clock", "Folder shortcuts", "Storage space"]
@@ -34,7 +37,9 @@ pub const PAGE: super::Page = super::Page {
 
 fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     #[cfg(target_os = "linux")]
-    shown.state::<super::background::Background>().show(ui);
+    if shown.state::<super::background::Background>().show(ui) {
+        shown.model.appearance.own_picture = true;
+    }
     #[cfg(target_os = "linux")]
     desktop_choices(ui, shown.model);
     #[cfg(not(target_os = "linux"))]

@@ -17,7 +17,7 @@ mod storage;
 mod world;
 
 pub use board::{Board, Screen};
-pub use native::ask_to_edit;
+pub use native::{ask_to_edit, replace};
 
 use eframe::egui::{
     Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2,
