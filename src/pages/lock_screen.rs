@@ -4,6 +4,7 @@ mod native;
 
 use crate::center::{self, Job};
 use crate::desktop::switch_row;
+use crate::model::LockNotes;
 use eframe::egui::{Align, ComboBox, Key, Ui};
 use native::{Change, Delay, Status, Switch, Text, Timer};
 use std::time::{Duration, Instant};
@@ -32,6 +33,23 @@ fn own_lock(ui: &mut Ui, shown: &mut super::Shown<'_>) {
             ui,
             "Nobody outside the project has checked it yet. Without it, this desktop does not lock.",
         );
+        if !shown.model.appearance.own_lock {
+            return;
+        }
+        let song = &mut shown.model.appearance.lock_song;
+        switch_row(ui, "Show the music that plays", song);
+        let choices = ui.horizontal_wrapped(|ui| {
+            ui.label("Notifications while locked");
+            for (choice, name) in [
+                (LockNotes::Nothing, "Nothing"),
+                (LockNotes::Apps, "Only the app"),
+                (LockNotes::Text, "App and text"),
+            ] {
+                let own = &mut shown.model.appearance.lock_notes;
+                wiz_ui::radio_value(ui, own, choice, name);
+            }
+        });
+        crate::mark::show(ui, "", "Notifications while locked", choices.response.rect);
     });
 }
 

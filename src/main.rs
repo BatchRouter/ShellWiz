@@ -31,6 +31,9 @@ mod commands;
 mod control;
 #[cfg_attr(target_os = "linux", path = "linux/current.rs")]
 mod current;
+#[cfg(target_os = "linux")]
+#[path = "linux/data_used.rs"]
+mod data_used;
 #[cfg_attr(target_os = "linux", path = "linux/displays.rs")]
 mod displays;
 mod hover;
@@ -60,6 +63,9 @@ mod desktop_icons;
 #[path = "linux/desktop_picture.rs"]
 mod desktop_picture;
 mod display_controls;
+#[cfg(target_os = "linux")]
+#[path = "linux/lock_news.rs"]
+mod lock_news;
 mod model;
 #[cfg_attr(target_os = "linux", path = "linux/native.rs")]
 mod native;
@@ -363,6 +369,9 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
     };
     let verify = has("--verify-shell") || attach;
     let capture = has("--render");
+    // Asked before anything is saved or logged.
+    #[cfg(target_os = "linux")]
+    let welcome = mode == Mode::Current && !verify && !capture && pages::first_start();
     let compact = has("--compact");
     native::init_dpi();
     if verify || capture {
@@ -560,9 +569,11 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             if matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) && !verify && !capture {
                 tray_apps::start(&cc.egui_ctx);
                 notices::start(&cc.egui_ctx);
+                data_used::start();
             }
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();
-            Ok(Box::new(App {
+            #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+            let mut app = App {
                 replacement,
                 win_key,
                 bars,
@@ -601,10 +612,17 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 capture,
                 check: verify::Probe::new(),
                 last_wallpaper: None,
-            }))
+            };
+            #[cfg(target_os = "linux")]
+            if welcome {
+                app.open_settings(&cc.egui_ctx, Some("welcome"));
+            }
+            Ok(Box::new(app))
         }),
     )
     .map_err(|e| format!("Could not start the renderer. {e}"))?;
+    #[cfg(target_os = "linux")]
+    data_used::finish();
     drop(instance);
     // Only Windows has a process for the shortcuts alone.
     if cfg!(windows)

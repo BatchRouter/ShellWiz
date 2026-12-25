@@ -7,7 +7,7 @@ pub const PAGE: super::Page = super::Page {
     title: "Network",
     words: "wifi wi-fi wireless ethernet internet connection ip address adapter signal lan connect",
     rows: if cfg!(target_os = "linux") {
-        &["Wi-Fi", "Airplane mode"]
+        &["Wi-Fi", "Airplane mode", "Count data used"]
     } else {
         &[]
     },
@@ -32,5 +32,10 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
             connections.join_company(ui, ssid);
         }
         connections.show(ui);
+        let mut counting = shown.model.appearance.count_data;
+        shown
+            .state::<super::data_used::Card>()
+            .show(ui, &mut counting);
+        shown.model.appearance.count_data = counting;
     }
 }

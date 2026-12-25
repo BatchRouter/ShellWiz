@@ -78,6 +78,37 @@ pub fn order() -> u64 {
     ORDER.fetch_add(1, Ordering::Relaxed)
 }
 
+/// A notification for those who may not touch it.
+pub struct Arrived {
+    pub app: String,
+    pub title: String,
+    pub body: String,
+}
+
+/// What arrived after this moment and is still there, the newest first. In
+/// quiet mode only what would pop up.
+pub fn since(order: u64) -> Vec<Arrived> {
+    let time = shellwiz::native::local_time();
+    let now = Moment {
+        minute: time.hour * 60 + time.minute,
+        fills_screen: false,
+    };
+    arrived(&inbox(), order, now)
+}
+
+fn arrived(inbox: &Inbox, order: u64, now: Moment) -> Vec<Arrived> {
+    let notes = inbox.notes.iter().filter(|note| {
+        note.order > order && quiet::shows_banner(now, &inbox.quiet, note.urgency, &note.app)
+    });
+    notes
+        .map(|note| Arrived {
+            app: note.app.clone(),
+            title: note.title.clone(),
+            body: note.body.clone(),
+        })
+        .collect()
+}
+
 static SERVING: AtomicBool = AtomicBool::new(false);
 static SIGNALS: OnceLock<Sender<Signal>> = OnceLock::new();
 
