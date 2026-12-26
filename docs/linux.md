@@ -56,7 +56,7 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 | Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers. With the device connected also Color profiles, Drawing tablet, Thunderbolt & docks |
 | Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
 | Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
-| Personal | Accounts, Lock screen, Sign-in screen, Privacy, Language & region, Date & time, Accessibility |
+| Personal | Accounts, Lock screen, Sign-in screen, Saved passwords, Privacy, Language & region, Date & time, Accessibility |
 | System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, About this PC |
 
 Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets and extensions stay in Start.
@@ -74,6 +74,8 @@ Left of the tray, a sign shows while a USB drive or memory card is connected, to
 **App sources**, on computers with apt, lists what is set up in `/etc/apt`, turns sources on and off, removes and adds them, and measures other servers with `curl` or `wget`. A source that is turned on, added or moved is first read by itself with `apt-get update` and lists of its own; if that fails, nothing changes. The files from before the last change stay in `/var/backups/shellwiz-sources` for one undo. A debug build reads a made-up computer in `SHELLWIZ_SOURCES_ROOT`.
 
 **Backup** goes back to a snapshot with `timeshift --restore --snapshot <name> --skip-grub --scripted --yes`, so the boot loader stays as it is. It needs the drive with the snapshots, and power from the wall or over 30 % battery. It cannot start where `/etc/fstab` names the drives by label, because Timeshift then finds no drive. How often snapshots are saved is changed in `/etc/timeshift/timeshift.json`, and Timeshift sets its own timers by it. `tests/restore` does all of this on a small virtual computer.
+
+**Saved passwords** lists what apps keep in the keyring of the system, over `org.freedesktop.secrets`, which GNOME Keyring and KWallet offer. It asks for your own password first and closes again after five minutes without a key or a click. A shown password hides after 30 seconds and cannot be copied with a button. The check runs `passwd` and stops at the question for the new password, so nothing changes. It keeps out somebody who sits down at your computer. Programs that run as you can read the keyring without this page, as on every desktop.
 
 **More tools** still opens the system's own window for the app store, disks and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
 
