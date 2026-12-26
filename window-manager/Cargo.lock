@@ -2781,7 +2781,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "wiz-ui"
 version = "0.8.0"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=b666b38b303d77b8e6c8f7b9d45299e13ef9720e#b666b38b303d77b8e6c8f7b9d45299e13ef9720e"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=6bf59ae36a09668cc73aa186696d4e046837bdf6#6bf59ae36a09668cc73aa186696d4e046837bdf6"
 dependencies = [
  "egui",
  "png",
