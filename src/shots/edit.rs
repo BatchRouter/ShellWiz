@@ -30,7 +30,7 @@ const TOOLS: [(Tool, Key, &str); 6] = [
 pub fn run(picture: Picture, said: String) -> Result<(), String> {
     let scale = crate::native::dpi();
     let size = vec2(picture.size[0] as f32, picture.size[1] as f32) / scale;
-    let size = (size + vec2(32., 110.)).clamp(vec2(1000., 420.), vec2(1180., 760.));
+    let size = (size + vec2(32., 110.)).clamp(vec2(1120., 420.), vec2(1180., 760.));
     let viewport = egui::ViewportBuilder::default()
         .with_title("Screenshot")
         .with_inner_size(size + vec2(0., HEADER))
@@ -149,6 +149,13 @@ impl Editor {
         }
     }
 
+    /// What is covered or blurred here stays unread.
+    fn words(&self) {
+        if let Err(error) = super::pass_on("words", &self.shown) {
+            *self.said.lock().unwrap_or_else(PoisonError::into_inner) = error;
+        }
+    }
+
     fn new_path() -> PathBuf {
         save::folder().join(save::name(shellwiz::native::local_time()))
     }
@@ -182,6 +189,9 @@ impl Editor {
         if pressed(ctx, Modifiers::NONE, Key::K) {
             self.keep(ctx);
         }
+        if pressed(ctx, Modifiers::NONE, Key::R) {
+            self.words();
+        }
         for (tool, key, _) in TOOLS {
             if pressed(ctx, Modifiers::NONE, key) {
                 self.tool = tool;
@@ -210,6 +220,9 @@ impl Editor {
             }
             if ui.add(Button::quiet(Icon::Folder, "Save as")).clicked() {
                 self.asking = Asking::SaveAs(Self::new_path().display().to_string());
+            }
+            if ui.add(Button::quiet(Icon::Text, "Read words")).clicked() {
+                self.words();
             }
             if ui
                 .add(Button::quiet(Icon::View, "Keep on screen"))
