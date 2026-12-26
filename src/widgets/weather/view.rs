@@ -11,6 +11,9 @@ use eframe::egui::{self, Align2, Key, Painter, Rect, Sense, Ui, UiBuilder, pos2,
 use wiz_ui::{Button, Role, fonts};
 
 const NAMED: &str = "Weather from MET Norway";
+/// The same where there is less room. The service asks to be named wherever
+/// its numbers are shown.
+const NAMED_SHORT: &str = "MET Norway";
 
 fn text(painter: &Painter, x: f32, y: f32, align: Align2, what: &str, size: f32, muted: bool) {
     let weight = if size > 16. {
@@ -258,18 +261,13 @@ pub fn forecast(
             32.,
             false,
         );
-        if let Some(as_of) = as_of {
-            let x = rect.center().x;
-            text(
-                painter,
-                x,
-                top + 134.,
-                Align2::CENTER_CENTER,
-                &as_of,
-                11.,
-                true,
-            );
-        }
+        let below = match as_of {
+            Some(as_of) => format!("{as_of}, {NAMED_SHORT}"),
+            None => NAMED_SHORT.to_owned(),
+        };
+        let x = rect.center().x;
+        let y = top + 134.;
+        text(painter, x, y, Align2::CENTER_CENTER, &below, 11., true);
         return;
     }
     drawing(left + 26., top + 62., 52., &current.symbol);
@@ -293,6 +291,11 @@ pub fn forecast(
             11.,
             true,
         );
+    }
+    if size == Size::Medium {
+        let x = rect.right() - 17.;
+        let y = top + 20.;
+        text(painter, x, y, Align2::RIGHT_CENTER, NAMED_SHORT, 11., true);
     }
     let count = if size == Size::Medium { 4 } else { 6 };
     let width = (rect.width() - 20.) / count as f32;
