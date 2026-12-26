@@ -78,6 +78,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_find_speed.sh` | Time from a key to the name with a million names in the index. Prints numbers. Needs `srw`. Run with `LIMIT=170` |
 | `pages/raw_old_tray.sh` | Tray icons of older apps on X11: a GTK 3 icon and a bare X11 window that show, hear clicks, open their menu and leave |
 | `pages/raw_old_tray_session.sh` | The same icons in our own session, where the menu has to open at the pointer |
+| `pages/raw_own_bars.sh` | Gives a real Firefox the title bar of other windows, its own and the usual one again, and the same in made-up settings of Chrome and an editor. Run with `LIMIT=170` |
 | `pages/raw_smooth.sh` | Opens and closes Start three times and says how many pictures came late while it moved. Then nothing may move any more. Run with `LIMIT=90` |
 | `pages/raw_idle.sh` | Processor time and wake-ups of the taskbar and the desktop while nobody touches anything. Prints numbers. Run with `LIMIT=70` |
 | `pages/raw_busy.sh` | The battery view with a made-up app that keeps the processor busy, and after it has ended |

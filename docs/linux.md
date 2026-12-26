@@ -229,7 +229,9 @@ Every file can be seen first. Cleaned up files are renamed into `~/.local/share/
 
 Settings, FileWiz and KeyWiz draw their own header from `wiz-ui`, so it is the same on Windows, Linux and macOS.
 
-Other Linux apps get an ordinary GTK theme with the same height, colors and buttons. It follows the chosen Wiz theme. Turn it off under **Settings → Themes**, and the theme from before returns. The theme cannot place the app icon and the name on the left. That needs a window manager of our own, which is in the roadmap. Browsers and other apps with their own bar keep it.
+Other Linux apps get an ordinary GTK theme with the same height, colors and buttons. It follows the chosen Wiz theme. Turn it off under **Settings → Themes**, and the theme from before returns. The theme cannot place the app icon and the name on the left. That needs our own window manager.
+
+Browsers and editors draw a bar of their own. **Settings → Themes → Apps with a title bar of their own** lists Firefox, Chrome, Chromium, Brave, Edge, Visual Studio Code, VSCodium and Cursor when they are installed, also from Flatpak or snap. It writes the setting that the app itself has for this: `browser.tabs.inTitlebar`, `browser.custom_chrome_frame` or `window.titleBarStyle`, for every profile. **The app decides** takes it out again. A browser has to be closed for this, because it writes its settings when it closes. No other byte of the file changes, and a file that cannot be understood is left alone. Other apps with their own bar keep it.
 
 On Windows and macOS, other apps keep the header their system gives them.
 
