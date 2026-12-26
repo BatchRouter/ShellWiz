@@ -445,6 +445,14 @@ impl State {
                 }
             }
             Ask::Animate { on } => crate::motion::turn(on),
+            Ask::Night(night) => {
+                let news = self.set_night(night);
+                let mut partners = self.link.partners.iter_mut();
+                if let Some(partner) = partners.rfind(|partner| partner.pid == pid) {
+                    partner.add(&news);
+                    partner.send();
+                }
+            }
             Ask::Typing(typing) => self.use_typing(typing),
             Ask::Mouse(mouse) => self.use_pointing(|devices| devices.mouse = mouse),
             Ask::Touchpad(pad) => self.use_pointing(|devices| devices.pad = pad),

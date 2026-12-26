@@ -110,6 +110,7 @@ pub(crate) mod layouts;
 mod look;
 #[cfg(target_os = "linux")]
 pub(crate) mod monitors;
+mod night;
 #[cfg(target_os = "linux")]
 mod options;
 #[cfg(target_os = "linux")]

@@ -25,6 +25,7 @@ impl App {
             crate::pointer::follow(accent());
             if session::own() && self.host.placed() {
                 session::ready();
+                crate::night_light::start(ctx);
             }
         }
     }
