@@ -1,6 +1,6 @@
 # What search does besides finding: what was chosen comes first, actions on a
 # result, a command, light and dark, the Trash and ending a program. All apps,
-# programs and trashed files are made up.
+# programs and trashed files are made up. Run with LIMIT=150.
 export PATH=$T/fakes:$PATH
 mkdir -p "$T/fakes" "$XDG_DATA_HOME/applications" "$XDG_DATA_HOME/Trash/files"
 : >"$CALLS"
