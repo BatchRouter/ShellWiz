@@ -62,6 +62,8 @@ mod our_pictures;
 mod passwords;
 #[cfg(target_os = "linux")]
 pub(crate) mod permissions;
+#[cfg(any(windows, target_os = "linux"))]
+mod pointer;
 mod power;
 #[cfg(target_os = "linux")]
 mod printers;
@@ -73,6 +75,7 @@ mod scanners;
 mod shell;
 mod shortcuts;
 mod sound;
+mod sounds;
 #[cfg(target_os = "linux")]
 mod sources;
 mod storage;
@@ -107,6 +110,7 @@ pub(crate) mod layouts;
 mod look;
 #[cfg(target_os = "linux")]
 pub(crate) mod monitors;
+mod night;
 #[cfg(target_os = "linux")]
 mod options;
 #[cfg(target_os = "linux")]

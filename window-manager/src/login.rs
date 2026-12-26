@@ -174,6 +174,8 @@ impl State {
             Said::Awake => {
                 self.login.waits = false;
                 self.stay_awake();
+                // The clock moved on, and the screens were off.
+                self.retint();
                 if self.login.pause.wanted.load(Ordering::Acquire) {
                     let pause = self.login.pause.clone();
                     thread::spawn(move || pause.hold());

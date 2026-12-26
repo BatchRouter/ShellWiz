@@ -63,6 +63,9 @@ mod mark;
 mod mixer;
 mod motion;
 mod network;
+#[cfg_attr(not(windows), allow(dead_code))] // The window manager uses the rest.
+mod night;
+mod night_light;
 mod notices;
 mod settings;
 #[cfg(target_os = "linux")]
@@ -74,6 +77,7 @@ mod snap_pref;
 #[cfg(target_os = "linux")]
 #[path = "linux/sound.rs"]
 mod sound;
+mod sounds;
 mod spring;
 #[cfg(not(target_os = "linux"))]
 mod system_controls;
@@ -114,6 +118,7 @@ mod pages;
 #[path = "linux/panel_guard.rs"]
 mod panel_guard;
 mod panels;
+mod pointer;
 #[cfg(target_os = "linux")]
 #[path = "linux/portal_setup.rs"]
 mod portal_setup;
@@ -125,6 +130,8 @@ mod power_menu;
 mod rainbow;
 #[cfg(target_os = "linux")]
 mod record;
+#[cfg(windows)]
+mod registry;
 #[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
 mod replacement;
 mod services;
@@ -170,6 +177,7 @@ mod window_sets;
 #[cfg(target_os = "linux")]
 #[path = "linux/wm.rs"]
 mod wm;
+mod zone_table;
 mod zones;
 #[cfg(windows)]
 use app::file_browser_command;
@@ -528,6 +536,10 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
         options,
         Box::new(move |cc| {
             let isolated = verify || capture || offline_preview;
+            // In our own session it starts once the window manager is heard.
+            if cfg!(windows) && !isolated && matches!(mode, Mode::Current | Mode::Shell) {
+                night_light::start(&cc.egui_ctx);
+            }
             let mut theme_error = None;
             // Safe mode leaves out what most often breaks.
             let safe = keeper::safe();
@@ -707,6 +719,10 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             if welcome {
                 app.open_settings(&cc.egui_ctx, Some("welcome"));
             }
+            #[cfg(target_os = "linux")]
+            if mode == Mode::Current && session::own() && !keeper::again() {
+                sounds::play(sounds::Event::Hello);
+            }
             if let Some(page) = keeper::open_page().and_then(pages::known) {
                 app.open_settings(&cc.egui_ctx, Some(page));
             }
@@ -716,6 +732,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
     .map_err(|e| format!("Could not start the renderer. {e}"))?;
     #[cfg(target_os = "linux")]
     data_used::finish();
+    night_light::stop();
     drop(instance);
     // Only Windows has a process for the shortcuts alone.
     if cfg!(windows)

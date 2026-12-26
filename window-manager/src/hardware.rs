@@ -43,6 +43,7 @@ use crate::{
     monitors::{Monitor, Target},
     screen::{Elements, Screen},
     state::State,
+    tint::Gamma,
 };
 
 type Allocator = GbmAllocator<DrmDeviceFd>;
@@ -54,13 +55,20 @@ pub struct Surface {
     picture: Picture,
     /// The screen was turned off, until there is something to draw.
     off: bool,
+    /// Its gamma table, where it has one.
+    pub gamma: Option<Gamma>,
 }
 
 impl Surface {
     pub fn turn_off(&mut self) {
         if !self.off {
             match self.picture.with_compositor(|picture| picture.clear()) {
-                Ok(()) => self.off = true,
+                Ok(()) => {
+                    self.off = true;
+                    if let Some(gamma) = &mut self.gamma {
+                        gamma.stale = true;
+                    }
+                }
                 Err(error) => eprintln!("A screen stays on: {error}"),
             }
         }
@@ -72,6 +80,8 @@ pub struct Hardware {
     pub renderer: GlesRenderer,
     card: DrmOutputManager<Allocator, Exporter, (), DrmDeviceFd>,
     input: Libinput,
+    /// The graphics card, for the gamma tables.
+    file: DrmDeviceFd,
     /// The displays that are plugged in.
     connectors: Vec<connector::Info>,
 }
@@ -90,6 +100,7 @@ impl Hardware {
         };
         let flags = OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
         let file = DrmDeviceFd::new(DeviceFd::from(session.open(&path, flags)?));
+        let own = file.clone();
         let (card, pictures) = DrmDevice::new(file.clone(), true)?;
         let device = card.device_id();
         let gbm = GbmDevice::new(file)?;
@@ -142,6 +153,7 @@ impl Hardware {
             renderer,
             card,
             input,
+            file: own,
             connectors: Vec::new(),
         })
     }
@@ -206,6 +218,7 @@ impl State {
                     }
                 }
                 self.find_monitors();
+                self.retint();
                 self.dirty = true;
             }
         }
@@ -219,11 +232,15 @@ impl State {
                 });
                 if let Some(monitor) = shown {
                     monitor.waiting = false;
-                    if let Target::Hardware(surface) = &monitor.target
-                        && let Err(error) = surface.picture.frame_submitted()
-                    {
-                        eprintln!("A picture was lost: {error}");
-                        monitor.dirty = true;
+                    if let Target::Hardware(surface) = &mut monitor.target {
+                        if let Err(error) = surface.picture.frame_submitted() {
+                            eprintln!("A picture was lost: {error}");
+                            monitor.dirty = true;
+                        }
+                        // The screen is on again, so its table counts.
+                        if let Some(gamma) = surface.gamma.as_mut().filter(|gamma| gamma.stale) {
+                            gamma.apply(self.tint.kelvin());
+                        }
                     }
                 }
             }
@@ -287,11 +304,14 @@ impl State {
             &mut hardware.renderer,
             &nothing,
         )?;
+        let gamma = Gamma::new(hardware.file.clone(), crtc);
         monitor.target = Target::Hardware(Box::new(Surface {
             picture,
             off: false,
+            gamma,
         }));
         self.monitors.push(monitor);
+        self.tint_now();
         Ok(())
     }
 
@@ -312,6 +332,9 @@ impl State {
             // The picture that was on its way had the old size.
             surface.picture.reset_buffers();
             monitor.waiting = false;
+            if let Some(gamma) = &mut surface.gamma {
+                gamma.stale = true;
+            }
         }
         monitor.set(new, one);
         Ok(())

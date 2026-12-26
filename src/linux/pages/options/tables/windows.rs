@@ -48,7 +48,9 @@ const OWN_WINDOWS: &[&str] = &[
 
 /// Whether a row makes a difference in our own session.
 pub fn works_here(page: &str, row: &Row) -> bool {
-    page != "multitasking" || OWN_WINDOWS.contains(&row.key)
+    // Night light has a card of its own here, and nobody reads these settings.
+    let night = page == "display" && row.key.starts_with("night-light");
+    !night && (page != "multitasking" || OWN_WINDOWS.contains(&row.key))
 }
 
 pub(super) const SOUND_PAGE: &[Card] = &[card(

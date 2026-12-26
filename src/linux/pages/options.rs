@@ -614,20 +614,8 @@ pub fn fonts() -> Vec<String> {
     names
 }
 
-const PLAYERS: [&str; 3] = ["pw-play", "paplay", "aplay"];
-
 pub fn play(file: &str) -> Result<(), String> {
-    if !Path::new(file).is_file() {
-        return Err("The sound file is gone.".into());
-    }
-    let mut problem = String::new();
-    for player in PLAYERS {
-        match control::run(player, &[file], Duration::from_secs(20)) {
-            Ok(_) => return Ok(()),
-            Err(error) => problem = error,
-        }
-    }
-    Err(format!("The sound could not be played. {problem}"))
+    crate::sounds::play_file(Path::new(file))
 }
 
 pub fn pick_sound() -> Result<Option<String>, String> {

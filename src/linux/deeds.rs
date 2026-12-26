@@ -173,9 +173,11 @@ fn volume(step: i8) -> Result<(), String> {
     glance::show(Glance::volume(next, muted));
     let unmute = (sink.volume.muted && !muted).then_some(false);
     let to = Control::Output(&sink.name);
-    let done = sound::change(to, &sink.volume, Some(next), unmute);
-    done.then_some(())
-        .ok_or_else(|| "The volume did not change.".to_owned())
+    if !sound::change(to, &sink.volume, Some(next), unmute) {
+        return Err("The volume did not change.".to_owned());
+    }
+    crate::sounds::play(crate::sounds::Event::Volume);
+    Ok(())
 }
 
 fn moved(now: u8, step: i8, most: u8) -> u8 {

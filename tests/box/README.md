@@ -55,6 +55,7 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/raw_drag.sh` | Drags a pinned app, lets go, starts again, and gives a drag up |
 | `pages/raw_results.sh` | Search results while a letter is typed, with and without animations, and the options of the taskbar |
 | `pages/raw_window_motion.sh` | Films windows of our own window manager that close, and the way between two workspaces |
+| `pages/raw_night.sh` | Night light on the page Display and on its tile in our own session. Needs `window-manager` built |
 | `pages/raw_typing.sh` | Types with a Swedish and an American layout in our own window manager |
 | `pages/raw_page_motion.sh` | Films settings pages that slide in, also several in a row and without animations |
 | `pages/case_sources.sh` | App sources with made-up sources: off, undo, faster servers, adding with a key and an error, removing and a refused password |
@@ -93,6 +94,8 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/raw_window_sets_x11.sh` | The same sets and rules on a desktop with a window manager of its own |
 | `pages/raw_corners*.sh` | The corners of the screen on X11 and in our own session: a rest, a quick visit, a held button and a full-screen app. They print `WRONG` when a corner starts something it should not. Run with `LIMIT=150` |
 | `pages/raw_previews_x11.sh` | Live pictures of windows on X11, in the overview and over the taskbar, also of a minimized one, and what they cost. They have to change with the window. Run with `LIMIT=150` |
+| `pages/raw_pointer.sh` | Our own mouse pointer: chosen, read as apps read it, in another accent, and the one from before given back. Prints `OK` or `WRONG`. Run with `LIMIT=120` |
+| `pages/raw_sounds.sh` | Our own sounds: heard before the choice, chosen, played for notifications, and the ones from before given back. A stand-in writes down what would be played. Run with `LIMIT=60` |
 | `pages/raw_peek.sh` | Rests on previews in our own session and films the other windows fading, also for a minimized window and without animations |
 | `pages/raw_displays.sh` | A taskbar on each of two displays made with RandR, the windows each one shows, and a display that goes and comes back. Run with `SIZE=1920x1080` |
 | `pages/raw_find_files.sh` | Search with a made-up `srw`: the row that offers an index, turning it down, and what a click lists and starts |

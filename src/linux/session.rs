@@ -84,6 +84,7 @@ fn sign_in_with_own_windows() -> Result<(), String> {
         manager.env("PATH", path);
     }
     dress(&mut manager);
+    manager.envs(crate::pointer::session_env());
     manager.args(["--after", SIGNED_OUT, "--"]);
     manager.arg(program).arg("--session");
     Err(format!("Starting the window manager: {}", manager.exec()))
