@@ -224,5 +224,7 @@ mod tests {
         assert!(refused("ab", "", none.clone()).is_some());
         assert!(refused("ab", &"x".repeat(2001), none.clone()).is_some());
         assert!(refused("ab", "two\nlines", none).is_none());
+        let full = std::iter::repeat_n(";z", MOST);
+        assert!(refused("ab", "x", full).is_some());
     }
 }
