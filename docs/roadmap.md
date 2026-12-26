@@ -167,6 +167,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | X-05 | Partly. The controls of the taskbar, the desktop, the panels and the settings pages have names, checked in the box by `raw_access`. A screen reader only reads the taskbar and the desktop: Settings, the window switcher and the window menu are further windows, which the drawing library does not hand to it. Nobody has listened with a real screen reader. Windows and macOS were not tried |
 | X-12 | Done on Linux: the Problems page, tested with made-up logs. A name in the middle of a sentence cannot always be recognized |
 | X-14 | Done on Linux with a program that always crashes, in `raw_crash_loop` with a pretend Cinnamon. On Windows only the decision is tested, and nobody has run it |
+| R-06 | Done: [every item on each system](systems.md). A test fails when an item is missing from it. What is in the table comes from the code and this table, and nothing was tried on Windows or a Mac for it |
+| R-09 | Done for Linux: [help pages](help/README.md), with pictures that `tests/box/help.sh` makes anew. The pictures are not remade on every change, and there are none of Windows |
 
 ## Already there
 
