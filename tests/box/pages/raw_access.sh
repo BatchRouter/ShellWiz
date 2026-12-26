@@ -1,12 +1,11 @@
 # Every place of the desktop, read as a screen reader reads it. One .tree file
-# each, and what is missing in them in to_fix.txt. Run with LIMIT=300.
+# each, and what is missing in them in to_fix.txt. Run with LIMIT=600.
 window_manager
 export PATH=$T/bin:$PATH
 : >"$CALLS"
 python3 -I "$T/mock_base.py" "$CALLS" >"$T/access.mock" 2>&1 &
 mkdir -p "$HOME/Desktop" "$XDG_CONFIG_HOME/ShellWiz"
 echo text >"$HOME/Desktop/Letter.txt"
-export SHELLWIZ_ONE_WINDOW=1
 source "$T/a11y.sh"
 desktop
 read_tree() { "$XT" still 3; "$S/access.py" tree >"$T/$1.tree" 2>>"$T/access.err"; }

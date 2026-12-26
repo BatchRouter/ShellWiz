@@ -156,6 +156,7 @@ impl Center {
             if closed {
                 return None;
             }
+            crate::access::window(ui.ctx(), TITLE);
             let focused = ui.input(|i| i.viewport().focused) == Some(true);
             self.waits.take_if(|_| focused);
             self.waits

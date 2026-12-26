@@ -91,7 +91,7 @@ Names of files and folders come from SearchWiz (`srw`) once it has an index, and
 
 The text inside files is searched only when asked, with the last row of the results or with `in:` in front of the words. It looks in Documents, Desktop and Downloads, or in the folder of `in Projects: words`, through GrepWiz (`gwz`). Word, Excel and OpenDocument files are read too, and PDF files where `pdftotext` is installed. Hidden folders, `node_modules`, links and files above 20 MB are left out, and so are the folders left out of search. It stops after 200 lines, when the words change and when the panel closes. Without `pdftotext` a last row says that PDF files were left out.
 
-Each display has its own taskbar, which shows all windows or only those of its display. In the session with its own window manager, resting the pointer on a window's preview shows only that window. Both are chosen on the **Taskbar** page. There it can also be moved to the top, the left or the right, and made to float as a short dock instead of filling the edge.
+Each display has its own taskbar, which shows all windows or only those of its display. The previews of windows are live pictures, on X11 as long as the desktop draws its windows with effects. In the session with its own window manager, resting the pointer on a window's preview shows only that window. Both are chosen on the **Taskbar** page. There it can also be moved to the top, the left or the right, and made to float as a short dock instead of filling the edge.
 
 Tray icons of older apps, which hand over a small X11 window, are shown as well. Only one program can keep them, so another tray that is already there, such as the one of Cinnamon, keeps its icons.
 
@@ -258,7 +258,7 @@ On Windows and macOS, other apps keep the header their system gives them.
 
 The menu key does not do this yet, because the library that reads the keys does not pass it on. No key brings the keyboard to the desktop itself: it needs one click first. Tab does not yet jump from group to group, it goes through every control. In Settings, Tab first passes the edges of the window, which show nothing, and the list of pages does not scroll along with the keyboard.
 
-Controls have names for a screen reader, and a panel says its title, search says how many results there are, and a pop-up is read once. **Only the windows of the taskbar and the desktop can be read.** Settings, the window switcher and the menu of a window header are windows of their own, and the drawing library gives only the first window of a program to the screen reader. The pages of Settings are named and checked in the test box, but no screen reader reads them until the library is changed.
+Controls have names for a screen reader, and a panel says its title, search says how many results there are, and a pop-up is read once. Every window can be read, also Settings, the window switcher and the menu of a window header. The library that draws them gives only the first window to a screen reader, so we use a changed copy of it, see [third-party/README.md](../third-party/README.md).
 
 Nobody has listened to any of this with a screen reader yet. How it sounds, the order in which things are read and whether a message interrupts at the right time are still open.
 

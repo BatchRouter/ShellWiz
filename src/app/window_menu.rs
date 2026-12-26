@@ -74,6 +74,7 @@ impl App {
             native::dress_panel(TITLE, place * scale);
         }
         ctx.show_viewport_immediate(menu.window, builder, |ui, _| {
+            crate::access::window(ui.ctx(), "Window menu");
             let focused = ui.input(|input| input.viewport().focused) == Some(true);
             menu.shown |= focused;
             let wish = crate::depth::elsewhere((place * scale).min, || menu.show(ui, state));

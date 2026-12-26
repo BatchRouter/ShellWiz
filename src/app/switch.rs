@@ -118,6 +118,7 @@ impl App {
         let view = self.model.view();
         let id = egui::ViewportId::from_hash_of(TITLE);
         ctx.show_viewport_immediate(id, builder, |ui, _| {
+            crate::access::window(ui.ctx(), "Window switcher");
             let area = ui.max_rect();
             let mut pane = region(ui, area, "switcher");
             let wish = crate::depth::elsewhere((place * scale).min, || {
