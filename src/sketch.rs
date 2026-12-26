@@ -1,15 +1,15 @@
 //! Small drawings of the desktop that show what an option does. They are drawn
 //! from the options themselves, so a picture always fits what will happen.
 #[cfg(not(windows))]
-mod sizes;
-pub use sizes::{letters, rows};
 mod dock;
 #[cfg(target_os = "linux")]
 mod icons;
 #[cfg(target_os = "linux")]
 mod scenes;
+mod sizes;
 #[cfg(target_os = "linux")]
 mod taskbar;
+pub use sizes::{letters, rows};
 
 use crate::{
     art, desktop,
