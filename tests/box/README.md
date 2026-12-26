@@ -84,7 +84,7 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/raw_emoji_session.sh` | Typed into a Wayland app and copied for an X11 app in our own window manager. Run with `LIMIT=120` |
 | `pages/raw_codes.sh` | Short codes on X11: a GTK window with a password field, a terminal, a lock screen, a program that holds the keyboard, and the cost of an idle minute. Run with `LIMIT=240` |
 | `pages/raw_codes_session.sh` | The same codes in Wayland fields and a terminal in our own window manager. Run with `LIMIT=150` |
-| `pages/case_codes.sh` | The card for short codes. Run with `SIZE=1920x1440`, and once with `LOOK=light` |
+| `pages/case_codes_card.sh` | The card for short codes. Run with `SIZE=1920x1440`, and once with `LOOK=light` |
 | `pages/entry_app.py` | A GTK text field that writes what is in it into a file |
 | `pages/clip_app.py` | A GTK app that copies or pastes on a key press, for Wayland or X11 |
 | `pages/globals.py` | Prints what a Wayland program from outside is offered |
