@@ -1,11 +1,10 @@
 //! The person's own account and the other accounts.
+mod face;
 #[path = "../linux/pages/accounts.rs"]
 mod native;
 
 use crate::center::{self, Job};
-use eframe::egui::{
-    self, Align, ColorImage, ComboBox, Id, Image, Key, TextureHandle, TextureOptions, Ui, vec2,
-};
+use eframe::egui::{self, Align, ColorImage, ComboBox, Id, Key, TextureHandle, TextureOptions, Ui};
 use native::secret::MOST_CHARACTERS;
 pub(crate) use native::secret::{Secret, check_own};
 use native::{Account, Change, Picture, Status};
@@ -262,19 +261,7 @@ impl Accounts {
             .find(|picture| picture.path == account.icon)
             .map(|picture| self.texture(ui, picture));
         ui.horizontal(|ui| {
-            let size = vec2(32., 32.);
-            match texture {
-                Some(texture) => {
-                    ui.add(
-                        Image::new(&texture)
-                            .fit_to_exact_size(size)
-                            .corner_radius(16),
-                    );
-                }
-                None => {
-                    ui.add_space(size.x + ui.spacing().item_spacing.x);
-                }
-            }
+            face::face(ui, texture.as_ref(), account.title());
             center::row(ui, account.title(), &detail(account), controls)
         })
         .inner

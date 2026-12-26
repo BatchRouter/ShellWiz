@@ -169,7 +169,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | C-17 | Welcome guide | yes | yes | partly (from About only) | no |
 | C-18 | Old settings gone | partly (depends on desktop) | yes | no | no |
 | C-19 | Safety net | yes | yes | partly (display changes only) | no |
-| C-20 | Same pages on Windows | does not apply | does not apply | partly (accounts, power missing) | does not apply |
+| C-20 | Same pages on Windows | does not apply | does not apply | partly (built, never changed) | does not apply |
 | C-21 | Same pages on macOS | does not apply | does not apply | does not apply | no |
 | C-22 | Scanners | partly (no real scanner) | partly (no real scanner) | no | no |
 | C-23 | Night light | partly (system's own light) | partly (only in tests) | partly (built, never tried) | partly (system's own light) |

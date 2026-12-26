@@ -115,10 +115,10 @@ impl Group {
     }
 
     fn power(title: &'static str, source: Source, lid: bool) -> Self {
-        let action = |title, detail, value| Spec {
+        let action = |title, detail, value, choices| Spec {
             title,
             detail,
-            editor: Editor::Choices(ACTIONS),
+            editor: Editor::Choices(choices),
             backend: Backend::Timeout(source, value),
         };
         let mut rows = vec![
@@ -145,12 +145,15 @@ impl Group {
             "When the power button is pressed",
             "What the computer does then.",
             Timeout::Button,
+            ACTIONS,
         ));
         if lid {
             rows.push(action(
                 "When the lid is closed",
                 "What the computer does then.",
                 Timeout::Lid,
+                // A closed lid turns off the screen anyway.
+                &ACTIONS[..4],
             ));
         }
         Self::new(title, rows)

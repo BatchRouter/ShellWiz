@@ -26,7 +26,7 @@ Risky changes to the display, network or input ask **Keep this change?** and go 
 
 ## Personal
 
-**Language & region**, **Date & time**, **Accessibility**. Linux only: **Accounts** (with fingerprints), **Online accounts**, **Lock screen**, **Sign-in screen**, **Saved passwords**, **Privacy**, **App permissions**. The lock and sign-in screens are off until you turn them on, because nobody outside the project has reviewed them.
+**Accounts** (with fingerprints on Linux), **Language & region**, **Date & time**, **Accessibility**. Linux only: **Online accounts**, **Lock screen**, **Sign-in screen**, **Saved passwords**, **Privacy**, **App permissions**. The lock and sign-in screens are off until you turn them on, because nobody outside the project has reviewed them.
 
 ## System
 

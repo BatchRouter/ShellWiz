@@ -1,10 +1,12 @@
 //! The person's own account and the other accounts, for a system that changes
 //! them in pages of its own.
+#[path = "face.rs"]
+mod face;
 #[path = "../../windows/pages/accounts.rs"]
 mod native;
 
 use crate::center::{self, Job};
-use eframe::egui::{ColorImage, Image, TextureHandle, TextureOptions, Ui, vec2};
+use eframe::egui::{ColorImage, TextureHandle, TextureOptions, Ui};
 use native::{Account, Status};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
@@ -18,7 +20,6 @@ pub const PAGE: super::Page = super::Page {
 };
 
 const READ_INTERVAL: Duration = Duration::from_secs(10);
-const PICTURE: f32 = 32.;
 
 #[derive(Default)]
 pub struct Accounts {
@@ -86,16 +87,7 @@ impl Accounts {
         settings_card(ui, "Your account", None, |ui| {
             let me = &status.me;
             ui.horizontal(|ui| {
-                let size = vec2(PICTURE, PICTURE);
-                match &self.picture {
-                    Some(picture) => {
-                        let image = Image::new(picture).fit_to_exact_size(size);
-                        ui.add(image.corner_radius(16));
-                    }
-                    None => {
-                        ui.add_space(PICTURE + ui.spacing().item_spacing.x);
-                    }
-                }
+                face::face(ui, self.picture.as_ref(), me.title());
                 center::row(ui, me.title(), &me.name, |_| {});
             });
             center::row(ui, "Account type", "", |ui| ui.label(type_name(me.admin)));
