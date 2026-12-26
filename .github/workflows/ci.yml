@@ -106,7 +106,11 @@ jobs:
           sudo chmod a+rw /dev/kvm || echo "This computer cannot speed it up."
           sudo chmod a+r /boot/vmlinuz-*-generic
           export KERNEL=$(ls /boot/vmlinuz-*-generic | tail -1)
-          for case in screen touchpad lock sleep sign_in; do
+          version=${KERNEL#*vmlinuz-}
+          # The screen with a gamma table is in the extra modules.
+          modprobe -D -S "$version" vkms >/dev/null ||
+            sudo apt-get install --yes "linux-modules-extra-$version"
+          for case in screen night night_none touchpad lock sleep sign_in; do
             timeout 300 tests/vm/run.sh $case 240 ||
               echo "::warning::The small computer ended with an error"
             tail -n 40 target/vm/$case/*.txt

@@ -1,6 +1,12 @@
 //! Keeps the taskbar and the wallpaper behind it in step.
 use super::*;
 
+/// The accent that is drawn with now.
+fn accent() -> [u8; 3] {
+    let [r, g, b, _] = crate::desktop::colors().accent.to_array();
+    [r, g, b]
+}
+
 impl App {
     /// Keeps the taskbar's settings and the wallpaper process in step.
     #[cfg(target_os = "linux")]
@@ -16,14 +22,19 @@ impl App {
         } else if self.mode == Mode::Current && !self.verify && !self.capture {
             native::set_desktop_look(self.model.appearance.wallpaper_message(self.model.theme));
             app_theme::follow(wiz_ui::theme::selected(ctx), wiz_ui::theme::look(ctx));
+            crate::pointer::follow(accent());
             if session::own() && self.host.placed() {
                 session::ready();
+                crate::night_light::start(ctx);
             }
         }
     }
 
     #[cfg(windows)]
     pub(super) fn handle_background(&mut self, ctx: &egui::Context) {
+        if matches!(self.mode, Mode::Current | Mode::Shell) && !self.verify && !self.capture {
+            crate::pointer::follow(accent());
+        }
         if let Mode::Backdrop(hwnd, pid) = self.mode {
             if !native::alive(hwnd, pid) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
