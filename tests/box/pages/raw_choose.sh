@@ -97,14 +97,14 @@ if [ "${STEP:-}" != apps ]; then
     ask folder; up "Choose a folder" && picture folder && "$XT" key Return
     said folder
     ask save; up "Save the page" && picture save && "$XT" type "a/b" key Return sleep 1 && picture slash &&
-        "$XT" key ctrl+a type "mine.html" key Return
+        "$XT" down Control_L key a up Control_L type "mine.html" key Return
     said save
     ask over; up "Save over" && "$XT" key Return sleep 1.5 && picture over &&
         "$XT" key Escape sleep 1 && picture over-kept && "$XT" key Return sleep 1.5 &&
         "$XT" click $((X + W / 2 + 140)) $((Y + H / 2 + 45))
     said over
     ask into; up "Save two" && picture into && "$XT" key Return sleep 1.5 && picture into-ask &&
-        "$XT" key Escape sleep .8 key Escape
+        "$XT" key Escape sleep .8 key Return sleep 1.5 click $((X + W / 2 + 140)) $((Y + H / 2 + 45))
     said into
     ask cancel; up "Give up" && "$XT" key Escape
     said cancel
@@ -148,17 +148,24 @@ if command -v drawing >/dev/null; then
     GTK_USE_PORTAL=1 drawing >"$T/drawing.log" 2>&1 &
     other=$!
     sleep 5
-    "$XT" still key ctrl+o sleep 4 still
+    # It asks once whether to show its manual.
+    "$XT" key Escape sleep 1 down Control_L key o up Control_L sleep 4 still
     picture drawing
     echo "windows: $(ours)"
     "$XT" key Escape sleep 1
     kill $other; wait $other 2>/dev/null
 fi
+echo "--- a GTK program that prints what it was given"
+GTK_USE_PORTAL=1 zenity --file-selection --title "For zenity" --filename "$HOME/Documents/" >"$T/zenity.txt" 2>"$T/zenity.log" &
+other=$!
+up "For zenity" && picture zenity && "$XT" key Down sleep .3 key Return
+wait $other
+echo "it got: $(cat "$T/zenity.txt")"
 echo "--- the text editor of this desktop"
 GTK_USE_PORTAL=1 xed >"$T/xed.log" 2>&1 &
 other=$!
 sleep 4
-"$XT" still key ctrl+o sleep 4 still
+"$XT" still down Control_L key o up Control_L sleep 4 still
 picture xed
 echo "windows: $(ours)"
 "$XT" key Escape sleep 1
@@ -177,7 +184,7 @@ printf '<title>A page</title><h1>A page to save</h1>\n' >"$HOME/files/shown.html
 MOZ_DISABLE_CONTENT_SANDBOX=1 firefox --no-remote --profile "$T/profile" "file://$HOME/files/shown.html" >"$T/firefox.log" 2>&1 &
 other=$!
 sleep 12
-"$XT" still key ctrl+s sleep 5 still
+"$XT" still down Control_L key s up Control_L sleep 5 still
 picture firefox
 echo "windows: $(ours)"
 "$XT" type "kept" key Return sleep 3

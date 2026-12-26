@@ -453,10 +453,7 @@ mod tests {
         let images: SentFilter = ("Images".into(), vec![(0, "*.png".into())]);
         let text: SentFilter = ("Text".into(), vec![(1, "text/plain".into())]);
         let sent = options(vec![
-            (
-                "filters",
-                Value::from(vec![Structure::from(images.clone())]),
-            ),
+            ("filters", list(&images)),
             ("current_filter", Value::from(Structure::from(text.clone()))),
             ("multiple", Value::from(true)),
             ("current_folder", Value::from(b"/tmp\0".to_vec())),
