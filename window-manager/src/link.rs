@@ -16,6 +16,7 @@ use smithay::{
 use crate::{
     clipboard::Listed,
     devices::{Switch, held_with, read_switch},
+    gestures::Swipes,
     handlers::Focus,
     layout::Area,
     messages::{Ask, Bounds, Desk, Key, Keyboard, News, Role, Step, Written},

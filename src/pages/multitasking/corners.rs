@@ -21,8 +21,9 @@ pub fn show(ui: &mut Ui, look: &mut Appearance) {
     let room = (ui.available_width() - PICTURE[0] - 2. * GAP) / 2.;
     let width = room.min(LIST[1]);
     if width >= LIST[0] {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = GAP;
+        ui.horizontal_top(|ui| {
+            let rest = ui.available_width() - PICTURE[0] - 2. * width;
+            ui.spacing_mut().item_spacing.x = rest / 2.;
             side(ui, look, [0, 2], width);
             picture(ui, look);
             side(ui, look, [1, 3], width);

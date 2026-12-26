@@ -107,6 +107,8 @@ impl App {
             .with_resizable(false)
             .with_taskbar(false)
             .with_always_on_top()
+            // On X11 it is no window to choose, neither here nor in a panel.
+            .with_window_type(egui::X11WindowType::Utility)
             .with_active(switcher.takes_keys())
             .with_position(place.min)
             .with_inner_size(place.size());
@@ -122,7 +124,9 @@ impl App {
                 switcher.show(&mut pane, &view, spaces)
             });
             let focused = ui.input(|input| input.viewport().focused) == Some(true);
-            switcher.watch_focus(focused);
+            if let Some(since) = switcher.watch_focus(focused) {
+                crate::access::ask_for_keys(ui.ctx(), since);
+            }
             wish
         })
     }

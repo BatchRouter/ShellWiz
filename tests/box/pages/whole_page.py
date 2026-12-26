@@ -19,9 +19,10 @@ def lines(picture, left):
 
 part = len(sys.argv) > 3
 best = (0, 0, 0)
-for inside in range(40) if part else (0,):
-    wanted = lines(page, inside)
-    seen = lines(taken, 0)
+# A part can start inside the page, and a window can have an edge.
+for inside in range(40) if part else range(-3, 1):
+    wanted = lines(page, max(inside, 0))
+    seen = lines(taken, max(-inside, 0))
     for top in range(min(140, len(seen))):
         for start in range(len(wanted) - 60) if part and top == 0 else (0,):
             if seen[top:top + 60] != wanted[start:start + 60]:

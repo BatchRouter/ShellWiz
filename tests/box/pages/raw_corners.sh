@@ -29,7 +29,9 @@ not "a held button means something else" "$all"
 
 "$XT" move $right $bottom sleep 1.5
 is "a rest at the bottom right opens the settings" Settings
-"$XT" key alt+F4 sleep .8
+active() { xprop -id "$(xprop -root _NET_ACTIVE_WINDOW | sed 's/.*# //')" _NET_WM_NAME; }
+active | grep -q '"Settings"' && echo "OK    and they have the keyboard" || echo "WRONG the keyboard is at $(active)"
+"$XT" key Alt_L+F4 sleep .8
 not "the settings are closed" Settings
 "$XT" move $((right - 1)) $bottom sleep 1
 not "the same stay does not start it again" Settings

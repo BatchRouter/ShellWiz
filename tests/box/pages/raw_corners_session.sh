@@ -32,7 +32,7 @@ not() { if "${@:2}"; then echo "WRONG $1"; else echo "OK    $1"; fi; }
 right=$((${SIZE%x*} - 1))
 sleep 4
 foot Notes; foot Letters; sleep 2
-"$XT" move 500 60 sleep .3; picture 1-before
+"$XT" focus move 500 60 sleep .3; picture 1-before
 "$XT" move 0 0 sleep 1; picture 2-overview
 not "a rest at the top left shows all windows" same 1-before 2-overview
 "$XT" key Escape sleep .5 move 500 60 sleep .5; picture 3-closed
@@ -41,11 +41,15 @@ is "Escape closes them" same 1-before 3-closed
 is "a quick visit does nothing" same 1-before 4-quick
 "$XT" move $right 0 sleep 1.5
 is "a rest at the top right opens the settings" seen Settings
-"$XT" move 500 60 sleep .3 key alt+F4 sleep .8
+"$XT" move 500 60 sleep .3 key Alt_L+F4 sleep .8
 foot Film --fullscreen; sleep 1.5
 "$XT" move 500 60 sleep .3 move 0 0 sleep 1; picture 5-film
 own "$corners, \"corners_full_screen\": true"
 "$XT" move 500 60 sleep 2 move 0 0 sleep 1; picture 6-over-film
 not "a full-screen app is left alone until that is chosen" same 5-film 6-over-film
+"$XT" key Escape sleep .5
+pkill -f "title Film"; sleep .5
+env "DISPLAY=$(sed -n 's/^DISPLAY=//p' "$T/windows.log")" "$BIN" --settings gestures >/dev/null 2>&1
+"$XT" sleep 1.5; picture 7-swipes
 grep -i panic "$T/windows.log"
 echo DONE
