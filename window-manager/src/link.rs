@@ -411,6 +411,7 @@ impl State {
             }
             Ask::Opening { at } => self.chosen.opening = at,
             Ask::Swipes { workspaces, on } => self.swipes = Swipes { workspaces, on },
+            Ask::Edges { on } => self.fingers.on = on,
             Ask::Pointer { theme, size } => self.pointers.choose(&theme, size),
             Ask::Corners { on, rest } => self.corners.choose(on, Duration::from_millis(rest)),
             Ask::Habits(habits) => self.chosen.habits = habits,
