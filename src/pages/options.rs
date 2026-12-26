@@ -2,6 +2,7 @@
 //! stored as soon as it is made.
 #[path = "../linux/pages/options.rs"]
 pub(super) mod native;
+pub(super) use native::touchscreen;
 
 use super::keep;
 use crate::{

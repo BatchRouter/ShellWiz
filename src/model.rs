@@ -30,6 +30,7 @@ use loading::{Event, default_pins, stored_defaults};
 mod options;
 #[cfg(any(target_os = "linux", windows))]
 pub use options::CornerWait;
+pub use options::TouchTargets;
 pub use options::{
     Appearance, BarPosition, BarShape, BarSize, BatteryText, Brightness, Grouping, HideBar,
     Launcher, Room, SearchStyle, StartMark, StartSize, TextSize,

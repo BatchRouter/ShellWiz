@@ -38,7 +38,6 @@ pub fn set(ctx: &Context, place: Place) {
 }
 
 /// The option that is looked for, so that its page can open what hides it.
-#[cfg(target_os = "linux")]
 pub fn wanted(ctx: &Context) -> Option<Place> {
     let mark: Mark = ctx.data(|data| data.get_temp(id()))?;
     Some(mark.place)

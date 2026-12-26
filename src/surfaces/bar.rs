@@ -38,6 +38,12 @@ impl Surfaces {
         let dock = Dock::of(&data.appearance);
         crate::bar_edge::choose(dock);
         let measures = data.appearance.bar_size.measures();
+        // A finger needs a higher button than the smaller bars have.
+        let button = if crate::sizes::touch(ui.ctx()) {
+            measures.button.max(crate::sizes::TOUCH_TARGET)
+        } else {
+            measures.button
+        };
         #[cfg(target_os = "linux")]
         crate::bars::follow_windows(data.appearance.bar_own_windows);
         let apps = bar_apps(data);
@@ -178,9 +184,9 @@ impl Surfaces {
                 let mut lifted = Vec::new();
                 for (index, app) in buttons.iter().enumerate() {
                     let size = if dock.vertical() {
-                        vec2(measures.button, widths[index])
+                        vec2(button, widths[index])
                     } else {
-                        vec2(widths[index], measures.button)
+                        vec2(widths[index], button)
                     };
                     let (slot, _) = ui.allocate_exact_size(size, Sense::hover());
                     if let Some(picker) = picker.as_deref_mut()
