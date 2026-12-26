@@ -7,6 +7,7 @@ const DATE: (f32, f32) = (10.5, 13.0);
 
 /// The rows of the clock in a column. No text is ever turned on its side.
 pub(super) struct Clock {
+    timer: Option<String>,
     time: Vec<String>,
     date: Vec<String>,
     /// Something of the face is left out, so the tooltip has to say it.
@@ -64,18 +65,33 @@ pub(super) fn clock(painter: &Painter, face: &Face, room: f32, show_date: bool) 
         .unwrap_or_default();
     let all = date.join(" ") == face.date;
     let short = !face.date.is_empty() && !all || face.other.is_some();
-    Clock { time, date, short }
+    let timer = face.timer.clone();
+    Clock {
+        timer,
+        time,
+        date,
+        short,
+    }
 }
 
 impl Clock {
     pub(super) fn height(&self) -> f32 {
-        let rows = self.time.len() as f32 * TIME.1 + self.date.len() as f32 * DATE.1;
-        (rows + 8.0).max(36.0)
+        (self.lines() + 8.0).max(36.0)
+    }
+
+    fn lines(&self) -> f32 {
+        let timer = usize::from(self.timer.is_some());
+        (self.time.len()) as f32 * TIME.1 + (self.date.len() + timer) as f32 * DATE.1
     }
 
     pub(super) fn paint(&self, painter: &Painter, rect: Rect) {
-        let lines = self.time.len() as f32 * TIME.1 + self.date.len() as f32 * DATE.1;
-        let mut top = rect.center().y - lines * 0.5;
+        let mut top = rect.center().y - self.lines() * 0.5;
+        if let Some(timer) = &self.timer {
+            let middle = pos2(rect.center().x, top + DATE.1 * 0.5);
+            let font = fonts::font(painter.ctx(), DATE.0, fonts::LABEL);
+            painter.text(middle, Align2::CENTER_CENTER, timer, font, colors().accent);
+            top += DATE.1;
+        }
         let parts = [
             (&self.time, TIME, fonts::LABEL, colors().text),
             (&self.date, DATE, fonts::REGULAR, colors().muted),

@@ -27,6 +27,9 @@ pub(in crate::surfaces) enum Do {
     Index(Offer),
     /// Never offers that again.
     NotNow,
+    /// So many minutes.
+    #[cfg(target_os = "linux")]
+    Timer(u32),
     EmptyTrash,
     End {
         program: Program,

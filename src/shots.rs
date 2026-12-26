@@ -21,7 +21,7 @@ mod pick;
 #[path = "shots/picture.rs"]
 mod picture;
 #[path = "shots/save.rs"]
-mod save;
+pub mod save;
 #[path = "shots/window.rs"]
 mod window;
 

@@ -20,6 +20,12 @@ fn has_page(_id: &str) -> bool {
 #[cfg(target_os = "linux")]
 use native_pages::{external, has_page};
 
+/// Whether something is left that has no page here yet.
+#[cfg(target_os = "linux")]
+pub fn more_tools() -> bool {
+    !external().is_empty()
+}
+
 #[derive(Default)]
 pub struct Machine {
     display: crate::display_controls::DisplayControls,
@@ -271,12 +277,7 @@ impl Machine {
                 });
             });
         }
-        let label = if cfg!(windows) {
-            "Open Windows storage settings"
-        } else {
-            "Open disk usage"
-        };
-        if has_page("storagesense") && ui.button(label).clicked() {
+        if cfg!(windows) && ui.button("Open Windows storage settings").clicked() {
             self.open("storagesense");
         }
     }

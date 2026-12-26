@@ -39,6 +39,7 @@ windows-sys = { version = "0.61.2", features = [
  "Win32_NetworkManagement_Ndis","Win32_Networking_WinSock", "Win32_UI_HiDpi", "Win32_Storage_FileSystem","Win32_Storage_Packaging_Appx" ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+base64 = "0.22"
 eframe = { version = "0.34.3", default-features = false, features = ["x11", "wayland"] }
 flate2 = "1"
 libc = "0.2"

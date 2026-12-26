@@ -41,7 +41,9 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-04 | Done. A settings page comes in from the side it is on in the list. The case `page_motion` films it |
 | M-05 | Done for "More options" and the questions on settings pages |
 | C-05 | Done on Linux where `ubuntu-drivers` is there. The Updates page shows the driver each device runs with, installs another one and goes back to the one of the system. Not tried on a computer with a graphics card that needs one |
+| C-11 | Partly. Add, test and remove are on the Accounts page, tried with a made-up service. Never tried with a real reader. The service open-fprintd cannot remove a single finger, and the page says so |
 | C-19 | Done on Linux. Displays in our own window manager, addresses, touchpad, main button and the layout in use come back after 15 seconds. Wi-Fi, airplane mode and the firewall only do so for someone who uses the computer from another one, because anyone else can switch them back. Not tried with real displays or from another computer |
+| C-22 | Done on Linux with the pretend device of the scanning library. Not tried with a real scanner or a paper feeder |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
@@ -73,10 +75,12 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | Q-03 | Done on Linux |
 | Q-04 | Done on Linux: groups by app, actions and replies also from the list |
 | Q-05 | Done on Linux |
+| Q-06 | Done on Linux with a made-up calendar service and made-up files. Not tried on a real calendar or online account. Windows and macOS read chosen files, without a reminder, and have not been looked at |
 | Q-07 | Done on Linux. Windows counts weeks the ISO way |
 | Q-08 | Done on Linux. Batteries, time left, the power mode and the three apps that keep the processor busiest. A battery does not say which app uses it |
 | Q-09 | Done on Linux with a made-up disk service. Not tried on real drives |
 | Q-10 | Partly. Signs, names and muting work with a made-up sound service. Sharing of the screen cannot be stopped, and nothing was tried on a real one |
+| Q-11 | Done on Linux. Sound was tried with a made-up player only, and waking from sleep not at all. An alarm cannot wake the computer. Windows and macOS do not have it |
 | S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
 | S-15 | Done. Linux is tested in the box, and Windows with pictures of the built program |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |
@@ -105,6 +109,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | W-05, W-08 | Built for every system. Shown in the box with our own window manager and on X11. Not tried on Windows or with two displays |
 | W-06 | Built in our own window manager. The decisions are tested, plugging displays in and out is not |
 | W-12 | Done in our own window manager. The case `together` shows it |
+| C-18 | Partly. The old windows are gone from Start and search, "More tools" is empty in Cinnamon and in our own session, and there a link to an old window opens our page. Links that go through D-Bus instead of a program are not caught. GNOME and KDE Plasma still have entries in "More tools" and were not looked at |
+| C-03 | Done on Linux with a made-up account service. Signing in opens the window of the system. No real account was added, changed or removed |
 | C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
 | C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
 | C-04 | Done on computers with apt. The script behind the page is tried with the real apt: wrong and unsigned sources are refused, and every change can be undone |
@@ -126,6 +132,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | T-12 | Done on Linux, with the choice of windows for each bar. Two displays were only tried as two halves of one X11 screen. Windows has a bar on each display, without the choice |
 | T-17 | Done on Linux, on X11 and in our own window manager. Windows keeps the taskbar at the bottom and does not show the two options. |
 | X-06 | Done on Linux. Every page, panel and widget was looked at in light and in high contrast. Windows can also follow the system. That part compiles and has not been tried |
+| G-06 | Done on Linux. On Windows a look keeps the colors, the taskbar and Start, but not the picture, and cannot be sent as a file yet |
 | G-07 | Done on Linux, with a color of one's own beside it. Not tried on Windows |
 | G-08 | Mostly done. The shared set has the bell, alarm, calendar, printer, pin and other icons that were missing. A few signs in the tray are still drawn by the taskbar itself |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |

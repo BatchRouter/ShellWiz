@@ -64,6 +64,11 @@ pub struct Tray {
     battery_text: BatteryText,
     /// How high the quick panel was drawn last.
     quick_content: f32,
+    events: crate::events::list::Days,
+    #[cfg(target_os = "linux")]
+    timers: crate::timers::panel::Panel,
+    /// How high the events and timers below the month were drawn last.
+    extra_content: f32,
 }
 
 impl Tray {

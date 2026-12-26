@@ -67,7 +67,8 @@ impl Follow {
         if self.last.replace(now) == Some(now) {
             return;
         }
-        let before = theme::look(ctx);
+        // Settings may just have saved something that is not drawn here yet.
+        let before = theme::read_look().unwrap_or_else(|_| theme::look(ctx));
         let look = Look {
             light: now.0,
             accent: picture.or(before.accent),

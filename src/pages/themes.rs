@@ -16,12 +16,14 @@ use wiz_ui::{
 };
 
 mod own;
+mod saved;
 
 pub const PAGE: super::Page = super::Page {
     id: "themes",
     title: "Themes",
-    words: "dark light mode bright night day sunrise sunset high contrast colors colours palette appearance own accent hue animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold",
+    words: "looks saved save share dark light mode bright night day sunrise sunset high contrast colors colours palette appearance own accent hue animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold",
     rows: &[
+        "Saved looks",
         "Brightness",
         "Contrast",
         "Your own color",
@@ -35,6 +37,7 @@ pub const PAGE: super::Page = super::Page {
 };
 
 fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
+    saved::show(ui, shown);
     let m = &mut *shown.model;
     if let Some(error) = &m.theme_error {
         ui.colored_label(colors().danger, error);

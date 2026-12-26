@@ -5,13 +5,14 @@ use eframe::egui::Ui;
 use wiz_ui::settings::settings_card;
 
 mod cities;
+mod events_card;
 mod second;
 mod style;
 
 pub const PAGE: super::Page = super::Page {
     id: "clock",
     title: "Date & time",
-    words: "clock taskbar time zone timezone city format 12 24 hours date automatic internet ntp seconds weekday week number second world calendar cities own format year month",
+    words: "clock taskbar time zone timezone city format 12 24 hours date automatic internet ntp seconds weekday week number second world calendar cities own format year month events ics file reminder",
     rows: if cfg!(target_os = "linux") {
         &[
             "Show date",
@@ -23,6 +24,7 @@ pub const PAGE: super::Page = super::Page {
             "Week numbers in the calendar",
             "Other cities in the calendar",
             "Set the time automatically",
+            "Remind me ten minutes before",
         ]
     } else {
         &[
@@ -73,6 +75,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     );
     second::card(ui, &mut shown.model.appearance.second_zone);
     cities::card(ui, &mut shown.model.appearance);
+    shown.state::<events_card::Card>().show(ui);
     #[cfg(target_os = "linux")]
     {
         shown.state::<super::date_time::DateTime>().show(ui);
