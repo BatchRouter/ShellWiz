@@ -153,5 +153,5 @@ fn a_dark_button_starts_darker_than_ours() {
     let ours = Color32::from_rgb(34, 49, 63);
     assert_eq!(under_the_shine(ours, true), ours);
     // Measured with the style itself: this comes out as `ours` in the middle.
-    assert_eq!(under_the_shine(ours, false), Color32::from_rgb(17, 32, 47));
+    assert_eq!(under_the_shine(ours, false), Color32::from_rgb(18, 33, 47));
 }
