@@ -54,6 +54,8 @@ mod network;
 #[cfg(target_os = "linux")]
 mod notifications;
 #[cfg(target_os = "linux")]
+mod online;
+#[cfg(target_os = "linux")]
 mod passwords;
 #[cfg(target_os = "linux")]
 pub(crate) mod permissions;
@@ -63,6 +65,8 @@ mod printers;
 #[cfg(target_os = "linux")]
 mod privacy;
 mod problems;
+#[cfg(target_os = "linux")]
+mod scanners;
 mod shell;
 mod shortcuts;
 mod sound;
@@ -110,7 +114,10 @@ use eframe::egui::Ui;
 use std::{
     any::{Any, TypeId},
     collections::HashMap,
-    sync::{Mutex, OnceLock},
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 use wiz_ui::settings::SettingsPage;
 
@@ -157,7 +164,16 @@ pub fn choices() -> &'static [Choice] {
 }
 
 /// Pages for a device or service that this computer may not have.
-const SOMETIMES: &[&str] = &["color", "tablet", "thunderbolt", "boot", "sources"];
+const SOMETIMES: &[&str] = &[
+    "color",
+    "tablet",
+    "thunderbolt",
+    "boot",
+    "sources",
+    "scanners",
+    "online",
+    "windows",
+];
 
 /// Whether what a page is about is here.
 pub fn present(id: &str) -> bool {
@@ -172,11 +188,36 @@ pub fn present(id: &str) -> bool {
         "boot" => boot::present(),
         #[cfg(target_os = "linux")]
         "sources" => sources::present(),
+        #[cfg(target_os = "linux")]
+        "online" => online::present(),
         _ => true,
     }
 }
 
 type Groups = &'static [(&'static str, &'static [SettingsPage<'static>])];
+
+/// Whether the list at the side has the page. Search finds scanners also before
+/// one was found, because only that page looks for them.
+fn listed(id: &str) -> bool {
+    match id {
+        #[cfg(target_os = "linux")]
+        "scanners" => scanners::listed(),
+        #[cfg(target_os = "linux")]
+        "windows" => crate::machine::more_tools(),
+        _ => present(id),
+    }
+}
+
+/// The pages of `SOMETIMES` that were asked for, one bit for each.
+static ASKED: AtomicUsize = AtomicUsize::new(0);
+
+/// A page was asked for, so the list at the side has to have it. Whether its
+/// device is here can still be unknown then, and the page says it when not.
+pub fn opened(id: &str) {
+    if let Some(bit) = SOMETIMES.iter().position(|other| *other == id) {
+        ASKED.fetch_or(1 << bit, Ordering::Relaxed);
+    }
+}
 
 /// The sidebar. Its search also knows the options, once they were found.
 pub fn groups() -> Groups {
@@ -185,7 +226,9 @@ pub fn groups() -> Groups {
     let here = SOMETIMES
         .iter()
         .enumerate()
-        .fold(0, |here, (bit, id)| here | usize::from(present(id)) << bit);
+        .fold(ASKED.load(Ordering::Relaxed), |here, (bit, id)| {
+            here | usize::from(listed(id)) << bit
+        });
     let choices = choices();
     let key = (here, !choices.is_empty());
     let mut made = MADE.lock().unwrap_or_else(|held| held.into_inner());
@@ -384,6 +427,8 @@ pages! {
         #[cfg(target_os = "linux")]
         printers,
         #[cfg(target_os = "linux")]
+        scanners,
+        #[cfg(target_os = "linux")]
         color,
         #[cfg(target_os = "linux")]
         tablet,
@@ -411,6 +456,8 @@ pages! {
     "Personal": [
         #[cfg(target_os = "linux")]
         accounts,
+        #[cfg(target_os = "linux")]
+        online,
         #[cfg(target_os = "linux")]
         lock_screen,
         #[cfg(target_os = "linux")]
@@ -523,6 +570,22 @@ mod tests {
         let wheel = [choice("", "Mouse wheel")];
         assert_eq!(meant(&wheel, "mouse", title), None);
         assert!(meant(&wheel, "mouse", "wheel").is_some());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_page_is_in_the_list_once_it_was_asked_for() {
+        let has = |id: &str| {
+            let mut pages = groups().iter().flat_map(|(_, pages)| pages.iter());
+            pages.any(|page| page.id == id)
+        };
+        // Search finds this one before a scanner was found.
+        assert!(present("scanners"));
+        for id in ["scanners", "thunderbolt"] {
+            assert!(!has(id), "{id}");
+            opened(id);
+            assert!(has(id), "{id}");
+        }
     }
 
     #[test]

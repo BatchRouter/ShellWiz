@@ -65,13 +65,13 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 | Group | Pages |
 | --- | --- |
 | Connections | Network, Bluetooth, VPN & proxy, Firewall |
-| Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers. With the device connected also Color profiles, Drawing tablet, Thunderbolt & docks |
+| Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers. Scanners once one was found, or through search. With the device connected also Color profiles, Drawing tablet, Thunderbolt & docks |
 | Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
 | Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
 | Personal | Accounts, Lock screen, Sign-in screen, Saved passwords, Privacy, Language & region, Date & time, Accessibility |
 | System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, About this PC |
 
-Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets and extensions stay in Start.
+Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon and Mint that a page replaces, and a pinned one opens our page. In our own session, an app that starts `cinnamon-settings`, `gnome-control-center` or `systemsettings` gets our page as well. On another desktop those programs stay as they are. Those for applets, desklets and extensions stay in Start.
 
 With nothing typed, Start shows the pinned apps and, below them, apps of the last seven days and the files used last. This can be switched off, and the list stays without files when the system keeps none. Dropping one pinned app on the middle of another makes a folder, and the right-click menu does the same with the keyboard. A right click on a result can keep it at the top or leave its folder out; both are listed with a way back under **Settings → Privacy**. Start can be compact, normal or cover the screen, chosen on the **Taskbar** page.
 
@@ -81,6 +81,23 @@ Tray icons of older apps, which hand over a small X11 window, are shown as well.
 
 Left of the tray, a sign shows while a USB drive or memory card is connected, to open it or remove it safely, and while the microphone, camera or screen is in use, with the app's name and a button that mutes the microphone. Sharing of the screen is only seen where it goes through the sound and video service, and cannot be stopped from here. The sign needs `pw-dump`, which tells about changes by itself, so nothing is asked again and again. The calendar of the taskbar can show week numbers by the rules of the region and the clocks of up to four cities from the world clock. These choices are on the **Taskbar** and **Date & time** pages.
 
+### Timer, alarm and stopwatch
+
+The panel under the clock has a timer, an alarm and a stopwatch, and `timer 10` in the search starts a timer of ten minutes. While a timer runs, its time left stands beside the clock. What is up gives a notification with **Stop** and **Snooze**, also in quiet mode, and the alarm sound of the sound theme (`pw-play` or `paplay`) for at most a minute.
+
+They are kept in `timers.json` in the settings folder. The first taskbar keeps them; the taskbars of other displays do not offer them. An alarm does not wake the computer. One that passed while it slept, or while the taskbar was off, rings when it is at most ten minutes late and is otherwise shown as missed. An alarm at a time that the clock skips in spring rings when the clock goes on.
+
+### Events in the calendar
+
+The calendar shows a dot on days with events and lists those of the chosen day. They are read from Evolution Data Server over the session bus, which also holds the calendars of online accounts, and nothing is ever written to it. The events of `.ics` files chosen on the **Date & time** page are shown with them, or alone where it is not installed. A reminder ten minutes before can be turned on there. It reads the calendar every five minutes, so an event that is added later than that before it begins can be missed. Events of a whole day give no reminder. What is in an event never goes into a log.
+
+The reader is small. It knows repeating by day, week, month and year with an interval, a count, an end, weekdays, days of the month, months, exceptions and moved or cancelled times. It leaves out:
+
+- Repeating by hour or less, and `BYSETPOS`, `BYWEEKNO`, `BYYEARDAY`, `BYHOUR` and the like. Such an event shows only the first time
+- Weekdays counted within a whole year, such as the second Monday of the year
+- Zones that are only described inside the file, such as the names that Outlook writes. Their times count as the time of this computer
+- Places, descriptions, guests and tasks
+
 **App permissions** reads and changes the permission store of the desktop portals, and limits Flatpak apps with `flatpak override --user`. A guide with a few choices opens on the first start and again from **About this PC**; debug builds only open it by themselves with `SHELLWIZ_FIRST_START` set. **Network** shows the data used per network for 60 days, counted once a minute from the kernel's counters and saved every ten minutes in `data-used.json` in the settings folder. Turning the count off deletes the file.
 
 **App sources**, on computers with apt, lists what is set up in `/etc/apt`, turns sources on and off, removes and adds them, and measures other servers with `curl` or `wget`. A source that is turned on, added or moved is first read by itself with `apt-get update` and lists of its own; if that fails, nothing changes. The files from before the last change stay in `/var/backups/shellwiz-sources` for one undo. A debug build reads a made-up computer in `SHELLWIZ_SOURCES_ROOT`.
@@ -89,7 +106,13 @@ Left of the tray, a sign shows while a USB drive or memory card is connected, to
 
 **Saved passwords** lists what apps keep in the keyring of the system, over `org.freedesktop.secrets`, which GNOME Keyring and KWallet offer. It asks for your own password first and closes again after five minutes without a key or a click. A shown password hides after 30 seconds and cannot be copied with a button. The check runs `passwd` and stops at the question for the new password, so nothing changes. It keeps out somebody who sits down at your computer. Programs that run as you can read the keyring without this page, as on every desktop.
 
-**More tools** still opens the system's own window for the app store, disks and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
+**Scanners** scans with `scanimage` from SANE. It looks for scanners only when the page opens or on **Look again**, which can take a minute with scanners on the network. **Look first** shows a quick picture with a frame to drag. **Scan** writes a PNG or a PDF into the chosen folder, `Scans` in your pictures at first, and never over a file. **Add a page** and **Finish** make one PDF of several pages. A paper feeder is scanned until it is empty.
+
+**Fingerprints** is a card on **Accounts**, shown when `net.reactivated.Fprint` (fprintd or open-fprintd) has a reader. It adds, tests and removes the fingers of your own account, and asks for your password before adding or removing. It says whether PAM uses `pam_fprintd`, and never changes that. A reader that does not choose by itself asks for one finger in a test, and one that recognises any of them does not say which it was.
+
+**Online accounts** lists the accounts of `org.gnome.OnlineAccounts`, which GNOME and Cinnamon use, and is there when that service is installed. It turns mail, calendars, contacts and files on or off for each one and removes an account after a question. Signing in shows a page of the provider, so **Sign in** opens the system's own window for that. The accounts are only read and changed over the session bus, and nothing about them goes into a log.
+
+**More tools** opens windows of the system that have no page here. Cinnamon and our own session have none left, so the page is not in the list there.
 
 Some changes can leave you without a picture, without a way to point and type, or without the old addresses. After one of those, Settings asks **Keep this change?** and puts the old value back after 15 seconds without an answer, also when it was closed. Someone who uses the computer from another one is also asked after turning off Wi-Fi or turning on the firewall.
 
@@ -181,7 +204,7 @@ On Windows and macOS, other apps keep the header their system gives them.
 - Dragging files out of the desktop into other apps on Wayland. On X11 they are copied, and nothing leaves the desktop
 - Keeping KeyWiz shortcuts after ShellWiz is closed
 
-Lock, sleep, restart and shut down have not been tried on a real sign-in. The same goes for changes on real printers, firewalls, backups and accounts, several displays, NVIDIA cards, docks and waking from sleep. The settings pages were tested with made-up services in the test box.
+Lock, sleep, restart and shut down have not been tried on a real sign-in. The same goes for changes on real printers, firewalls, backups and accounts, several displays, NVIDIA cards, docks and waking from sleep. Alarms and events were tried only with a made-up sound player, calendar service and files. The settings pages were tested with made-up services in the test box.
 
 ## Plan
 

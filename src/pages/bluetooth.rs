@@ -11,7 +11,7 @@ use wiz_ui::{Button, Icon, settings::settings_card};
 pub const PAGE: super::Page = super::Page {
     id: "bluetooth",
     title: "Bluetooth",
-    words: "wireless headphones headset mouse keyboard phone pair connect device battery",
+    words: "wireless headphones headset mouse keyboard phone pair connect device battery manager",
     rows: &["Use Bluetooth", "Visible to other devices"],
     show: |ui, shown| shown.state::<Bluetooth>().show(ui),
 };

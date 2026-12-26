@@ -18,7 +18,7 @@ use wiz_ui::{Button, Icon, settings::settings_card};
 pub const PAGE: super::Page = super::Page {
     id: "hardware",
     title: "Hardware",
-    words: "devices driver processor memory graphics drive network card sound display usb crash problem report copy",
+    words: "system information devices driver processor memory graphics drive network card sound display usb crash problem report copy",
     rows: &[],
     show: |ui, shown| shown.state::<Page>().show(ui),
 };
