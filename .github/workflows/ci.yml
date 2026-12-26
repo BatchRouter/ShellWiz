@@ -107,7 +107,7 @@ jobs:
           sudo chmod a+rw /dev/kvm || echo "This computer cannot speed it up."
           sudo chmod a+r /boot/vmlinuz-*-generic
           export KERNEL=$(ls /boot/vmlinuz-*-generic | tail -1)
-          for case in screen touchpad lock sleep sign_in; do
+          for case in screen night touchpad lock sleep sign_in; do
             timeout 300 tests/vm/run.sh $case 240 ||
               echo "::warning::The small computer ended with an error"
             tail -n 40 target/vm/$case/*.txt

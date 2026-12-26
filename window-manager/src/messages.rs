@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 pub use crate::layouts::Manner;
+pub use crate::night::Night;
 
 /// Names the socket. Programs started by the window manager find it here.
 pub const SOCKET: &str = "WIZ_WINDOWS";
@@ -164,6 +165,10 @@ pub enum News {
         id: u64,
         at: [i32; 2],
         layouts: bool,
+    },
+    /// The answer to `Night`: the displays that cannot change their colors.
+    Tint {
+        unable: Vec<String>,
     },
 }
 
@@ -576,6 +581,8 @@ pub enum Ask {
     Written {
         keys: Vec<Written>,
     },
+    /// The night light, for all displays. `Tint` answers.
+    Night(Night),
 }
 
 #[cfg(test)]
@@ -617,6 +624,7 @@ mod tests {
             Ask::Typing(Typing::default()),
             Ask::Habits(Habits::default()),
             Ask::Opening { at: Opening::Room },
+            Ask::Night(Night::default()),
             Ask::Manners {
                 apps: vec![("org.made.Up".into(), Manner::default())],
             },

@@ -20,6 +20,8 @@ mod displays;
 #[cfg(target_os = "linux")]
 mod frame;
 #[cfg(target_os = "linux")]
+mod gamma_control;
+#[cfg(target_os = "linux")]
 mod gestures;
 mod habits;
 mod handlers;
@@ -51,6 +53,9 @@ mod messages;
 mod monitors;
 #[cfg(target_os = "linux")]
 mod motion;
+#[path = "../../src/night.rs"]
+#[allow(dead_code)] // The shell uses the rest.
+mod night;
 mod peek;
 #[cfg(target_os = "linux")]
 mod places;
@@ -72,11 +77,18 @@ mod state;
 #[cfg(target_os = "linux")]
 mod text;
 #[cfg(target_os = "linux")]
+mod tint;
+#[cfg(target_os = "linux")]
 mod together;
 #[cfg(target_os = "linux")]
 mod windows;
 #[cfg(target_os = "linux")]
 mod x11;
+/// The time zone of the computer, for night light between two times.
+#[cfg(target_os = "linux")]
+#[path = "../../src/zones/files.rs"]
+#[allow(dead_code)] // The shell uses the rest.
+mod zone_files;
 
 #[cfg(target_os = "linux")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {

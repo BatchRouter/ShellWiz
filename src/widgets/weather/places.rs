@@ -70,6 +70,25 @@ fn parse(table: &str) -> Vec<City> {
     cities
 }
 
+#[cfg(any(target_os = "linux", windows, test))]
+fn of(cities: &[City], zone: &str) -> Option<(f64, f64)> {
+    let city = cities.iter().find(|city| city.zone == zone)?;
+    Some((city.lat, city.lon))
+}
+
+/// Where the city of a time zone is. It reads files.
+#[cfg(target_os = "linux")]
+pub fn of_zone(zone: &str) -> Option<(f64, f64)> {
+    load();
+    of(CITIES.get()?, zone)
+}
+
+/// The same from a table that comes with the program.
+#[cfg(windows)]
+pub fn in_table(table: &str, zone: &str) -> Option<(f64, f64)> {
+    of(&parse(table), zone)
+}
+
 /// `59.33, 18.07`, for a place that is not in the table.
 fn typed_place(text: &str) -> Option<City> {
     let (lat, lon) = text.split_once([',', ' '])?;
@@ -119,6 +138,8 @@ mod tests {
         assert!((found[0].lat - 40.714_166).abs() < 1e-3);
         assert!((found[0].lon + 74.006_388).abs() < 1e-3);
         assert_eq!(matching(&cities, "STOCK", 3)[0].zone, "Europe/Stockholm");
+        assert!(of(&cities, "Europe/Stockholm").unwrap().0 > 59.);
+        assert_eq!(of(&cities, "Europe/Nowhere"), None);
         assert_eq!(matching(&cities, " ", 3), []);
         assert_eq!(matching(&cities, "57.719 11.97", 3)[0].name, "57.71, 11.97");
         assert_eq!(matching(&cities, "95, 1", 3), []);

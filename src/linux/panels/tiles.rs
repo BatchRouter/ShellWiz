@@ -57,7 +57,11 @@ pub fn read() -> HashMap<Kind, Read> {
     if let Some(on) = bus.as_ref().and_then(bluetooth) {
         add(Kind::Bluetooth, on);
     }
-    if let Some(schema) = night_schema(control::desktop())
+    if crate::night_light::available() {
+        if let Some(view) = crate::night_light::view() {
+            add(Kind::NightLight, view.night.on);
+        }
+    } else if let Some(schema) = night_schema(control::desktop())
         && control::has_key(schema, NIGHT)
         && let Ok(value) = control::get(schema, NIGHT)
     {
@@ -85,6 +89,9 @@ pub fn set(kind: Kind, next: State) -> Result<(), String> {
         }),
         Kind::Airplane => set_airplane(next.on),
         Kind::Bluetooth => set_bluetooth(next.on),
+        Kind::NightLight if crate::night_light::available() => {
+            switch_night(next.on).ok_or_else(failed)
+        }
         Kind::NightLight => night_schema(control::desktop())
             .and_then(|schema| {
                 control::set(schema, NIGHT, if next.on { "true" } else { "false" }).ok()
@@ -100,6 +107,13 @@ pub fn set(kind: Kind, next: State) -> Result<(), String> {
         Kind::KeyboardLight => set_backlight(next.on),
         Kind::Hotspot => set_hotspot(next.on),
     }
+}
+
+fn switch_night(on: bool) -> Option<()> {
+    let mut night = crate::night_light::view()?.night;
+    (night.on, night.skip_until) = (on, 0);
+    crate::night_light::set(night);
+    Some(())
 }
 
 /// Why a change was not made, without the words of the service.

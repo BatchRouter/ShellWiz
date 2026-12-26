@@ -38,6 +38,7 @@ use crate::{
     devices::Devices,
     displays::Displays,
     frame::Command,
+    gamma_control,
     gestures::Swipe,
     habits::Chosen,
     handlers::Focus,
@@ -58,6 +59,7 @@ use crate::{
     protocols::{Locked, Protocols},
     screen::Screen,
     snap::{self, Moving},
+    tint::Tint,
     windows::{Dress, Managed, Mode},
 };
 
@@ -99,6 +101,8 @@ pub struct State {
     pub login: Login,
     pub displays: Displays,
     pub devices: Devices,
+    /// Night light.
+    pub tint: Tint,
 
     /// From the lowest to the one on top.
     pub windows: Vec<Managed>,
@@ -155,6 +159,7 @@ impl State {
         seat.add_keyboard(XkbConfig::default(), 400, 30)?;
         seat.add_pointer();
         capture::offer(&display);
+        gamma_control::offer(&display);
         let primary = PrimarySelectionState::new::<Self>(&display);
         let link = Link::default();
         let others = (
@@ -180,6 +185,7 @@ impl State {
             login: Login::default(),
             displays: Displays::default(),
             devices: Devices::default(),
+            tint: Tint::default(),
             display,
             handle,
             running: true,

@@ -57,6 +57,9 @@ mod mark;
 mod mixer;
 mod motion;
 mod network;
+#[cfg_attr(not(windows), allow(dead_code))] // The window manager uses the rest.
+mod night;
+mod night_light;
 mod notices;
 mod settings;
 #[cfg(target_os = "linux")]
@@ -509,6 +512,10 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
         options,
         Box::new(move |cc| {
             let isolated = verify || capture || offline_preview;
+            // In our own session it starts once the window manager is heard.
+            if cfg!(windows) && !isolated && matches!(mode, Mode::Current | Mode::Shell) {
+                night_light::start(&cc.egui_ctx);
+            }
             let mut theme_error = None;
             // Safe mode leaves out what most often breaks.
             let safe = keeper::safe();
@@ -692,6 +699,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
     .map_err(|e| format!("Could not start the renderer. {e}"))?;
     #[cfg(target_os = "linux")]
     data_used::finish();
+    night_light::stop();
     drop(instance);
     // Only Windows has a process for the shortcuts alone.
     if cfg!(windows)

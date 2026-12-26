@@ -18,6 +18,7 @@ impl App {
             app_theme::follow(wiz_ui::theme::selected(ctx), wiz_ui::theme::look(ctx));
             if session::own() && self.host.placed() {
                 session::ready();
+                crate::night_light::start(ctx);
             }
         }
     }
