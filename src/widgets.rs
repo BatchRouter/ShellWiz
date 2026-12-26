@@ -60,18 +60,23 @@ fn on_picture(painter: &Painter, at: Pos2, align: Align2, text: &str, font: Font
 /// The name at the left of a line in a card, and its value at the right.
 fn line(painter: &Painter, card: Rect, y: f32, name: &str, value: &str) {
     let ctx = painter.ctx();
-    painter.text(
+    let named = painter.text(
         pos2(card.left() + 17., card.top() + y),
         Align2::LEFT_CENTER,
         name,
         fonts::font(ctx, 13., fonts::HEADING),
         colors().text,
     );
+    // A long value gets smaller and does not run into the name.
+    let room = card.right() - 23. - named.right();
+    let font = fonts::font(ctx, 12., fonts::REGULAR);
+    let wide = painter.layout_no_wrap(value.to_owned(), font, colors().muted);
+    let size = 12. * (room / wide.size().x).min(1.);
     painter.text(
         pos2(card.right() - 17., card.top() + y),
         Align2::RIGHT_CENTER,
         value,
-        fonts::font(ctx, 12., fonts::REGULAR),
+        fonts::font(ctx, size, fonts::REGULAR),
         colors().muted,
     );
 }

@@ -156,7 +156,10 @@ impl Layouts {
         }
         wiz_ui::text_edit(ui, &mut self.search)
             .hint_text("Search for a language to add a layout")
-            .desired_width(ui.available_width().min(320.))
+            .desired_width(
+                ui.available_width()
+                    .min(320. * crate::sizes::text(ui.ctx())),
+            )
             .show(ui);
         let query = self.search.trim();
         if query.is_empty() {

@@ -67,15 +67,27 @@ fn collect<'a>(shape: &'a Shape, all: &ClippedShape, texts: &mut Vec<Text<'a>>) 
     match shape {
         Shape::Vec(shapes) => shapes.iter().for_each(|one| collect(one, all, texts)),
         Shape::Text(text) if !text.galley.text().trim().is_empty() => {
-            let place = text.galley.rect.translate(text.pos.to_vec2());
-            // What is all outside is scrolled away, not cut off.
-            if text.opacity_factor > 0. && all.clip_rect.intersects(place) {
-                texts.push(Text {
-                    words: text.galley.text(),
-                    place,
-                    seen: all.clip_rect,
-                    cut: text.galley.elided,
-                });
+            if text.opacity_factor <= 0. {
+                return;
+            }
+            for row in &text.galley.rows {
+                let (Some(first), Some(last)) = (row.glyphs.first(), row.glyphs.last()) else {
+                    continue;
+                };
+                let corner = text.pos + row.pos.to_vec2();
+                let place = Rect::from_min_max(
+                    corner + eframe::egui::vec2(first.pos.x, 0.),
+                    corner + eframe::egui::vec2(last.max_x(), row.size.y),
+                );
+                // What is all outside is scrolled away, not cut off.
+                if all.clip_rect.intersects(place) {
+                    texts.push(Text {
+                        words: text.galley.text(),
+                        place,
+                        seen: all.clip_rect,
+                        cut: text.galley.elided,
+                    });
+                }
             }
         }
         _ => {}
@@ -99,7 +111,13 @@ fn problems(texts: &[Text<'_>]) -> Vec<String> {
             found.push(format!("wider than its place: \"{words}\""));
         }
         for other in &texts[at + 1..] {
-            let both = one.place.intersect(other.place).intersect(one.seen);
+            // A shadow is the same text again, a little to the side.
+            if one.words == other.words {
+                continue;
+            }
+            // Only what is seen of both can meet.
+            let both = one.place.intersect(one.seen);
+            let both = both.intersect(other.place.intersect(other.seen));
             // Lines of letters have air above and below, which may meet.
             if both.width() > SPARE && both.height() > 3. {
                 let other = other.words.replace('\n', " / ");
@@ -131,12 +149,19 @@ mod tests {
             text("long", 80., 40., false),
             text("short…", 0., 40., true),
             text("over", 20., 40., false),
+            // A shadow, and a text that is scrolled out of its own list.
+            text("over", 21., 40., false),
+            Text {
+                seen: Rect::from_min_size(pos2(0., 40.), vec2(100., 100.)),
+                ..text("gone", 0., 40., false)
+            },
         ]);
         assert_eq!(
             found,
             [
                 "wider than its place: \"long\"",
                 "ends early: \"short…\"",
+                "on another: \"short…\" and \"over\"",
                 "on another: \"short…\" and \"over\"",
             ]
         );

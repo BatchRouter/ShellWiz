@@ -27,7 +27,9 @@ pub(super) fn color(ui: &mut Ui, m: &mut Model) {
     center::row(ui, LABEL, "", |ui| {
         let typed: Option<String> = ctx.data(|data| data.get_temp(typing));
         let mut text = typed.unwrap_or_else(|| to_hex(accent));
-        let field = ui.add(wiz_ui::text_edit(ui, &mut text).desired_width(82.));
+        let field = ui.add(
+            wiz_ui::text_edit(ui, &mut text).desired_width(82. * crate::sizes::text(ui.ctx())),
+        );
         if field.changed() {
             ctx.data_mut(|data| data.insert_temp(typing, text.clone()));
             if let Some(color) = from_hex(&text) {

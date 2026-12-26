@@ -93,7 +93,7 @@ impl Monitors {
             );
             let inside = painter.with_clip_rect(rect.intersect(frame));
             inside.text(
-                rect.center() - vec2(0., 7.),
+                rect.center() - vec2(0., 7. * crate::sizes::text(ui.ctx())),
                 Align2::CENTER_CENTER,
                 numbers.join(" · "),
                 fonts::font(ui.ctx(), 19., fonts::HEADING),
@@ -105,7 +105,7 @@ impl Monitors {
                 names.join(", ")
             };
             inside.text(
-                rect.center() + vec2(0., 13.),
+                rect.center() + vec2(0., 13. * crate::sizes::text(ui.ctx())),
                 Align2::CENTER_CENTER,
                 detail,
                 fonts::font(ui.ctx(), 11.5, fonts::REGULAR),

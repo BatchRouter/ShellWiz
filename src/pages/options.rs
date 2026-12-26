@@ -15,6 +15,11 @@ use wiz_ui::{Button, CONTROL_HEIGHT, Icon, Slider, fonts, palette, settings::set
 
 const PICKER: f32 = 208.;
 
+/// Larger text needs a wider field.
+fn picker(ui: &Ui) -> f32 {
+    PICKER * crate::sizes::text(ui.ctx())
+}
+
 #[derive(Default)]
 pub struct Options {
     pages: HashMap<&'static str, State>,
@@ -290,7 +295,7 @@ impl Edit {
                 let chosen = center::row(ui, row.title, row.detail, |ui| {
                     let mut chosen = None;
                     ComboBox::from_id_salt("value")
-                        .width(PICKER)
+                        .width(picker(ui))
                         .selected_text(current.map_or("Something else", |(name, _)| name))
                         .show_ui(ui, |ui| {
                             for (name, keys) in choices {
@@ -435,7 +440,7 @@ impl Edit {
             center::switch(ui, &mut new.on, row.title);
             ui.add_enabled_ui(old.on, |ui| {
                 ComboBox::from_id_salt("corner")
-                    .width(PICKER)
+                    .width(picker(ui))
                     .selected_text(known(&old.action).map_or("Run a command", |(_, name)| name))
                     .show_ui(ui, |ui| {
                         for (id, name) in native::CORNERS {
@@ -498,7 +503,7 @@ impl Edit {
         let field = wiz_ui::text_edit(ui, &mut text)
             .id(id)
             .hint_text(hint)
-            .desired_width(PICKER)
+            .desired_width(picker(ui))
             .show(ui)
             .response;
         if field.changed() || field.has_focus() {
@@ -522,7 +527,7 @@ impl Edit {
         };
         center::row(ui, row.title, row.detail, |ui| {
             ComboBox::from_id_salt("gesture")
-                .width(PICKER)
+                .width(picker(ui))
                 .selected_text(name(&old.action))
                 .show_ui(ui, |ui| {
                     for (id, name) in native::GESTURES {
@@ -628,7 +633,7 @@ fn pick(
     center::row(ui, row.title, row.detail, |ui| {
         let mut chosen = None;
         ComboBox::from_id_salt("value")
-            .width(PICKER)
+            .width(picker(ui))
             .selected_text(name)
             .show_ui(ui, |ui| {
                 for (value, name) in choices.iter().filter(|(value, _)| page.can(value)) {
@@ -683,7 +688,7 @@ fn font(ui: &mut Ui, row: &Row, stored: &str, fonts: &mut Fonts) -> Option<Strin
         )
         .on_hover_text("Size");
         ComboBox::from_id_salt("font")
-            .width(PICKER)
+            .width(picker(ui))
             .selected_text(&old.family)
             .show_ui(ui, |ui| {
                 fonts.names(ui);
