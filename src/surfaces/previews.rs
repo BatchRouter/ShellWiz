@@ -169,7 +169,7 @@ impl Previews {
                 over = Some(task.id);
             }
             let thumb = thumbnail_area(rect);
-            let live = self.show_thumbnail(ui, task, thumb, client_size);
+            let live = |ui: &Ui| self.show_thumbnail(ui, task, thumb, client_size);
             let choice = window_card(ui, rect, thumb, task, data, live);
             action = action.or(match choice {
                 Some(Choice::Window(op)) => Some(Action::WindowOp(op, task.id, task.pid)),
@@ -339,7 +339,7 @@ pub(super) fn window_card(
     thumb: Rect,
     task: &Task,
     data: &View<'_>,
-    live: bool,
+    live: impl FnOnce(&Ui) -> bool,
 ) -> Option<Choice> {
     let title = if task.title.is_empty() {
         &task.app
@@ -404,7 +404,7 @@ pub(super) fn window_card(
 
     if thumb.is_positive() {
         panel(painter, thumb, 4.0, palette.bg, palette.line);
-        if !live && thumb.width().min(thumb.height()) >= 26.0 {
+        if !live(ui) && thumb.width().min(thumb.height()) >= 26.0 {
             let show_label = thumb.height() >= 72.0;
             let center = thumb.center() - vec2(0.0, if show_label { 9.0 } else { 0.0 });
             task_icon(painter, center, thumb.height().min(30.0), task, data);

@@ -11,7 +11,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk
 window = Gtk.Window(title=sys.argv[1])
-window.set_default_size(700, 420)
+window.set_default_size(500, 300)
 if sys.argv[2] == "bar":
     window.set_titlebar(Gtk.HeaderBar(title=sys.argv[1], show_close_button=True))
 area = Gtk.DrawingArea()
@@ -24,6 +24,8 @@ if sys.argv[1] == "Colors":
 window.add(area)
 window.connect("destroy", Gtk.main_quit)
 window.show_all()
+# Above the place where the previews open.
+window.move(800 if sys.argv[1] == "Colors" else 60, 60)
 Gtk.main()
 P
 python3 -I "$T/colors.py" Colors plain 2>/dev/null &
@@ -45,7 +47,10 @@ P
 }
 wide=${SIZE%x*} high=${SIZE#*x}
 "$BIN" --do overview
-"$XT" sleep 1 shot "$T/$PAGE-1-overview.png" sleep 2 shot "$T/$PAGE-2-later.png"
+sleep 1
+xwininfo -name "Open windows" 2>/dev/null | grep -q IsViewable && echo "OK    the overview is open" || echo "WRONG the overview is missing"
+# What lies under it is dimmed, so clear colors are only in the small pictures.
+"$XT" shot "$T/$PAGE-1-overview.png" sleep 2 shot "$T/$PAGE-2-later.png"
 now=$(count "$T/$PAGE-1-overview.png" 0 100 $wide $((high - 48)))
 then=$(count "$T/$PAGE-2-later.png" 0 100 $wide $((high - 48)))
 echo "red and green in the overview: $now, two seconds later: $then"
@@ -57,7 +62,8 @@ print("OK    the pictures are there and move" if max(red, green) > 5000 and
       else "WRONG the pictures are missing or stand still")
 P
 # What it costs while three small pictures are on the screen.
-shell=$(pgrep -f "^$BIN\$" | head -1)
+shell=$(grep -lx previews /proc/[0-9]*/task/*/comm 2>/dev/null | head -1 | cut -d/ -f3)
+[ -n "$shell" ] || echo "WRONG nobody makes the pictures"
 ticks() { cat /proc/"$1"/task/*/stat 2>/dev/null | awk -v name="$2" '$2 ~ name {n += $14 + $15} END {print n + 0}'; }
 before=$(ticks "$shell" previews) all=$(ticks "$shell" .)
 sleep 5
@@ -73,9 +79,8 @@ print(*range(int(sys.argv[1]) // 2, int(sys.argv[1]) * 7 // 10, 24))
 P
 ); do
     "$XT" move "$at" $((high - 30)) sleep .1 move "$at" $((high - 24)) sleep .8
-    xwininfo -name "ShellWiz" >/dev/null 2>&1
     "$XT" shot "$T/$PAGE-try.png"
-    set -- $(count "$T/$PAGE-try.png" 0 $((high - 330)) "$wide" $((high - 60)))
+    set -- $(count "$T/$PAGE-try.png" 0 $((high - 300)) "$wide" $((high - 60)))
     if [ $(($1 + $2)) -gt 5000 ]; then cp "$T/$PAGE-try.png" "$T/$PAGE-3-taskbar.png"; break; fi
 done
 [ -e "$T/$PAGE-3-taskbar.png" ] && echo "OK    a preview over the taskbar at $at" || echo "WRONG no preview over the taskbar"
