@@ -10,7 +10,7 @@ pub mod keeper;
 pub mod rules;
 
 use std::{
-    io::Read,
+    io::{PipeReader, Read},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -23,6 +23,10 @@ use smithay::{
             RegistrationToken,
             channel::{self, Sender},
             timer::{TimeoutAction, Timer},
+        },
+        rustix::{
+            event::{PollFd, PollFlags, Timespec, poll},
+            io::Errno,
         },
         wayland_server::protocol::wl_surface::WlSurface,
     },
@@ -189,10 +193,7 @@ impl State {
             std::thread::Builder::new()
                 .name("codes-clipboard".into())
                 .spawn(move || {
-                    let mut text = Vec::new();
-                    let most = 4 * fill::LONGEST as u64;
-                    // What cannot be read is left empty.
-                    let _ = reader.take(most).read_to_end(&mut text);
+                    let text = read_in_time(reader, 4 * fill::LONGEST, LET_GO);
                     let _ = sender.send((asked, String::from_utf8_lossy(&text).into_owned()));
                 })
                 .ok()
@@ -275,9 +276,50 @@ impl State {
     }
 }
 
+/// Reads what an app sends, up to `most` bytes. An app that does not finish in
+/// time gives nothing, so that no thread waits for it for ever.
+fn read_in_time(mut from: PipeReader, most: usize, patience: Duration) -> Vec<u8> {
+    let until = Instant::now() + patience;
+    let mut all = Vec::new();
+    let mut part = [0; 4096];
+    while all.len() < most {
+        let left = until.saturating_duration_since(Instant::now());
+        let left = Timespec {
+            tv_sec: left.as_secs() as i64,
+            tv_nsec: left.subsec_nanos().into(),
+        };
+        let mut ready = [PollFd::new(&from, PollFlags::IN)];
+        match poll(&mut ready, Some(&left)) {
+            Ok(1..) => {}
+            Err(Errno::INTR) => continue,
+            _ => return Vec::new(),
+        }
+        match from.read(&mut part) {
+            Ok(0) => break,
+            Ok(length) => all.extend_from_slice(&part[..length]),
+            Err(_) => return Vec::new(),
+        }
+    }
+    all.truncate(most);
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn an_app_that_does_not_finish_gives_nothing() {
+        let soon = Duration::from_millis(50);
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        writer.write_all(b"half").unwrap();
+        assert!(read_in_time(reader, 100, soon).is_empty());
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        writer.write_all(b"all of it").unwrap();
+        drop(writer);
+        assert_eq!(read_in_time(reader, 6, soon), b"all of");
+    }
 
     fn codes() -> Codes {
         let mut codes = Codes::default();
