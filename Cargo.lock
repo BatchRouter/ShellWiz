@@ -1133,7 +1133,7 @@ dependencies = [
 [[package]]
 name = "filewiz"
 version = "0.2.0"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=232877d3029983de743337d1c370c233de3f215a#232877d3029983de743337d1c370c233de3f215a"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=c07ddca36d3c1eea8ff8b249b1a81e45c893334c#c07ddca36d3c1eea8ff8b249b1a81e45c893334c"
 dependencies = [
  "copywiz-core",
  "eframe",
@@ -1686,7 +1686,7 @@ dependencies = [
 [[package]]
 name = "keywiz"
 version = "0.2.0"
-source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=10c497233c58572f8d4722fcde13377dd0d01d51#10c497233c58572f8d4722fcde13377dd0d01d51"
+source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=aa9b28e40eb77fab1eed79c48cd846c27f9390ca#aa9b28e40eb77fab1eed79c48cd846c27f9390ca"
 dependencies = [
  "eframe",
  "png",
@@ -4044,7 +4044,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=4e139bf5e407676036b5a8597fd3d7a1aa93e11d#4e139bf5e407676036b5a8597fd3d7a1aa93e11d"
+source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=9498a7c296a7e24be325511460eaaaef43cf908c#9498a7c296a7e24be325511460eaaaef43cf908c"
 dependencies = [
  "ahash",
  "android-activity",
@@ -4121,7 +4121,7 @@ dependencies = [
 [[package]]
 name = "wiz-ui"
 version = "0.4.0"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=4e139bf5e407676036b5a8597fd3d7a1aa93e11d#4e139bf5e407676036b5a8597fd3d7a1aa93e11d"
+source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=9498a7c296a7e24be325511460eaaaef43cf908c#9498a7c296a7e24be325511460eaaaef43cf908c"
 dependencies = [
  "eframe",
  "egui",
