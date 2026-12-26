@@ -1,6 +1,6 @@
 //! Printers, through the print spooler of Windows.
 use crate::{
-    elevate,
+    dates, elevate,
     reg::{Key, wide},
 };
 use std::{io, ptr::null_mut};
@@ -8,8 +8,7 @@ use windows_sys::Win32::{
     Foundation::{ERROR_ACCESS_DENIED, ERROR_INSUFFICIENT_BUFFER, GetLastError, SYSTEMTIME},
     Graphics::{Gdi::*, Printing::*},
     Storage::Xps::{DOCINFOW, EndDoc, EndPage, StartDocW, StartPage},
-    System::{Registry::HKEY_CURRENT_USER, Time::SystemTimeToTzSpecificLocalTime},
-    UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+    System::Registry::HKEY_CURRENT_USER,
 };
 
 /// Windows finds and adds printers in its own window.
@@ -195,15 +194,11 @@ fn size(bytes: u64) -> String {
 
 /// When a document was sent, from the time of the spooler to the person's.
 fn since(utc: &SYSTEMTIME) -> String {
-    let mut local = SYSTEMTIME::default();
-    // SAFETY: no zone asks for the one of this computer.
-    if unsafe { SystemTimeToTzSpecificLocalTime(std::ptr::null(), utc, &mut local) } == 0 {
+    let Some(local) = dates::local(utc) else {
         return String::new();
-    }
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}",
-        local.wYear, local.wMonth, local.wDay, local.wHour, local.wMinute
-    )
+    };
+    let day = dates::short_date(&local).unwrap_or_default();
+    format!("{day} {:02}:{:02}", local.wHour, local.wMinute)
 }
 
 fn jobs(name: &str) -> Vec<Waiting> {
@@ -393,7 +388,7 @@ pub fn print_test_page(name: &str, _: &str) -> Result<(), String> {
         fwType: 0,
     };
     // SAFETY: the paper is ours until `DeleteDC`, and the texts are as long as said.
-    let result = unsafe {
+    unsafe {
         // Half an inch, in the dots of this printer.
         let edge = GetDeviceCaps(paper, LOGPIXELSY as i32) / 2;
         let font = CreateFontW(
@@ -425,24 +420,11 @@ pub fn print_test_page(name: &str, _: &str) -> Result<(), String> {
         DeleteObject(font);
         DeleteDC(paper);
         result
-    };
-    result
+    }
 }
 
 pub fn open_add_page() -> Result<(), String> {
-    // SAFETY: the texts end with zero.
-    let answer = unsafe {
-        ShellExecuteW(
-            null_mut(),
-            windows_sys::core::w!("open"),
-            windows_sys::core::w!("ms-settings:printers"),
-            std::ptr::null(),
-            std::ptr::null(),
-            SW_SHOWNORMAL,
-        )
-    };
-    // Above 32 means that it started.
-    (answer as isize > 32)
+    crate::machine::open_page("printers")
         .then_some(())
         .ok_or_else(|| "Windows could not open its page for printers.".into())
 }

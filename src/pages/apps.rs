@@ -57,6 +57,7 @@ pub struct Apps {
     role_list: Option<Vec<Role>>,
     startup: Job<Vec<Startup>>,
     startup_list: Option<Vec<Startup>>,
+    #[cfg(target_os = "linux")]
     media: media::Card,
     installed: Job<Vec<native::Installed>>,
     installed_list: Option<Vec<Installed>>,

@@ -78,6 +78,9 @@ mod spring;
 #[cfg(not(target_os = "linux"))]
 mod system_controls;
 use shellwiz::{catalog, log};
+#[cfg(windows)]
+#[path = "windows/dates.rs"]
+mod dates;
 #[cfg(target_os = "linux")]
 #[path = "linux/deeds.rs"]
 mod deeds;

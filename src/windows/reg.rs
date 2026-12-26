@@ -118,8 +118,10 @@ impl Key {
     pub fn text(&self, name: &str) -> Option<String> {
         let data = self.value(name, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ)?;
         let units: Vec<_> = data
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
             .collect();
         Some(from_wide(&units))
     }

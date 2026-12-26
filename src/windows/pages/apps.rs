@@ -1,11 +1,9 @@
 //! Default apps, startup apps and installed apps on Windows. What a connected
 //! device does is left to the system, see `pages/apps/no_media.rs`.
 use crate::reg::wide;
-use std::{path::Path, ptr::null_mut};
-use windows_sys::Win32::UI::{
-    Shell::ShellExecuteW,
-    Shell::{ASSOCF_IS_PROTOCOL, ASSOCF_NONE, ASSOCSTR_FRIENDLYAPPNAME, AssocQueryStringW},
-    WindowsAndMessaging::SW_SHOWNORMAL,
+use std::path::Path;
+use windows_sys::Win32::UI::Shell::{
+    ASSOCF_IS_PROTOCOL, ASSOCF_NONE, ASSOCSTR_FRIENDLYAPPNAME, AssocQueryStringW,
 };
 
 #[path = "apps/installed.rs"]
@@ -99,23 +97,9 @@ pub fn choose(_: Job, _: &str) -> Result<(), String> {
 
 /// The page of the system where the person chooses.
 pub fn open_choices() -> Result<(), String> {
-    // SAFETY: the texts end with zero.
-    let answer = unsafe {
-        ShellExecuteW(
-            null_mut(),
-            windows_sys::core::w!("open"),
-            windows_sys::core::w!("ms-settings:defaultapps"),
-            std::ptr::null(),
-            std::ptr::null(),
-            SW_SHOWNORMAL,
-        )
-    };
-    // Above 32 means that it started.
-    if answer as isize > 32 {
-        Ok(())
-    } else {
-        Err("Windows could not open its page for default apps.".into())
-    }
+    crate::machine::open_page("defaultapps")
+        .then_some(())
+        .ok_or_else(|| "Windows could not open its page for default apps.".into())
 }
 
 /// A path as the zero-ended text Windows wants.

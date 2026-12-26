@@ -8,7 +8,6 @@ use windows::{
 };
 use windows_sys::Win32::{
     Foundation::{CloseHandle, ERROR_CANCELLED, FILETIME, GetLastError, SYSTEMTIME},
-    Globalization::{DATE_SHORTDATE, GetDateFormatEx},
     System::{
         Com::{COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
         Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, KEY_WOW64_64KEY},
@@ -142,7 +141,7 @@ fn entry(key: &Key, place: char, id: &str, edge: u32) -> Option<Installed> {
         .map(|kib| size(u64::from(kib) * 1024));
     let date = key.text("InstallDate").and_then(|text| {
         let (year, month, day) = written_day(&text)?;
-        short_date(year, month, day)
+        written(year, month, day)
     });
     let detail = detail([
         key.text("Publisher"),
@@ -188,28 +187,13 @@ fn written_day(text: &str) -> Option<(u16, u16, u16)> {
 }
 
 /// The day as the person writes days.
-fn short_date(year: u16, month: u16, day: u16) -> Option<String> {
-    let time = SYSTEMTIME {
+fn written(year: u16, month: u16, day: u16) -> Option<String> {
+    crate::dates::short_date(&SYSTEMTIME {
         wYear: year,
         wMonth: month,
         wDay: day,
         ..Default::default()
-    };
-    let mut text = [0_u16; 80];
-    // SAFETY: the room is as long as said. No name asks for the person's own locale.
-    let length = unsafe {
-        GetDateFormatEx(
-            std::ptr::null(),
-            DATE_SHORTDATE,
-            &time,
-            std::ptr::null(),
-            text.as_mut_ptr(),
-            text.len() as i32,
-            std::ptr::null(),
-        )
-    };
-    let length = usize::try_from(length).ok()?.checked_sub(1)?;
-    Some(String::from_utf16_lossy(&text[..length]))
+    })
 }
 
 /// What removes an app. A product of the Windows installer is removed by its
@@ -337,7 +321,7 @@ fn day_of(ticks: i64) -> Option<String> {
     let mut day = SYSTEMTIME::default();
     // SAFETY: both are of this function.
     (unsafe { FileTimeToSystemTime(&time, &mut day) } != 0)
-        .then(|| short_date(day.wYear, day.wMonth, day.wDay))?
+        .then(|| crate::dates::short_date(&day))?
 }
 
 /// Removes an app. `Ok(false)` says that its uninstaller was opened and the
@@ -454,7 +438,6 @@ mod tests {
         assert_eq!(size(3 * 1024 * 1024 * 1024), "3.0 GB");
         assert_eq!(icon_place(r#""C:\a b.exe",-3"#), (r"C:\a b.exe", -3));
         assert_eq!(icon_place(r"C:\a,b.ico"), (r"C:\a,b.ico", 0));
-        assert!(short_date(2026, 3, 1).is_some_and(|text| text.contains("26")));
     }
 
     #[test]

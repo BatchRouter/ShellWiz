@@ -80,7 +80,7 @@ mod storage;
 mod tablet;
 mod taskbar;
 mod themes;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod updates;
 #[cfg(target_os = "linux")]
 mod vpn;
@@ -494,7 +494,7 @@ pages! {
         power,
         #[cfg(target_os = "linux")]
         boot,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         updates,
         #[cfg(target_os = "linux")]
         sources,
