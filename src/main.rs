@@ -24,6 +24,9 @@ mod bars;
 mod bindings;
 mod calculator;
 mod civil;
+#[cfg(target_os = "linux")]
+#[path = "linux/cleanup.rs"]
+mod cleanup;
 // Other systems have only a few of the pages that use it.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod center;
@@ -624,6 +627,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 notices::start(&cc.egui_ctx);
                 timers::start(&cc.egui_ctx);
                 data_used::start();
+                cleanup::start();
             }
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();
             #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
