@@ -11,8 +11,8 @@ mod server;
 pub use {
     cards::banners,
     server::{
-        Arrived, Quiet, change_quiet, order, plain, post, problem, quiet_choices, serving, since,
-        start, take_more_asked, tall_stack, there,
+        Arrived, Quiet, change_quiet, filled, order, plain, post, problem, quiet_choices, serving,
+        since, start, take_more_asked, tall_stack, there,
     },
 };
 

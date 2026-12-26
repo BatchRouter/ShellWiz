@@ -1,5 +1,6 @@
 //! Fingers on a touchpad. Three or four of them go from one workspace to the
-//! next, and the windows follow them. Everything else belongs to the app.
+//! next, and the windows follow them, or they start what somebody chose for
+//! them. Everything else belongs to the app.
 
 use std::time::Instant;
 
@@ -16,7 +17,11 @@ use smithay::{
     utils::{Logical, Point, SERIAL_COUNTER},
 };
 
-use crate::{motion::Motion, state::State};
+use crate::{
+    messages::{News, SWIPES},
+    motion::Motion,
+    state::State,
+};
 
 /// So far the fingers go from one workspace to the next.
 const WHOLE: f64 = 400.0;
@@ -24,12 +29,51 @@ const WHOLE: f64 = 400.0;
 const CLEAR: f64 = 12.0;
 /// Fingers that are faster than this, in a millisecond, need no long way.
 const FAST: f64 = 0.45;
+/// So far the fingers go before they start something.
+const ENOUGH: f64 = 80.0;
 /// So much of the next workspace can be seen where there is none.
 const SPRING: f64 = 0.12;
+
+/// What swipes are for.
+#[derive(Clone, Copy, Debug)]
+pub struct Swipes {
+    /// Sideways they change the workspace.
+    pub workspaces: bool,
+    /// Those that start something, in the order of `Ask::Swipes`.
+    pub on: [bool; SWIPES],
+}
+
+impl Default for Swipes {
+    fn default() -> Self {
+        Self {
+            workspaces: true,
+            on: [false; SWIPES],
+        }
+    }
+}
+
+impl Swipes {
+    /// Whether so many fingers belong to us and not to the app.
+    fn take(&self, fingers: u32) -> bool {
+        match fingers {
+            3 => self.workspaces || self.on[..2].contains(&true),
+            4 => self.workspaces || self.on[2..].contains(&true),
+            _ => false,
+        }
+    }
+
+    /// Whether the windows follow so many fingers to a side.
+    fn slide(&self, fingers: u32) -> bool {
+        self.workspaces && !(fingers == 4 && self.on[4..].contains(&true))
+    }
+}
 
 /// Fingers that are on their way.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Swipe {
+    fingers: u32,
+    /// They have started something, and the rest of the way means nothing.
+    done: bool,
     went: Point<f64, Logical>,
     /// Whether they go to a side. `None` until that is clear.
     across: Option<bool>,
@@ -38,8 +82,9 @@ pub struct Swipe {
 }
 
 impl Swipe {
-    fn new(time: u32) -> Self {
+    fn new(fingers: u32, time: u32) -> Self {
         Self {
+            fingers,
             last: time,
             ..Self::default()
         }
@@ -54,6 +99,17 @@ impl Swipe {
         self.last = time;
         if self.across.is_none() && self.went.x.hypot(self.went.y) > CLEAR {
             self.across = Some(self.went.x.abs() > self.went.y.abs());
+        }
+    }
+
+    /// Which of `Swipes::on` these fingers mean by now.
+    fn way(&self) -> Option<usize> {
+        let far = |went: f64| went.abs() > ENOUGH;
+        match (self.across?, self.fingers) {
+            (false, 3) if far(self.went.y) => Some(usize::from(self.went.y > 0.0)),
+            (false, 4) if far(self.went.y) => Some(2 + usize::from(self.went.y > 0.0)),
+            (true, 4) if far(self.went.x) => Some(4 + usize::from(self.went.x > 0.0)),
+            _ => None,
         }
     }
 
@@ -105,12 +161,9 @@ impl State {
         match event {
             InputEvent::GestureSwipeBegin { event } => {
                 let (time, fingers) = (Event::time_msec(&event), event.fingers());
-                let own = self.devices.pad.swipe
-                    && matches!(fingers, 3 | 4)
-                    && self.locked.is_none()
-                    && self.drag.is_none();
+                let own = self.swipes.take(fingers) && self.locked.is_none() && self.drag.is_none();
                 if own {
-                    self.swipe = Some(Swipe::new(time));
+                    self.swipe = Some(Swipe::new(fingers, time));
                 } else {
                     let begin = GestureSwipeBeginEvent {
                         serial,
@@ -124,6 +177,7 @@ impl State {
                 let (time, delta) = (Event::time_msec(&event), event.delta());
                 if let Some(swipe) = &mut self.swipe {
                     swipe.go(delta, time);
+                    self.start_by_swipe();
                     self.follow_fingers();
                 } else {
                     pointer.gesture_swipe_update(self, &GestureSwipeUpdateEvent { time, delta });
@@ -133,7 +187,8 @@ impl State {
                 let (time, cancelled) = (Event::time_msec(&event), event.cancelled());
                 if let Some(swipe) = self.swipe.take() {
                     let (before, after) = self.beside();
-                    let by = if cancelled {
+                    let slides = self.swipes.slide(swipe.fingers);
+                    let by = if cancelled || !slides {
                         0
                     } else {
                         swipe.ends(before, after, time)
@@ -194,6 +249,18 @@ impl State {
         }
     }
 
+    /// Tells the shell once when the fingers went far enough.
+    fn start_by_swipe(&mut self) {
+        let on = self.swipes.on;
+        if let Some(swipe) = &mut self.swipe
+            && !swipe.done
+            && let Some(way) = swipe.way().filter(|way| on[*way])
+        {
+            swipe.done = true;
+            self.tell_shell(&News::Swiped { way });
+        }
+    }
+
     /// Whether there is a workspace before and after this one.
     fn beside(&self) -> (bool, bool) {
         (self.workspace > 0, self.workspace + 1 < self.workspaces)
@@ -214,6 +281,9 @@ impl State {
     /// Holds the windows where the fingers have them.
     fn follow_fingers(&mut self) {
         let Some(swipe) = self.swipe else { return };
+        if !self.swipes.slide(swipe.fingers) {
+            return;
+        }
         let (before, after) = self.beside();
         let (part, now) = (swipe.part(before, after), Instant::now());
         for index in 0..self.windows.len() {
@@ -241,7 +311,7 @@ mod tests {
 
     /// Goes that far in so many steps of 10 milliseconds.
     fn swipe(x: f64, y: f64, steps: u32) -> Swipe {
-        let mut swipe = Swipe::new(0);
+        let mut swipe = Swipe::new(3, 0);
         let by = Point::from((x / f64::from(steps), y / f64::from(steps)));
         for step in 1..=steps {
             swipe.go(by, step * 10);
@@ -292,5 +362,36 @@ mod tests {
         assert_eq!((up.part(true, true), up.ends(true, true, 205)), (0.0, 0));
         // Not clear yet.
         assert_eq!(swipe(-5.0, 0.0, 2).part(true, true), 0.0);
+    }
+
+    #[test]
+    fn every_way_has_its_number() {
+        let way = |fingers, x, y| {
+            let swipe = swipe(x, y, 20);
+            Swipe { fingers, ..swipe }.way()
+        };
+        assert_eq!(way(3, 10.0, -120.0), Some(0));
+        assert_eq!(way(3, 10.0, 120.0), Some(1));
+        // Three fingers sideways are for the workspaces.
+        assert_eq!(way(3, 200.0, 0.0), None);
+        assert_eq!(way(4, 0.0, -120.0), Some(2));
+        assert_eq!(way(4, 0.0, 120.0), Some(3));
+        assert_eq!(way(4, -120.0, 5.0), Some(4));
+        assert_eq!(way(4, 120.0, 5.0), Some(5));
+        assert_eq!(way(4, 0.0, -60.0), None);
+        assert_eq!(way(4, 3.0, 0.0), None);
+    }
+
+    #[test]
+    fn apps_get_the_swipes_that_nobody_wants() {
+        let mut swipes = Swipes::default();
+        assert!(swipes.take(3) && swipes.take(4) && !swipes.take(2) && !swipes.take(5));
+        assert!(swipes.slide(3) && swipes.slide(4));
+        swipes.on[5] = true;
+        assert!(swipes.slide(3) && !swipes.slide(4));
+        swipes.workspaces = false;
+        assert!(!swipes.take(3) && swipes.take(4) && !swipes.slide(3));
+        swipes.on = [true, false, false, false, false, false];
+        assert!(swipes.take(3) && !swipes.take(4));
     }
 }

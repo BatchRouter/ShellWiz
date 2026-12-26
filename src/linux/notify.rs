@@ -14,6 +14,7 @@ mod screen;
 pub use inbox::{Banner, DISMISSED, Heard, Inbox, MAX_REPLY, Note, Signal};
 pub use markup::plain;
 pub use quiet::{Quiet, problem, save};
+pub use screen::filled;
 
 use eframe::egui;
 use inbox::CLOSED;

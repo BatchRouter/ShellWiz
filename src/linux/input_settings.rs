@@ -203,7 +203,6 @@ fn touchpad(values: &Values, mouse: &Pointing) -> Pad {
             "fingers" => Some(PadClick::TwoFingers),
             _ => None,
         },
-        ..standard
     }
 }
 

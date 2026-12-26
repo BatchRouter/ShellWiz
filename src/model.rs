@@ -28,6 +28,8 @@ use folders::{Folder, FolderEdit};
 mod loading;
 use loading::{Event, default_pins, stored_defaults};
 mod options;
+#[cfg(any(target_os = "linux", windows))]
+pub use options::CornerWait;
 pub use options::{
     Appearance, BarPosition, BarShape, BarSize, BatteryText, Brightness, Grouping, HideBar,
     Launcher, SearchStyle, StartMark, StartSize,
@@ -94,6 +96,9 @@ pub enum Action {
     CloseGroup(Vec<(isize, u32)>),
     Task(isize),
     MinimizeAll,
+    /// All open windows and workspaces at once.
+    #[cfg(target_os = "linux")]
+    Overview,
     /// Puts all open windows beside each other.
     TileAll,
     /// Takes that back.

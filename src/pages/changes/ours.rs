@@ -11,6 +11,8 @@ pub const PAINTING: &str = "painting";
 pub const LOCK: &str = "own_lock";
 pub const FILE_RESULTS: &str = "file_results";
 
+const CORNERS: &str = "Screen corners";
+
 pub struct Own {
     /// The name in the file.
     pub field: &'static str,
@@ -59,6 +61,14 @@ impl Own {
             Value::Bool(true) => "On".into(),
             Value::Bool(false) => "Off".into(),
             _ if self.field.starts_with("light_") => format!("{stored:0>2}:00"),
+            _ if ["corner_", "swipe_"]
+                .iter()
+                .any(|start| self.field.starts_with(start)) =>
+            {
+                let mut all = crate::commands::ALL.iter();
+                let command = all.find(|command| command.id == stored);
+                command.map_or("Nothing", |command| command.title).into()
+            }
             _ if self.field == "second_zone" => match stored.rsplit('/').next() {
                 Some("") | None => "None".into(),
                 Some(city) => city.replace('_', " "),
@@ -177,6 +187,30 @@ pub const OWN: &[Own] = &[
         ("Room", "Where there is room"),
         ("Pointer", "At the pointer"),
     ]),
+    own("corner_top_left", "multitasking", "Top left corner").at(CORNERS),
+    own("corner_top_right", "multitasking", "Top right corner").at(CORNERS),
+    own("corner_bottom_left", "multitasking", "Bottom left corner").at(CORNERS),
+    own("corner_bottom_right", "multitasking", "Bottom right corner").at(CORNERS),
+    own("corner_wait", "multitasking", "Rest in the corner")
+        .at(CORNERS)
+        .names(&[
+            ("None", "Not at all"),
+            ("Short", "A moment"),
+            ("Long", "Longer"),
+        ]),
+    own(
+        "corners_full_screen",
+        "multitasking",
+        "Screen corners while an app fills the screen",
+    )
+    .at(CORNERS),
+    own("swipe_workspaces", "gestures", "Change the workspace"),
+    own("swipe_3_up", "gestures", "Three fingers up"),
+    own("swipe_3_down", "gestures", "Three fingers down"),
+    own("swipe_4_up", "gestures", "Four fingers up"),
+    own("swipe_4_down", "gestures", "Four fingers down"),
+    own("swipe_4_left", "gestures", "Four fingers left"),
+    own("swipe_4_right", "gestures", "Four fingers right"),
     own(LOCK, "lock_screen", "Lock with the new lock screen"),
     own("lock_song", "lock_screen", "Show the music that plays"),
     own("lock_notes", "lock_screen", "Notifications while locked")

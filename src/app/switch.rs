@@ -66,6 +66,15 @@ impl App {
         }
     }
 
+    /// All windows and workspaces, or away with them.
+    pub(super) fn show_overview(&mut self, ctx: &egui::Context) {
+        let step = match self.switcher {
+            Some(_) => Step::Cancel,
+            None => Step::Overview,
+        };
+        self.switch_step(ctx, step);
+    }
+
     fn switch_step(&mut self, ctx: &egui::Context, step: Step) {
         let wish = match &mut self.switcher {
             Some(switcher) => switcher.step(step),

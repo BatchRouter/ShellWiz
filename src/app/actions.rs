@@ -284,6 +284,8 @@ impl App {
                 }
                 self.windows_wish(ctx, wish);
             }
+            #[cfg(target_os = "linux")]
+            Action::Overview => self.show_overview(ctx),
             Action::TileUndo => {
                 self.panel(Panel::Closed);
                 if let Some(tiled) = self.tiled.take() {
