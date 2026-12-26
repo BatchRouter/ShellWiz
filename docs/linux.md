@@ -152,7 +152,7 @@ All Wiz apps follow within a second. They read `look.txt`, beside `theme.txt` in
 
 A saved look and `wallpaper.json` hold only the name. A name that is not known is Silk. With nothing chosen the desktop is as before. The card is there where the desktop is ours to draw. On Windows it is under **Wallpaper** and belongs to the separate desktop. That part compiles and has not been tried.
 
-`cargo test --release -- --ignored contact_sheet` writes all twenty into `target/our-pictures.png`.
+`cargo test -- --ignored contact_sheet` writes all twenty into `target/our-pictures.png`.
 
 ## Desktop widgets
 
