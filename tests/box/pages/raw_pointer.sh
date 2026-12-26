@@ -37,7 +37,7 @@ print("WRONG" if wrong else "OK   ", "apps read every pointer", wrong)
 P
 echo "$(du -sk "$HOME/.icons/$first" | cut -f1) KB"
 # Another accent gives another name.
-echo wiz-files >"$XDG_CONFIG_HOME/shellwiz/theme.txt"
+echo zipwiz >"$XDG_CONFIG_HOME/shellwiz/theme.txt"
 sleep 3
 [[ $(theme) == Wiz-dark-* && $(theme) != "$first" ]] && echo "OK    it follows the accent: $(theme)" || echo "WRONG it keeps the accent: $(theme)"
 "$XT" still 3 shot "$T/$PAGE-3-accent.png"
