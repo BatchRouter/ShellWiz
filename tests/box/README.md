@@ -57,6 +57,9 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_old_tray.sh` | Tray icons of older apps on X11: a GTK 3 icon and a bare X11 window that show, hear clicks, open their menu and leave |
 | `pages/raw_old_tray_session.sh` | The same icons in our own session, where the menu has to open at the pointer |
 | `pages/raw_idle.sh` | Processor time and wake-ups of the taskbar and the desktop while nobody touches anything. Prints numbers. Run with `LIMIT=70` |
+| `pages/raw_busy.sh` | The battery view with a made-up app that keeps the processor busy, and after it has ended |
+| `pages/raw_uninstall.sh` | Uninstalling a made-up app from search, up to the question and its answer, and Ctrl+Shift+Esc |
+| `pages/raw_task_key_session.sh` | Ctrl+Shift+Esc in our own window manager |
 | `compare.sh` | Runs cases with an old and a new program and fails when a picture differs |
 | `compare.py` | Compares two pictures, two folders, or areas of one picture |
 | `ignore.txt` | Areas that may differ, such as the clock |

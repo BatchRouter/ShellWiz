@@ -316,13 +316,14 @@ fn shell_path(path: &Path) -> PathBuf {
 }
 
 /// COM must be initialized. The error is a Windows error code.
-fn open_item(path: &Path, parameters: *const u16) -> Result<(), u32> {
+/// `verb` is what the menu of the item calls it.
+fn open_item(path: &Path, verb: *const u16, parameters: *const u16) -> Result<(), u32> {
     let item = ShellItem::new(path)?;
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         // The calling thread can end right after this, and the app shows errors itself.
         fMask: SEE_MASK_IDLIST | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
-        lpVerb: windows_sys::core::w!("open"),
+        lpVerb: verb,
         lpParameters: parameters,
         nShow: SW_SHOWNORMAL,
         lpIDList: item.0.cast(),
@@ -338,7 +339,27 @@ fn open_item(path: &Path, parameters: *const u16) -> Result<(), u32> {
     }
 }
 
+/// Apps from the store and files have no such choice.
+pub fn can_open_as_admin(entry: &Entry) -> bool {
+    let program = |kind: &std::ffi::OsStr| {
+        kind.eq_ignore_ascii_case("exe") || kind.eq_ignore_ascii_case("lnk")
+    };
+    entry.kind == Kind::App
+        && package_id(entry).is_none()
+        && entry.path.is_absolute()
+        && entry.path.extension().is_some_and(program)
+}
+
+/// Windows asks the person before it starts.
+pub fn launch_as_admin(entry: &Entry) -> Result<(), String> {
+    start(entry, true)
+}
+
 fn launch_entry(entry: &Entry) -> Result<(), String> {
+    start(entry, false)
+}
+
+fn start(entry: &Entry, admin: bool) -> Result<(), String> {
     if !valid_path(entry) || entry.path.as_os_str().encode_wide().any(|unit| unit == 0) {
         return Err("The selected item has an invalid path.".into());
     }
@@ -347,7 +368,7 @@ fn launch_entry(entry: &Entry) -> Result<(), String> {
     } else {
         &[]
     };
-    if starts_directly(entry) {
+    if !admin && starts_directly(entry) {
         match desktop_command(&entry.path).spawn() {
             Ok(_) => return Ok(()),
             Err(error) if error.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED as i32) => {}
@@ -387,7 +408,12 @@ fn launch_entry(entry: &Entry) -> Result<(), String> {
     } else {
         windows_sys::core::w!("desktop")
     };
-    let result = open_item(&entry.path, parameters);
+    let verb = if admin {
+        windows_sys::core::w!("runas")
+    } else {
+        windows_sys::core::w!("open")
+    };
+    let result = open_item(&entry.path, verb, parameters);
     if initialized >= 0 {
         unsafe { CoUninitialize() };
     }
