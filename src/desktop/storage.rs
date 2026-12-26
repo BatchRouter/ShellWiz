@@ -16,7 +16,7 @@ pub fn storage_card(ui: &Ui, card: Rect, disks: &[Disk], apps: &[Entry]) -> Opti
         card,
         16,
         colors().bg.gamma_multiply(0.9),
-        Stroke::new(1.0_f32, crate::widgets::edge(hit.hovered())),
+        Stroke::new(1.0_f32, edge(hit.hovered())),
         StrokeKind::Inside,
     );
     let ink = colors().accent;

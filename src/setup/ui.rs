@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-use eframe::egui::{self, Align, Color32, Frame, Layout, Margin, RichText, Stroke};
+use eframe::egui::{self, Align, Frame, Layout, Margin, RichText, Stroke};
 use wiz_ui::{CONTROL_HEIGHT, Product, fonts};
 
 use crate::{catalog, download, local};
