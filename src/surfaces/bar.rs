@@ -62,6 +62,7 @@ impl Surfaces {
                 let date = show_date.then_some(face.date.as_str());
                 taskbar_clock_width(ui.painter(), &face.widest_time(), date)
                     + face.other_width(ui.painter(), show_date)
+                    + face.timer_width(ui.painter())
             },
             column::Clock::height,
         );

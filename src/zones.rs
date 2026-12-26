@@ -277,6 +277,11 @@ pub fn places() -> Vec<(String, String)> {
     places
 }
 
+/// Seconds to add to UTC at that moment, or for `None` where this computer is.
+pub fn offset_of(zone: Option<&str>, utc: i64) -> Option<i64> {
+    system::offset(zone, utc)
+}
+
 /// Seconds to add to UTC in a zone at that moment. It reads files.
 pub fn offset(zone: &str, utc: i64) -> Option<i64> {
     system::offset(Some(zone), utc)

@@ -57,6 +57,8 @@ pub struct Note {
     pub resident: bool,
     /// Set while a pop-up is on screen.
     pub banner: Option<Banner>,
+    /// Set on our own notes: their buttons are heard here and not on the bus.
+    pub own: Option<Arc<dyn Fn(&str) + Send + Sync>>,
 }
 
 impl Note {
@@ -183,6 +185,11 @@ impl Inbox {
             note.live_actions().iter().any(|(known, _)| known == key)
         };
         if !offered {
+            return Vec::new();
+        }
+        if let Some(own) = note.own.clone() {
+            own(key);
+            self.notes.retain(|note| note.id != id);
             return Vec::new();
         }
         let mut signals = vec![Signal::Action(id, key.to_owned())];

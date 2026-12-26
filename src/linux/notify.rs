@@ -75,6 +75,47 @@ pub fn quiet_choices() -> Quiet {
     inbox().quiet.clone()
 }
 
+/// A notification of our own that stays until somebody closes it. `urgency` 2
+/// also pops up in quiet mode.
+pub fn post(
+    app: &str,
+    title: &str,
+    body: &str,
+    urgency: u8,
+    actions: &[(&str, &str)],
+    own: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+) -> u32 {
+    let ask_screen = inbox().quiet.fullscreen;
+    let time = shellwiz::native::local_time();
+    let now = Moment {
+        minute: time.hour * 60 + time.minute,
+        fills_screen: ask_screen && screen::filled(),
+    };
+    let actions = actions.iter();
+    let note = Note {
+        order: order(),
+        app: app.into(),
+        title: cut(title, MAX_TITLE),
+        body: cut(body, MAX_BODY),
+        time: crate::clock::text().0,
+        actions: actions
+            .map(|(key, label)| ((*key).into(), (*label).into()))
+            .collect(),
+        urgency,
+        banner: Some(Banner::default()),
+        own,
+        ..Default::default()
+    };
+    let (id, signals) = inbox().push(note, 0, now);
+    send(signals);
+    id
+}
+
+/// Whether a note is still there.
+pub fn there(id: u32) -> bool {
+    inbox().notes.iter().any(|note| note.id == id)
+}
+
 /// Changes the choices for quiet mode and keeps them.
 pub fn change_quiet(change: impl FnOnce(&mut Quiet)) {
     let mut inbox = inbox();

@@ -21,6 +21,9 @@ pub(in crate::surfaces) enum Do {
         terminal: bool,
     },
     Dark(bool),
+    /// So many minutes.
+    #[cfg(target_os = "linux")]
+    Timer(u32),
     EmptyTrash,
     End {
         program: Program,
