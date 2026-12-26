@@ -281,13 +281,17 @@ Nothing is typed while the screen is locked, and never into a window of the shel
 
 ## Touch and the on-screen keyboard
 
-`on-screen-keyboard` is an action, and **Settings → Mouse & touchpad → Touch** can put a button for it on the taskbar and make the keys a small window that can be dragged. The keys follow the keyboard layout in use. On X11 they are pressed through XTEST. In our own window manager the taskbar asks the window manager to press them, which has not been tried. On other Wayland desktops there is no on-screen keyboard.
+`on-screen-keyboard` is an action, and **Settings → Mouse & touchpad → Touch** can put a button for it on the taskbar and make the keys a small window that can be dragged. The keys follow the keyboard layout in use. On X11 they are pressed through XTEST. In our own window manager the taskbar asks the window manager to press them. On other Wayland desktops there is no on-screen keyboard.
 
 **Larger targets** raises buttons and rows to 40 points, the same room as **Roomy**, and gives scroll handles that length. **After a touch** does so while the last input came from a finger, separately in each window of ours, and goes back when the mouse moves. It does not change the chosen text size or room. Holding a finger down opens the menu of the right mouse button. Window headers are not affected.
 
 The card is shown on a computer with a touch screen, and when search asks for one of its rows.
 
-Not there yet: fingers in our own window manager, swipes from the edges of the screen, and opening the keys when a text field is touched. No touch screen, real or made up, has tried any of this.
+In our own window manager fingers reach the apps as touch. On the header of a window a finger does what the pointer does, and held there it opens the menu of the window. With **Open the keyboard at a touched text field** the keys open for apps that tell which field is written in (`text-input-v3`). That is off until somebody turns it on. X11 apps do not tell, and on X11 desktops it is not offered.
+
+**Settings → Gestures → From the edges** chooses what a finger starts that is drawn in from an edge: from the left all open windows, from the right the notifications (upper half) or quick settings (lower half), from the bottom Start. A hidden taskbar comes back first. From the top, a maximized window opens its menu and a full-screen app shows its title bar. A mark grows with the finger, and letting go before halfway does nothing. A full-screen app gets the first swipe itself, and the one after it within 3 seconds is the desktop's. A finger that goes along an edge, or only taps it, stays with the app. Nothing happens on the lock screen.
+
+`tests/vm/run.sh fingers` tries this with a made-up touch screen. No real touch screen has been tried. Turned screens are not taken into account: a finger counts as if the screen were not turned.
 
 ## Clean up
 
