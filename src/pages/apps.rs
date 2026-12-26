@@ -10,9 +10,9 @@ use eframe::egui::{
     Align, ColorImage, ComboBox, Id, Image, Sense, TextureHandle, TextureOptions, Ui,
     load::SizedTexture, vec2,
 };
-use native::{App, Plan, Role, Source, Startup};
 #[cfg(windows)]
-pub(crate) use native::{OPTION as APPROVE_STARTUP, approve_elevated};
+pub(crate) use native::approve_elevated;
+use native::{App, Plan, Role, Source, Startup};
 #[cfg(target_os = "linux")]
 pub(crate) use native::{can_remove, start_usual};
 use std::{

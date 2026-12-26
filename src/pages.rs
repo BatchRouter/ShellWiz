@@ -63,7 +63,7 @@ mod passwords;
 #[cfg(target_os = "linux")]
 pub(crate) mod permissions;
 mod power;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod printers;
 #[cfg(target_os = "linux")]
 mod privacy;
@@ -147,6 +147,16 @@ pub struct Choice {
     pub place: Place,
     /// Tells it from others with the same name.
     pub near: &'static str,
+}
+
+/// The one change this program was started for with administrator rights.
+#[cfg(windows)]
+pub(crate) fn as_administrator(arguments: &[String]) -> Result<(), String> {
+    match arguments.split_first() {
+        Some((what, rest)) if what == "startup" => apps::approve_elevated(rest),
+        Some((what, rest)) if what == "printer" => printers::change_elevated(rest),
+        _ => Err("This change is not known.".into()),
+    }
 }
 
 /// The options this computer has. On Linux the first call only starts to look,
@@ -431,7 +441,7 @@ pages! {
         #[cfg(target_os = "linux")]
         gestures,
         keyboard,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         printers,
         #[cfg(target_os = "linux")]
         scanners,

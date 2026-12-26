@@ -1,24 +1,18 @@
 //! Apps that start at sign-in: the `Run` keys and the two Startup folders.
-use super::wide_path;
-use crate::reg::{self, Key, wide};
+use crate::reg::{self, Key};
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, FILETIME, WAIT_OBJECT_0},
+    Foundation::FILETIME,
     System::{
         Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_BINARY},
         SystemInformation::GetSystemTimeAsFileTime,
-        Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},
     },
-    UI::{
-        Shell::{
-            FOLDERID_CommonPrograms, FOLDERID_CommonStartup, FOLDERID_Programs, FOLDERID_Startup,
-            SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, SHGetKnownFolderPath,
-            ShellExecuteExW,
-        },
-        WindowsAndMessaging::SW_HIDE,
+    UI::Shell::{
+        FOLDERID_CommonPrograms, FOLDERID_CommonStartup, FOLDERID_Programs, FOLDERID_Startup,
+        SHGetKnownFolderPath,
     },
 };
 
@@ -30,7 +24,6 @@ const RUN_32: &str = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run
 // Where Task Manager and the settings of Windows keep what they turned off.
 // Windows does not document it: a first byte of 3 is off, 2 or 6 is on.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
-pub const OPTION: &str = "--approve-startup";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Startup {
@@ -197,63 +190,11 @@ fn parts(file: &str) -> Result<(Place, &str), String> {
 pub fn set_startup(file: &str, on: bool) -> Result<(), String> {
     let (place, name) = parts(file)?;
     if place.everyone {
-        elevated(place.approved, name, on)
+        let state = if on { "on" } else { "off" };
+        crate::elevate::run(&["startup", place.approved, state, name])
     } else {
         approve(HKEY_CURRENT_USER, APPROVED, place.approved, name, on)
     }
-}
-
-/// Runs this program once more with administrator rights, only for this change.
-fn elevated(place: &str, name: &str, on: bool) -> Result<(), String> {
-    let program = std::env::current_exe().map_err(|error| error.to_string())?;
-    let state = if on { "on" } else { "off" };
-    let parameters = wide(&format!("{OPTION} {place} {state} {}", quoted(name)));
-    let program = wide_path(&program);
-    let mut ask = SHELLEXECUTEINFOW {
-        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
-        lpVerb: windows_sys::core::w!("runas"),
-        lpFile: program.as_ptr(),
-        lpParameters: parameters.as_ptr(),
-        nShow: SW_HIDE,
-        ..Default::default()
-    };
-    let refused = || "Nothing was changed, because permission was not given.".to_owned();
-    // SAFETY: the texts end with zero and live until the call is over.
-    if unsafe { ShellExecuteExW(&mut ask) } == 0 || ask.hProcess.is_null() {
-        return Err(refused());
-    }
-    let mut code = 1;
-    // SAFETY: the handle is ours and closed once.
-    unsafe {
-        if WaitForSingleObject(ask.hProcess, INFINITE) == WAIT_OBJECT_0 {
-            GetExitCodeProcess(ask.hProcess, &mut code);
-        }
-        CloseHandle(ask.hProcess);
-    }
-    (code == 0)
-        .then_some(())
-        .ok_or_else(|| "Windows did not take the change.".into())
-}
-
-/// One argument of a command line, by the rules Windows programs read it with.
-fn quoted(text: &str) -> String {
-    let mut out = String::from("\"");
-    let mut slashes = 0;
-    for letter in text.chars() {
-        match letter {
-            '\\' => slashes += 1,
-            '"' => {
-                out.extend(std::iter::repeat_n('\\', slashes + 1));
-                slashes = 0;
-            }
-            _ => slashes = 0,
-        }
-        out.push(letter);
-    }
-    out.extend(std::iter::repeat_n('\\', slashes));
-    out.push('"');
-    out
 }
 
 /// What the elevated program does: one switch for one entry of everyone.
@@ -380,13 +321,6 @@ mod tests {
         assert!(ask(&["Run", "maybe", "a"]).is_err());
         assert!(ask(&["Run", "on", ""]).is_err());
         assert!(ask(&[]).is_err());
-    }
-
-    #[test]
-    fn a_name_stays_one_argument() {
-        assert_eq!(quoted("a b"), r#""a b""#);
-        assert_eq!(quoted(r#"a" /x "b"#), r#""a\" /x \"b""#);
-        assert_eq!(quoted(r"a\"), r#""a\\""#);
     }
 
     #[test]

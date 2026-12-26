@@ -88,6 +88,9 @@ mod desktop_icons;
 #[path = "linux/desktop_picture.rs"]
 mod desktop_picture;
 mod display_controls;
+#[cfg(windows)]
+#[path = "windows/elevate.rs"]
+mod elevate;
 mod events;
 #[cfg(target_os = "linux")]
 #[path = "linux/input_settings.rs"]
@@ -284,9 +287,9 @@ fn dispatch() -> Result<(), String> {
         Some("--snap-guard") => return snap_pref::run_guard(),
         Some("--tray-guard") => return tray_guard::run_guard(),
         Some(keeper::notice::OPTION) => return keeper::notice::show(),
-        Some(pages::apps::APPROVE_STARTUP) => {
+        Some(elevate::OPTION) => {
             let rest: Vec<_> = env::args().skip(2).collect();
-            return pages::apps::approve_elevated(&rest);
+            return pages::as_administrator(&rest);
         }
         Some("--verify-current") => return current::read_only_check(),
         Some("--verify-attach") => return session::verify_attach(),
