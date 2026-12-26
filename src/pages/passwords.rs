@@ -29,6 +29,8 @@ enum Below {
     /// The secret and since when it can be seen.
     Shown(Secret, Instant),
     Asking,
+    /// Why nothing was shown or removed.
+    Failed(String),
 }
 
 enum Done {
@@ -45,6 +47,7 @@ struct Open {
     /// What runs now, and for which entry.
     job: Job<Done>,
     of: Option<Saved>,
+    /// Why a keyring stays locked.
     error: Option<String>,
     used: Instant,
 }
@@ -149,7 +152,11 @@ impl Open {
                     self.below = of.map(|of| (of, Below::Shown(secret, Instant::now())));
                 }
                 Done::Changed(Ok(())) => self.read_again(ui),
-                Done::Shown(Err(error)) | Done::Changed(Err(error)) => self.error = Some(error),
+                Done::Shown(Err(error)) | Done::Changed(Err(error)) => match of {
+                    // Under its row, so that the others stay where they are.
+                    Some(of) => self.below = Some((of, Below::Failed(error))),
+                    None => self.error = Some(error),
+                },
             }
         }
         if self.kept.is_none() && !self.read.busy() {
@@ -187,9 +194,6 @@ impl Open {
             }
             Some(Ok(kept)) => kept,
         };
-        if let Some(error) = &self.error {
-            center::warning(ui, error);
-        }
         if !kept.locked.is_empty() {
             self.locked(ui, &kept.locked);
         }
@@ -218,6 +222,9 @@ impl Open {
                     let ring = ring.clone();
                     self.run(ui, None, move || Done::Changed(native::unlock(&ring)));
                 }
+            }
+            if let Some(error) = &self.error {
+                center::warning(ui, error);
             }
         });
     }
@@ -291,6 +298,9 @@ impl Open {
                     });
                 });
             }
+            Some((_, Below::Failed(error))) => {
+                ui.indent("failed", |ui| center::warning(ui, error));
+            }
             None => {}
         }
         if cancel || remove {
@@ -298,7 +308,9 @@ impl Open {
         }
         if remove {
             let place = saved.place.clone();
-            self.run(ui, None, move || Done::Changed(native::remove(&place)));
+            self.run(ui, Some(saved.clone()), move || {
+                Done::Changed(native::remove(&place))
+            });
         }
     }
 }
