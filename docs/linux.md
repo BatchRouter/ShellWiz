@@ -219,13 +219,21 @@ How the sign gets into the app:
 
 Nothing is typed while the screen is locked, and never into a window of the shell itself, which may show a password field: the sign is copied instead. Windows and macOS have panels of their own (Windows key and period, or Control, Command and Space), so ours is not offered there.
 
+## Clean up
+
+**Settings → Storage → Clean up** looks for temporary files only after **Look for files**. It covers preview pictures, the copies of web pages of Firefox, Chrome, Chromium, Brave and Edge (never a profile, cookies, history or sessions), a fixed list of folders in the cache folder, things that have been in the Trash for more than 30 days and logs older than 30 days. Files that changed in the last seven days stay, and so do links, special files, files with more than one name, files that are open and everything on another drive or outside the home folder. A running app keeps its files.
+
+Every file can be seen first. Cleaned up files are renamed into `~/.local/share/ShellWiz/cleaned`, never copied, with a list of where each one was. That list is written before the first file moves. They can be brought back for 30 days, one by one or all of one time, and something new at the old place stays. Then the taskbar deletes them; it looks once a day. Things from the Trash are deleted at once, which the question says.
+
 ## The same header everywhere
 
 Settings, FileWiz and KeyWiz draw their own header from `wiz-ui`, so it is the same on Windows, Linux and macOS.
 
-Other Linux apps get an ordinary GTK theme with the same height, colors and buttons. It follows the chosen Wiz theme. Turn it off under **Settings → Themes**, and the theme from before returns. The theme cannot place the app icon and the name on the left. That needs a window manager of our own, which is in the roadmap. Browsers and other apps with their own bar keep it.
+Other Linux apps get an ordinary GTK theme with the same height, colors and buttons. It follows the chosen Wiz theme. Turn it off under **Settings → Themes**, and the theme from before returns. The theme cannot place the app icon and the name on the left. That needs our own window manager.
 
-Our own session also asks Qt apps to read our colors from a `kdeglobals` in a folder of its own, and on Cinnamon and GNOME the same switch does it through a few lines in `~/.xprofile`, from the next X11 sign-in on; what you set yourself (`QT_QPA_PLATFORMTHEME`, your own `kdeglobals`) wins. Where Qt's own GTK part is installed, as on Mint and Ubuntu, it goes first: from Qt 6.5 it follows our GTK theme, while Qt 5 and Qt 6 up to 6.4 keep their own colors there. Qt apps read a change of colors when they start again. Their title bar is the one every other app gets.
+Browsers and editors draw a bar of their own. **Settings → Themes → Apps with a title bar of their own** lists Firefox, Chrome, Chromium, Brave, Edge, Visual Studio Code, VSCodium and Cursor when they are installed, also from Flatpak or snap. It writes the setting that the app itself has for this: `browser.tabs.inTitlebar`, `browser.custom_chrome_frame` or `window.titleBarStyle`, for every profile. **The app decides** takes it out again. A browser has to be closed for this, because it writes its settings when it closes. No other byte of the file changes, and a file that cannot be understood is left alone. Other apps with their own bar keep it.
+
+Our own session also asks Qt apps to read our colors from a `kdeglobals` in a folder of its own, and on Cinnamon and GNOME the same switch does it through a few lines in `~/.xprofile`, from the next X11 sign-in on; what you set yourself (`QT_QPA_PLATFORMTHEME`, your own `kdeglobals`) wins. Where Qt's own GTK part is installed, as on Mint and Ubuntu, it goes first: from Qt 6.5 it follows our GTK theme, while Qt 5 and Qt 6 up to 6.4 keep their own colors there. Qt apps read a change of colors when they start again. At the end of our own session, services are told to forget these settings. Their title bar is the one every other app gets.
 
 On Windows and macOS, other apps keep the header their system gives them.
 

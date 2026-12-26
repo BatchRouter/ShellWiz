@@ -9,7 +9,7 @@ use crate::Action;
 pub const PAGE: super::Page = super::Page {
     id: "storage",
     title: "Storage",
-    words: "disk space drives filesystem free capacity files usage",
+    words: "disk space drives filesystem free capacity files usage clean up cleanup temporary cache junk delete",
     rows: &[],
     show,
 };
@@ -29,14 +29,15 @@ fn measuring(apps: &[Entry]) -> Option<&Entry> {
 
 fn show(ui: &mut Ui, shown: &mut Shown) {
     shown.views.machine.show(ui, shown.id);
-    let Some(app) = measuring(&shown.model.apps) else {
-        return;
-    };
-    ui.add_space(8.0);
-    let button = Button::secondary(Icon::Drive, "See what takes the space");
-    if ui.add(button).clicked() {
-        shown.action = Some(Action::Launch(app.clone()));
+    if let Some(app) = measuring(&shown.model.apps) {
+        ui.add_space(8.0);
+        let button = Button::secondary(Icon::Drive, "See what takes the space");
+        if ui.add(button).clicked() {
+            shown.action = Some(Action::Launch(app.clone()));
+        }
     }
+    #[cfg(target_os = "linux")]
+    super::cleanup::show(ui, shown);
 }
 
 #[cfg(test)]

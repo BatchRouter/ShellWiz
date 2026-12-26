@@ -25,6 +25,9 @@ mod bindings;
 mod calculator;
 mod civil;
 #[cfg(target_os = "linux")]
+#[path = "linux/cleanup.rs"]
+mod cleanup;
+#[cfg(target_os = "linux")]
 #[path = "linux/qt_theme.rs"]
 mod qt_theme;
 // Other systems have only a few of the pages that use it.
@@ -370,6 +373,7 @@ fn dispatch() -> Result<(), String> {
         None | Some("--current" | "--live") => Mode::Current,
         Some("--manage-windows") => return session::manage_windows(),
         Some("--sign-in") => return session::sign_in(&arguments[1..]),
+        Some(session::SIGNED_OUT) => return session::signed_out(),
         Some("--session") => {
             session::join();
             Mode::Current
@@ -636,6 +640,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 notices::start(&cc.egui_ctx);
                 timers::start(&cc.egui_ctx);
                 data_used::start();
+                cleanup::start();
             }
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();
             #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]

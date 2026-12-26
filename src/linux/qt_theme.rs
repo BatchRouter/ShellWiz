@@ -210,17 +210,15 @@ fn with_block(before: Option<&str>, folder: &Path) -> Option<String> {
 }
 
 /// The sign-in file without our lines, and `None` in it when the file goes too.
-/// Fails when somebody changed the lines, which then stay.
-fn without_block(text: &str, folder: &Path) -> Result<Option<String>, ()> {
+/// Only what is between our marks goes, and nothing when the last one is gone.
+fn without_block(text: &str) -> Result<Option<String>, ()> {
     let Some(start) = text.find(START) else {
         return Ok(Some(text.to_owned()));
     };
-    let (head, tail) = text.split_at(start);
-    let made = [MADE_FILE, MADE_LINE, ""]
-        .into_iter()
-        .find(|made| tail.starts_with(&block(folder, made)))
-        .ok_or(())?;
-    let tail = &tail[block(folder, made).len()..];
+    let (head, ours) = text.split_at(start);
+    let end = ours.find(END).ok_or(())? + END.len();
+    let (ours, tail) = ours.split_at(end);
+    let made = ours[START.len()..].lines().next().unwrap_or_default();
     let head = match made {
         MADE_LINE if tail.is_empty() => head.strip_suffix('\n').unwrap_or(head),
         _ => head,
@@ -254,7 +252,7 @@ fn switch(file: &Path, folder: &Path, on: bool) -> Result<(), String> {
         }
     } else {
         let Some(before) = &before else { return Ok(()) };
-        without_block(before, folder)
+        without_block(before)
             .map_err(|()| "The sign-in file was changed by hand, so it was left as it is.")?
     };
     match after {

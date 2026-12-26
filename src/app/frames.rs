@@ -1,5 +1,6 @@
 //! Counts the pictures and notes once in a while what asked for them, so that
-//! nothing draws all the time unnoticed. A finished build does it when asked.
+//! nothing draws all the time unnoticed. While something moves it also looks
+//! how long each picture let people wait. A finished build does it when asked.
 use eframe::egui::Context;
 use std::{
     collections::HashMap,
@@ -7,6 +8,10 @@ use std::{
 };
 
 const USUAL: Duration = Duration::from_secs(60);
+/// One and a half pictures of a display that shows 60 a second.
+const LATE: Duration = Duration::from_millis(25);
+/// After a longer wait something new woke the window, such as the clock.
+const PAUSE: Duration = Duration::from_millis(400);
 
 pub(crate) struct Frames {
     on: bool,
@@ -14,6 +19,44 @@ pub(crate) struct Frames {
     every: Duration,
     drawn: u32,
     causes: HashMap<String, u32>,
+    before: Option<Instant>,
+    motion: Motion,
+}
+
+/// The pictures that had to come at once because something moved.
+#[derive(Default)]
+struct Motion {
+    /// How many in a row had to come at once.
+    row: u32,
+    pictures: u32,
+    late: u32,
+    longest: Duration,
+}
+
+impl Motion {
+    fn add(&mut self, at_once: bool, waited: Duration) {
+        let moves = at_once && waited < PAUSE;
+        self.row = if moves { self.row + 1 } else { 0 };
+        // Any news is drawn twice at once. Only more than that is a movement.
+        if self.row <= 2 {
+            return;
+        }
+        self.pictures += 1;
+        self.late += u32::from(waited > LATE);
+        self.longest = self.longest.max(waited);
+    }
+
+    fn line(&self) -> String {
+        if self.pictures == 0 {
+            return String::new();
+        }
+        format!(
+            ". Moving: {} pictures, {} late, longest wait {} ms",
+            self.pictures,
+            self.late,
+            self.longest.as_millis()
+        )
+    }
 }
 
 impl Frames {
@@ -26,6 +69,8 @@ impl Frames {
             every: seconds.map_or(USUAL, Duration::from_secs),
             drawn: 0,
             causes: HashMap::new(),
+            before: None,
+            motion: Motion::default(),
         }
     }
 
@@ -34,12 +79,27 @@ impl Frames {
             return;
         }
         self.drawn += 1;
+        let now = Instant::now();
+        let before = self.before.replace(now);
+        if let Some(before) = before {
+            let at_once = ctx.requested_repaint_last_pass();
+            self.motion.add(at_once, now - before);
+        }
         for cause in ctx.repaint_causes() {
             *self.causes.entry(cause.to_string()).or_default() += 1;
         }
         let passed = self.since.elapsed();
         if passed >= self.every {
-            crate::log(&line(name, self.drawn, passed, &self.causes));
+            let row = self.motion.row;
+            let motion = std::mem::replace(
+                &mut self.motion,
+                Motion {
+                    row,
+                    ..Motion::default()
+                },
+            )
+            .line();
+            crate::log(&(line(name, self.drawn, passed, &self.causes) + &motion));
             self.since = Instant::now();
             self.drawn = 0;
             self.causes.clear();
@@ -66,6 +126,24 @@ fn line(name: &str, drawn: u32, passed: Duration, causes: &HashMap<String, u32>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wait_over_one_and_a_half_pictures_is_late() {
+        let mut motion = Motion::default();
+        assert_eq!(motion.line(), "");
+        for waited in [90, 90, 16, 17, 25, 41] {
+            motion.add(true, Duration::from_millis(waited));
+        }
+        motion.add(false, Duration::from_millis(90));
+        motion.add(true, Duration::from_millis(90));
+        for _ in 0..4 {
+            motion.add(true, Duration::from_secs(1));
+        }
+        assert_eq!(
+            motion.line(),
+            ". Moving: 4 pictures, 1 late, longest wait 41 ms"
+        );
+    }
 
     #[test]
     fn the_most_frequent_cause_comes_first() {

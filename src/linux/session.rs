@@ -84,8 +84,18 @@ fn sign_in_with_own_windows() -> Result<(), String> {
         manager.env("PATH", path);
     }
     dress(&mut manager);
-    manager.arg("--").arg(program).arg("--session");
+    manager.args(["--after", SIGNED_OUT, "--"]);
+    manager.arg(program).arg("--session");
     Err(format!("Starting the window manager: {}", manager.exec()))
+}
+
+/// Runs at the very end of a session with our own window manager.
+pub const SIGNED_OUT: &str = "--signed-out";
+
+pub fn signed_out() -> Result<(), String> {
+    Connection::session()
+        .and_then(|bus| withdraw_theme(&bus))
+        .map_err(|error| format!("Theme for other apps: {error}"))
 }
 
 /// Turns this process into the window manager. Returns only when that fails.

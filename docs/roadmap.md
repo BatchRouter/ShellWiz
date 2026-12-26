@@ -33,6 +33,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | H-04 | Done in our own window manager |
 | H-05 | Done. Smithay, for the reasons in [linux.md](linux.md#wayland-and-our-own-window-manager) |
 | H-06 | Works in the test box and on a small virtual computer. Not yet used as a real session |
+| H-07 | Done on Linux for five browsers and three editors. Tried in the test box with a real Firefox and with made-up settings of Chrome and Visual Studio Code. Windows and macOS have no such list yet |
 | H-10 | Partly. One command compares the bars. It does not run on every change yet |
 | H-11 | Partly. Colors and bar height match GTK apps in the test box, with Qt 5 and Qt 6.4 without Qt's own GTK part. With that part, as on Mint and Ubuntu, Qt 5 and Qt 6 up to 6.4 keep their own colors. Not tried: Qt 6.5 and newer, a real session, Wayland, KDE apps, GNOME |
 | H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
@@ -56,6 +57,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-14 | Done in our own window manager, for volume, brightness, the microphone, Caps Lock, Num Lock and the layout. Other desktops show their own bar |
 | M-15 | Done in our own window manager, also for apps that end without a word and for old X11 apps. The case `window_motion` films it |
 | M-16 | Done in our own window manager. Workspaces slide and follow three or four fingers, and a short swipe goes back. Tested with a made-up touchpad on a small virtual computer |
+| M-17 | Partly. The line in the log that counts pictures also says how many came late while something moved, and the case `smooth` fails when anything still moves after Start is closed. Late pictures do not fail it, because the test box draws with the processor. Numbers from built-in graphics are missing |
 | T-01 | Done on Linux. Windows keeps its own way of hiding the taskbar |
 | T-02 | Done: 40, 48 or 56 high |
 | T-03 | Done. Windows of one app share a button always, only when it gets tight, or never |
@@ -152,6 +154,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | A-16 | Done in FileWiz on Linux: "Used by…" in the menu, and by itself when the system says that something is in use. Tried with made-up programs. Windows compiles and has not been tried |
 | A-10 | Partly. The color picker works on Linux. Text from a picture is missing |
 | A-15 | Done on Linux |
+| A-17 | Done on Linux, tested with a made-up home folder only. Nobody has run it on a real one. Windows and macOS do not show it |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
 | X-01 | Done on Linux. The case `raw_crash` kills the taskbar and the desktop and times their return. On Windows the same code was not run, and the `--session` desktop only returns to the usual one |
 | X-02 | Partly. Safe mode leaves out the colors, tray icons and our desktop. The size and parts of the taskbar stay as saved. `raw_crash_loop` |

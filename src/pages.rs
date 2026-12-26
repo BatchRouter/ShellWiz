@@ -92,6 +92,8 @@ mod background;
 #[cfg(target_os = "linux")]
 mod batteries;
 #[cfg(target_os = "linux")]
+mod cleanup;
+#[cfg(target_os = "linux")]
 mod connections;
 #[cfg(target_os = "linux")]
 mod data_used;
@@ -105,6 +107,8 @@ mod look;
 pub(crate) mod monitors;
 #[cfg(target_os = "linux")]
 mod options;
+#[cfg(target_os = "linux")]
+mod own_bars;
 #[cfg(target_os = "linux")]
 pub(crate) mod shortcut_keys;
 #[cfg(target_os = "linux")]

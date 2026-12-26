@@ -114,9 +114,15 @@ fn turning_it_off_leaves_the_file_as_it_was() {
     fs::write(&file, format!("{with}b\n")).unwrap();
     switch(&file, &folder, false).unwrap();
     assert_eq!(fs::read_to_string(&file).unwrap(), "a\nb\n");
-    // Our own lines, changed by hand, are not touched.
+    // The lines of another version are found by their marks.
     switch(&file, &folder, true).unwrap();
-    let changed = fs::read_to_string(&file).unwrap().replace("=kde", "=gtk3");
+    let other = fs::read_to_string(&file).unwrap().replace("=kde", "=gtk3");
+    fs::write(&file, &other).unwrap();
+    switch(&file, &folder, false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "a\nb\n");
+    // Without the last mark nobody knows where they end.
+    switch(&file, &folder, true).unwrap();
+    let changed = fs::read_to_string(&file).unwrap().replace(END, "");
     fs::write(&file, &changed).unwrap();
     assert!(switch(&file, &folder, false).is_err());
     assert_eq!(fs::read_to_string(&file).unwrap(), changed);
