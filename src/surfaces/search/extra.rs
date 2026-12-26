@@ -21,11 +21,12 @@ pub(in crate::surfaces) enum Do {
         line: Vec<String>,
         terminal: bool,
     },
-    Dark(bool),
     /// Searches inside files for these words.
     Inside(String),
     /// Lists file names, which nothing does without this choice.
     Index(Offer),
+    /// Never offers that again.
+    NotNow,
     EmptyTrash,
     End {
         program: Program,
@@ -43,6 +44,8 @@ pub(in crate::surfaces) struct Extra {
     pub needs_pick: bool,
     /// Bytes of `detail` that are marked.
     pub marks: Vec<std::ops::Range<usize>>,
+    /// Written quietly: it only says what is not there.
+    pub muted: bool,
 }
 
 impl Extra {
@@ -54,12 +57,18 @@ impl Extra {
             does,
             needs_pick: false,
             marks: Vec::new(),
+            muted: false,
         }
     }
 
     /// A sentence in the list. It does not take the mark by itself.
     pub fn note(icon: Icon, title: impl Into<String>, detail: impl Into<String>) -> Self {
         Self::new(icon, title, detail, Do::Nothing).picked()
+    }
+
+    pub fn muted(mut self) -> Self {
+        self.muted = true;
+        self
     }
 
     pub fn picked(mut self) -> Self {
@@ -98,7 +107,11 @@ pub(in crate::surfaces) fn extra_button(
         &extra.title,
         13.0,
         fonts::LABEL,
-        colors().text,
+        if extra.muted {
+            colors().muted
+        } else {
+            colors().text
+        },
         Align::Min,
     );
     if !extra.marks.is_empty() {

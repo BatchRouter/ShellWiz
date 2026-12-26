@@ -57,6 +57,8 @@ pub(in crate::surfaces) struct Hit {
 pub(in crate::surfaces) struct Progress {
     pub hits: Vec<Hit>,
     pub done: bool,
+    /// PDF files were met and there is nothing that reads them.
+    pub pdf_left_out: bool,
     pub problem: Option<String>,
 }
 
@@ -180,6 +182,10 @@ pub(in crate::surfaces) fn rows(progress: &Progress, ask: &Ask, home: Option<&Pa
     if let Some((icon, said)) = said {
         rows.push(Extra::note(icon, said, ""));
     }
+    if progress.pdf_left_out {
+        let said = "PDF files were left out. They need pdftotext.";
+        rows.push(Extra::note(Icon::Warning, said, "").muted());
+    }
     rows
 }
 
@@ -198,10 +204,21 @@ pub(in crate::surfaces) struct Offer {
     pub rebuild: bool,
 }
 
+/// How listing the file names ended.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::surfaces) enum Listed {
+    Failed,
+    /// And kept up to date from now on.
+    Kept,
+    /// The list is there, but nothing will follow the changes.
+    Once,
+}
+
 const IDLE: u8 = 0;
 const BUSY: u8 = 1;
 const MADE: u8 = 2;
 const FAILED: u8 = 3;
+const ONCE: u8 = 4;
 /// It outlives the menu, so that it is never started twice.
 static INDEXING: AtomicU8 = AtomicU8::new(IDLE);
 
@@ -218,12 +235,37 @@ pub(in crate::surfaces) fn faster_row(offer: Option<&Offer>) -> Option<Extra> {
     )
 }
 
+/// What the offer has besides being taken.
+pub(in crate::surfaces) fn faster_actions(offer: &Offer) -> Vec<Extra> {
+    let detail = "Lists your file names and keeps the list up to date";
+    let does = Do::Index(offer.clone());
+    vec![
+        Extra::new(Icon::Search, "Make file search faster", detail, does),
+        Extra::new(
+            Icon::Close,
+            "Not now",
+            "This is not offered again",
+            Do::NotNow,
+        ),
+    ]
+}
+
+/// A new menu: what could not be done was said in the one before.
+pub(in crate::surfaces) fn seen() {
+    let _ = INDEXING.compare_exchange(ONCE, MADE, Ordering::AcqRel, Ordering::Acquire);
+}
+
 fn faster(state: u8, offer: Option<&Offer>, home: Option<&Path>) -> Option<Extra> {
     match state {
         BUSY => Some(Extra::note(Icon::Search, "Listing your files…", "")),
         FAILED => Some(Extra::note(
             Icon::Warning,
             "The list of files could not be made",
+            "",
+        )),
+        ONCE => Some(Extra::note(
+            Icon::Warning,
+            "The files are listed, but later changes will be missed",
             "",
         )),
         IDLE => {
@@ -251,8 +293,12 @@ pub(in crate::surfaces) fn index(ctx: &Context, offer: Offer) {
     }
     let ctx = ctx.clone();
     std::thread::spawn(move || {
-        let made = native::make_index(&offer);
-        INDEXING.store(if made { MADE } else { FAILED }, Ordering::Release);
+        let state = match native::make_index(&offer) {
+            Listed::Failed => FAILED,
+            Listed::Kept => MADE,
+            Listed::Once => ONCE,
+        };
+        INDEXING.store(state, Ordering::Release);
         ctx.request_repaint();
     });
 }
@@ -321,6 +367,13 @@ mod tests {
         );
         progress.hits.clear();
         assert_eq!(titles(&progress), ["No file has these words"]);
+        progress.pdf_left_out = true;
+        let left_out = rows(&progress, &ask, None).pop().unwrap();
+        assert_eq!(
+            left_out.title,
+            "PDF files were left out. They need pdftotext."
+        );
+        assert!(left_out.muted && left_out.needs_pick);
     }
 
     #[test]
@@ -339,5 +392,8 @@ mod tests {
         assert!(faster(MADE, Some(&offer), None).is_none());
         assert!(matches!(faster(BUSY, None, None), Some(row) if matches!(row.does, Do::Nothing)));
         assert!(offer_inside("tax").needs_pick);
+        let actions = faster_actions(&offer);
+        assert_eq!(actions[1].title, "Not now");
+        assert!(matches!(actions[1].does, Do::NotNow));
     }
 }

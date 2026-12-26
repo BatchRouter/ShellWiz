@@ -173,3 +173,28 @@ fn a_named_folder_is_found_from_home() {
     assert_eq!(found("Old Things/2024/a.txt"), None);
     assert_eq!(found("nothing"), None);
 }
+
+#[test]
+fn pdf_files_without_a_reader_are_said_to_be_left_out() {
+    let scratch = Scratch::new("pdf");
+    scratch.file("tree/a.txt", "needle");
+    let tools = Tools {
+        grep: scratch.program("exit 1"),
+        pdftotext: None,
+    };
+    let tree = [scratch.0.join("tree")];
+    let run = || {
+        search(
+            &tools,
+            &tree,
+            "needle",
+            &[],
+            9,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+    };
+    assert!(!run());
+    scratch.file("tree/b.PDF", "needle");
+    assert!(run());
+}

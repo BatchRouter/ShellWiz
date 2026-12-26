@@ -31,6 +31,12 @@ mod sources;
 use sources::group;
 pub(super) use sources::{matching, settings_and_actions};
 
+/// Whether nothing was found and only the offers of the search are listed.
+pub(super) fn only_offers(groups: &[Group<'_>]) -> bool {
+    let offer = |group: &Group<'_>| [content::FASTER, content::INSIDE].contains(&group.label);
+    !groups.is_empty() && groups.iter().all(offer)
+}
+
 /// Such a query is not searched among the file names.
 pub(super) fn searches_inside(query: &str) -> bool {
     content::asked(query).is_some()
@@ -281,6 +287,11 @@ impl MenuItem<'_> {
     pub(super) fn about(self) -> Option<Shows> {
         if let Self::Entry(entry) = self {
             return Some(Shows::Actions(entry.clone()));
+        }
+        if let Self::Extra(extra) = self
+            && let extra::Do::Index(offer) = &extra.does
+        {
+            return Some(Shows::Faster(offer.clone()));
         }
         let name = match self {
             Self::Command(command) => command.title.to_owned(),

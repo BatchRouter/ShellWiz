@@ -1,5 +1,6 @@
 //! What happens when something is chosen, by pointer or by keys.
 use super::*;
+use crate::model::Brightness;
 
 impl App {
     pub(crate) fn action(&mut self, action: Action, ctx: &egui::Context) {
@@ -227,6 +228,15 @@ impl App {
             Action::Copy(text) => {
                 self.panel(Panel::Closed);
                 ctx.copy_text(text);
+            }
+            Action::Light(light) => {
+                self.panel(Panel::Closed);
+                self.model.appearance.brightness = if light {
+                    Brightness::Light
+                } else {
+                    Brightness::Dark
+                };
+                self.model.follow_brightness(ctx);
             }
             Action::Task(id) => {
                 self.panel(Panel::Closed);

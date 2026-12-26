@@ -316,7 +316,7 @@ impl Picker {
         for (kind, icon, name) in [
             (Kind::Area, Icon::Scan, "Area"),
             (Kind::Window, Icon::Application, "Window"),
-            (Kind::Screen, Icon::View, "Screen"),
+            (Kind::Screen, Icon::Display, "Screen"),
         ] {
             let chosen = self.state.kind == kind;
             if ui.add(Button::tab(chosen, icon, name)).clicked() {

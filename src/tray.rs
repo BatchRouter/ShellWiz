@@ -24,7 +24,6 @@ mod native;
 fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
 }
-const AMBER: Color32 = Color32::from_rgb(242, 194, 123);
 pub const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const VOLUME_FEEDBACK_SECONDS: f64 = 1.0;
 const VOLUME_WHEEL_STEP: i32 = 2;

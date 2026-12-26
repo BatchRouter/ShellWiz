@@ -179,15 +179,15 @@ impl Surfaces {
                 ui.painter(),
                 status_rect,
                 6.0,
-                Color32::from_rgb(44, 35, 29),
-                Color32::from_rgb(99, 73, 52),
+                colors().surface,
+                colors().warning,
             );
             icon(
                 ui.painter(),
                 pos2(left + 16.0, status_rect.center().y),
                 16.0,
                 Icon::Warning,
-                Color32::from_rgb(255, 195, 139),
+                colors().warning,
             );
             clipped_text(
                 ui.painter(),
@@ -224,7 +224,10 @@ impl Surfaces {
                     let shown = scroll.show(ui, |ui| {
                         let mut action = None;
                         let mut base_index = 0;
-                        if groups.is_empty() {
+                        // The offers below do not mean that something was found.
+                        let offers = !found.only && search::only_offers(&groups);
+                        let nothing = groups.is_empty() || offers;
+                        if nothing {
                             empty_results(ui, searching, query, self.scope);
                         }
                         for group in &groups {
@@ -241,7 +244,7 @@ impl Surfaces {
                             }
                             base_index += group.items.len();
                         }
-                        if searching && count > 0 {
+                        if searching && count > 0 && !nothing {
                             body_note(ui, "Searching indexed files…");
                         }
                         action

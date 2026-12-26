@@ -83,7 +83,9 @@ pub fn word(query: &str) -> Option<String> {
 pub fn key(action: &Action) -> Option<String> {
     match action {
         Action::Launch(entry) => Some(entry.path.display().to_string()),
-        Action::Copy(_) | Action::Task(_) | Action::Pin(_) | Action::Dismiss => None,
+        Action::Copy(_) | Action::Light(_) | Action::Task(_) | Action::Pin(_) | Action::Dismiss => {
+            None
+        }
         #[cfg(any(windows, target_os = "linux"))]
         Action::Uninstall(_) => None,
         #[cfg(windows)]

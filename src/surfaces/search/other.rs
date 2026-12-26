@@ -1,5 +1,5 @@
 //! What the search can do on systems without the Linux parts.
-use super::content::{Ask, Offer, Shared};
+use super::content::{Ask, Listed, Offer, Shared};
 use super::programs::Program;
 use crate::{Action, tasks::Task, tasks::ops};
 
@@ -52,8 +52,8 @@ pub fn index_offer() -> Option<Offer> {
     None
 }
 
-pub fn make_index(_: &Offer) -> bool {
-    false
+pub fn make_index(_: &Offer) -> Listed {
+    Listed::Failed
 }
 
 /// Asks the windows to close, which the caller does with the action, or ends
@@ -115,14 +115,6 @@ fn program(name: &str) -> Result<std::path::PathBuf, String> {
     found
         .filter(|_| allowed)
         .ok_or_else(|| format!("There is no program called “{name}”."))
-}
-
-pub fn dark() -> Option<bool> {
-    None
-}
-
-pub fn set_dark(_: bool) -> Result<(), String> {
-    Err("This is not available here.".into())
 }
 
 pub fn trash_count() -> Option<usize> {

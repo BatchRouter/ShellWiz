@@ -30,6 +30,8 @@ pub(in crate::surfaces) enum Shows {
     Trash(usize),
     End(Program),
     Still(Program),
+    /// What can be done with the row that offers a faster file search.
+    Faster(content::Offer),
 }
 
 /// A folder of pinned apps as it is drawn.
@@ -101,7 +103,6 @@ pub(in crate::surfaces) struct State {
     view: Shows,
     said: Option<String>,
     doing: Option<Receiver<Outcome>>,
-    dark: Fetch<Option<bool>>,
     trash: Fetch<Option<usize>>,
     programs: Fetch<Vec<Program>>,
     recent: Fetch<Vec<Recent>>,
@@ -148,6 +149,7 @@ impl Surfaces {
     ) -> Option<Action> {
         let state = &mut self.work;
         if !std::mem::replace(&mut state.begun, true) {
+            content::seen();
             crate::learned::refresh(data.appearance.learn_from_use, ctx);
             if !data.appearance.show_recent {
                 std::thread::spawn(recent::forget);
@@ -221,6 +223,7 @@ impl Surfaces {
             Shows::Trash(count) => Some(("Please confirm", quick::ask_trash(*count))),
             Shows::End(program) => Some(("Please confirm", quick::ask_end(program))),
             Shows::Still(program) => Some(("Please confirm", quick::still_running(program))),
+            Shows::Faster(offer) => Some(("Actions", content::faster_actions(offer))),
         };
         if let Some(view) = view {
             found.extras.push(view);
@@ -278,10 +281,8 @@ impl Surfaces {
             }
             if self.scope.includes(Scope::Settings) {
                 let mut rows = Vec::new();
-                if quick::wants_dark(&query)
-                    && let Some(&Some(on)) = state.dark.get(ctx, native::dark)
-                {
-                    rows.push(quick::dark(on));
+                if let Some(light) = quick::wants_look(&query) {
+                    rows.push(quick::look(light, wiz_ui::theme::look(ctx).light));
                 }
                 if quick::wants_trash(&query)
                     && let Some(&Some(count)) = state.trash.get(ctx, native::trash_count)
@@ -294,7 +295,8 @@ impl Surfaces {
                 }
             }
             if query.chars().count() >= 2 && self.scope.includes(Scope::Files) {
-                if data.file_search {
+                let wanted = query.chars().count() >= 3 && !found.rules.no_offer;
+                if wanted && data.file_search {
                     let offer = content::may_offer()
                         .then(|| state.offer.get(ctx, native::index_offer))
                         .flatten();
@@ -363,7 +365,7 @@ impl Surfaces {
             }
             Do::Index(offer) => {
                 content::index(ctx, offer);
-                self.focus_search = true;
+                self.show_view(ctx, Shows::Results);
                 ctx.request_repaint();
                 return None;
             }
@@ -382,6 +384,7 @@ impl Surfaces {
                 self.show_view(ctx, Shows::Results);
                 return None;
             }
+            Do::NotNow => return self.perform(ctx, data, Do::Rule(rules::Change::NoOffer)),
             Do::Rule(change) => {
                 // The same results again, as the rule has them now.
                 self.show_view(ctx, Shows::Results);
@@ -395,7 +398,6 @@ impl Surfaces {
                 return None;
             }
             Do::Start { line, terminal } => Box::new(move || done(native::start(&line, terminal))),
-            Do::Dark(on) => Box::new(move || done(native::set_dark(on))),
             Do::EmptyTrash => Box::new(|| done(native::empty_trash())),
             #[cfg(target_os = "linux")]
             Do::End { program, force } => Box::new(move || native::end(program, force)),

@@ -42,6 +42,44 @@ impl Model {
         }
         self.theme_error = None;
         wiz_ui::theme::apply(ctx, wiz_ui::Product::ShellWiz, choice);
+        // A theme replaces a color of one's own.
+        self.appearance.accent_from_picture = false;
+        let look = wiz_ui::theme::look(ctx);
+        if look.accent.is_some() {
+            let accent = None;
+            self.choose_look(ctx, wiz_ui::Look { accent, ..look });
+        }
+    }
+
+    /// Dark or light, the contrast and the accent, for all apps.
+    pub fn choose_look(&mut self, ctx: &egui::Context, look: wiz_ui::Look) {
+        if self.persist
+            && let Err(error) = wiz_ui::theme::write_look(look)
+        {
+            self.theme_error = Some(format!("Couldn’t save colors. {error}"));
+            return;
+        }
+        self.theme_error = None;
+        wiz_ui::theme::apply_look(ctx, wiz_ui::Product::ShellWiz, look);
+    }
+
+    /// Any color as the accent. Apps that only know themes get the closest one.
+    pub fn choose_accent(&mut self, ctx: &egui::Context, accent: egui::Color32) {
+        self.choose_colors(ctx, Some(wiz_ui::palette::nearest(accent)));
+        if self.theme_error.is_none() {
+            let accent = Some(accent);
+            let look = wiz_ui::theme::look(ctx);
+            self.choose_look(ctx, wiz_ui::Look { accent, ..look });
+        }
+    }
+
+    /// Uses what the options about colors say now.
+    pub fn follow_brightness(&mut self, ctx: &egui::Context) {
+        let before = wiz_ui::theme::look(ctx);
+        let look = crate::looks::wanted(&self.appearance, before);
+        if look != before {
+            self.choose_look(ctx, look);
+        }
     }
 
     pub fn choose_animations(&mut self, ctx: &egui::Context, on: bool) {

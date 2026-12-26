@@ -86,7 +86,9 @@ pub(super) fn battery_icon(painter: &Painter, center: Pos2, size: f32, battery: 
     let point = |x, y| center + vec2(x, y) * scale;
     let color = match battery.power {
         BatteryPower::Charging => colors().accent,
-        BatteryPower::OnBattery if battery.percent.is_some_and(|percent| percent <= 20) => AMBER,
+        BatteryPower::OnBattery if battery.percent.is_some_and(|percent| percent <= 20) => {
+            colors().warning
+        }
         _ => colors().accent,
     };
     painter.rect_stroke(

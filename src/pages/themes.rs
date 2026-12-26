@@ -1,30 +1,48 @@
 //! Colors and movement.
 use super::Shown;
 use crate::{
+    center,
     desktop::{choice_frame, colors, switch_row},
-    model::Model,
+    model::{Brightness, Model},
+    sketch::{self, Part},
 };
-use eframe::egui::{self, Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, Painter, Rect, Sense, Stroke, Ui, pos2, vec2};
 use wiz_ui::{
-    Product,
+    Dropdown, Look, Palette, Product,
     fonts::{LABEL, font},
+    pictures,
     settings::settings_card,
+    theme,
 };
+
+mod own;
 
 pub const PAGE: super::Page = super::Page {
     id: "themes",
     title: "Themes",
-    words: "colors colours palette appearance accent animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold",
-    rows: if cfg!(target_os = "linux") {
-        &["Smooth animations", "Use these colors in other apps"]
-    } else {
-        &["Smooth animations"]
-    },
+    words: "dark light mode bright night day sunrise sunset high contrast colors colours palette appearance own accent hue animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold",
+    rows: &[
+        "Brightness",
+        "Contrast",
+        "Your own color",
+        #[cfg(any(windows, target_os = "linux"))]
+        "Color from the desktop picture",
+        "Smooth animations",
+        #[cfg(target_os = "linux")]
+        "Use these colors in other apps",
+    ],
     show,
 };
 
 fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
-    themes(ui, shown.model);
+    let m = &mut *shown.model;
+    if let Some(error) = &m.theme_error {
+        ui.colored_label(colors().danger, error);
+    }
+    brightness(ui, m);
+    contrast(ui, m);
+    themes(ui, m);
+    movement(ui, m);
     #[cfg(target_os = "linux")]
     {
         shown.state::<super::look::Look>().show(ui);
@@ -43,13 +61,95 @@ const THEMES: [(Product, &str); 8] = [
     (Product::WatchWiz, "Rose"),
 ];
 
-fn themes(ui: &mut Ui, m: &mut Model) {
-    let selected = wiz_ui::theme::selected(ui.ctx());
-    if let Some(error) = &m.theme_error {
-        ui.colored_label(wiz_ui::palette::DANGER, error);
+/// The colors that a choice about them would lead to.
+fn in_look(ctx: &egui::Context, look: Look) -> Palette {
+    look.palette(theme::selected(ctx).unwrap_or(Product::ShellWiz))
+}
+
+fn brightness(ui: &mut Ui, m: &mut Model) {
+    let now = theme::look(ui.ctx());
+    let [dark, light] = [false, true].map(|light| in_look(ui.ctx(), Look { light, ..now }));
+    let before = m.appearance;
+    settings_card(ui, "Brightness", None, |ui| {
+        let choices = [
+            (Brightness::Dark, "Dark"),
+            (Brightness::Light, "Light"),
+            (Brightness::Day, "Light by day"),
+            #[cfg(windows)]
+            (Brightness::System, "Same as Windows apps"),
+        ];
+        let options = &mut m.appearance;
+        let answer = pictures(ui, "Brightness", &mut options.brightness, &choices, {
+            |painter, place, choice| {
+                let all = |painter: &Painter, colors| {
+                    sketch::paint_with(colors, painter, place, &before, Part::Row);
+                };
+                all(
+                    painter,
+                    if *choice == Brightness::Dark {
+                        dark
+                    } else {
+                        light
+                    },
+                );
+                if matches!(choice, Brightness::Day | Brightness::System) {
+                    let half = Rect::from_min_max(place.center_top(), place.max);
+                    let clip = painter.clip_rect().intersect(half);
+                    all(&painter.with_clip_rect(clip), dark);
+                }
+            }
+        });
+        crate::mark::show(ui, "", "Brightness", answer.rect);
+        if options.brightness == Brightness::Day {
+            hour(ui, "Light from", &mut options.light_from, before.clock_12h);
+            hour(ui, "Dark from", &mut options.light_until, before.clock_12h);
+        }
+    });
+    if m.appearance != before {
+        m.follow_brightness(ui.ctx());
     }
+}
+
+fn hour(ui: &mut Ui, label: &str, value: &mut u8, twelve: bool) {
+    let names = (0..24).map(|hour| {
+        let time = format!("{hour:02}:00");
+        if twelve {
+            crate::clock::twelve_hour(&time)
+        } else {
+            time
+        }
+    });
+    let names: Vec<_> = names.collect();
+    let options: Vec<_> = (0_u8..).zip(names.iter().map(String::as_str)).collect();
+    center::row(ui, label, "", |ui| {
+        ui.add(Dropdown::new(label, value, &options).width(120.));
+    });
+}
+
+/// Also on the page for accessibility.
+pub(super) fn contrast(ui: &mut Ui, m: &mut Model) {
+    let now = theme::look(ui.ctx());
+    let mut high = now.contrast;
+    settings_card(ui, "Contrast", None, |ui| {
+        let choices = [(false, "Normal"), (true, "High")];
+        let options = &m.appearance;
+        let answer = pictures(ui, "Contrast", &mut high, &choices, {
+            |painter, place, &contrast| {
+                let colors = in_look(painter.ctx(), Look { contrast, ..now });
+                sketch::paint_with(colors, painter, place, options, Part::Row);
+            }
+        });
+        crate::mark::show(ui, "", "Contrast", answer.rect);
+    });
+    if high != now.contrast {
+        let contrast = high;
+        m.choose_look(ui.ctx(), Look { contrast, ..now });
+    }
+}
+
+fn movement(ui: &mut Ui, m: &mut Model) {
     settings_card(ui, "Movement", None, |ui| {
-        let mut moving = wiz_ui::theme::animations(ui.ctx());
+        let mut moving = theme::animations(ui.ctx());
         let before = moving;
         switch_row(ui, "Smooth animations", &mut moving);
         if moving != before {
@@ -64,10 +164,16 @@ fn themes(ui: &mut Ui, m: &mut Model) {
             );
         }
     });
+}
+
+fn themes(ui: &mut Ui, m: &mut Model) {
+    let look = theme::look(ui.ctx());
+    let selected = theme::selected(ui.ctx()).filter(|_| look.accent.is_none());
     settings_card(ui, "Colors", None, |ui| {
-        let mut own = selected.is_none();
+        let mut own = selected.is_none() && look.accent.is_none();
+        let before = own;
         switch_row(ui, "Use each app’s original colors", &mut own);
-        if own != selected.is_none() {
+        if own != before {
             m.choose_colors(ui.ctx(), (!own).then_some(Product::CoreWiz));
         }
         let column_width = ((ui.available_width() - 3. * wiz_ui::metrics::GAP) / 4.).floor();
@@ -86,7 +192,11 @@ fn themes(ui: &mut Ui, m: &mut Model) {
                         )
                     });
                     choice_frame(ui, rect, &res, active);
-                    let pal = product.palette();
+                    let pal = Look {
+                        accent: None,
+                        ..look
+                    }
+                    .palette(product);
                     let p = ui.painter();
                     let tile = Rect::from_min_max(
                         rect.min + vec2(6., 6.),
@@ -146,13 +256,16 @@ fn themes(ui: &mut Ui, m: &mut Model) {
                 }
             });
         }
+        own::color(ui, m);
+        #[cfg(any(windows, target_os = "linux"))]
+        own::from_picture(ui, m);
+        center::muted(
+            ui,
+            if own {
+                "Each app uses its own colors. Pick a theme to share it between them."
+            } else {
+                "The desktop and compatible apps change at once."
+            },
+        );
     });
-    ui.label(
-        egui::RichText::new(if selected.is_none() {
-            "Each app uses its own colors. Pick a theme to share it between them."
-        } else {
-            "The desktop and compatible apps update as soon as you choose a theme."
-        })
-        .color(colors().muted),
-    );
 }

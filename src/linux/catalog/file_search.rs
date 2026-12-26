@@ -84,6 +84,8 @@ fn wiz_search(
 pub(super) struct Status {
     pub roots: u64,
     pub indexed_roots: u64,
+    #[serde(default)]
+    pub background_running: bool,
 }
 
 pub(super) fn parse_status(output: &[u8]) -> Option<Status> {
@@ -155,12 +157,12 @@ pub fn lists_made() -> u64 {
     LISTS_MADE.load(Ordering::Acquire)
 }
 
-/// Lists the files. This takes as long as it takes.
-pub fn make_index(roots: &[PathBuf], rebuild: bool) -> bool {
-    let Some(program) = tool("srw") else {
-        return false;
-    };
-    let mut command = Command::new(program);
+/// Lists the files, and then sees to it that the list follows later changes.
+/// This takes as long as it takes. None when nothing was listed, otherwise
+/// whether it will be kept up to date. Only for a choice somebody made.
+pub fn make_index(roots: &[PathBuf], rebuild: bool) -> Option<bool> {
+    let program = tool("srw")?;
+    let mut command = Command::new(&program);
     if rebuild {
         command.arg("rebuild");
     } else {
@@ -175,7 +177,24 @@ pub fn make_index(roots: &[PathBuf], rebuild: bool) -> bool {
     if made {
         LISTS_MADE.fetch_add(1, Ordering::Release);
     }
-    made
+    made.then(|| keep_up(&program))
+}
+
+/// Has the indexer start at sign-in, and starts it now unless it runs.
+fn keep_up(program: &Path) -> bool {
+    let at_sign_in = ask(program, &["--json", "startup", "enable"], || false).is_some();
+    if status(program, || false).is_some_and(|status| status.background_running) {
+        return at_sign_in;
+    }
+    let mut command = Command::new(program);
+    command.arg("background");
+    let Ok(ended) = start(command, "SearchWiz") else {
+        return false;
+    };
+    // It runs on. Ending at once with an error is the way it says that it cannot.
+    let failed =
+        matches!(ended.recv_timeout(Duration::from_millis(500)), Ok(code) if code != Some(0));
+    at_sign_in && !failed
 }
 
 /// Glob characters are part of the name being searched for.

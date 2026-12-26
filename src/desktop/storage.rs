@@ -16,10 +16,7 @@ pub fn storage_card(ui: &Ui, card: Rect, disks: &[Disk], apps: &[Entry]) -> Opti
         card,
         16,
         colors().bg.gamma_multiply(0.9),
-        Stroke::new(
-            1.0_f32,
-            C::from_white_alpha(if hit.hovered() { 80 } else { 29 }),
-        ),
+        Stroke::new(1.0_f32, crate::widgets::edge(hit.hovered())),
         StrokeKind::Inside,
     );
     let ink = colors().accent;
@@ -62,7 +59,7 @@ pub fn storage_card(ui: &Ui, card: Rect, disks: &[Disk], apps: &[Entry]) -> Opti
         let used = (1. - d.free as f64 / d.total as f64).clamp(0., 1.) as f32;
         let mut fill = track;
         fill.max.x = left + used * track.width();
-        let full = C::from_rgb(255, 169, 116);
+        let full = colors().warning;
         p.rect_filled(fill, 2, if used > 0.95 { full } else { ink });
     }
     let first = disks.first()?;

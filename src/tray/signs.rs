@@ -129,7 +129,7 @@ fn paint(painter: &Painter, center: Pos2, sign: Sign, muted: bool) {
     let color = match sign {
         Sign::Drive => p.text,
         Sign::Use(Kind::Microphone) if muted => p.muted,
-        Sign::Use(_) => super::AMBER,
+        Sign::Use(_) => super::colors().warning,
     };
     let stroke = Stroke::new(1.5_f32, color);
     let at = |x: f32, y: f32| center + vec2(x, y);

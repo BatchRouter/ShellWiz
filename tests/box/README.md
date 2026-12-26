@@ -17,6 +17,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `LIMIT` | Seconds until the run is stopped. Default: 90 |
 | `BOX_OUT` | Folder for the results |
 | `SIZE` | Size of the screen. Default: `1440x900` |
+| `LOOK` | `light`, `contrast` or both, to see a case in these colors |
 
 ## Files
 
@@ -62,13 +63,16 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_window_sets_x11.sh` | The same sets and rules on a desktop with a window manager of its own |
 | `pages/raw_peek.sh` | Rests on previews in our own session and films the other windows fading, also for a minimized window and without animations |
 | `pages/raw_displays.sh` | A taskbar on each of two displays made with RandR, the windows each one shows, and a display that goes and comes back. Run with `SIZE=1920x1080` |
-| `pages/raw_find_files.sh` | Search without an index, the row that makes one, and the names it then finds. Needs `srw` |
+| `pages/raw_find_files.sh` | Search with a made-up `srw`: the row that offers an index, turning it down, and what a click lists and starts |
 | `pages/raw_find_text.sh` | The text inside made-up text, Word and PDF files, and that closing the panel ends the search. Needs `gwz` and `pdftotext`. Run with `LIMIT=150` |
 | `pages/raw_find_speed.sh` | Time from a key to the name with a million names in the index. Prints numbers. Needs `srw`. Run with `LIMIT=170` |
 | `pages/raw_old_tray.sh` | Tray icons of older apps on X11: a GTK 3 icon and a bare X11 window that show, hear clicks, open their menu and leave |
 | `pages/raw_old_tray_session.sh` | The same icons in our own session, where the menu has to open at the pointer |
 | `pages/raw_idle.sh` | Processor time and wake-ups of the taskbar and the desktop while nobody touches anything. Prints numbers. Run with `LIMIT=70` |
 | `pages/raw_busy.sh` | The battery view with a made-up app that keeps the processor busy, and after it has ended |
+| `pages/case_themes.sh` | Light, light by day, high contrast, an own color by strip and by typing, and the color from a made-up desktop picture. Prints what the other Wiz apps read |
+| `pages/raw_looks.sh` | Every widget, Start, search, all panels and the menus in one look. Run with `LOOK=light`, `LOOK=contrast` or both |
+| `pages/case_pages_more.sh` | Pictures of the second half of the settings pages. `case_pages.sh` has the first |
 | `pages/case_passwords.sh` | Saved passwords in a real keyring of the box with made-up entries: a wrong password, showing, searching and removing |
 | `pages/raw_uninstall.sh` | Uninstalling a made-up app from search, up to the question and its answer, and Ctrl+Shift+Esc |
 | `pages/raw_task_key_session.sh` | Ctrl+Shift+Esc in our own window manager |

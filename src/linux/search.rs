@@ -1,6 +1,6 @@
 //! What the search asks Linux to do: start programs, the dark look, the Trash,
 //! ending programs and looking into files.
-use super::content::{self, Ask, Hit, Offer, Shared};
+use super::content::{self, Ask, Hit, Listed, Offer, Shared};
 use super::programs::{self, Facts, Me, Program};
 use super::state::Outcome;
 use crate::{control, tasks::Task};
@@ -86,7 +86,7 @@ pub fn inside(
             });
             changed();
         };
-        inside::search(
+        let pdf_left_out = inside::search(
             &tools,
             &folders,
             &ask.words,
@@ -95,22 +95,30 @@ pub fn inside(
             &stop,
             found,
         );
-        say(&progress, &|progress| progress.done = true);
+        say(&progress, &|progress| {
+            progress.done = true;
+            progress.pdf_left_out = pdf_left_out;
+        });
         changed();
     });
 }
 
 /// What could be listed to make the search for names faster.
 pub fn index_offer() -> Option<Offer> {
-    if cfg!(test) {
+    // Read again: the row may have been turned down since the menu opened.
+    if cfg!(test) || crate::learned::rules::read().no_offer {
         return None;
     }
     let (roots, rebuild) = catalog::index_offer()?;
     Some(Offer { roots, rebuild })
 }
 
-pub fn make_index(offer: &Offer) -> bool {
-    catalog::make_index(&offer.roots, offer.rebuild)
+pub fn make_index(offer: &Offer) -> Listed {
+    match catalog::make_index(&offer.roots, offer.rebuild) {
+        None => Listed::Failed,
+        Some(true) => Listed::Kept,
+        Some(false) => Listed::Once,
+    }
 }
 
 /// What the open windows say about their programs.
@@ -160,27 +168,6 @@ pub fn start(line: &[String], terminal: bool) -> Result<(), String> {
         .map_err(|error| format!("{name} could not start: {error}."))?;
     std::thread::spawn(move || child.wait());
     Ok(())
-}
-
-const SCHEME: &str = "color-scheme";
-
-/// The desktop's own schema, or the one apps read through the portal.
-fn schema() -> Option<&'static str> {
-    ["org.x.apps.portal", "org.gnome.desktop.interface"]
-        .into_iter()
-        .find(|schema| control::has_key(schema, SCHEME))
-}
-
-/// Whether apps are asked to be dark. None without such a choice.
-pub fn dark() -> Option<bool> {
-    let value = control::get(schema()?, SCHEME).ok()?;
-    Some(value == "prefer-dark")
-}
-
-pub fn set_dark(on: bool) -> Result<(), String> {
-    let value = if on { "prefer-dark" } else { "default" };
-    let schema = schema().ok_or("This desktop has no such choice.")?;
-    control::set(schema, SCHEME, &control::text(value))
 }
 
 /// The folders that hold trashed things: the home one and those of drives in

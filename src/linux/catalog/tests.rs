@@ -119,6 +119,7 @@ fn the_state_of_the_index_is_read() {
 "#;
     let status = parse_status(output).expect("status");
     assert_eq!((status.roots, status.indexed_roots), (2, 1));
+    assert!(!status.background_running);
     assert_eq!(parse_status(&output[..20]), None);
     assert_eq!(parse_status(b"SearchWiz: no"), None);
     let roots = ["/h/Documents", "/h", "/data"].map(std::path::PathBuf::from);

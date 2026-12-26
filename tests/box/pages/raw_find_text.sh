@@ -1,5 +1,6 @@
 # The text inside files with the real gwz: the row at the end, the word in
-# front, a folder that is not there, and that closing the panel ends the
+# front, a folder that is not there, and what is said without pdftotext, and
+# that closing the panel ends the
 # program that searches. Needs gwz on the PATH.
 command -v gwz >/dev/null || echo "WRONG gwz is not installed"
 window_manager
@@ -37,6 +38,11 @@ open zebra; picture row; close
 open "in: zebra" 2.5; picture found; close
 open "in Nowhere: zebra"; picture nowhere; close
 open "in: walrus"; picture none; close
+# As on a system without pdftotext: only gwz is on the path of the desktop.
+mkdir -p "$T/bin-nopdf"; ln -s "$(command -v gwz)" "$T/bin-nopdf/gwz"
+kill %% 2>/dev/null; "$XT" sleep .5
+PATH=$T/bin-nopdf "$BIN" >>"$T/shell.log" 2>&1 & "$XT" sleep 4 still
+open "in: zebra" 2.5; picture nopdf; close
 # A program that never ends stands in, to see that it is ended.
 printf '#!/bin/sh\necho $$ >>%s\nexec sleep 40\n' "$T/gwz.pids" >"$T/bin-find/gwz"
 chmod +x "$T/bin-find/gwz"

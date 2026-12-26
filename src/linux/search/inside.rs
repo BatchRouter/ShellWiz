@@ -110,6 +110,7 @@ struct Search<'a, F: FnMut(Vec<Line>)> {
     batch: Vec<PathBuf>,
     bytes: u64,
     since: Instant,
+    pdf_left_out: bool,
 }
 
 impl<F: FnMut(Vec<Line>)> Search<'_, F> {
@@ -166,6 +167,7 @@ impl<F: FnMut(Vec<Line>)> Search<'_, F> {
         }
         self.flush();
         let pdftotext = self.tools.pdftotext.as_deref();
+        self.pdf_left_out |= kind == Kind::Pdf && pdftotext.is_none();
         if self.over() {
             return;
         }
@@ -186,7 +188,8 @@ fn skipped(name: &std::ffi::OsStr) -> bool {
 }
 
 /// Goes through `folders` in order and gives the lines that hold `words` to
-/// `found`, at most `most` of them.
+/// `found`, at most `most` of them. True when PDF files were met and nothing
+/// could read them.
 pub fn search(
     tools: &Tools,
     folders: &[PathBuf],
@@ -195,7 +198,7 @@ pub fn search(
     most: usize,
     stop: &AtomicBool,
     found: impl FnMut(Vec<Line>),
-) {
+) -> bool {
     let mut search = Search {
         tools,
         words,
@@ -205,6 +208,7 @@ pub fn search(
         batch: Vec::new(),
         bytes: 0,
         since: Instant::now(),
+        pdf_left_out: false,
     };
     let out = |path: &Path| left_out.iter().any(|folder| path.starts_with(folder));
     for (at, folder) in folders.iter().enumerate() {
@@ -215,7 +219,7 @@ pub fn search(
         let mut open = vec![folder.clone()];
         while let Some(folder) = open.pop() {
             if search.over() {
-                return;
+                return search.pdf_left_out;
             }
             let Ok(entries) = std::fs::read_dir(&folder) else {
                 continue;
@@ -245,6 +249,7 @@ pub fn search(
         }
         search.flush();
     }
+    search.pdf_left_out
 }
 
 /// The folder that was named after `in`, from the home folder unless it starts

@@ -75,9 +75,9 @@ Start and the search inside Settings find pages and single options, such as "nig
 
 With nothing typed, Start shows the pinned apps and, below them, apps of the last seven days and the files used last. This can be switched off, and the list stays without files when the system keeps none. Dropping one pinned app on the middle of another makes a folder, and the right-click menu does the same with the keyboard. A right click on a result can keep it at the top or leave its folder out; both are listed with a way back under **Settings → Privacy**. Start can be compact, normal or cover the screen, chosen on the **Taskbar** page.
 
-Names of files and folders come from SearchWiz (`srw`) once it has an index, and from `plocate` or `locate` until then. Without an index Start offers **Make file search faster**, which names the folders and lists them only after a click. Keeping that index up to date is SearchWiz's own background watcher, which Start does not turn on.
+Names of files and folders come from SearchWiz (`srw`) once it has an index, and from `plocate` or `locate` until then. Without an index Start offers **Make file search faster**, which names the folders and lists them only after a click. That click also has SearchWiz's background watcher start at sign-in and now, so that the list follows later changes. The row shows from three letters on, and **Not now** among its actions (right arrow or Shift+F10) removes it for good.
 
-The text inside files is searched only when asked, with the last row of the results or with `in:` in front of the words. It looks in Documents, Desktop and Downloads, or in the folder of `in Projects: words`, through GrepWiz (`gwz`). Word, Excel and OpenDocument files are read too, and PDF files where `pdftotext` is installed. Hidden folders, `node_modules`, links and files above 20 MB are left out, and so are the folders left out of search. It stops after 200 lines, when the words change and when the panel closes.
+The text inside files is searched only when asked, with the last row of the results or with `in:` in front of the words. It looks in Documents, Desktop and Downloads, or in the folder of `in Projects: words`, through GrepWiz (`gwz`). Word, Excel and OpenDocument files are read too, and PDF files where `pdftotext` is installed. Hidden folders, `node_modules`, links and files above 20 MB are left out, and so are the folders left out of search. It stops after 200 lines, when the words change and when the panel closes. Without `pdftotext` a last row says that PDF files were left out.
 
 Each display has its own taskbar, which shows all windows or only those of its display. In the session with its own window manager, resting the pointer on a window's preview shows only that window. Both are chosen on the **Taskbar** page. There it can also be moved to the top, the left or the right, and made to float as a short dock instead of filling the edge.
 
@@ -100,6 +100,12 @@ Some changes can leave you without a picture, without a way to point and type, o
 Pages that need administrator rights ask through the system's own password window. A refused password changes nothing, and each page shows the real value after a change.
 
 **What I changed** lists every value that differs from the default, with a button to set it back. It also saves all settings to a file. Loading that file on another computer first shows what will change. Passwords, networks, own commands and own files stay out of it, and the file cannot turn on the new lock screen.
+
+## Light, dark and own colors
+
+**Settings → Themes** has the light look, the dark one, and light by day with hours of your choice. High contrast is on the same page and under **Accessibility**. Besides the eight palettes there is a color of your own, and a color that follows the desktop picture. A color that is too pale or too dark for text is moved until it can be read.
+
+All Wiz apps follow within a second. They read `look.txt`, beside `theme.txt` in `shellwiz` in the configuration folder. With **Use these colors in other apps** on, apps that use GTK get the same colors, and a change between light and dark also tells the desktop, so that websites can follow.
 
 ## Desktop widgets
 
@@ -160,10 +166,8 @@ On Windows and macOS, other apps keep the header their system gives them.
 
 ## What is missing on Linux
 
-- Tray icons of older apps that use XEmbed
 - The network icon shows neither the signal strength nor a cable
 - FileWiz has no progress for long copies and no view of the Trash
-- Light themes. Every Wiz theme is dark today
 - Dragging files out of the desktop into other apps on Wayland. On X11 they are copied, and nothing leaves the desktop
 - Keeping KeyWiz shortcuts after ShellWiz is closed
 
