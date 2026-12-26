@@ -170,6 +170,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | X-12 | Done on Linux: the Problems page, tested with made-up logs. A name in the middle of a sentence cannot always be recognized |
 | X-14 | Done on Linux with a program that always crashes, in `raw_crash_loop` with a pretend Cinnamon. On Windows only the decision is tested, and nobody has run it |
 | R-01 | Partly. Every pull request is built and tested for Linux and Windows, the window manager is tested, and on Linux the screens are looked at (`tests/box/screens.sh`). Mac builds are off, and no picture test runs on Windows or macOS. Which checks a merge requires is a setting of the repository |
+| R-06 | Done: [every item on each system](systems.md). A test fails when an item is missing from it. What is in the table comes from the code and this table, and nothing was tried on Windows or a Mac for it |
+| R-09 | Done for Linux: [help pages](help/README.md), with pictures that `tests/box/help.sh` makes anew. The pictures are not remade on every change, and there are none of Windows |
 
 ## Already there
 
