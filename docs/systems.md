@@ -221,7 +221,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | X-05 | Screen reader | partly (never listened to) | partly (never listened to) | not known | not known |
 | X-06 | Light and contrast | yes | yes | partly (built, never tried) | no |
 | X-07 | Languages | no | no | no | no |
-| X-08 | Sharp, mixed displays | not known | partly (unit tests only) | not known | no |
+| X-08 | Sharp, mixed displays | partly (no mixed scales) | partly (unit tests only) | not known | no |
 | X-09 | Touch and tablets | no | no | no | no |
 | X-10 | Real computers | not known | partly (not yet used) | not known | no |
 | X-11 | Outside security review | no | no | no | no |
@@ -255,7 +255,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | G-06 | Saved looks | yes | yes | partly (no picture, file) | no |
 | G-07 | Color from wallpaper | yes | yes | partly (built, never tried) | no |
 | G-08 | Complete icons | partly (few own signs) | partly (few own signs) | not known | no |
-| G-09 | Text sizes, density | no | no | no | no |
+| G-09 | Text sizes, density | partly (some names cut) | partly (never tried there) | partly (built, never tried) | no |
 | G-10 | Springs | yes | yes | partly (built, never tried) | no |
 | G-11 | Our own wallpapers | yes | yes | partly (built, never tried) | no |
 | G-12 | Pointer and sounds | yes | yes | partly (built, never tried) | no |

@@ -5,6 +5,11 @@ use crate::clock::Face;
 const TIME: (f32, f32) = (14.0, 17.0);
 const DATE: (f32, f32) = (10.5, 13.0);
 
+/// The height of one row, which grows with the text.
+fn pitch(painter: &Painter, (_, height): (f32, f32)) -> f32 {
+    height * crate::sizes::text(painter.ctx())
+}
+
 /// The rows of the clock in a column. No text is ever turned on its side.
 pub(super) struct Clock {
     timer: Option<String>,
@@ -75,28 +80,30 @@ pub(super) fn clock(painter: &Painter, face: &Face, room: f32, show_date: bool) 
 }
 
 impl Clock {
-    pub(super) fn height(&self) -> f32 {
-        (self.lines() + 8.0).max(36.0)
+    pub(super) fn height(&self, painter: &Painter) -> f32 {
+        (self.lines(painter) + 8.0).max(36.0)
     }
 
-    fn lines(&self) -> f32 {
+    fn lines(&self, painter: &Painter) -> f32 {
         let timer = usize::from(self.timer.is_some());
-        (self.time.len()) as f32 * TIME.1 + (self.date.len() + timer) as f32 * DATE.1
+        let time = self.time.len() as f32 * pitch(painter, TIME);
+        time + (self.date.len() + timer) as f32 * pitch(painter, DATE)
     }
 
     pub(super) fn paint(&self, painter: &Painter, rect: Rect) {
-        let mut top = rect.center().y - self.lines() * 0.5;
+        let mut top = rect.center().y - self.lines(painter) * 0.5;
         if let Some(timer) = &self.timer {
-            let middle = pos2(rect.center().x, top + DATE.1 * 0.5);
+            let middle = pos2(rect.center().x, top + pitch(painter, DATE) * 0.5);
             let font = fonts::font(painter.ctx(), DATE.0, fonts::LABEL);
             painter.text(middle, Align2::CENTER_CENTER, timer, font, colors().accent);
-            top += DATE.1;
+            top += pitch(painter, DATE);
         }
         let parts = [
             (&self.time, TIME, fonts::LABEL, colors().text),
             (&self.date, DATE, fonts::REGULAR, colors().muted),
         ];
-        for (rows, (size, height), weight, color) in parts {
+        for (rows, row_of, weight, color) in parts {
+            let (size, height) = (row_of.0, pitch(painter, row_of));
             for row in rows {
                 let middle = pos2(rect.center().x, top + height * 0.5);
                 let font = fonts::font(painter.ctx(), size, weight);

@@ -53,8 +53,7 @@ impl Sounds {
             if let Some(error) = &self.error {
                 center::warning(ui, error);
             }
-            let detail = "Quiet bells for notifications, devices and warnings. \
-                          Turned off, the sounds from before come back.";
+            let detail = "Quiet bells. Off brings back the sounds from before.";
             center::row(ui, "Use soft sounds", detail, |ui| {
                 center::switch(ui, &mut on, "Use soft sounds");
             });
