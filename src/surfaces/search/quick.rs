@@ -46,6 +46,14 @@ pub(super) fn look(asked: bool, now: bool) -> Extra {
     Extra::new(icon, title, "", Do::Action(Action::Light(light)))
 }
 
+/// `timer 10` starts a timer of ten minutes.
+#[cfg(target_os = "linux")]
+pub(super) fn timer(minutes: u32) -> Extra {
+    let unit = if minutes == 1 { "minute" } else { "minutes" };
+    let title = format!("Start a timer of {minutes} {unit}");
+    Extra::new(Icon::Recent, title, "", Do::Timer(minutes))
+}
+
 /// The saved sets of windows that were asked for, by name or as such.
 pub(super) fn sets(query: &str, saved: &crate::window_sets::Saved) -> Vec<Extra> {
     let query = query.trim().to_lowercase();
