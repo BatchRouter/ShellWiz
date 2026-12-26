@@ -206,6 +206,7 @@ pub(in crate::surfaces) struct Offer {
 
 /// How listing the file names ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(in crate::surfaces) enum Listed {
     Failed,
     /// And kept up to date from now on.
