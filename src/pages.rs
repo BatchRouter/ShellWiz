@@ -92,6 +92,8 @@ mod background;
 #[cfg(target_os = "linux")]
 mod batteries;
 #[cfg(target_os = "linux")]
+mod cleanup;
+#[cfg(target_os = "linux")]
 mod connections;
 #[cfg(target_os = "linux")]
 mod data_used;
