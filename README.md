@@ -58,6 +58,7 @@ Click Start on any display to search there. The Windows key and KeyWiz shortcuts
 - **Display** shows the monitor layout and scaling. Select a display, resolution and refresh rate. **Preview mode** tests a temporary mode before saving. Choose **Keep changes** within 15 seconds or the preview worker requests the previous mode. A hardware or driver change may prevent recovery.
 - **Network** shows adapter status, IP addresses, gateways and link speeds. Choose **Show nearby networks** to request Wi-Fi discovery. Windows may ask for location permission. Connect with a saved Windows profile or confirm a disconnect. Joining a new network, granting location access or enabling a disabled radio uses Windows. [Wi-Fi permission details](https://learn.microsoft.com/windows/win32/nativewifi/wi-fi-access-location-changes)
 - **Audio mixer** adjusts master and per-session volume and mute immediately. Select the playback device to **mix**. This leaves the system default and app routing unchanged. One app may have several sessions.
+- **Apps**, **Printers**, **Updates**, **Bluetooth** and **Language & region** are settings pages of their own. Some steps still open the matching Windows page. [What each one does](docs/windows.md)
 - **Storage** shows free space and opens local drives in FileWiz. **About this PC** lists hardware and Windows details. **Windows settings** links to system pages such as Bluetooth, accounts, privacy and Windows Update that still require Windows.
 
 #### Themes and settings

@@ -43,9 +43,9 @@ impl Cards {
 
 pub(super) fn install(ui: &mut Ui, _: &State, waiting: bool) {
     if waiting {
-        center::muted(ui, "They are installed in Windows Update.");
+        center::muted(ui, "Install them in the update settings.");
     }
-    let button = Button::secondary(Icon::Open, "Open Windows Update");
+    let button = Button::secondary(Icon::Open, "Open update settings");
     if ui.add(button).clicked() {
         native::open_update_page();
     }

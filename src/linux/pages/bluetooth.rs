@@ -19,8 +19,6 @@ pub use pairing::{Pairing, Prompt};
 /// The page connects devices and sets what others see of this computer.
 pub const CONNECTS: bool = true;
 pub const HAS_COMPUTER: bool = true;
-/// What search can find on this page.
-pub const ROWS: &[&str] = &["Use Bluetooth", "Visible to other devices"];
 
 /// Nothing on this system is left to a page elsewhere.
 pub fn open_page() -> Result<(), String> {

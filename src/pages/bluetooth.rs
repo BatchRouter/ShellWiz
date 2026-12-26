@@ -13,7 +13,11 @@ pub const PAGE: super::Page = super::Page {
     id: "bluetooth",
     title: "Bluetooth",
     words: "wireless headphones headset mouse keyboard phone pair connect device battery manager",
-    rows: native::ROWS,
+    rows: if native::HAS_COMPUTER {
+        &["Use Bluetooth", "Visible to other devices"]
+    } else {
+        &["Use Bluetooth"]
+    },
     show: |ui, shown| shown.state::<Bluetooth>().show(ui),
 };
 

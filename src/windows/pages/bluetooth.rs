@@ -37,7 +37,6 @@ pub use pairing::{Pairing, Prompt};
 pub const CONNECTS: bool = false;
 /// The name and visibility of this computer are not set from here.
 pub const HAS_COMPUTER: bool = false;
-pub const ROWS: &[&str] = &["Use Bluetooth"];
 
 /// How long a search for new devices lasts.
 const SEARCH_TIME: Duration = Duration::from_secs(60);
