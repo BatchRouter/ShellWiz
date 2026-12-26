@@ -201,7 +201,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | A-07 | Record the screen | partly (WebM video only) | partly (WebM video only) | does not apply | does not apply |
 | A-08 | Clipboard history | yes | yes | partly (built, never tried) | no |
 | A-09 | Emoji and symbols | yes | partly (some apps copy) | does not apply | does not apply |
-| A-10 | Color picker, text | partly (no picture text) | partly (no picture text) | no | no |
+| A-10 | Color picker, text | yes | partly (built, never tried) | no | no |
 | A-11 | TaskWiz from taskbar | yes | yes | does not apply | does not apply |
 | A-12 | Install apps | partly (only Wiz apps) | partly (only Wiz apps) | partly (only Wiz apps) | no |
 | A-13 | Viewer | yes | yes | partly (built, never tried) | no |

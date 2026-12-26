@@ -219,9 +219,11 @@ Windows and macOS apps use the window of the system.
 
 ## Screenshots
 
-`screenshot`, `screenshot-area`, `screenshot-window`, `screenshot-page`, `screenshot-screen` and `pick-color` are actions. In our own session Print opens the picker, Shift+Print chooses an area and Alt+Print takes the window in use, and the shortcuts under **Settings → Shortcuts → Screenshots** are followed. Other desktops keep these keys.
+`screenshot`, `screenshot-area`, `screenshot-window`, `screenshot-page`, `screenshot-screen`, `copy-text` and `pick-color` are actions. In our own session Print opens the picker, Shift+Print chooses an area and Alt+Print takes the window in use, and the shortcuts under **Settings → Shortcuts → Screenshots** are followed. Other desktops keep these keys.
 
 In the picker A, W and S choose area, window or screen, arrows move the area and Shift+arrows resize it, Ctrl makes the steps small, P adds the pointer, L takes the whole page, D sets a delay, Enter takes it and Escape leaves. Saved pictures go to `Screenshots` in the folder for pictures and never replace a file.
+
+`copy-text` opens the picker and then a window with the words it found, already copied. The editor has the same as **Read words** (R), and leaves out what is covered there. It uses [Tesseract](https://github.com/tesseract-ocr/tesseract), which runs on the computer and gets the picture through a pipe. When it is missing, the window offers to install it through PackageKit, with the language of the person and English. The list in the window reads again in another language. Look the words over, because signs and small letters can be mixed up.
 
 For a whole page, the window is scrolled to its end with the mouse wheel and the pictures are joined where they show the same rows. It starts where the page stands, so go to its top first. Moving the mouse ends it early and keeps what is there. A header or a footer of the window that stays in its place is in the picture once. It ends at 16,000 rows, and where a page changes so much that two pictures have nothing in common. Pages that move sideways or that follow the pointer do not fit together. On Wayland desktops other than our own session it does not work, because no program may turn the wheel there.
 

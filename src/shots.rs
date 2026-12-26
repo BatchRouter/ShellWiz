@@ -22,12 +22,16 @@ mod page;
 mod pick;
 #[path = "shots/picture.rs"]
 mod picture;
+#[path = "shots/reader.rs"]
+mod reader;
 #[path = "shots/record.rs"]
 mod record;
 #[path = "shots/save.rs"]
 pub mod save;
 #[path = "shots/window.rs"]
 pub mod window;
+#[path = "shots/words.rs"]
+mod words;
 
 pub use native::locked;
 pub use record::recorded;
@@ -52,13 +56,15 @@ pub enum Take {
     CopyArea,
     CopyWindow,
     CopyScreen,
+    /// The picker, and then the words in what was chosen.
+    Text,
     Color,
     /// Records the screen, or ends the recording that runs.
     Record,
 }
 
 impl Take {
-    const ALL: [(Self, &'static str); 10] = [
+    const ALL: [(Self, &'static str); 11] = [
         (Self::Pick, "pick"),
         (Self::Area, "area"),
         (Self::Window, "window"),
@@ -67,6 +73,7 @@ impl Take {
         (Self::CopyArea, "copy-area"),
         (Self::CopyWindow, "copy-window"),
         (Self::CopyScreen, "copy-screen"),
+        (Self::Text, "text"),
         (Self::Color, "color"),
         (Self::Record, "record"),
     ];
@@ -90,6 +97,8 @@ enum Job {
     /// With a sentence about the picture, or none.
     Edit(PathBuf, String),
     Float(PathBuf),
+    /// Reads the words in the picture.
+    Words(PathBuf),
     Hold {
         mime: &'static str,
         file: PathBuf,
@@ -108,6 +117,7 @@ fn job(words: &[String]) -> Option<Job> {
         ["edit", file] => Job::Edit(file.into(), String::new()),
         ["edit", file, sentence] => Job::Edit(file.into(), sentence.into()),
         ["float", file] => Job::Float(file.into()),
+        ["words", file] => Job::Words(file.into()),
         ["hold", "image", file] => Job::Hold {
             mime: native::IMAGE,
             file: file.into(),
@@ -138,6 +148,7 @@ pub fn run(words: &[String]) -> Result<(), String> {
         }),
         Job::Edit(file, said) => edit::run(Picture::take_from(&file)?, said),
         Job::Float(file) => float::run(Picture::take_from(&file)?),
+        Job::Words(file) => words::run(Picture::take_from(&file)?),
         Job::Hold { mime, file } => {
             let data = std::fs::read(&file).map_err(|error| error.to_string());
             let _ = std::fs::remove_file(&file);
@@ -167,6 +178,7 @@ fn begin(take: Take) -> Result<(), String> {
     match take {
         Take::Pick | Take::Area => pick::run(scene, pick::For::Picture),
         Take::CopyArea => pick::run(scene, pick::For::Clipboard),
+        Take::Text => pick::run(scene, pick::For::Text),
         Take::Record => pick::run(scene, pick::For::Video),
         Take::Window => show(at_once(scene.active)?),
         Take::Page => {

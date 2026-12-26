@@ -322,6 +322,14 @@ pub static ALL: &[Command] = &[
     .found_by("picture capture print whole"),
     #[cfg(target_os = "linux")]
     keys::command(
+        "copy-text",
+        "Copy text from the screen",
+        Icon::Text,
+        keys::Deed::Shot(keys::Take::Text),
+    )
+    .found_by("words letters read recognize ocr picture screenshot"),
+    #[cfg(target_os = "linux")]
+    keys::command(
         "pick-color",
         "Pick a color",
         Icon::Edit,

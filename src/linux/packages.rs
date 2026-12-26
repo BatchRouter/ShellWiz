@@ -22,6 +22,8 @@ const BUS: &str = "org.freedesktop.DBus";
 pub const ONLY_TRUSTED: u64 = 1 << 1;
 pub const SIMULATE: u64 = 1 << 2;
 pub const NO_FILTER: u64 = 1 << 1;
+/// Not installed, the newest, and for this kind of processor.
+const FRESH: u64 = 1 << 3 | 1 << 16 | 1 << 18;
 pub const WAITING_FOR_LOCK: u32 = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -270,6 +272,31 @@ fn refused(error: &zbus::Error) -> Failure {
         }
         error => control::refused(error),
     })
+}
+
+/// Installs what the sources of this system have of these packages. `right`
+/// sorts out one that only shares its name.
+pub fn install_named(
+    names: &[String],
+    right: impl Fn(&str, &[String]) -> bool,
+) -> Result<(), Failure> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    transaction("Resolve", &(FRESH, names), |event| {
+        if let Event::Package(_, id, _) = event {
+            let name = parts(&id).0;
+            if names.contains(&name) && !found.iter().any(|(known, _)| *known == name) {
+                found.push((name, id));
+            }
+        }
+    })?;
+    let there: Vec<String> = found.iter().map(|(name, _)| name.clone()).collect();
+    found.retain(|(name, _)| right(name, &there));
+    if found.is_empty() {
+        let none = "The software sources of this system do not have it.";
+        return Err(Failure::Other(none.into()));
+    }
+    let ids: Vec<&str> = found.iter().map(|(_, id)| id.as_str()).collect();
+    transaction("InstallPackages", &(ONLY_TRUSTED, ids), |_| {})
 }
 
 /// Runs a tool that installs. Its output goes nowhere that can close, so the
