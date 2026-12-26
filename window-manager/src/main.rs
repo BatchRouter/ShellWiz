@@ -10,14 +10,10 @@ mod arrange;
 #[cfg(target_os = "linux")]
 mod capture;
 #[cfg(target_os = "linux")]
-#[path = "../../src/civil.rs"]
-#[allow(dead_code)] // The shell uses the rest.
-mod civil;
-#[cfg(target_os = "linux")]
 mod clipboard;
+mod closing;
 #[cfg(target_os = "linux")]
 mod codes;
-mod closing;
 #[cfg(target_os = "linux")]
 mod corners;
 #[cfg(target_os = "linux")]

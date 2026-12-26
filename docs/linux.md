@@ -277,6 +277,18 @@ How the sign gets into the app:
 
 Nothing is typed while the screen is locked, and never into a window of the shell itself, which may show a password field: the sign is copied instead. Windows and macOS have panels of their own (Windows key and period, or Control, Command and Space), so ours is not offered there.
 
+## Short codes
+
+**Settings → Shortcuts → Short codes** keeps codes such as `;mail` and the text each becomes. Typing a code in another app replaces it at once. `{date}`, `{time}`, `{clipboard}` and `{cursor}` are filled in, a text has at most 2,000 characters, and a code has 2 to 32 characters without spaces. A code that would be replaced before a longer one is finished cannot be saved. With no codes, or with **Replace codes** off, nothing listens. The codes are saved in `short-codes.json` in the settings folder, which only your account can read.
+
+What is typed is kept in memory only, never more characters than the longest code, and is overwritten when another window comes into use, on a click, on an arrow, Home, End, Enter, Escape, Tab, Delete or a shortcut, after five seconds without a key, when the screen locks and when codes are turned off.
+
+- On X11 the taskbar reads raw XInput2 key events on a connection of its own. It asks the accessibility service whether a password field has the keyboard. When nothing answers, the list of apps decides. It takes the code back with Backspace and types the text through XTEST, as emoji are typed, also the line breaks, which are Enter. It never types through the clipboard.
+- In our own window manager the codes are matched and replaced by the window manager, which never tells the shell what was typed. It only replaces in an app that takes text (`text-input-v3`) and only when the field does not call itself a password, hidden, sensitive or a terminal. X11 apps in that session keep the code.
+- Other Wayland desktops keep the keys of their apps to themselves, so there are no codes there.
+
+Codes stay off in terminals, password managers and remote desktops from the start, by the name of the app, and in the shell's own windows. The list can be changed. A dead key makes the usual accented letters. After the compose key nothing matches until the next space.
+
 ## Clean up
 
 **Settings → Storage → Clean up** looks for temporary files only after **Look for files**. It covers preview pictures, the copies of web pages of Firefox, Chrome, Chromium, Brave and Edge (never a profile, cookies, history or sessions), a fixed list of folders in the cache folder, things that have been in the Trash for more than 30 days and logs older than 30 days. Files that changed in the last seven days stay, and so do links, special files, files with more than one name, files that are open and everything on another drive or outside the home folder. A running app keeps its files.

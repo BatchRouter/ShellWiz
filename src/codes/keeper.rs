@@ -48,7 +48,7 @@ pub fn stroke(symbol: u32, letter: Option<char>, chord: bool) -> Stroke {
         0xfe57 => Stroke::Dead('¨'),
         0xfe58 => Stroke::Dead('°'),
         // Other dead keys make letters that cannot be told from here.
-        0xfe50..=0xfe93 => Stroke::Compose,
+        _ if (0xfe50..=0xfe93).contains(&symbol) => Stroke::Compose,
         _ => match letter {
             Some(letter) if !letter.is_control() => Stroke::Char(letter),
             _ => Stroke::Break,

@@ -86,6 +86,8 @@ fn offset() -> i64 {
         if libc::localtime_r(&now, &mut parts).is_null() {
             return 0;
         }
+        // It is smaller on some computers.
+        #[allow(clippy::useless_conversion)]
         i64::from(parts.tm_gmtoff)
     }
 }

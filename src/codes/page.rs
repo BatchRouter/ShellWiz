@@ -121,6 +121,8 @@ impl Card {
             .desired_width(width)
             .show(ui)
             .response
+            .response
+            .clone()
             .labelled_by(label.id);
         let label = ui.label("Text");
         TextEdit::multiline(&mut draft.text)
@@ -128,6 +130,8 @@ impl Card {
             .desired_rows(3)
             .show(ui)
             .response
+            .response
+            .clone()
             .labelled_by(label.id);
         if let Some(why) = &self.refused {
             crate::center::warning(ui, why);
@@ -160,11 +164,11 @@ impl Card {
             .desired_width(ui.available_width().min(420.))
             .desired_rows(2)
             .show(ui);
-        output.response = output.response.labelled_by(label.id);
-        let Some(cursor) = output.cursor_range.map(|range| range.primary.index.0) else {
+        let field = output.response.response.clone().labelled_by(label.id);
+        let Some(cursor) = output.cursor_range.map(|range| range.primary.index) else {
             return;
         };
-        if !output.response.changed() || !saved.on {
+        if !field.changed() || !saved.on {
             return;
         }
         if let Some((text, cursor)) = expand(&self.trial, cursor, &saved.codes) {
@@ -172,12 +176,12 @@ impl Card {
             let cursor = eframe::egui::text::CCursor::new(cursor);
             let range = eframe::egui::text::CCursorRange::one(cursor);
             output.state.cursor.set_char_range(Some(range));
-            output.state.store(ui.ctx(), output.response.id);
+            output.state.store(ui.ctx(), field.id);
         }
     }
 
     fn apps(&mut self, ui: &mut Ui, saved: &Saved) {
-        ui.add_space(wiz_ui::SPACE[2]);
+        ui.add_space(wiz_ui::metrics::SPACE[2]);
         let count = saved.off.len();
         let text = if self.apps {
             "Hide the apps where codes are off".to_owned()
@@ -195,7 +199,9 @@ impl Card {
                 .hint_text("Name of an app, such as firefox")
                 .desired_width(260.)
                 .show(ui)
-                .response;
+                .response
+                .response
+                .clone();
             let entered = typed.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
             let add = ui.button("Add app").clicked() || entered;
             let name = rules::name(&self.app);

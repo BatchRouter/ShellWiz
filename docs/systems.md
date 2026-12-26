@@ -96,7 +96,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | S-11 | End program by name | yes | yes | partly (built, never tried) | no |
 | S-12 | Search inside files | partly (some need tools) | partly (some need tools) | no | no |
 | S-13 | Leave out, keep top | yes | yes | partly (built, never tried) | no |
-| S-14 | Short codes to text | no | no | no | no |
+| S-14 | Short codes to text | yes | partly (only apps that take text from the desktop) | partly (built, never tried) | no |
 | S-15 | Launcher in the middle | yes | yes | yes | no |
 
 ## 6. Panels and notifications

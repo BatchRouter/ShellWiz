@@ -3,6 +3,7 @@
 
 /// The most that a code can become, so that typing it stays quick.
 pub const LONGEST: usize = 2000;
+const DAY: i64 = 86_400;
 
 /// What is filled in.
 pub struct With<'a> {
@@ -17,9 +18,8 @@ pub fn needs_clipboard(text: &str) -> bool {
 
 /// The text to type, and how many characters are after the cursor.
 pub fn fill(text: &str, with: &With) -> (String, usize) {
-    let day = with.now.div_euclid(crate::civil::DAY);
-    let of_day = with.now.rem_euclid(crate::civil::DAY);
-    let (year, month, of_month) = crate::civil::date(day);
+    let of_day = with.now.rem_euclid(DAY);
+    let (year, month, of_month) = date(with.now.div_euclid(DAY));
     let mut out = String::new();
     let mut cursor = None;
     let mut left = text;
@@ -56,6 +56,24 @@ pub fn fill(text: &str, with: &With) -> (String, usize) {
     (out, back)
 }
 
+/// The year, month and day that many days after 1970. The same as in
+/// `civil.rs`, which needs more of the shell than the window manager has.
+fn date(day: i64) -> (i64, i64, i64) {
+    let shifted = day + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let of_era = shifted.rem_euclid(146_097);
+    let years = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * years + years / 4 - years / 100);
+    let from_march = (5 * of_year + 2) / 153;
+    let month_day = of_year - (153 * from_march + 2) / 5 + 1;
+    let month = if from_march < 10 {
+        from_march + 3
+    } else {
+        from_march - 9
+    };
+    (years + era * 400 + i64::from(month <= 2), month, month_day)
+}
+
 /// Keys such as Escape must not come out of the clipboard.
 fn clean(text: &str) -> String {
     let kept = text
@@ -70,7 +88,8 @@ mod tests {
 
     fn filled(text: &str, clipboard: &str) -> (String, usize) {
         // 2026-12-26 14:05:09
-        let now = crate::civil::days(2026, 12, 26) * crate::civil::DAY + 14 * 3600 + 5 * 60 + 9;
+        // 20,813 days after 1970.
+        let now = 20_813 * DAY + 14 * 3600 + 5 * 60 + 9;
         fill(text, &With { now, clipboard })
     }
 
