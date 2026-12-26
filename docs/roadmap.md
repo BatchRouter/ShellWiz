@@ -139,6 +139,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | G-07 | Done on Linux, with a color of one's own beside it. Not tried on Windows |
 | G-08 | Mostly done. The shared set has the bell, alarm, calendar, printer, pin and other icons that were missing. A few signs in the tray are still drawn by the taskbar itself |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
+| G-10 | Done for notifications, desktop icons, widgets and apps on the taskbar, and for workspaces in our own window manager. They keep the speed of the hand and go too far at most once |
 | G-11 | Done on Linux: ten pictures in light and dark, drawn at the size of each display. One for 2560 x 1440 took between 0.13 and 0.6 s on a laptop, also in a build for development. Two displays were only tried as two parts of one X11 screen. On Windows the separate desktop has them, which compiles and has not been tried |
 | G-13 | Done: [How a page is made](design.md). Its pictures come from the case `design` in the test box |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
@@ -155,6 +156,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | A-15 | Done on Linux |
 | A-17 | Done on Linux, tested with a made-up home folder only. Nobody has run it on a real one. Windows and macOS do not show it |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
+| A-13 | Done. A window shows PNG, JPEG and PDF, and the arrow keys go through the folder. A photo of 12 million pixels took 2 s in a build for development, and nobody has measured a finished one yet. On Windows it was only built |
 | X-01 | Done on Linux. The case `raw_crash` kills the taskbar and the desktop and times their return. On Windows the same code was not run, and the `--session` desktop only returns to the usual one |
 | X-02 | Partly. Safe mode leaves out the colors, tray icons and our desktop. The size and parts of the taskbar stay as saved. `raw_crash_loop` |
 | X-13 | Done on Linux with `shellwiz --try`, tested in the box with a pretend Cinnamon. The case `raw_trial` compares every file before and after. Nothing like it on Windows yet, where `--preview` shows a window |

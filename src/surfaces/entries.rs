@@ -429,6 +429,7 @@ pub(super) fn filewiz_named(label: &str) -> bool {
         "FileWiz Desktop",
         "filewiz-desktop",
         "shellwiz-files",
+        "filewiz-view",
     ]
     .iter()
     .any(|name| label.eq_ignore_ascii_case(name))
