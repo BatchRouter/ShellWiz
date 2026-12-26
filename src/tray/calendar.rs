@@ -243,9 +243,15 @@ impl Tray {
                     (grid_focus.with(day), Sense::CLICK)
                 };
                 let response = ui.interact(cell, id, sense);
+                let number = first_shown + i64::from(index);
+                let events = loaded.events.iter().filter(|event| event.on(number));
                 let mut label = date.label();
                 if is_today {
-                    label.push_str(" · Today");
+                    label.push_str(", today");
+                }
+                let events = events.count();
+                if events > 0 {
+                    label.push_str(&format!(", {}", crate::access::counted(events, "event")));
                 }
                 response.widget_info(|| {
                     WidgetInfo::selected(WidgetType::SelectableLabel, true, active, &label)

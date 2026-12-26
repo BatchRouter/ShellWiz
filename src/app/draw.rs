@@ -66,6 +66,9 @@ impl eframe::App for App {
             egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
         }
     }
+    fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        crate::access::menu_key(ctx, input);
+    }
     /// Also runs while nothing of the window can be seen. Drawing stops then,
     /// and a resized window can hide the bar that way: its shape is still that
     /// of the old size. So the bar is put back from here.
@@ -89,6 +92,7 @@ impl eframe::App for App {
             "Taskbar"
         };
         self.frames.count(ui.ctx(), name);
+        crate::access::window(ui.ctx(), name);
         self.draw(ui);
     }
 }
@@ -106,6 +110,35 @@ impl App {
         self.bars
             .as_mut()
             .is_none_or(|bars| bars.poll(&mut self.host))
+    }
+
+    /// Super+B: the keyboard goes to the taskbar, and Escape gives it back.
+    pub(super) fn enter_taskbar(&mut self, ctx: &egui::Context) {
+        self.panel(Panel::Closed);
+        let origin = tasks::foreground();
+        if origin != 0 && origin != self.host.handle {
+            self.return_focus = Some((origin, native::owner(origin)));
+        }
+        self.opener = None;
+        self.host.conceal(false);
+        self.host.raise_without_focus();
+        native::focus(self.host.handle);
+        self.ui.take_keys();
+        ctx.request_repaint();
+    }
+
+    /// Escape on the taskbar itself. egui has let go of the control already.
+    fn leave_taskbar(&mut self, ctx: &egui::Context) {
+        let escape = ctx.input_mut(|input| {
+            input.focused && input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+        });
+        if escape
+            && let Some((origin, pid)) = self.return_focus.take()
+            && native::alive(origin, pid)
+        {
+            self.opener = None;
+            native::focus(origin);
+        }
     }
 
     /// Draws the open panel.
@@ -416,7 +449,18 @@ impl App {
         let dock = Dock::of(&self.model.appearance);
         let bounds = self.bar_bounds(r);
         let popup = panels::panel_motion::whole_pixels(popup, ctx.pixels_per_point());
+        if let Some(name) = panels::panel_name(self.model.panel) {
+            crate::access::window(&ctx, name);
+            crate::access::say(&ctx, "panel", name);
+        }
         let showing = self.model.panel != Panel::Closed;
+        if !showing {
+            // Where Escape brings the keyboard back to.
+            self.opener = ctx.memory(|memory| memory.focused()).or(self.opener);
+        }
+        if !showing && !self.mode.background() && self.return_focus.is_some() {
+            self.leave_taskbar(&ctx);
+        }
         if showing && !self.capture && !self.verify {
             // While a tray icon is in the hand, Escape gives that up.
             let escape = !self.ui.shelf.moving()
@@ -442,7 +486,14 @@ impl App {
                 });
             #[cfg(target_os = "linux")]
             let lost = lost && !crate::emoji::busy();
-            if escape || outside || lost {
+            if let Some(opener) = self.opener.filter(|_| escape) {
+                // The keyboard was on the taskbar, so it stays there.
+                let before = self.return_focus.take();
+                self.panel(Panel::Closed);
+                self.return_focus = before;
+                ctx.memory_mut(|memory| memory.request_focus(opener));
+            } else if escape || outside || lost {
+                self.opener = None;
                 self.panel(Panel::Closed)
             }
         }

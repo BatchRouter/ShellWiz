@@ -11,7 +11,7 @@ const LIFT: f32 = 60.0;
 const ON_BAR: usize = 1 << 16;
 
 /// The action that moves the app shown at `from` to where `to` is shown.
-fn bar_move(from: usize, to: usize) -> Action {
+pub(super) fn bar_move(from: usize, to: usize) -> Action {
     Action::MovePin(ON_BAR + from, to)
 }
 

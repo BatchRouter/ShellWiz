@@ -170,6 +170,10 @@ fn draw(ctx: &Context, area: Rect, inbox: &mut Inbox, shown: &[u32]) -> Drawn {
         let Some(mut banner) = note.banner else {
             continue;
         };
+        // Read once, when it comes.
+        let said = [note.app.as_str(), &note.title, &note.body];
+        let said: Vec<_> = said.into_iter().filter(|part| !part.is_empty()).collect();
+        crate::access::say(ctx, ("popup", id), &said.join(". "));
         let height = if banner.height > 0. {
             banner.height
         } else {

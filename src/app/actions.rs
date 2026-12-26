@@ -61,6 +61,7 @@ impl App {
                 }
                 crate::deeds::ask(deed);
             }
+            Action::Taskbar => self.enter_taskbar(ctx),
             Action::Quick => self.toggle_panel(Panel::Quick),
             Action::Network => self.toggle_panel(Panel::Network),
             Action::Mixer => self.toggle_panel(Panel::Mixer),

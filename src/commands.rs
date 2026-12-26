@@ -84,6 +84,13 @@ pub static ALL: &[Command] = &[
     )
     .found_by("messages history")
     .key(Key::Notifications),
+    Command::new(
+        "taskbar",
+        "Keyboard to the taskbar",
+        Icon::List,
+        Action::Taskbar,
+    )
+    .found_by("focus bar keys keyboard"),
     Command::new("quick", "Quick settings", Icon::Filter, Action::Quick)
         .found_by("volume brightness battery panel"),
     Command::new(

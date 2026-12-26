@@ -161,7 +161,9 @@ impl Icons {
         let mut acts = Vec::new();
         let whole = self.screens.iter().map(|screen| screen.area);
         let whole = whole.reduce(Rect::union).unwrap_or(area);
-        let ground = ui.interact(whole, ui.id().with("ground"), Sense::click_and_drag());
+        // Not a stop for Tab: there is nothing to read on the empty part.
+        let ground = ui.interact(whole, ui.id().with("ground"), Sense::CLICK | Sense::DRAG);
+        crate::access::menu_place(ui.ctx(), self.menu_point(&desk, &places, whole));
         self.ground(ui, &ground, &desk, &places, &mut acts);
         let sunset = model.appearance.sunset_icons;
         let pointer = ui.input(|input| input.pointer.latest_pos());

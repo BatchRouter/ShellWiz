@@ -102,6 +102,8 @@ pub struct Surfaces {
     /// The tray icons that are on the bar.
     pub(crate) shelf: crate::tray_apps::Shelf,
     meters: meters::Meters,
+    /// The first control of the taskbar takes the keyboard when it is drawn.
+    take_keys: bool,
 }
 
 impl Default for Surfaces {
@@ -122,6 +124,7 @@ impl Default for Surfaces {
             launcher_height: 420.0,
             shelf: Default::default(),
             meters: Default::default(),
+            take_keys: false,
         }
     }
 }
@@ -136,6 +139,10 @@ impl Surfaces {
             meters: std::mem::take(&mut self.meters),
             ..Self::default()
         };
+    }
+
+    pub fn take_keys(&mut self) {
+        self.take_keys = true;
     }
 
     /// Where the taskbar is on `screen`.
