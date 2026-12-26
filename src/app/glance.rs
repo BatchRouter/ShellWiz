@@ -71,6 +71,22 @@ impl Glance {
         }
     }
 
+    /// The words of it for a screen reader.
+    fn spoken(&self) -> String {
+        let percent = match &self.says {
+            Says::Text(text) => return text.clone(),
+            Says::Level(percent) => percent,
+        };
+        let what = match self.sign {
+            Sign::Speaker => "Volume",
+            Sign::Microphone => "Microphone",
+            Sign::Sun => "Screen brightness",
+            Sign::Keys => "Keyboard light",
+        };
+        let off = if self.off { ", off" } else { "" };
+        format!("{what} {percent}%{off}")
+    }
+
     /// A lock such as Caps Lock, or another keyboard layout.
     pub fn keys(text: String) -> Self {
         Self {
@@ -141,6 +157,8 @@ impl App {
         let id = egui::ViewportId::from_hash_of(TITLE);
         let fades = crate::motion::on(ctx);
         ctx.show_viewport_immediate(id, builder, |ui, _| {
+            crate::access::window(ui.ctx(), "Changed");
+            crate::access::say(ui.ctx(), "glance", &glance.spoken());
             let area = ui.max_rect();
             ui.set_opacity(if fades { 1. - going } else { 1. });
             crate::depth::elsewhere((place * scale).min, || {

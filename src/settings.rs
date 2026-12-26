@@ -150,6 +150,7 @@ impl Center {
             if closed {
                 return None;
             }
+            crate::access::window(ui.ctx(), TITLE);
             let bounds = ui.max_rect();
             let mut page = crate::region(ui, bounds, "settings_window");
             desktop::settings(&mut page, model, &mut self.views)

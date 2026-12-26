@@ -10,6 +10,8 @@ homepage = "https://batchrouter.com"
 default-run = "shellwiz"
 
 [workspace]
+# A changed copy of a library, see third-party/README.md.
+exclude = ["third-party/eframe"]
 
 [dependencies]
 wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "012f27d4b07d74f66b9180c3fa627867ffd4e2fe", features = ["raster"] }
@@ -77,3 +79,5 @@ strip = "symbols"
 # Keeps the scale of the screen on Linux. See third-party/README.md in CoreWiz.
 [patch.crates-io]
 winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "4a80e3d38a34eeee9510dc6acce190ee5472d2af" }
+# Gives every window a tree for screen readers. See third-party/README.md.
+eframe = { path = "third-party/eframe" }

@@ -539,11 +539,6 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             }
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
             cc.egui_ctx.add_plugin(access::Names);
-            // Only the taskbar's own window has a tree for screen readers, so
-            // the test box draws Settings inside it to read the pages.
-            if cfg!(debug_assertions) && env::var_os("SHELLWIZ_ONE_WINDOW").is_some() {
-                cc.egui_ctx.set_embed_viewports(true);
-            }
             #[cfg(target_os = "linux")]
             native::wake_with(&cc.egui_ctx);
             #[cfg(target_os = "linux")]
