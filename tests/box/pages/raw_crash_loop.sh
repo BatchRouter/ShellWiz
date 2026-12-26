@@ -17,13 +17,13 @@ notice() {
 gone() { for _ in $(seq 50); do xwininfo -name "Safe mode" >/dev/null 2>&1 || return; sleep .1; done; }
 # First "Try again with everything", which forgets the crashes so far.
 if notice; then
-    "$XT" sleep .8 shot "$T/crash_loop-1-safe.png" click 314 228
+    "$XT" sleep .8 shot "$T/crash_loop-1-safe.png" click 322 187
     echo "safe mode message: shown"
     gone
 fi
 # Then "Open settings".
 if notice; then
-    "$XT" sleep .8 click 508 228
+    "$XT" sleep .8 click 508 187
     echo "safe mode message: shown again"
     for _ in $(seq 20); do
         xwininfo -name Settings 2>/dev/null | grep -q IsViewable && echo "settings opened" && break

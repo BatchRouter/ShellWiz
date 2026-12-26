@@ -10,6 +10,8 @@ use wiz_ui::{Button, Icon};
 pub const OPTION: &str = "--safe-notice";
 const AGAIN: i32 = 10;
 const SETTINGS: i32 = 11;
+const TITLE: &str = "Safe mode";
+const WIDTH: f32 = 520.;
 const TEXT: &str = "Something here stopped three times in a minute, so it started with less.";
 const OFF: &str = "Turned off for now: your colors, the tray icons of apps, and the desktop with \
                    its icons, widgets and picture. Your saved settings are not changed.";
@@ -58,27 +60,44 @@ struct Notice(std::sync::Arc<std::sync::atomic::AtomicI32>);
 
 impl eframe::App for Notice {
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
-        egui::CentralPanel::default().show_inside(ui, |ui| {
-            ui.add_space(8.);
-            ui.label(TEXT);
-            ui.add_space(6.);
-            ui.label(OFF);
-            ui.add_space(14.);
-            ui.horizontal(|ui| {
-                let mut chosen = None;
-                let again = Button::primary(Icon::Refresh, "Try again with everything");
-                if ui.add(again).clicked() {
-                    chosen = Some(AGAIN);
-                }
-                let settings = Button::secondary(Icon::Settings, "Open settings");
-                if cfg!(target_os = "linux") && ui.add(settings).clicked() {
-                    chosen = Some(SETTINGS);
-                }
-                if let Some(code) = chosen {
-                    self.0.store(code, Ordering::Release);
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-            });
+        // Every window of ours has the same header, whatever the desktop.
+        let header = wiz_ui::Header::new(wiz_ui::Product::ShellWiz).title(TITLE);
+        header.window().show_inside(ui, |_| {});
+        let fill = wiz_ui::palette(ui.ctx()).bg;
+        let frame = egui::Frame::new().fill(fill).inner_margin(16);
+        let body = egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(fill))
+            .show_inside(ui, |ui| frame.show(ui, |ui| self.body(ui)).response);
+        // As high as what is in it, which depends on the fonts and the scale.
+        let height = body.inner.rect.bottom();
+        if (height - ui.ctx().content_rect().height()).abs() > 1. {
+            let size = egui::vec2(WIDTH, height.ceil());
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+        }
+    }
+}
+
+impl Notice {
+    fn body(&self, ui: &mut Ui) {
+        ui.label(TEXT);
+        ui.add_space(6.);
+        ui.label(OFF);
+        ui.add_space(14.);
+        ui.horizontal(|ui| {
+            let mut chosen = None;
+            let again = Button::primary(Icon::Refresh, "Try again with everything");
+            if ui.add(again).clicked() {
+                chosen = Some(AGAIN);
+            }
+            let settings = Button::secondary(Icon::Settings, "Open settings");
+            if cfg!(target_os = "linux") && ui.add(settings).clicked() {
+                chosen = Some(SETTINGS);
+            }
+            if let Some(code) = chosen {
+                self.0.store(code, Ordering::Release);
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
         });
     }
 }
@@ -88,15 +107,16 @@ pub fn show() -> Result<(), String> {
     let chosen = std::sync::Arc::new(std::sync::atomic::AtomicI32::new(0));
     let told = chosen.clone();
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([520., 190.])
+        viewport: wiz_ui::frameless(egui::ViewportBuilder::default())
+            // The first frame corrects the height.
+            .with_inner_size([WIDTH, 200.])
             .with_resizable(false)
             .with_icon(crate::art::icon()),
         persist_window: false,
         ..Default::default()
     };
     eframe::run_native(
-        "Safe mode",
+        TITLE,
         options,
         Box::new(move |cc| {
             shellwiz::configure_ui(&cc.egui_ctx, true);
