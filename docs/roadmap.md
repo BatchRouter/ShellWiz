@@ -142,6 +142,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | A-02 | Partly. The Trash is a folder in FileWiz on Linux, with put back, delete forever and empty. Network places, phones and cloud folders are missing |
 | A-04 | Done in FileWiz. PDF pages, videos and the length of sounds only on Linux. Only PNG and JPEG show as pictures. The window on Windows was not looked at |
 | A-06 | Done on Linux, on X11 and in our own window manager. Not tried with two displays or a scaled screen. Windows and macOS keep their own |
+| A-07 | Done on Linux, on X11 and in our own window manager, in the test box with test tones instead of sound. Not tried with a real sound service, a microphone, two real displays, a scaled screen, real sleep or a real sign-out. No sound or video outside WebM, and no pause. Windows and macOS keep their own |
 | A-08 | Done on Linux on X11 and in our own window manager, tested with made-up programs. In our own window manager a Wayland app cannot paste large things straight from an X11 program. Built for Windows, text and PNG pictures only, not tried there. It does not paste by itself |
 | A-10 | Partly. The color picker works on Linux. Text from a picture is missing |
 | A-15 | Done on Linux |

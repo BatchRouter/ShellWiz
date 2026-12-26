@@ -104,6 +104,8 @@ mod power;
 #[cfg(not(windows))]
 mod power_menu;
 mod rainbow;
+#[cfg(target_os = "linux")]
+mod record;
 #[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
 mod replacement;
 mod services;
