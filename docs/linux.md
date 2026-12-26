@@ -57,7 +57,7 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 | Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
 | Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
 | Personal | Accounts, Lock screen, Sign-in screen, Privacy, Language & region, Date & time, Accessibility |
-| System | Power & sleep, Computer start, Updates, Storage, Disks, Hardware, Backup, What I changed, About this PC |
+| System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, About this PC |
 
 Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets and extensions stay in Start.
 
@@ -71,7 +71,11 @@ Left of the tray, a sign shows while a USB drive or memory card is connected, to
 
 **App permissions** reads and changes the permission store of the desktop portals, and limits Flatpak apps with `flatpak override --user`. A guide with a few choices opens on the first start and again from **About this PC**; debug builds only open it by themselves with `SHELLWIZ_FIRST_START` set. **Network** shows the data used per network for 60 days, counted once a minute from the kernel's counters and saved every ten minutes in `data-used.json` in the settings folder. Turning the count off deletes the file.
 
-**More tools** still opens the system's own window for app sources, disks, restoring a snapshot and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
+**App sources**, on computers with apt, lists what is set up in `/etc/apt`, turns sources on and off, removes and adds them, and measures other servers with `curl` or `wget`. A source that is turned on, added or moved is first read by itself with `apt-get update` and lists of its own; if that fails, nothing changes. The files from before the last change stay in `/var/backups/shellwiz-sources` for one undo. A debug build reads a made-up computer in `SHELLWIZ_SOURCES_ROOT`.
+
+**Backup** goes back to a snapshot with `timeshift --restore --snapshot <name> --skip-grub --scripted --yes`, so the boot loader stays as it is. It needs the drive with the snapshots, and power from the wall or over 30 % battery. It cannot start where `/etc/fstab` names the drives by label, because Timeshift then finds no drive. How often snapshots are saved is changed in `/etc/timeshift/timeshift.json`, and Timeshift sets its own timers by it. `tests/restore` does all of this on a small virtual computer.
+
+**More tools** still opens the system's own window for the app store, disks and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
 
 Some changes can leave you without a picture, without a way to point and type, or without the old addresses. After one of those, Settings asks **Keep this change?** and puts the old value back after 15 seconds without an answer, also when it was closed. Someone who uses the computer from another one is also asked after turning off Wi-Fi or turning on the firewall.
 
@@ -101,6 +105,16 @@ Signing out, restarting and shutting down have to be picked in the search result
 In the picker A, W and S choose area, window or screen, arrows move the area and Shift+arrows resize it, Ctrl makes the steps small, P adds the pointer, D sets a delay, Enter takes it and Escape leaves. Saved pictures go to `Screenshots` in the folder for pictures and never replace a file.
 
 Each window is a process of its own, started with `--shot`. So is the one that keeps a copied picture or color on the clipboard until something else is copied. On X11 the picture comes from the X server, and the pointer in it is a drawn arrow. Our own window manager writes it to a file in the runtime folder that only the person can read, and refuses while the screen is locked. A picture larger than about 16 MB as PNG cannot be copied yet.
+
+## Clipboard history
+
+`clipboard` is an action. It opens a panel with the last 50 texts and pictures that were copied, for 24 hours. It is off until you turn it on in the panel or under **Settings → Privacy**, and then nothing is read. In the session with our own window manager **Super+V** opens it, unless you gave those keys to something else. Elsewhere, set a shortcut for it under **Settings → Shortcuts → Add a shortcut**.
+
+Type to filter. Up, Down and Enter choose an entry, which puts it on the clipboard, Ctrl+P pins it, Delete removes it and Escape leaves. It does not paste into the app for you. Pinned entries are saved in `clipboard-pins` in the settings folder, which only your account can read. Everything else stays in memory.
+
+Left out are passwords that the app marks as secret, files copied in a file manager, texts above 1 MB, pictures above 8 MB and what is copied while the screen is locked. Copies from Wayland and X11 apps are listed, and a chosen entry can be pasted into both kinds.
+
+In the session with our own window manager, the window manager shows the clipboard to the taskbar alone, through `ext-data-control`. Other programs are not offered it: only a program on the private link between the two gets it. It hands an X11 copy on without the marks of a password, and with stray bytes ahead of anything large, so the taskbar asks an X11 program itself. A Wayland app that pastes something large straight from an X11 program still gets it broken. Choosing it in the list first pastes it whole.
 
 ## The same header everywhere
 

@@ -69,7 +69,7 @@ start
 "$XT" still shot "$T/widgets_weather-12-privacy.png"
 eval "$(xwininfo -name Settings 2>/dev/null |
     awk '/Absolute upper-left X/{print "WX="$NF} /Absolute upper-left Y/{print "WY="$NF}')"
-"$XT" click $((WX + ${SWITCH_X:-947})) $((WY + ${SWITCH_Y:-250})) sleep 1.5 still shot "$T/widgets_weather-13-off.png"
+"$XT" click $((WX + ${SWITCH_X:-947})) $((WY + ${SWITCH_Y:-327})) sleep 1.5 still shot "$T/widgets_weather-13-off.png"
 ls "$config"
 cat "$config/weather.json"; echo
 grep -i panic "$T/shell.log"

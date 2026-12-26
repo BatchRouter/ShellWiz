@@ -6,6 +6,7 @@ use eframe::egui::Align;
 mod actions;
 mod background;
 mod draw;
+pub(crate) mod frames;
 #[cfg(target_os = "linux")]
 pub(crate) mod glance;
 mod launch;
@@ -57,6 +58,7 @@ pub(crate) struct App {
     pub(crate) popped_up: bool,
     pub(crate) hover: hover::Hover,
     pub(crate) started: Instant,
+    pub(crate) frames: frames::Frames,
     pub(crate) ready: bool,
     pub(crate) backdrop_pid: u32,
     pub(crate) backdrop: isize,
@@ -99,6 +101,7 @@ pub(super) fn layout(r: Rect, bar: Rect, dock: Dock, panel: Panel, left: bool) -
         Panel::Shortcuts => (356., 252.),
         Panel::Notifications => (366., 400.),
         Panel::Calendar => (355., 394.),
+        Panel::Clipboard => (412., 546.),
         #[cfg(target_os = "linux")]
         Panel::Signs => (crate::tray::signs::WIDTH, crate::tray::signs::height()),
         Panel::Confirm => (MENU_W, 337.),
@@ -116,6 +119,7 @@ pub(super) fn layout(r: Rect, bar: Rect, dock: Dock, panel: Panel, left: bool) -
             | Panel::Notifications
             | Panel::Mixer
             | Panel::Network
+            | Panel::Clipboard
     ) || at_the_tray(panel)
     {
         Align::Max

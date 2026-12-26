@@ -15,7 +15,7 @@ for size in small medium large; do
     layout "$size" player:300:30 tasks:680:30 photos:300:420 weather:680:420
     desktop
     app=$!
-    "$XT" move 100 800 sleep 2; picture "1-$size"
+    "$XT" move 100 800 sleep 5 still; picture "1-$size"
     kill $app; wait $app 2>/dev/null
 done
 echo "asked:"; cat "$CALLS"

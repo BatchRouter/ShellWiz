@@ -83,6 +83,12 @@ impl eframe::App for App {
         ctx.request_repaint_after(Duration::from_millis(100));
     }
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let name = if self.mode.background() {
+            "Desktop"
+        } else {
+            "Taskbar"
+        };
+        self.frames.count(ui.ctx(), name);
         self.draw(ui);
     }
 }
@@ -160,6 +166,7 @@ impl App {
                 self.tray.calendar(pane, &self.model.appearance);
                 None
             }
+            Panel::Clipboard => crate::clips::panel(pane, &mut self.model),
             _ => desktop::options(pane, &mut self.model),
         }
     }
@@ -514,17 +521,18 @@ impl App {
         if self.mode == Mode::Shell && self.ready && has("--timed") {
             self.demo(&ctx)
         }
+        let settled = cfg!(target_os = "linux") && self.started.elapsed().as_secs() > 15;
         ctx.request_repaint_after(Duration::from_millis(if self.mode.background() {
             // Widgets are slow, and changes in the settings wake the desktop.
-            if cfg!(target_os = "linux") && self.started.elapsed().as_secs() > 15 {
-                2000
-            } else {
-                700
-            }
+            if settled { 2000 } else { 700 }
         } else if self.capture || self.verify {
             70
         } else if self.model.panel != Panel::Closed {
             100
+        } else if settled && !self.settings.open {
+            // Windows, keys, signs and saved settings all wake the taskbar.
+            // This only keeps the clock and the displays right.
+            1000
         } else {
             210
         }));

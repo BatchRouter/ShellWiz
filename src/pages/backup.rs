@@ -3,21 +3,28 @@
 mod native;
 
 use crate::center::{self, Job};
-use eframe::egui::Ui;
-use native::{Program, Setup, Snapshot, State};
+use eframe::egui::{DragValue, Ui};
+use native::{Program, Regular, Setup, Snapshot, State};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
 
 pub const PAGE: super::Page = super::Page {
     id: "backup",
     title: "Backup",
-    words: "restore snapshot timeshift recovery copy",
+    words: "restore snapshot timeshift recovery copy go back",
     rows: &[],
     show: |ui, shown| shown.state::<Backup>().show(ui),
 };
 
 const READ_INTERVAL: Duration = Duration::from_secs(5);
 const TICK: Duration = Duration::from_millis(500);
+
+/// The question before going back, with what was ticked in it.
+struct Restore {
+    name: String,
+    understood: bool,
+    save_first: bool,
+}
 
 #[derive(Default)]
 pub struct Backup {
@@ -26,6 +33,10 @@ pub struct Backup {
     last_read: Option<Instant>,
     comment: String,
     deleting: Option<String>,
+    restoring: Option<Restore>,
+    /// How often was changed here and not saved yet.
+    schedule: Option<Vec<Regular>>,
+    saving: bool,
     error: Option<String>,
 }
 
@@ -43,6 +54,15 @@ impl Backup {
             self.read.start(ui, native::setup);
         }
         let state = native::state();
+        if self.saving && state.doing.is_none() {
+            self.saving = false;
+            if state.error.is_none()
+                && let Some(Setup::Ready { schedule, .. }) = &mut self.setup
+                && let Some(saved) = self.schedule.take()
+            {
+                *schedule = saved;
+            }
+        }
         ui.ctx().request_repaint_after(if state.doing.is_some() {
             TICK
         } else {
@@ -69,8 +89,7 @@ impl Backup {
             }
             Some(setup) => {
                 self.snapshots_card(ui, &state);
-                self.schedule_card(ui, &setup);
-                self.restore_card(ui);
+                self.schedule_card(ui, &setup, state.doing.is_some());
             }
         }
         if Program::Files.installed() {
@@ -123,10 +142,22 @@ impl Backup {
                 }
                 for snapshot in snapshots {
                     let when = when(&snapshot.name);
-                    if center::row(ui, &when, &snapshot.comment, |ui| {
-                        ui.add(Button::secondary(Icon::Trash, "Delete")).clicked()
-                    }) {
+                    let (delete, restore) = center::row(ui, &when, &snapshot.comment, |ui| {
+                        let delete = ui.add(Button::secondary(Icon::Trash, "Delete"));
+                        let restore = ui.add(Button::secondary(Icon::Back, "Restore"));
+                        (delete.clicked(), restore.clicked())
+                    });
+                    if delete {
                         self.deleting = Some(snapshot.name.clone());
+                        self.restoring = None;
+                    }
+                    if restore {
+                        self.deleting = None;
+                        self.restoring = Some(Restore {
+                            name: snapshot.name.clone(),
+                            understood: false,
+                            save_first: true,
+                        });
                     }
                     let asked = self.deleting.as_ref() == Some(&snapshot.name);
                     center::question(ui, ("delete", &snapshot.name), asked, |ui| {
@@ -134,9 +165,53 @@ impl Backup {
                             self.ask_delete(ui, snapshot, &when);
                         }
                     });
+                    let asked = self
+                        .restoring
+                        .as_ref()
+                        .is_some_and(|restore| restore.name == snapshot.name);
+                    center::question(ui, ("restore", &snapshot.name), asked, |ui| {
+                        if asked {
+                            self.ask_restore(ui, &when);
+                        }
+                    });
                 }
             });
         });
+    }
+
+    fn ask_restore(&mut self, ui: &mut Ui, when: &str) {
+        let Some(restore) = &mut self.restoring else {
+            return;
+        };
+        center::warning(
+            ui,
+            &format!(
+                "Go back to {when}? The system files become as they were then. Apps and system settings from after that are lost. Your personal files stay as they are. The computer restarts by itself."
+            ),
+        );
+        let save = "Save a snapshot of today first";
+        center::row(ui, save, "So that you can come back to today", |ui| {
+            center::switch(ui, &mut restore.save_first, save);
+        });
+        let understood = "I understand what is lost";
+        center::row(ui, understood, "Save open work before you go on", |ui| {
+            center::switch(ui, &mut restore.understood, understood);
+        });
+        let (go, cancel) = ui
+            .horizontal(|ui| {
+                let go = ui.add_enabled_ui(restore.understood, |ui| {
+                    ui.add(Button::primary(Icon::Back, "Go back")).clicked()
+                });
+                let cancel = ui.add(Button::secondary(Icon::Close, "Cancel")).clicked();
+                (go.inner, cancel)
+            })
+            .inner;
+        if go {
+            native::restore(&restore.name, restore.save_first);
+        }
+        if go || cancel {
+            self.restoring = None;
+        }
     }
 
     fn ask_delete(&mut self, ui: &mut Ui, snapshot: &Snapshot, when: &str) {
@@ -157,32 +232,46 @@ impl Backup {
         });
     }
 
-    fn schedule_card(&mut self, ui: &mut Ui, setup: &Setup) {
+    fn schedule_card(&mut self, ui: &mut Ui, setup: &Setup, busy: bool) {
         let Setup::Ready { place, schedule } = setup else {
             return;
         };
         settings_card(ui, "Automatic snapshots", None, |ui| {
-            if schedule.is_empty() {
-                center::muted(ui, "None are saved automatically.");
-            }
-            for (often, keep) in schedule {
-                center::row(ui, often, &format!("Keeps the newest {keep}"), |_| {});
-            }
+            let mut wanted = self.schedule.clone().unwrap_or_else(|| schedule.clone());
+            ui.add_enabled_ui(!busy, |ui| {
+                for one in &mut wanted {
+                    let detail = if one.on { "Keeps the newest" } else { "" };
+                    center::row(ui, one.often, detail, |ui| {
+                        center::switch(ui, &mut one.on, one.often);
+                        if one.on {
+                            ui.add(DragValue::new(&mut one.keep).range(1..=99));
+                        }
+                    });
+                }
+            });
+            self.schedule = (wanted != *schedule).then_some(wanted);
+            let changed = self.schedule.is_some() && !busy;
+            center::question(ui, "how often", changed, |ui| {
+                if !changed {
+                    return;
+                }
+                ui.horizontal(|ui| {
+                    if ui.add(Button::primary(Icon::Check, "Save")).clicked()
+                        && let Some(wanted) = &self.schedule
+                    {
+                        native::keep(wanted);
+                        self.saving = true;
+                    }
+                    if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
+                        self.schedule = None;
+                    }
+                });
+            });
             match place {
                 Some(disk) => center::muted(ui, &format!("Saved on {disk}.")),
                 None => center::warning(ui, "The disk for snapshots is not connected."),
             }
-            self.open(ui, Program::Snapshots, "Change in Timeshift");
-        });
-    }
-
-    fn restore_card(&mut self, ui: &mut Ui) {
-        settings_card(ui, "Go back to a snapshot", None, |ui| {
-            center::muted(
-                ui,
-                "Restoring replaces the running system and restarts the computer. Timeshift guides you through it.",
-            );
-            self.open(ui, Program::Snapshots, "Restore with Timeshift");
+            self.open(ui, Program::Snapshots, "Choose another disk in Timeshift");
         });
     }
 }

@@ -46,7 +46,6 @@ const AUTOMATION: &str = "/usr/bin/mintupdate-automation";
 /// password. The list arrives on standard input.
 const AUTOMATIC_ON: &str = "/usr/bin/mintupdate-automation upgrade enable && exec /usr/bin/mintupdate-automation blacklist enable";
 const HISTORY: &str = "/var/log/apt/history.log";
-const SOURCES: &str = "/usr/bin/mintsources";
 const READ_LIMIT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
