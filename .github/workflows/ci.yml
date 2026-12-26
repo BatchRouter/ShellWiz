@@ -197,9 +197,9 @@ jobs:
           GALLIUM_DRIVER: llvmpipe
         run: |
           $program = 'target/debug/shellwiz.exe'
-          ./tests/windows/screens.ps1 -Program $program -Pages apps:5, printers, updates, bluetooth, language, home:1, about
+          ./tests/windows/screens.ps1 -Program $program -Pages apps:5, printers, updates, bluetooth, language, accounts, power:2, home:1, about
           foreach ($look in 'light', 'contrast') {
-              ./tests/windows/screens.ps1 -Program $program -Look $look -Pages apps:3, printers, updates, language, bluetooth, home
+              ./tests/windows/screens.ps1 -Program $program -Look $look -Pages apps:3, printers, updates, language, bluetooth, accounts, power:2, home
           }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

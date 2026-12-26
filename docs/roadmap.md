@@ -127,7 +127,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-15 | Done on Linux. The power mode, the colors and the switch for animations are not listed yet |
 | C-16 | Done on Linux. Own commands and sound files are left out |
 | C-17 | Done on Linux. It opens by itself when the settings folder is empty and there is no log. On Windows and macOS it only opens from About |
-| C-20 | Partly. Apps, Printers, Updates, Bluetooth and Language & region are on Windows and were looked at on a test machine of GitHub. No change was tried on a real computer, and Bluetooth has not been tried with an adapter. Power and accounts are not built. See [windows.md](windows.md) |
+| C-20 | Partly. Apps, Printers, Updates, Bluetooth, Language & region, Accounts and Power & sleep are on Windows and were looked at on a test machine of GitHub. No change was tried on a real computer, and Bluetooth has not been tried with an adapter. A battery and a lid have not been tried. See [windows.md](windows.md) |
 | C-24 | Partly. Per network and day on Linux, tested with made-up counters, not yet compared over a real day. Nothing gives numbers per app without administrator rights, so that part is left out |
 | C-23 | Partly. Built for our own window manager and for Windows; Cinnamon and GNOME keep their own. The calculations and what is written to a display are unit tested. Writing and restoring is tried on the virtual display of the kernel. Never tried on a real display, and Windows never on a real computer. macOS has its own |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
