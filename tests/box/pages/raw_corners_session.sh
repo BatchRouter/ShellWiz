@@ -49,7 +49,8 @@ own "$corners, \"corners_full_screen\": true"
 not "a full-screen app is left alone until that is chosen" same 5-film 6-over-film
 "$XT" key Escape sleep .5
 pkill -f "title Film"; sleep .5
-env "DISPLAY=$(sed -n 's/^DISPLAY=//p' "$T/windows.log")" "$BIN" --settings gestures >/dev/null 2>&1
-"$XT" sleep 1.5; picture 7-swipes
+env "WAYLAND_DISPLAY=$(sed -n 's/^WAYLAND_DISPLAY=//p' "$T/windows.log")" \
+    "DISPLAY=$(sed -n 's/^DISPLAY=//p' "$T/windows.log")" "$BIN" --settings gestures &
+sleep 2.5; picture 7-swipes
 grep -i panic "$T/windows.log"
 echo DONE
