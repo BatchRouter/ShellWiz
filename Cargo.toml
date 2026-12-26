@@ -16,10 +16,10 @@ exclude = ["third-party/eframe"]
 [dependencies]
 wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "012f27d4b07d74f66b9180c3fa627867ffd4e2fe", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "9498a7c296a7e24be325511460eaaaef43cf908c", features = ["window"] }
-keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "aa9b28e40eb77fab1eed79c48cd846c27f9390ca" }
+wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "6bf59ae36a09668cc73aa186696d4e046837bdf6", features = ["window"] }
+keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "ffe76b4960e5405058aa9e158cb16349ed36ff47" }
 shellwiz-pictures = { path = "pictures" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "c07ddca36d3c1eea8ff8b249b1a81e45c893334c" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "5ed09b2704918694df494e378976476bf2395250" }
 raw-window-handle = "0.6"
 serde = {version = "1", features = ["derive"]}
 serde_json = "1"
@@ -84,8 +84,8 @@ opt-level = 2
 opt-level = 2
 strip = "symbols"
 
-# Keeps the scale of the screen on Linux. See third-party/README.md in CoreWiz.
+# Keeps the scale of the screen on Linux. See third-party/README.md in DesignWiz.
 [patch.crates-io]
-winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "9498a7c296a7e24be325511460eaaaef43cf908c" }
+winit = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "6bf59ae36a09668cc73aa186696d4e046837bdf6" }
 # Gives every window a tree for screen readers. See third-party/README.md.
 eframe = { path = "third-party/eframe" }

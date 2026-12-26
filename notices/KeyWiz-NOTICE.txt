@@ -3,4 +3,4 @@ Copyright (c) KeyWiz and ShellWiz contributors
 
 KeyWiz was developed in ShellWiz and is published by BatchRouter.
 Third-party components retain the licenses and notices provided with those
-components. Shared UI components are provided by CoreWiz.
+components. Shared UI components are provided by DesignWiz.

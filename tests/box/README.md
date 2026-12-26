@@ -54,6 +54,7 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/case_log.sh` | The Problems page with a made-up log, and the copied text |
 | `pages/raw_drag.sh` | Drags a pinned app, lets go, starts again, and gives a drag up |
 | `pages/raw_results.sh` | Search results while a letter is typed, with and without animations, and the options of the taskbar |
+| `pages/raw_window_corners.sh` | Corners and line of a terminal, a GTK app and Settings in our own session, in four looks. Needs `window-manager` built. Run with `LIMIT=80`, and with `SIZE=1920x1440` for a screen at 150 % |
 | `pages/raw_window_motion.sh` | Films windows of our own window manager that close, and the way between two workspaces |
 | `pages/raw_night.sh` | Night light on the page Display and on its tile in our own session. Needs `window-manager` built |
 | `pages/raw_typing.sh` | Types with a Swedish and an American layout in our own window manager |

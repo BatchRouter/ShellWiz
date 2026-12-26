@@ -8,7 +8,7 @@ use crate::{
 use eframe::egui::Context;
 use serde_json::{Map, Value, json};
 use std::{fs, io, path::PathBuf};
-use wiz_ui::{Look, Product, theme};
+use wiz_ui::{Corners, Frame, Line, Look, Product, theme};
 
 const VERSION: u64 = 1;
 /// A longer name does not fit below its picture.
@@ -52,6 +52,8 @@ pub struct Saved {
     /// The colors: a theme, a color of one's own beside it, or each app's own.
     pub theme: Option<Product>,
     pub accent: Option<eframe::egui::Color32>,
+    /// The corners of windows and the line around them.
+    pub frame: Frame,
     /// What is behind the icons. `None` where the system keeps it elsewhere.
     #[cfg(target_os = "linux")]
     pub behind: Option<Behind>,
@@ -68,6 +70,7 @@ impl Saved {
             contrast: look.contrast,
             theme: theme::selected(ctx),
             accent: look.accent,
+            frame: look.frame,
             #[cfg(target_os = "linux")]
             behind: None,
         }
@@ -102,6 +105,7 @@ impl Saved {
             light,
             contrast: self.contrast,
             accent: self.accent,
+            frame: self.frame,
         }
     }
 
@@ -120,6 +124,7 @@ impl Saved {
         let behind = true;
         behind
             && colors(self) == colors(other)
+            && self.frame == other.frame
             && self.on(other.options) == other.options
             && (self.options.own_picture || self.painting == other.painting)
     }
@@ -140,6 +145,8 @@ impl Saved {
         all.insert("contrast".into(), json!(self.contrast));
         all.insert("theme".into(), json!(self.theme.map(Product::name)));
         all.insert("accent".into(), json!(self.accent.map(looks::to_hex)));
+        all.insert("corners".into(), json!(self.frame.corners.key()));
+        all.insert("line".into(), json!(self.frame.line.key()));
         all
     }
 
@@ -167,6 +174,12 @@ impl Saved {
             contrast: value.get("contrast").and_then(Value::as_bool) == Some(true),
             theme: theme.or(accent.map(wiz_ui::palette::nearest)),
             accent,
+            frame: Frame {
+                corners: text("corners")
+                    .and_then(Corners::from_key)
+                    .unwrap_or_default(),
+                line: text("line").and_then(Line::from_key).unwrap_or_default(),
+            },
             #[cfg(target_os = "linux")]
             behind: None,
         })
@@ -284,6 +297,10 @@ mod tests {
             contrast: true,
             theme: Some(Product::CopyWiz),
             accent: Some(Color32::from_rgb(255, 136, 0)),
+            frame: Frame {
+                corners: Corners::Small,
+                line: Line::Thick,
+            },
             #[cfg(target_os = "linux")]
             behind: None,
         }
@@ -335,6 +352,8 @@ mod tests {
         assert!(changed(|look| look.painting = 0));
         assert!(changed(|look| look.contrast = false));
         assert!(changed(|look| look.accent = None));
+        assert!(changed(|look| look.frame.corners = Corners::Square));
+        assert!(changed(|look| look.frame.line = Line::Thin));
         assert!(changed(|look| look.options.left ^= true));
         assert!(!changed(|look| look.name = "Morning".into()));
         assert!(!changed(|look| look.options.clock_12h = false));
@@ -352,6 +371,7 @@ mod tests {
                 "own_lock": true, "clipboard_history": true,
             },
             "painting": 77, "theme": "../x", "accent": "red",
+            "corners": "star", "line": 3,
         }));
         let look = look.unwrap();
         assert_eq!(look.name, FIRST_NAME);
@@ -361,6 +381,7 @@ mod tests {
         };
         assert_eq!(look.options, expected);
         assert_eq!((look.painting, look.theme, look.accent), (0, None, None));
+        assert_eq!(look.frame, Frame::default());
         assert!(Saved::read(&json!([1])).is_none() && Saved::read(&json!({})).is_none());
     }
 
