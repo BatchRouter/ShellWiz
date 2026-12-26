@@ -3,12 +3,14 @@
 pub mod ground;
 #[path = "desktop_picture/own.rs"]
 mod own;
-pub use own::{Mode, Own, is_picture, pictures_in};
+pub use own::{Mode, Own, is_picture, path, pictures_in};
 
-use crate::{control, displays, native::RECT};
-use eframe::egui::{
-    Color32, ColorImage, Context, Painter, Pos2, Rect, TextureHandle, TextureOptions, pos2, vec2,
+use crate::{
+    control, displays,
+    native::RECT,
+    wallpapers::{self, Kind, Screen, Screens, Tint},
 };
+use eframe::egui::{Color32, ColorImage, Context, Painter, Rect, TextureHandle, TextureOptions};
 use image::{DynamicImage, Rgb, RgbImage, imageops};
 use std::{
     collections::HashMap,
@@ -54,12 +56,6 @@ pub fn file(uri: &str) -> Option<PathBuf> {
     Some(std::ffi::OsString::from_vec(bytes).into())
 }
 
-type Screens<T> = Vec<(Screen, T)>;
-
-/// Left, top, width and height in pixels.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Screen(i32, i32, u32, u32);
-
 impl From<RECT> for Screen {
     fn from(area: RECT) -> Self {
         Self(
@@ -78,6 +74,8 @@ struct Look {
     colors: [[u8; 3]; 2],
     /// `horizontal` or `vertical` for two colors, anything else for one.
     shading: String,
+    /// One of ours, drawn in the colors that are in use.
+    ours: Option<(Kind, Tint)>,
 }
 
 /// One `gsettings monitor` for as long as ShellWiz runs, whichever picture
@@ -129,6 +127,8 @@ pub struct Picture {
     /// Counts the pictures, so that each new one fades in.
     serial: u64,
     next_look: Instant,
+    /// The colors at the last look, which ours are drawn in.
+    tint: Option<Tint>,
 }
 
 impl Picture {
@@ -160,7 +160,11 @@ impl Picture {
                 }
                 let pictures = draw_each(&state);
                 if let Some((_, picture)) = pictures.first() {
-                    crate::looks::keep_picture(&picture.pixels);
+                    // Ours take their color from the accent. An accent taken
+                    // from them in turn would wander with every new drawing.
+                    let ours = state.iter().any(|(_, look)| look.ours.is_some());
+                    let pixels = if ours { &[][..] } else { &picture.pixels };
+                    crate::looks::keep_picture(pixels);
                 }
                 let first = pictures.first().filter(|_| for_lock);
                 ground::keep(first.map(|(_, picture)| picture));
@@ -184,6 +188,7 @@ impl Picture {
             since: now,
             serial: 0,
             next_look: now,
+            tint: None,
         })
     }
 
@@ -198,8 +203,11 @@ impl Picture {
             self.since = Instant::now();
             self.serial += 1;
         }
-        // Displays come and go without a change of the settings.
-        if self.next_look <= Instant::now() {
+        // Displays come and go without a change of the settings. New colors
+        // are looked at right away, for the pictures that follow them.
+        let tint = Some(Tint::now(ctx));
+        let recolored = std::mem::replace(&mut self.tint, tint) != tint;
+        if recolored || self.next_look <= Instant::now() {
             self.next_look = Instant::now() + Duration::from_secs(2);
             let _ = self.look_again.send(());
         }
@@ -216,31 +224,12 @@ impl Picture {
         // The kit does not move at all when animations are off.
         let progress = wiz_ui::motion::enter(painter.ctx(), "background", self.serial);
         if progress < 1. && !self.before.is_empty() {
-            show(painter, area.min, origin, &self.before, 1.);
-            show(painter, area.min, origin, &self.shown, progress);
+            wallpapers::show(painter, area.min, origin, &self.before, 1.);
+            wallpapers::show(painter, area.min, origin, &self.shown, progress);
         } else {
             self.before.clear();
-            show(painter, area.min, origin, &self.shown, 1.);
+            wallpapers::show(painter, area.min, origin, &self.shown, 1.);
         }
-    }
-}
-
-fn show(
-    painter: &Painter,
-    corner: Pos2,
-    origin: (i32, i32),
-    pictures: &Screens<TextureHandle>,
-    opacity: f32,
-) {
-    let scale = painter.pixels_per_point();
-    for (Screen(left, top, width, height), texture) in pictures {
-        let at = corner + vec2((left - origin.0) as f32, (top - origin.1) as f32) / scale;
-        painter.image(
-            texture.id(),
-            Rect::from_min_size(at, vec2(*width as f32, *height as f32) / scale),
-            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-            Color32::WHITE.gamma_multiply(opacity),
-        );
     }
 }
 
@@ -260,6 +249,7 @@ fn read(schema: &'static str) -> Look {
         fit,
         colors: ["primary-color", "secondary-color"].map(|key| color(&text(key))),
         shading: text("color-shading-type"),
+        ours: None,
     }
 }
 
@@ -306,6 +296,10 @@ fn look_for(own: &Own, system: &Look, turn: Option<PathBuf>, display: &str) -> L
             .get(display)
             .cloned()
             .map_or_else(|| system.clone(), picture),
+        Mode::Ours => Look {
+            ours: Some((own.ours, Tint::saved())),
+            ..Look::default()
+        },
     }
 }
 
@@ -364,6 +358,9 @@ fn color(text: &str) -> [u8; 3] {
 }
 
 fn draw(look: &Look, screens: &[Screen]) -> Screens<ColorImage> {
+    if let Some((kind, tint)) = look.ours {
+        return wallpapers::draw_screens(kind, tint, screens);
+    }
     let picture = look.picture.as_deref().and_then(decode);
     let left = screens.iter().map(|screen| screen.0).min().unwrap_or(0);
     let top = screens.iter().map(|screen| screen.1).min().unwrap_or(0);
@@ -500,6 +497,7 @@ mod tests {
             fit: "zoom".into(),
             colors: [[10, 20, 30]; 2],
             shading: "solid".into(),
+            ours: None,
         };
         let (done, drawn) = mpsc::channel();
         std::thread::spawn(move || done.send(draw(&look, &[Screen(0, 0, 4, 4)])));
@@ -580,6 +578,13 @@ mod tests {
         assert_eq!((plain.picture, plain.colors[0]), (None, own.color));
         own.mode = Mode::Folder;
         assert!(look_for(&own, &system, None, "eDP-1") == system);
+        own.mode = Mode::Ours;
+        own.ours = Kind::Lake;
+        for display in ["eDP-1", "HDMI-1"] {
+            let drawn = look_for(&own, &system, None, display);
+            assert_eq!(drawn.ours.map(|(kind, _)| kind), Some(Kind::Lake));
+            assert_eq!(drawn.picture, None);
+        }
     }
 
     #[test]

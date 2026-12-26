@@ -5,6 +5,7 @@ use super::{behind::Behind, store::Saved};
 use crate::{
     control,
     desktop_picture::{Mode, Own},
+    wallpapers::Kind,
     widgets::photos,
 };
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -60,6 +61,10 @@ pub fn compose(look: &Saved) -> Result<String, String> {
         match (behind.own.mode, &behind.picture) {
             (Mode::Color, _) => {
                 all.insert("color".into(), json!(behind.own.color));
+            }
+            // The name is enough: every computer draws it itself.
+            (Mode::Ours, _) => {
+                all.insert("ours".into(), json!(behind.own.ours.name()));
             }
             (Mode::System, Some(path)) => {
                 let picture = photos::open(path).ok_or("The picture could not be read.")?;
@@ -139,6 +144,16 @@ fn unpack(text: &[u8], pictures: Option<PathBuf>) -> Result<Saved, String> {
             picture: None,
             fit: String::new(),
         });
+    } else if let Some(name) = all.get("ours").and_then(Value::as_str) {
+        look.behind = Some(Behind {
+            own: Own {
+                mode: Mode::Ours,
+                ours: Kind::read(name),
+                ..Own::default()
+            },
+            picture: None,
+            fit: String::new(),
+        });
     } else if let Some(packed) = all.get("picture").and_then(Value::as_str) {
         let broken = "The picture in this look is broken.";
         let bytes = BASE64_STANDARD.decode(packed).map_err(|_| broken)?;
@@ -209,6 +224,26 @@ mod tests {
         let second = again.behind.unwrap().picture.unwrap();
         assert_eq!(second, pictures.join("Up    North (2).jpg"));
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_picture_of_ours_travels_as_its_name() {
+        let mut look =
+            Saved::read(&json!({"name": "Sea", "options": {"own_picture": true}})).unwrap();
+        let own = Own {
+            mode: Mode::Ours,
+            ours: Kind::Lake,
+            ..Own::default()
+        };
+        look.behind = Some(Behind {
+            own,
+            picture: None,
+            fit: String::new(),
+        });
+        let sent = compose(&look).unwrap();
+        assert!(sent.contains("\"ours\": \"Lake\"") && sent.len() < 4_000);
+        let got = unpack(sent.as_bytes(), None).unwrap().behind.unwrap();
+        assert_eq!((got.own.mode, got.own.ours), (Mode::Ours, Kind::Lake));
     }
 
     #[test]

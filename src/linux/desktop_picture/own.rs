@@ -1,6 +1,7 @@
 //! What ShellWiz shows instead of the system's background: a plain color, the
 //! pictures of a folder in turn, or a picture for each display. Saved in
 //! `wallpaper.json`.
+use crate::wallpapers::Kind;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -17,19 +18,24 @@ pub enum Mode {
     Color,
     Folder,
     Displays,
+    /// One of the pictures that we draw.
+    Ours,
 }
 
-const MODES: [(Mode, &str); 4] = [
+const MODES: [(Mode, &str); 5] = [
     (Mode::System, "system"),
     (Mode::Color, "color"),
     (Mode::Folder, "folder"),
     (Mode::Displays, "displays"),
+    (Mode::Ours, "ours"),
 ];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Own {
     pub mode: Mode,
     pub color: [u8; 3],
+    /// Which of ours, for `Mode::Ours`.
+    pub ours: Kind,
     pub folder: Option<PathBuf>,
     /// How long each picture of the folder stays.
     pub minutes: u32,
@@ -44,6 +50,7 @@ impl Default for Own {
         Self {
             mode: Mode::System,
             color: [30, 58, 95],
+            ours: Kind::Silk,
             folder: None,
             minutes: 30,
             displays: BTreeMap::new(),
@@ -66,6 +73,7 @@ impl Own {
         Self {
             mode: mode.map_or(first.mode, |(mode, _)| mode),
             color: color.unwrap_or(first.color),
+            ours: text("ours").map_or(first.ours, Kind::read),
             folder: text("folder").map(PathBuf::from),
             minutes: minutes.map_or(first.minutes, |minutes| minutes.clamp(1, 10_080) as u32),
             displays: displays
@@ -85,6 +93,7 @@ impl Own {
         json!({
             "mode": mode.map(|(_, id)| id),
             "color": self.color,
+            "ours": self.ours.name().to_ascii_lowercase(),
             "folder": self.folder.as_ref().and_then(|folder| folder.to_str()),
             "minutes": self.minutes,
             "lock": self.lock,
@@ -109,7 +118,7 @@ impl Own {
     }
 }
 
-fn path() -> Option<PathBuf> {
+pub fn path() -> Option<PathBuf> {
     shellwiz::settings_dir().map(|folder| folder.join("wallpaper.json"))
 }
 
@@ -165,6 +174,11 @@ mod tests {
         let again = Own::read(&found.json());
         assert_eq!(again, found);
         assert_eq!(Own::read(&json!("x")), Own::default());
+        let dunes = Own::read(&json!({"mode": "ours", "ours": "dunes"}));
+        assert_eq!((dunes.mode, dunes.ours), (Mode::Ours, Kind::Dunes));
+        assert_eq!(Own::read(&dunes.json()), dunes);
+        // A picture from a later version.
+        assert_eq!(Own::read(&json!({"ours": "reef"})).ours, Kind::Silk);
     }
 
     #[test]

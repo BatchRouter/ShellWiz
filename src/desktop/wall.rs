@@ -13,6 +13,11 @@ pub struct Desktop {
     picture: Option<Option<crate::desktop_picture::Picture>>,
     #[cfg(target_os = "linux")]
     board: crate::widgets::Board,
+    /// Tells when something was chosen on a desktop without settings of its own.
+    #[cfg(target_os = "linux")]
+    chosen: Option<wiz_ui::watch::Files>,
+    #[cfg(not(target_os = "linux"))]
+    ours: super::ours::Ours,
 }
 
 impl Desktop {
@@ -38,6 +43,10 @@ impl Desktop {
             picture: None,
             #[cfg(target_os = "linux")]
             board: Default::default(),
+            #[cfg(target_os = "linux")]
+            chosen: None,
+            #[cfg(not(target_os = "linux"))]
+            ours: Default::default(),
         }
     }
     pub fn loaded(&self) -> bool {
@@ -52,6 +61,16 @@ impl Desktop {
             self.picture.take_if(|picture| picture.is_none());
         }
         #[cfg(target_os = "linux")]
+        if matches!(self.picture, Some(None)) {
+            let watch = self.chosen.get_or_insert_with(|| {
+                let file = crate::desktop_picture::path().into_iter().collect();
+                wiz_ui::watch::Files::new(ctx, file)
+            });
+            if watch.changed() {
+                self.picture = None;
+            }
+        }
+        #[cfg(target_os = "linux")]
         if !own_picture {
             self.picture = None;
         } else if let Some(picture) = self
@@ -64,7 +83,12 @@ impl Desktop {
             return;
         }
         #[cfg(not(target_os = "linux"))]
-        let _ = own_picture;
+        {
+            let _ = own_picture;
+            if !self.capture {
+                self.ours.prepare(ctx);
+            }
+        }
         if let Some(rx) = &self.pending
             && let Ok((id, image)) = rx.try_recv()
         {
@@ -111,7 +135,8 @@ impl Desktop {
             return true;
         }
         #[cfg(not(target_os = "linux"))]
-        let _ = (ui, area, origin);
+        return self.ours.paint(ui.painter(), area, origin);
+        #[cfg(target_os = "linux")]
         false
     }
     pub fn paint(&self, ui: &mut Ui, area: Rect) {

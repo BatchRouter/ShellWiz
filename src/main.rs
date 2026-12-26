@@ -132,6 +132,7 @@ mod tray_apps;
 mod tray_guard;
 #[cfg_attr(target_os = "linux", path = "linux/verify.rs")]
 mod verify;
+mod wallpapers;
 #[cfg(target_os = "linux")]
 mod widgets;
 #[cfg_attr(target_os = "linux", path = "linux/win_key.rs")]

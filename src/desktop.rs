@@ -29,6 +29,8 @@ mod shortcut_menu;
 pub use shortcut_menu::shortcuts;
 mod storage;
 pub(crate) use storage::{storage_card, storage_height};
+#[cfg(not(target_os = "linux"))]
+mod ours;
 mod wall;
 pub use wall::Desktop;
 

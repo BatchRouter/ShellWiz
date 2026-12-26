@@ -15,17 +15,18 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
 };
-use wiz_ui::{Button, Icon, fonts, palette, pictures, settings::settings_card};
+use wiz_ui::{Button, Icon, fonts, palette, pictures, settings::settings_card, watch::Files};
 
 const COLUMNS: usize = 4;
 const SHAPE: f32 = 10. / 16.;
 /// Enough pixels for a tile on a display with double density.
 const THUMBNAIL: (u32, u32) = (320, 200);
-const MODES: [(Mode, &str); 4] = [
+const MODES: [(Mode, &str); 5] = [
     (Mode::System, "A picture"),
     (Mode::Color, "A plain color"),
     (Mode::Folder, "A folder in turn"),
     (Mode::Displays, "One for each display"),
+    (Mode::Ours, "One of ours"),
 ];
 const COLORS: [[u8; 3]; 8] = [
     [0, 0, 0],
@@ -58,6 +59,7 @@ enum Picking {
 #[derive(Default)]
 pub struct Background {
     status: Option<Option<Status>>,
+    watch: Option<Files>,
     read: Job<Option<Status>>,
     change: Job<Result<(), String>>,
     pick: Job<Result<Option<PathBuf>, String>>,
@@ -78,6 +80,14 @@ impl Background {
     pub fn show(&mut self, ui: &mut Ui, in_use: bool) -> bool {
         if let Some(status) = self.read.finished() {
             self.status = Some(status);
+        }
+        // The card with our pictures saves the choice on its own.
+        let watch = self.watch.get_or_insert_with(|| {
+            let file = crate::desktop_picture::path().into_iter().collect();
+            Files::new(ui.ctx(), file)
+        });
+        if watch.changed() {
+            self.read.start(ui, native::read);
         }
         if let Some(result) = self.change.finished() {
             self.error = result.err();
@@ -112,6 +122,7 @@ impl Background {
                 Mode::Color => self.color(ui, &status.own),
                 Mode::Folder => self.folder(ui, &status.own),
                 Mode::Displays => self.displays(ui, &status),
+                Mode::Ours => {}
             }
             // Only our own lock screen can show it.
             if in_use && crate::session::own() && crate::wm::ours::get().is_some() {
