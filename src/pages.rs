@@ -64,6 +64,8 @@ mod problems;
 mod shell;
 mod shortcuts;
 mod sound;
+#[cfg(target_os = "linux")]
+mod sources;
 mod storage;
 #[cfg(target_os = "linux")]
 mod tablet;
@@ -153,7 +155,7 @@ pub fn choices() -> &'static [Choice] {
 }
 
 /// Pages for a device or service that this computer may not have.
-const SOMETIMES: &[&str] = &["color", "tablet", "thunderbolt", "boot"];
+const SOMETIMES: &[&str] = &["color", "tablet", "thunderbolt", "boot", "sources"];
 
 /// Whether what a page is about is here.
 pub fn present(id: &str) -> bool {
@@ -166,6 +168,8 @@ pub fn present(id: &str) -> bool {
         "thunderbolt" => docks::present(),
         #[cfg(target_os = "linux")]
         "boot" => boot::present(),
+        #[cfg(target_os = "linux")]
+        "sources" => sources::present(),
         _ => true,
     }
 }
@@ -426,6 +430,8 @@ pages! {
         boot,
         #[cfg(target_os = "linux")]
         updates,
+        #[cfg(target_os = "linux")]
+        sources,
         storage,
         #[cfg(target_os = "linux")]
         disks,

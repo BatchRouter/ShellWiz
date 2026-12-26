@@ -1,0 +1,11 @@
+#!/bin/bash
+# Reads nothing. Refuses a source with "gone" or "nokey" in its address.
+for a; do case $a in Dir::Etc::sourcelist=*) list=${a#*=} ;; esac; done
+echo "apt-get update ${list##*/}: $(grep -c . "$list") lines" >> "$CALLS"
+sleep 1
+if grep -q gone "$list"; then
+    echo "E: The repository 'x' does not have a Release file." >&2; exit 100
+fi
+if grep -q nokey "$list"; then
+    echo "W: GPG error: NO_PUBKEY 0000000000000000" >&2; exit 100
+fi

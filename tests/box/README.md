@@ -35,6 +35,9 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_window_motion.sh` | Films windows of our own window manager that close, and the way between two workspaces |
 | `pages/raw_typing.sh` | Types with a Swedish and an American layout in our own window manager |
 | `pages/raw_page_motion.sh` | Films settings pages that slide in, also several in a row and without animations |
+| `pages/case_sources.sh` | App sources with made-up sources: off, undo, faster servers, adding with a key and an error, removing and a refused password |
+| `pages/case_schedule.sh` | Changes how often snapshots are saved |
+| `pages/case_restore.sh` | Goes back to a made-up snapshot: too little battery, a refused password and a failed run. Run with `LIMIT=80` |
 | `pages/case_keep.sh` | Turns Wi-Fi off and swaps the mouse buttons, and lets the old values come back, also with Settings closed |
 | `pages/raw_keys.sh` | Presses volume, brightness and other special keys and shortcuts in our own session, also while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
 | `pages/raw_habits.sh` | Follows the settings for windows in our own session: clicks on a header, dragging with a key held, the window under the pointer, snapping, and where new windows open |
@@ -43,6 +46,11 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_shots_x11.sh` | Takes, draws on, saves, copies and keeps screenshots on X11, and picks a color |
 | `pages/raw_shots_session.sh` | The same with the Print keys in our own session, and nothing while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
 | `pages/clipboard.py` | Writes what is on the clipboard into a file |
+| `pages/copy.py` | Holds text, a picture or other types on the clipboard, like another program |
+| `pages/raw_clips.sh` | Clipboard history: turned on, copies, filter, keyboard, pins across a restart, and what is never kept. Run with `LIMIT=150` |
+| `pages/raw_clips_session.sh` | The same in our own window manager: copies from Wayland and X11 apps, passwords, pasting a chosen one into both, Super+V, and that other programs are not shown the clipboard. Run with `LIMIT=150` |
+| `pages/clip_app.py` | A GTK app that copies or pastes on a key press, for Wayland or X11 |
+| `pages/globals.py` | Prints what a Wayland program from outside is offered |
 | `pages/raw_desk_displays.sh` | Icons and a widget on two displays made with RandR: drags to the second one, takes it away, puts it back and makes it smaller. Prints `OK` or `WRONG` for the saved places. Run with `SIZE=1920x1080` |
 | `pages/raw_icons_*.sh` | The desktop icons: size, order and stacks, the Trash, easing after a drop, and dragging into other apps |
 | `pages/raw_window_sets.sh` | Saves two open windows as a set, moves one and closes the other, and opens the set again. Then an app that always opens in its own place, going from one header menu to the next, and a question over the window that asks it |
