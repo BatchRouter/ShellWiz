@@ -54,12 +54,15 @@ pub fn start(asked: Arc<Asked>, play: impl Fn(bool) + Send + 'static) {
             }
             if round % 4 == 0 {
                 around.locked = crate::clips::locked();
-                around.screen_off = server.as_ref().is_some_and(screen_off);
+                if let Some(server) = &server {
+                    around.screen_off = screen_off(server);
+                }
             }
             let windows = match (ours::get(), &server) {
                 (Some(ours), _) => {
                     let desk = ours.desk();
                     around.locked = desk.locked;
+                    around.screen_off = desk.dark;
                     desk.windows
                         .iter()
                         .filter(|window| {

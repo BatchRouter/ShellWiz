@@ -42,6 +42,7 @@ impl State {
             workspace: self.workspace,
             workspaces: self.workspaces,
             locked: self.locked.as_ref().is_some_and(Locked::hidden),
+            dark: self.keeper.dark,
         }
     }
 }
