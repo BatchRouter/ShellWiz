@@ -20,6 +20,10 @@ pub fn take() -> bool {
     if cfg!(debug_assertions) && std::env::var_os("SHELLWIZ_FIRST_START").is_none() {
         return false;
     }
+    #[cfg(target_os = "linux")]
+    if shellwiz::native::trial().is_some() {
+        return false;
+    }
     let Some(settings) = shellwiz::settings_dir() else {
         return false;
     };

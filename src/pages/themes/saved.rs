@@ -341,7 +341,7 @@ enum Tile {
 #[cfg(target_os = "linux")]
 fn look_colors(look: &Saved) -> Tint {
     let light = looks::light(&look.options, shellwiz::native::local_time().hour);
-    Tint::of(look.look(light), look.theme)
+    wallpapers::tint_of(look.look(light), look.theme)
 }
 
 #[cfg(target_os = "linux")]

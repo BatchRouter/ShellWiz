@@ -120,7 +120,7 @@ fn matrix((angle, strength): (f32, f32)) -> [Rgb; 3] {
 }
 
 /// The dark one with the first accent, each color passed through `color`.
-pub fn painting(width: usize, height: usize, color: impl Fn(Rgb) -> Rgb + Sync) -> Vec<u8> {
+pub fn painting(width: usize, height: usize, color: &(dyn Fn(Rgb) -> Rgb + Sync)) -> Vec<u8> {
     let columns: Vec<_> = (0..width)
         .map(|i| column(i as f32 / width as f32))
         .collect();
@@ -132,15 +132,18 @@ pub fn painting(width: usize, height: usize, color: impl Fn(Rgb) -> Rgb + Sync) 
 
 pub fn draw(width: usize, height: usize, tint: Tint) -> Vec<u8> {
     let tones = Tones::new(tint);
-    let columns: Vec<_> = (0..width)
-        .map(|i| column(i as f32 / width as f32))
+    // By day the folds have hard edges between light and dark, which show their
+    // steps. So a pixel near one is the middle of four.
+    let (across, down) = (width * 2, height * 2);
+    let columns: Vec<_> = (0..across)
+        .map(|i| column(i as f32 / across as f32))
         .collect();
     let turn = (tint.accent != FIRST_ACCENT).then(|| matrix(tones.turned()));
     let ground = tones.tone(0.80, 0.05, 0.);
     let deep = tones.tone(0.52, 0.11, 8.);
     let shine = tones.tone(0.94, 0.03, -20.);
-    fill(width, height, |i, j| {
-        let (x, y) = (i as f32 / width as f32, j as f32 / height as f32);
+    let at = |i: usize, j: usize| {
+        let (x, y) = (i as f32 / across as f32, j as f32 / down as f32);
         let mut c = dark(x, y, &columns[i]);
         if let Some(m) = turn {
             c = m.map(|row| (row[0] * c[0] + row[1] * c[1] + row[2] * c[2]).clamp(0., 255.));
@@ -155,5 +158,17 @@ pub fn draw(width: usize, height: usize, tint: Tint) -> Vec<u8> {
         let mut c = mix(base, deep, smooth((luma - 14.) / 130.));
         c = mix(c, shine, smooth((luma - 120.) / 100.));
         mix(c, deep, (1. - step(0., 0.8, x)) * 0.22)
+    };
+    fill(width, height, |i, j| {
+        let edge = |curve: &Curve| (j as f32 - curve.start * height as f32).abs() < 6.;
+        if !tint.light || !columns[i * 2].iter().any(edge) {
+            return at(i * 2, j * 2);
+        }
+        let four = [(0, 0), (1, 0), (0, 1), (1, 1)];
+        let sum = four.map(|(right, below)| at(i * 2 + right, j * 2 + below));
+        let sum = sum
+            .into_iter()
+            .fold([0.; 3], |sum, part| add(sum, part, 1.));
+        sum.map(|value| value * 0.25)
     })
 }

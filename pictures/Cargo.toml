@@ -1,0 +1,8 @@
+[package]
+name = "shellwiz-pictures"
+version = "0.1.0"
+edition = "2024"
+description = "Desktop pictures drawn by code"
+license = "Apache-2.0"
+repository = "https://github.com/BatchRouter/ShellWiz"
+publish = false

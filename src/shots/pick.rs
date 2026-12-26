@@ -6,6 +6,7 @@ use super::{
     picture::Picture,
     window::{self, busy, close, pressed},
 };
+use crate::record::{self, Choice, Kept, Target};
 use eframe::egui::{
     self, Color32, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, pos2,
 };
@@ -16,15 +17,25 @@ const TITLE: &str = "Take a picture";
 const DELAYS: [u8; 4] = [0, 3, 5, 10];
 const DIMMED: Color32 = Color32::from_black_alpha(130);
 
+/// What the picker was opened for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum For {
+    Picture,
+    /// A picture that only goes to the clipboard.
+    Clipboard,
+    Video,
+}
+
 /// What was chosen. The picture is taken from the scene after the window closed.
 #[derive(Clone, Copy)]
 struct Chosen {
     area: Area,
     delay: u8,
     pointer: bool,
+    video: Option<Choice>,
 }
 
-pub fn run(scene: Scene, copy: bool) -> Result<(), String> {
+pub fn run(scene: Scene, purpose: For) -> Result<(), String> {
     let chosen = Rc::new(RefCell::new(None));
     let said = Rc::clone(&chosen);
     let viewport = native::cover(TITLE, scene.units);
@@ -37,7 +48,7 @@ pub fn run(scene: Scene, copy: bool) -> Result<(), String> {
             cc.egui_ctx.load_texture("screen", image, options)
         });
         Box::new(Picker {
-            state: State::new(&seen),
+            state: State::new(&seen, purpose),
             scene: seen,
             textures,
             chosen: said,
@@ -46,8 +57,11 @@ pub fn run(scene: Scene, copy: bool) -> Result<(), String> {
     let Some(chosen) = chosen.take() else {
         return Ok(());
     };
+    if let Some(choice) = chosen.video {
+        return super::record::begin(&choice);
+    }
     let picture = take(&scene, chosen)?;
-    if copy {
+    if purpose == For::Clipboard {
         super::copy(&picture)
     } else {
         super::show(picture)
@@ -84,14 +98,22 @@ struct State {
     from: Option<[i32; 2]>,
     delay: u8,
     pointer: bool,
+    /// A picture can become a video, unless it was asked for the clipboard.
+    can_record: bool,
+    video: bool,
+    /// The choices for a video. The microphone starts off every time.
+    kept: Kept,
+    microphone: bool,
 }
 
 impl State {
-    fn new(scene: &Scene) -> Self {
+    fn new(scene: &Scene, purpose: For) -> Self {
         let at = |area: Option<Area>, all: &[Area]| {
             area.and_then(|area| all.iter().position(|known| *known == area))
         };
-        Self {
+        let video = purpose == For::Video;
+        let kept = Kept::load();
+        let mut state = Self {
             kind: Kind::Area,
             area: None,
             window: at(scene.active, &scene.windows),
@@ -99,7 +121,75 @@ impl State {
             from: None,
             delay: 0,
             pointer: false,
+            can_record: purpose != For::Clipboard,
+            video: false,
+            kept,
+            microphone: false,
+        };
+        if video {
+            state.record(true);
         }
+        state
+    }
+
+    /// Between picture and video.
+    fn record(&mut self, video: bool) {
+        self.video = video && self.can_record;
+        if self.video {
+            self.kind = match self.kept.kind {
+                1 => Kind::Window,
+                2 => Kind::Screen,
+                _ => Kind::Area,
+            };
+        }
+    }
+
+    fn pointer(&self) -> bool {
+        if self.video {
+            self.kept.pointer
+        } else {
+            self.pointer
+        }
+    }
+
+    fn turn_pointer(&mut self) {
+        if self.video {
+            self.kept.pointer = !self.kept.pointer;
+        } else {
+            self.pointer = !self.pointer;
+        }
+    }
+
+    /// What is recorded when this area is taken.
+    fn choice(&self, scene: &Scene, area: Area) -> Choice {
+        let units = units(scene, area);
+        let target = match self.kind {
+            Kind::Screen => Target::Screen(units),
+            Kind::Window => match self.window.and_then(|at| scene.ids.get(at)) {
+                Some(id) => Target::Window {
+                    id: *id,
+                    area: units,
+                },
+                None => Target::Area(units),
+            },
+            Kind::Area => Target::Area(units),
+        };
+        Choice {
+            target,
+            sound: self.kept.sound,
+            microphone: self.microphone,
+            pointer: self.kept.pointer,
+        }
+    }
+
+    /// What is kept for the next video.
+    fn keeping(&self) -> Kept {
+        let kind = match self.kind {
+            Kind::Area => 0,
+            Kind::Window => 1,
+            Kind::Screen => 2,
+        };
+        Kept { kind, ..self.kept }
     }
 
     /// The part that Enter takes.
@@ -135,6 +225,13 @@ impl State {
             }
         }
     }
+}
+
+/// From pixels of the picture to the units that windows are placed in.
+fn units(scene: &Scene, area: Area) -> record::Area {
+    let all = scene.units;
+    let scale = f64::from((all[2] - all[0]).max(1)) / scene.picture.size[0].max(1) as f64;
+    [0, 1, 2, 3].map(|side| (f64::from(area[side]) * scale).round() as i32 + all[side % 2])
 }
 
 /// Between points of the window and pixels of the picture.
@@ -175,10 +272,15 @@ impl Picker {
         let Some(area) = area.and_then(|area| choose::within(area, whole)) else {
             return;
         };
+        let video = self.state.video.then(|| {
+            self.state.keeping().save();
+            self.state.choice(&self.scene, area)
+        });
         *self.chosen.borrow_mut() = Some(Chosen {
             area,
             delay: self.state.delay,
             pointer: self.state.pointer,
+            video,
         });
         close(ctx);
     }
@@ -198,9 +300,20 @@ impl Picker {
             }
         }
         if pressed(ctx, none, Key::P) {
-            self.state.pointer = !self.state.pointer;
+            self.state.turn_pointer();
         }
-        if pressed(ctx, none, Key::D) {
+        if pressed(ctx, none, Key::V) {
+            self.state.record(!self.state.video);
+        }
+        if self.state.video {
+            if pressed(ctx, none, Key::O) {
+                self.state.kept.sound = !self.state.kept.sound;
+            }
+            if pressed(ctx, none, Key::M) {
+                self.state.microphone = !self.state.microphone;
+            }
+        }
+        if !self.state.video && pressed(ctx, none, Key::D) {
             let now = DELAYS.iter().position(|delay| *delay == self.state.delay);
             self.state.delay = DELAYS[(now.unwrap_or(0) + 1) % DELAYS.len()];
         }
@@ -263,7 +376,7 @@ impl Picker {
     }
 
     fn paint(&self, ui: &egui::Ui, fit: Fit) {
-        let texture = self.textures[usize::from(self.state.pointer)].id();
+        let texture = self.textures[usize::from(self.state.pointer())].id();
         let painter = ui.painter();
         let all = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
         painter.image(texture, fit.window, all, Color32::WHITE);
@@ -313,6 +426,18 @@ impl Picker {
 
     fn choices(&mut self, ui: &mut egui::Ui) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Default);
+        if self.state.can_record {
+            for (video, icon, name) in [
+                (false, Icon::Image, "Picture"),
+                (true, Icon::Video, "Video"),
+            ] {
+                let chosen = self.state.video == video;
+                if ui.add(Button::tab(chosen, icon, name)).clicked() {
+                    self.state.record(video);
+                }
+            }
+            ui.separator();
+        }
         for (kind, icon, name) in [
             (Kind::Area, Icon::Scan, "Area"),
             (Kind::Window, Icon::Application, "Window"),
@@ -324,16 +449,22 @@ impl Picker {
             }
         }
         ui.separator();
-        ui.label("Delay");
-        for delay in DELAYS {
-            let chosen = self.state.delay == delay;
-            let text = format!("{delay} s");
-            if ui.selectable_label(chosen, text).clicked() {
-                self.state.delay = delay;
+        if self.state.video {
+            wiz_ui::checkbox(ui, &mut self.state.kept.sound, "Sound");
+            wiz_ui::checkbox(ui, &mut self.state.microphone, "Microphone");
+            wiz_ui::checkbox(ui, &mut self.state.kept.pointer, "Pointer");
+        } else {
+            ui.label("Delay");
+            for delay in DELAYS {
+                let chosen = self.state.delay == delay;
+                let text = format!("{delay} s");
+                if ui.selectable_label(chosen, text).clicked() {
+                    self.state.delay = delay;
+                }
             }
+            ui.separator();
+            wiz_ui::checkbox(ui, &mut self.state.pointer, "Pointer");
         }
-        ui.separator();
-        wiz_ui::checkbox(ui, &mut self.state.pointer, "Pointer");
         ui.separator();
         // Windows and screens are taken with a click, so the bar has no
         // button for that; with a delay it is the same.
@@ -365,6 +496,7 @@ mod tests {
             pointed: picture.clone(),
             picture,
             windows: vec![[1, 1, 9, 9], [0, 0, 30, 30]],
+            ids: vec![7, 8],
             screens: vec![[0, 0, 30, 30], [30, 0, 60, 30]],
             active: Some([0, 0, 30, 30]),
             here: 1,
@@ -375,7 +507,7 @@ mod tests {
     #[test]
     fn the_keyboard_alone_chooses_each_kind() {
         let scene = scene();
-        let mut state = State::new(&scene);
+        let mut state = State::new(&scene, For::Picture);
         assert_eq!(state.meant(&scene), None);
         state.arrow(&scene, [1, 0], false, false);
         assert_eq!(state.meant(&scene), Some([40, 10, 50, 20]));
@@ -389,6 +521,27 @@ mod tests {
         assert_eq!(state.meant(&scene), Some([1, 1, 9, 9]));
         state.kind = Kind::Screen;
         assert_eq!(state.meant(&scene), Some([30, 0, 60, 30]));
+    }
+
+    #[test]
+    fn a_video_takes_the_window_and_its_number() {
+        let mut scene = scene();
+        // The desktop counts in halves of the pixels, and starts left of 0.
+        scene.units = [-10, 0, 20, 15];
+        let mut state = State::new(&scene, For::Video);
+        assert!(state.video && !state.microphone);
+        state.kind = Kind::Window;
+        let choice = state.choice(&scene, [0, 0, 30, 30]);
+        let area = [-10, 0, 5, 15];
+        assert_eq!(choice.target, Target::Window { id: 8, area });
+        assert_eq!(state.keeping().kind, 1);
+        state.kind = Kind::Screen;
+        let choice = state.choice(&scene, [30, 0, 60, 30]);
+        assert_eq!(choice.target, Target::Screen([5, 0, 20, 15]));
+        // A picture for the clipboard cannot become a video.
+        let mut copying = State::new(&scene, For::Clipboard);
+        copying.record(true);
+        assert!(!copying.video);
     }
 
     #[test]

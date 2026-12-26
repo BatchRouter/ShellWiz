@@ -21,6 +21,7 @@ const FIELDS: &[&str] = &[
     "light_from",
     "light_until",
     "accent_from_picture",
+    "see_through",
     "left",
     "launcher",
     "start_button",

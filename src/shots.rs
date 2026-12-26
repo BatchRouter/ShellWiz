@@ -20,10 +20,15 @@ mod native;
 mod pick;
 #[path = "shots/picture.rs"]
 mod picture;
+#[path = "shots/record.rs"]
+mod record;
 #[path = "shots/save.rs"]
 pub mod save;
 #[path = "shots/window.rs"]
-mod window;
+pub mod window;
+
+pub use native::locked;
+pub use record::recorded;
 
 use picture::Picture;
 
@@ -44,10 +49,12 @@ pub enum Take {
     CopyWindow,
     CopyScreen,
     Color,
+    /// Records the screen, or ends the recording that runs.
+    Record,
 }
 
 impl Take {
-    const ALL: [(Self, &'static str); 8] = [
+    const ALL: [(Self, &'static str); 9] = [
         (Self::Pick, "pick"),
         (Self::Area, "area"),
         (Self::Window, "window"),
@@ -56,6 +63,7 @@ impl Take {
         (Self::CopyWindow, "copy-window"),
         (Self::CopyScreen, "copy-screen"),
         (Self::Color, "color"),
+        (Self::Record, "record"),
     ];
 
     fn word(self) -> &'static str {
@@ -76,7 +84,16 @@ enum Job {
     Take(Take),
     Edit(PathBuf),
     Float(PathBuf),
-    Hold { mime: &'static str, file: PathBuf },
+    Hold {
+        mime: &'static str,
+        file: PathBuf,
+    },
+    Count(PathBuf),
+    Recorder(PathBuf),
+    Recorded {
+        sentence: String,
+        file: Option<PathBuf>,
+    },
 }
 
 fn job(words: &[String]) -> Option<Job> {
@@ -91,6 +108,12 @@ fn job(words: &[String]) -> Option<Job> {
         ["hold", "text", file] => Job::Hold {
             mime: native::TEXT,
             file: file.into(),
+        },
+        ["record-count", file] => Job::Count(file.into()),
+        ["record-run", file] => Job::Recorder(file.into()),
+        ["record-done", sentence, file] => Job::Recorded {
+            sentence: sentence.into(),
+            file: (!file.is_empty()).then(|| file.into()),
         },
         [take] => Job::Take(Take::of(take)?),
         _ => return None,
@@ -113,10 +136,17 @@ pub fn run(words: &[String]) -> Result<(), String> {
             let _ = std::fs::remove_file(&file);
             native::hold(mime, data?)
         }
+        Job::Count(file) => record::count(&file).or_else(|sentence| record::done(&sentence, None)),
+        Job::Recorder(file) => crate::record::run(&file),
+        Job::Recorded { sentence, file } => record::done(&sentence, file),
     }
 }
 
 fn begin(take: Take) -> Result<(), String> {
+    // The same key or command ends a recording, and a countdown is left alone.
+    if take == Take::Record && (crate::record::stop() || crate::record::counting().is_none()) {
+        return Ok(());
+    }
     let scene = native::capture()?;
     let at_once = |area: Option<choose::Area>| -> Result<Picture, String> {
         let area = area.ok_or("There is no window to take a picture of.")?;
@@ -126,8 +156,9 @@ fn begin(take: Take) -> Result<(), String> {
             .ok_or("Nothing to see there.".into())
     };
     match take {
-        Take::Pick | Take::Area => pick::run(scene, false),
-        Take::CopyArea => pick::run(scene, true),
+        Take::Pick | Take::Area => pick::run(scene, pick::For::Picture),
+        Take::CopyArea => pick::run(scene, pick::For::Clipboard),
+        Take::Record => pick::run(scene, pick::For::Video),
         Take::Window => show(at_once(scene.active)?),
         Take::Screen => show(at_once(scene.here())?),
         Take::CopyWindow => copy(&at_once(scene.active)?),
@@ -186,7 +217,16 @@ mod tests {
             assert_eq!(job(&words(word)), Some(Job::Take(take)));
         }
         assert_eq!(job(&words("edit /a")), Some(Job::Edit("/a".into())));
-        for wrong in ["", "all", "area now", "hold sound /a", "edit"] {
+        let done = |file: &str| {
+            let words = ["record-done", "Saved.", file].map(str::to_owned);
+            job(&words)
+        };
+        let none = Job::Recorded {
+            sentence: "Saved.".into(),
+            file: None,
+        };
+        assert_eq!(done(""), Some(none));
+        for wrong in ["", "all", "area now", "hold sound /a", "edit", "record-run"] {
             assert_eq!(job(&words(wrong)), None, "{wrong}");
         }
     }

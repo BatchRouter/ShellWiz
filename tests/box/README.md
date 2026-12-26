@@ -28,9 +28,11 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/mock_<name>.py` | Made-up system services on a private bus. `log()` records each call |
 | `pages/bin*` | Made-up commands. They write what they were asked to `$CALLS` |
 | `pages/raw_<name>.sh` | A case that starts everything itself, such as `headers`, `start`, `search`, `panels` and `windows`. `desktop` starts the program and waits until it is drawn |
+| `pages/case_design.sh` | The pictures of `docs/design.md`: a page, and a question inside a page. Run it once more with `LOOK=light` |
 | `pages/raw_crash.sh` | Kills the taskbar, the desktop and the taskbar with Settings open, and prints how long each takes to be back and what the pretend Cinnamon was asked to do with its panels. `pages/keeper.sh` and `pages/mock_panel.py` are shared with the next one |
 | `pages/raw_crash_loop.sh` | A taskbar that always crashes: safe mode, then the end. Then the way out of a session of our own. Run with `LIMIT=90` |
 | `pages/raw_crash_session.sh` | The same in our own window manager. The apps of the sign-in must not start twice |
+| `pages/raw_trial.sh` | A trial that ends by hand, by itself and with its terminal. Compares every file and the theme of other apps before and after. Run with `LIMIT=260`; `TRY=60` is its length in seconds, which only a development build accepts |
 | `pages/case_log.sh` | The Problems page with a made-up log, and the copied text |
 | `pages/raw_drag.sh` | Drags a pinned app, lets go, starts again, and gives a drag up |
 | `pages/raw_results.sh` | Search results while a letter is typed, with and without animations, and the options of the taskbar |
@@ -47,6 +49,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_alerts_*.sh` | Pop-ups that slide, stack and are swiped away, the signs for drives and things in use, and the calendar with week numbers and cities |
 | `pages/raw_shots_x11.sh` | Takes, draws on, saves, copies and keeps screenshots on X11, and picks a color |
 | `pages/raw_shots_session.sh` | The same with the Print keys in our own session, and nothing while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
+| `pages/raw_record.sh` | Recording on X11: a screen, an area and a window that moves, sound from test tones, the sign, the countdown, missing parts, and what ends it: lock, sleep, another screen size, a closed window and a killed taskbar, two taskbars and one at a side. Run with `LIMIT=520` |
+| `pages/raw_record_session.sh` | The same in our own window manager, with Super+Shift+R. Run with `LIMIT=150` |
 | `pages/clipboard.py` | Writes what is on the clipboard into a file |
 | `pages/copy.py` | Holds text, a picture or other types on the clipboard, like another program |
 | `pages/raw_clips.sh` | Clipboard history: turned on, copies, filter, keyboard, pins across a restart, and what is never kept. Run with `LIMIT=150` |
@@ -75,6 +79,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_online.sh` | Online accounts with a made-up service: turning a use off, one that is refused, a removal that is cancelled, signing in and removing. Run with `SIZE=1920x1440 LIMIT=110` |
 | `pages/raw_old_links.sh` | What our own session puts in front of `PATH`, then links to old settings programs, and searching for the old windows. Run with `LIMIT=110` |
 | `pages/case_saved_looks.sh` | Saves two looks, goes from one to the other and back, renames, removes, sends one as a file and loads it, also a broken one. Run with `LIMIT=110` |
+| `pages/raw_depth.sh` | Start, the notifications and quick settings with a colorful, a white and a black desktop picture, in the dark and the light look, and with see-through panels turned off. Run with `LIMIT=170` |
 | `pages/raw_looks.sh` | Every widget, Start, search, all panels and the menus in one look. Run with `LOOK=light`, `LOOK=contrast` or both |
 | `pages/case_pages_more.sh` | Pictures of the second half of the settings pages. `case_pages.sh` has the first |
 | `pages/case_passwords.sh` | Saved passwords in a real keyring of the box with made-up entries: a wrong password, showing, searching and removing |

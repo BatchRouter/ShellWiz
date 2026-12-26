@@ -30,7 +30,7 @@ impl Pictures {
     /// behind the icons, so that nothing here is marked then.
     pub fn show(&mut self, ui: &mut Ui, in_use: bool) -> Option<Kind> {
         self.follow(ui);
-        let tint = Tint::now(ui.ctx());
+        let tint = wallpapers::tint_now(ui.ctx());
         self.draw_next(ui, tint);
         let mut clicked = None;
         let hint = "Drawn for your displays, in your colors.";
@@ -98,7 +98,7 @@ impl Pictures {
         if let Some(at) = self.tiles.iter().position(|tile| !drawn(tile)) {
             let kind = Kind::ALL[at];
             self.drawing.start(ui, move || {
-                let picture = wallpapers::draw(kind, tint, THUMBNAIL.0, THUMBNAIL.1);
+                let picture = wallpapers::preview(kind, tint, THUMBNAIL.0, THUMBNAIL.1);
                 (at, tint, picture)
             });
         }

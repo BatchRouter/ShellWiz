@@ -76,7 +76,7 @@ impl App {
         ctx.show_viewport_immediate(menu.window, builder, |ui, _| {
             let focused = ui.input(|input| input.viewport().focused) == Some(true);
             menu.shown |= focused;
-            let wish = menu.show(ui, state);
+            let wish = crate::depth::elsewhere((place * scale).min, || menu.show(ui, state));
             // A click anywhere else takes the keyboard away.
             wish.or_else(|| (menu.shown && !focused).then_some(Wish::Dismiss))
         })

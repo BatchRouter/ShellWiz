@@ -16,7 +16,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{
-        Mutex, Once,
+        Arc, Mutex, Once,
         mpsc::{self, Receiver, Sender},
     },
     time::{Duration, Instant},
@@ -120,7 +120,7 @@ impl Drop for Picture {
 
 pub struct Picture {
     look_again: Sender<()>,
-    ready: Receiver<Screens<ColorImage>>,
+    ready: Receiver<Screens<Arc<ColorImage>>>,
     shown: Screens<TextureHandle>,
     before: Screens<TextureHandle>,
     since: Instant,
@@ -158,7 +158,17 @@ impl Picture {
                 if Some(&state) == last.as_ref() && lock == Some(for_lock) {
                     continue;
                 }
-                let pictures = draw_each(&state);
+                let pictures: Screens<Arc<ColorImage>> = draw_each(&state)
+                    .into_iter()
+                    .map(|(screen, picture)| (screen, Arc::new(picture)))
+                    .collect();
+                // On the screen first. What the copies below need can take longer.
+                if Some(&state) != last.as_ref() {
+                    if sender.send(pictures.clone()).is_err() {
+                        return;
+                    }
+                    ctx.request_repaint();
+                }
                 if let Some((_, picture)) = pictures.first() {
                     // Ours take their color from the accent. An accent taken
                     // from them in turn would wander with every new drawing.
@@ -166,16 +176,14 @@ impl Picture {
                     let pixels = if ours { &[][..] } else { &picture.pixels };
                     crate::looks::keep_picture(pixels);
                 }
+                crate::depth::soft::keep(pictures.iter().map(|(screen, picture)| {
+                    let Screen(left, top, width, height) = *screen;
+                    let (right, bottom) = (left + width as i32, top + height as i32);
+                    ([left, top, right, bottom], &**picture)
+                }));
                 let first = pictures.first().filter(|_| for_lock);
-                ground::keep(first.map(|(_, picture)| picture));
+                ground::keep(first.map(|(_, picture)| &**picture));
                 lock = Some(for_lock);
-                if Some(&state) == last.as_ref() {
-                    continue;
-                }
-                if sender.send(pictures).is_err() {
-                    return;
-                }
-                ctx.request_repaint();
                 last = Some(state);
             }
         });
@@ -205,7 +213,7 @@ impl Picture {
         }
         // Displays come and go without a change of the settings. New colors
         // are looked at right away, for the pictures that follow them.
-        let tint = Some(Tint::now(ctx));
+        let tint = Some(wallpapers::tint_now(ctx));
         let recolored = std::mem::replace(&mut self.tint, tint) != tint;
         if recolored || self.next_look <= Instant::now() {
             self.next_look = Instant::now() + Duration::from_secs(2);
@@ -297,7 +305,7 @@ fn look_for(own: &Own, system: &Look, turn: Option<PathBuf>, display: &str) -> L
             .cloned()
             .map_or_else(|| system.clone(), picture),
         Mode::Ours => Look {
-            ours: Some((own.ours, Tint::saved())),
+            ours: Some((own.ours, wallpapers::saved_tint())),
             ..Look::default()
         },
     }

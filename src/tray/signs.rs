@@ -13,8 +13,10 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use wiz_ui::fonts;
 
 mod drives;
+mod film;
 mod recorders;
 mod system;
+mod trial;
 mod used;
 
 pub const WIDTH: f32 = 340.;
@@ -73,8 +75,11 @@ pub fn width(ctx: &Context, look: &Appearance) -> f32 {
     if !cfg!(test) {
         system::drives(ctx, look.drive_sign);
         system::recorders(ctx, look.use_sign);
+        film::watch(ctx);
     }
     signs(&state(), look).len() as f32 * SLOT
+        + film::width(Dock::of(look))
+        + trial::width(Dock::of(look))
 }
 
 /// Draws them so that the last one ends at `end` along the bar, with their
@@ -86,6 +91,8 @@ pub fn show(ui: &mut Ui, look: &Appearance, end: f32, middle: f32, open: bool) -
     let signs = signs(&state, look);
     let mut action = None;
     let mut along = end - signs.len() as f32 * SLOT;
+    film::show(ui, dock, along, middle);
+    trial::show(ui, dock, along - film::width(dock), middle);
     for (at, sign) in signs.into_iter().enumerate() {
         let rect = if dock.vertical() {
             Rect::from_min_size(pos2(middle - 17., along), vec2(34., SLOT - 2.))

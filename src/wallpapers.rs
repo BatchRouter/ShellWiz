@@ -1,17 +1,11 @@
 //! Pictures of our own, drawn by code at the size of each display.
 pub mod choice;
-mod land;
-mod paint;
-mod scene;
-mod shapes;
-mod silk;
-mod sky;
 #[cfg(test)]
 mod tests;
 
 use eframe::egui::{self, Color32, ColorImage, Painter, Pos2, Rect, TextureHandle, pos2, vec2};
-pub use paint::{Rgb, Tint};
-pub use scene::Kind;
+use shellwiz_pictures::render;
+pub use shellwiz_pictures::{Kind, Rgb, Tint};
 
 /// Left, top, width and height of a display, in pixels.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -23,40 +17,63 @@ pub type Screens<T> = Vec<(Screen, T)>;
 /// Takes a while, so never in a frame.
 pub fn draw(kind: Kind, tint: Tint, width: u32, height: u32) -> ColorImage {
     let size = [width as usize, height as usize];
-    ColorImage::from_rgb(size, &scene::render(kind, tint, size[0], size[1]))
+    ColorImage::from_rgb(size, &render(kind, tint, size[0], size[1]))
+}
+
+/// A small one for a list. It is drawn at twice the size, because thin lines
+/// break up when there is less than a pixel for them.
+pub fn preview(kind: Kind, tint: Tint, width: u32, height: u32) -> ColorImage {
+    let (across, down) = (width as usize, height as usize);
+    let large = render(kind, tint, across * 2, down * 2);
+    let at = |x: usize, y: usize, part: usize| u32::from(large[(y * across * 2 + x) * 3 + part]);
+    let mut small = Vec::with_capacity(across * down * 3);
+    for y in 0..down {
+        for x in 0..across {
+            for part in 0..3 {
+                let (x, y) = (x * 2, y * 2);
+                let sum = at(x, y, part)
+                    + at(x + 1, y, part)
+                    + at(x, y + 1, part)
+                    + at(x + 1, y + 1, part);
+                small.push((sum / 4) as u8);
+            }
+        }
+    }
+    ColorImage::from_rgb([across, down], &small)
 }
 
 /// The painting that is there when nothing was chosen. `color` gives it the
 /// colors of one of the three that can be picked.
 pub fn painting(width: usize, height: usize, color: impl Fn(Rgb) -> Rgb + Sync) -> ColorImage {
-    ColorImage::from_rgb([width, height], &silk::painting(width, height, color))
+    ColorImage::from_rgb(
+        [width, height],
+        &shellwiz_pictures::painting(width, height, &color),
+    )
 }
 
-impl Tint {
-    /// The colors of this look, with the accent of the chosen theme when
-    /// nobody chose a color of their own.
-    pub fn of(look: wiz_ui::Look, chosen: Option<wiz_ui::Product>) -> Self {
-        let theme = chosen.unwrap_or(wiz_ui::Product::ShellWiz).palette();
-        let [r, g, b, _] = look.accent.unwrap_or(theme.accent).to_array();
-        Self {
-            accent: [r, g, b],
-            light: look.light,
-            contrast: look.contrast,
-        }
+/// The colors of this look, with the accent of the chosen theme when nobody
+/// chose a color of their own.
+pub fn tint_of(look: wiz_ui::Look, chosen: Option<wiz_ui::Product>) -> Tint {
+    let theme = chosen.unwrap_or(wiz_ui::Product::ShellWiz).palette();
+    let [r, g, b, _] = look.accent.unwrap_or(theme.accent).to_array();
+    Tint {
+        accent: [r, g, b],
+        light: look.light,
+        contrast: look.contrast,
     }
+}
 
-    /// The same from the files that all Wiz apps read, for a thread that has
-    /// nothing on the screen.
-    #[cfg(target_os = "linux")]
-    pub fn saved() -> Self {
-        let chosen = wiz_ui::theme::read().ok().flatten();
-        Self::of(wiz_ui::theme::read_look().unwrap_or_default(), chosen)
-    }
+/// The same from the files that all Wiz apps read, for a thread that has
+/// nothing on the screen.
+#[cfg(target_os = "linux")]
+pub fn saved_tint() -> Tint {
+    let chosen = wiz_ui::theme::read().ok().flatten();
+    tint_of(wiz_ui::theme::read_look().unwrap_or_default(), chosen)
+}
 
-    /// What the app draws with now.
-    pub fn now(ctx: &egui::Context) -> Self {
-        Self::of(wiz_ui::theme::look(ctx), wiz_ui::theme::selected(ctx))
-    }
+/// What the app draws with now.
+pub fn tint_now(ctx: &egui::Context) -> Tint {
+    tint_of(wiz_ui::theme::look(ctx), wiz_ui::theme::selected(ctx))
 }
 
 /// `corner` is where the left and topmost display begins, `origin` is that

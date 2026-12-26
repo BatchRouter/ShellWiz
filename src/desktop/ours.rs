@@ -63,7 +63,7 @@ impl Ours {
             self.serial += 1;
             self.pending = None;
         }
-        let wanted = (kind, Tint::now(ctx), self.screens.clone());
+        let wanted = (kind, wallpapers::tint_now(ctx), self.screens.clone());
         if self.pending.is_none() && self.wanted.as_ref() != Some(&wanted) {
             self.wanted = Some(wanted.clone());
             let (sender, ready) = mpsc::channel();

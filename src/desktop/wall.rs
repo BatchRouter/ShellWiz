@@ -112,6 +112,14 @@ impl Desktop {
                     use crate::desktop_picture::{Own, ground};
                     ground::keep(Own::load().lock.then_some(&painting));
                     crate::looks::keep_picture(&painting.pixels);
+                    // As it is painted: once on all displays together, and on
+                    // the first one again.
+                    let areas = [crate::native::primary(), crate::native::virtual_screen()];
+                    crate::depth::soft::keep(
+                        areas.iter().map(|area| {
+                            ([area.left, area.top, area.right, area.bottom], &painting)
+                        }),
+                    );
                 }
                 let _ = tx.send((theme, painting));
                 ctx.request_repaint();

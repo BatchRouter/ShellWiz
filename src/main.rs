@@ -38,6 +38,7 @@ mod current;
 #[cfg(target_os = "linux")]
 #[path = "linux/data_used.rs"]
 mod data_used;
+mod depth;
 #[cfg_attr(target_os = "linux", path = "linux/displays.rs")]
 mod displays;
 mod hover;
@@ -103,6 +104,8 @@ mod power;
 #[cfg(not(windows))]
 mod power_menu;
 mod rainbow;
+#[cfg(target_os = "linux")]
+mod record;
 #[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
 mod replacement;
 mod services;
@@ -130,6 +133,9 @@ mod tray;
 mod tray_apps;
 #[cfg_attr(target_os = "linux", path = "linux/tray_guard.rs")]
 mod tray_guard;
+#[cfg(target_os = "linux")]
+#[path = "linux/trial.rs"]
+mod trial;
 #[cfg_attr(target_os = "linux", path = "linux/verify.rs")]
 mod verify;
 mod wallpapers;
@@ -366,6 +372,9 @@ fn dispatch() -> Result<(), String> {
         Some("--files") => return browse(),
         Some(shots::OPTION) => return shots::run(&arguments[1..]),
         Some(panel_guard::OPTION) => return panel_guard::run(),
+        Some(trial::OPTION) => trial::run(),
+        Some(trial::window::ASK) => return trial::window::ask(),
+        Some(trial::window::OVER) => return trial::window::over(),
         Some(keeper::notice::OPTION) => return keeper::notice::show(),
         Some("--display-bar") => Mode::Secondary,
         Some("--backdrop") => {

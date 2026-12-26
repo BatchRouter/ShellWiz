@@ -1,11 +1,11 @@
-use super::scene::{LEFT_DARK, LEFT_LIGHT, luma, render};
 use super::*;
+use shellwiz_pictures::{FIRST_ACCENT, LEFT_DARK, LEFT_LIGHT, luma};
 
 const SHAPES: [(usize, usize); 4] = [(320, 180), (320, 200), (420, 180), (180, 320)];
 
 fn tint(light: bool) -> Tint {
     Tint {
-        accent: paint::FIRST_ACCENT,
+        accent: FIRST_ACCENT,
         light,
         contrast: false,
     }
@@ -44,7 +44,7 @@ fn every_picture_fills_every_shape() {
 #[test]
 fn white_names_can_be_read_on_the_left() {
     // Bright accents are the hardest.
-    for accent in [paint::FIRST_ACCENT, [255, 214, 80], [155, 220, 145]] {
+    for accent in [FIRST_ACCENT, [255, 214, 80], [155, 220, 145]] {
         for kind in Kind::ALL {
             for (width, height) in SHAPES {
                 for (light, most) in [(false, LEFT_DARK), (true, LEFT_LIGHT)] {
@@ -149,12 +149,12 @@ fn the_colors_are_those_of_the_look() {
         contrast: true,
         accent: Some(own),
     };
-    let found = Tint::of(look, Some(wiz_ui::Product::GrepWiz));
+    let found = tint_of(look, Some(wiz_ui::Product::GrepWiz));
     assert_eq!(
         (found.accent, found.light, found.contrast),
         ([1, 2, 3], true, true)
     );
-    let theme = Tint::of(wiz_ui::Look::default(), Some(wiz_ui::Product::GrepWiz));
+    let theme = tint_of(wiz_ui::Look::default(), Some(wiz_ui::Product::GrepWiz));
     let [r, g, b, _] = wiz_ui::Product::GrepWiz.palette().accent.to_array();
     assert_eq!(theme.accent, [r, g, b]);
 }
@@ -178,7 +178,7 @@ fn equal_displays_share_one_drawing() {
     assert_eq!(drawn[2].1.size, [36, 64]);
 }
 
-/// `cargo test --release -- --ignored contact_sheet` writes all twenty into
+/// `cargo test -- --ignored contact_sheet` writes all twenty into
 /// `target/`.
 #[test]
 #[ignore = "writes pictures"]

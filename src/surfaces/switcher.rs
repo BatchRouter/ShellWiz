@@ -290,7 +290,7 @@ impl Switcher {
         let area = ui.max_rect();
         if !self.overview() {
             let palette = colors();
-            panel(ui.painter(), area, 12.0, palette.panel, palette.line);
+            crate::depth::panel(ui.painter(), area, 12.0, palette.panel, palette.line);
             let keys = self.takes_keys().then(|| self.keys(ui)).flatten();
             return keys.or(self.cards(ui, area.shrink(INSET), data));
         }

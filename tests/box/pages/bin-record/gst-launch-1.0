@@ -1,0 +1,14 @@
+#!/usr/bin/python3 -I
+# The made-up sound service: the two sources of sound become test tones. The box
+# has no sound server, and the real one must never be heard.
+import os, sys
+words = sys.argv[1:]
+with open(os.environ['T'] + '/launched', 'a') as log:
+    print(' '.join(words), file=log)
+new = []
+for word in words:
+    if word == 'pulsesrc':
+        new += ['audiotestsrc', 'is-live=true', 'volume=0.3']
+    elif not word.startswith('device='):
+        new.append(word)
+os.execv('/usr/bin/gst-launch-1.0', ['gst-launch-1.0'] + new)
