@@ -40,6 +40,8 @@ mod current;
 mod data_used;
 #[cfg_attr(target_os = "linux", path = "linux/displays.rs")]
 mod displays;
+#[cfg(target_os = "linux")]
+mod emoji;
 mod hover;
 mod keeper;
 mod layouts;

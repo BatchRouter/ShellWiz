@@ -51,6 +51,10 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/copy.py` | Holds text, a picture or other types on the clipboard, like another program |
 | `pages/raw_clips.sh` | Clipboard history: turned on, copies, filter, keyboard, pins across a restart, and what is never kept. Run with `LIMIT=150` |
 | `pages/raw_clips_session.sh` | The same in our own window manager: copies from Wayland and X11 apps, passwords, pasting a chosen one into both, Super+V, and that other programs are not shown the clipboard. Run with `LIMIT=150` |
+| `pages/raw_emoji.sh` | Emoji and symbols on X11: search, typing into a GTK field and reading it back, skin tones, used last and the keys. Run with `LIMIT=120` |
+| `pages/raw_emoji_looks.sh` | The same panel without a color font, and in other looks. Run also with `LOOK=light` |
+| `pages/raw_emoji_session.sh` | Typed into a Wayland app and copied for an X11 app in our own window manager. Run with `LIMIT=120` |
+| `pages/entry_app.py` | A GTK text field that writes what is in it into a file |
 | `pages/clip_app.py` | A GTK app that copies or pastes on a key press, for Wayland or X11 |
 | `pages/globals.py` | Prints what a Wayland program from outside is offered |
 | `pages/raw_desk_displays.sh` | Icons and a widget on two displays made with RandR: drags to the second one, takes it away, puts it back and makes it smaller. Prints `OK` or `WRONG` for the saved places. Run with `SIZE=1920x1080` |

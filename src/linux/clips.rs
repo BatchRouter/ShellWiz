@@ -80,7 +80,7 @@ fn wait(fd: RawFd, events: i16) -> libc::pollfd {
     }
 }
 
-fn locked() -> bool {
+pub fn locked() -> bool {
     if let Some(ours) = ours::get() {
         return ours.desk().locked;
     }

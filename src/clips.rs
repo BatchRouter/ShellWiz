@@ -113,6 +113,31 @@ fn copied(copied: Copied) {
     }
 }
 
+/// Puts a text on the clipboard, also while the history is off.
+#[cfg(target_os = "linux")]
+pub fn put(text: &str) -> Result<(), String> {
+    /// Kept, because the text is gone with the one who offers it.
+    static OWN: Mutex<Option<native::Listener>> = Mutex::new(None);
+    let listening = state().listener.clone();
+    let listener = match listening {
+        Some(listener) => listener,
+        None => {
+            let mut own = OWN.lock().unwrap_or_else(PoisonError::into_inner);
+            match &*own {
+                Some(listener) => listener.clone(),
+                None => own.insert(native::Listener::start()?).clone(),
+            }
+        }
+    };
+    listener.offer(&Content::Text(text.into()))
+}
+
+/// Whether the screen is locked.
+#[cfg(target_os = "linux")]
+pub fn locked() -> bool {
+    native::locked()
+}
+
 /// Writes the pinned ones, away from the drawing.
 fn save_pins() {
     thread::spawn(|| {

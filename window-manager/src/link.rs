@@ -17,12 +17,11 @@ use crate::{
     clipboard::Listed,
     devices::{Switch, held_with, read_switch},
     handlers::Focus,
-    layout::{self, Area},
-    messages::{Ask, Bounds, Desk, Key, Keyboard, News, Role, Screen, Step, Window, Written},
-    protocols::Locked,
+    layout::Area,
+    messages::{Ask, Bounds, Desk, Key, Keyboard, News, Role, Step, Written},
     snap::Moving,
     state::State,
-    windows::{Dress, Managed, Mode},
+    windows::{Dress, Mode},
 };
 
 /// One message is never longer than this.
@@ -294,40 +293,6 @@ impl State {
         }
     }
 
-    fn desk(&self) -> Desk {
-        let all = self.windows.iter().enumerate();
-        let apps = all.filter(|(_, managed)| managed.placed && managed.role == Role::App);
-        let apps = apps.map(|(index, managed)| Window {
-            dialog: self.above_of(index).is_some(),
-            ..managed.about()
-        });
-        let active = self
-            .windows
-            .iter()
-            .find(|managed| self.is_active(&managed.window));
-        let screens = self
-            .monitors
-            .iter()
-            .enumerate()
-            .map(|(index, monitor)| Screen {
-                name: monitor.output.name(),
-                area: bounds(monitor.area),
-                free: bounds(self.free(Some(index))),
-                scale: monitor.scale(),
-                primary: index == 0,
-            });
-        Desk {
-            windows: apps.collect(),
-            active: active
-                .filter(|managed| managed.role == Role::App)
-                .map(|managed| managed.id),
-            screens: screens.collect(),
-            workspace: self.workspace,
-            workspaces: self.workspaces,
-            locked: self.locked.as_ref().is_some_and(Locked::hidden),
-        }
-    }
-
     fn answer(&mut self, ask: Ask, pid: u32) {
         let of = |state: &Self, id| state.windows.iter().position(|managed| managed.id == id);
         match ask {
@@ -393,6 +358,7 @@ impl State {
             }
             Ask::ShowDesktop { on } => self.show_desktop(on),
             Ask::SignOut => self.leave(),
+            Ask::Type { id, text } => self.type_into(id, text),
             Ask::Lock => self.lock_screen(),
             Ask::Idle { dark, lock } => self.set_idle(dark, lock),
             Ask::Locking { on, sleep } => self.set_locking(on, sleep),
@@ -577,36 +543,6 @@ impl Partner {
             }
         }
         self.unsent.len() <= WAITING
-    }
-}
-
-impl Managed {
-    fn about(&self) -> Window {
-        let (title, app) = self.names();
-        Window {
-            id: self.id,
-            pid: self.pid,
-            title,
-            app,
-            instance: self
-                .window
-                .x11_surface()
-                .map(|surface| surface.instance())
-                .unwrap_or_default(),
-            area: bounds(if self.header() {
-                layout::outer(self.area)
-            } else {
-                self.area
-            }),
-            minimized: self.minimized,
-            maximized: self.mode == Mode::Maximized,
-            fullscreen: self.mode == Mode::Fullscreen,
-            on_top: self.on_top,
-            solid: (self.solid * 100.0).round() as u8,
-            workspace: self.workspace,
-            stuck: self.stuck,
-            dialog: false,
-        }
     }
 }
 

@@ -52,6 +52,9 @@ pub struct Window {
     pub stuck: bool,
     /// It is a dialog of another window.
     pub dialog: bool,
+    /// Its app takes text from others, so it can be typed for it.
+    #[serde(default)]
+    pub takes_text: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -464,6 +467,11 @@ pub enum Ask {
     },
     Workspaces {
         count: usize,
+    },
+    /// Types this into that window as soon as it has the keyboard again.
+    Type {
+        id: u64,
+        text: String,
     },
     /// Closes all apps, then ends the session.
     SignOut,

@@ -106,6 +106,8 @@ pub static ALL: &[Command] = &[
         Action::Clipboard,
     )
     .found_by("paste copied history"),
+    Command::new("emoji", "Emoji and symbols", Icon::Edit, Action::Emoji)
+        .found_by("smiley sign symbol character arrow euro accent"),
     Command::new(
         "shortcuts",
         "List of shortcuts",
