@@ -14,7 +14,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{
-        Mutex, Once,
+        Arc, Mutex, Once,
         mpsc::{self, Receiver, Sender},
     },
     time::{Duration, Instant},
@@ -122,7 +122,7 @@ impl Drop for Picture {
 
 pub struct Picture {
     look_again: Sender<()>,
-    ready: Receiver<Screens<ColorImage>>,
+    ready: Receiver<Screens<Arc<ColorImage>>>,
     shown: Screens<TextureHandle>,
     before: Screens<TextureHandle>,
     since: Instant,
@@ -158,25 +158,28 @@ impl Picture {
                 if Some(&state) == last.as_ref() && lock == Some(for_lock) {
                     continue;
                 }
-                let pictures = draw_each(&state);
+                let pictures: Screens<Arc<ColorImage>> = draw_each(&state)
+                    .into_iter()
+                    .map(|(screen, picture)| (screen, Arc::new(picture)))
+                    .collect();
+                // On the screen first. What the copies below need can take longer.
+                if Some(&state) != last.as_ref() {
+                    if sender.send(pictures.clone()).is_err() {
+                        return;
+                    }
+                    ctx.request_repaint();
+                }
                 if let Some((_, picture)) = pictures.first() {
                     crate::looks::keep_picture(&picture.pixels);
                 }
                 crate::depth::soft::keep(pictures.iter().map(|(screen, picture)| {
                     let Screen(left, top, width, height) = *screen;
                     let (right, bottom) = (left + width as i32, top + height as i32);
-                    ([left, top, right, bottom], picture)
+                    ([left, top, right, bottom], &**picture)
                 }));
                 let first = pictures.first().filter(|_| for_lock);
-                ground::keep(first.map(|(_, picture)| picture));
+                ground::keep(first.map(|(_, picture)| &**picture));
                 lock = Some(for_lock);
-                if Some(&state) == last.as_ref() {
-                    continue;
-                }
-                if sender.send(pictures).is_err() {
-                    return;
-                }
-                ctx.request_repaint();
                 last = Some(state);
             }
         });
