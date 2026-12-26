@@ -22,21 +22,28 @@ pub(super) fn means(query: &str, main: &[&str], more: &str) -> bool {
         })
 }
 
-pub(super) fn wants_dark(query: &str) -> bool {
-    means(query, &["dark"], "mode look theme apps on off")
+/// Whether the light look was asked for, or the dark one.
+pub(super) fn wants_look(query: &str) -> Option<bool> {
+    let more = "mode look theme apps on";
+    let asked = |word| means(query, &[word], more);
+    asked("light")
+        .then_some(true)
+        .or(asked("dark").then_some(false))
 }
 
 pub(super) fn wants_trash(query: &str) -> bool {
     means(query, &["empty", "trash"], "the bin")
 }
 
-pub(super) fn dark(on: bool) -> Extra {
-    let title = if on {
-        "Turn off the dark look of apps"
+/// Asking for the look that is there already offers the other one.
+pub(super) fn look(asked: bool, now: bool) -> Extra {
+    let light = if asked == now { !now } else { asked };
+    let title = if light {
+        "Use the light look"
     } else {
-        "Turn on the dark look of apps"
+        "Use the dark look"
     };
-    Extra::new(Icon::View, title, "", Do::Dark(!on))
+    Extra::new(Icon::View, title, "", Do::Action(Action::Light(light)))
 }
 
 /// The saved sets of windows that were asked for, by name or as such.
@@ -262,14 +269,17 @@ mod tests {
 
     #[test]
     fn the_quick_rows_need_a_clear_word() {
-        for query in ["dark", "Dark mode", "turn dark"] {
-            assert_eq!(wants_dark(query), query != "turn dark", "{query}");
-        }
+        assert_eq!(wants_look("Dark mode"), Some(false));
+        assert_eq!(wants_look("light theme"), Some(true));
+        assert_eq!(wants_look("turn dark"), None);
         for query in ["trash", "empty trash", "empty the bin", "empt"] {
             assert!(wants_trash(query), "{query}");
         }
         for query in ["tra", "bin", "the", "dar", "trash bag"] {
-            assert!(!wants_trash(query) && !wants_dark(query), "{query}");
+            assert!(
+                !wants_trash(query) && wants_look(query).is_none(),
+                "{query}"
+            );
         }
     }
 

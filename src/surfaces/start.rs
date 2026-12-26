@@ -179,15 +179,15 @@ impl Surfaces {
                 ui.painter(),
                 status_rect,
                 6.0,
-                Color32::from_rgb(44, 35, 29),
-                Color32::from_rgb(99, 73, 52),
+                colors().surface,
+                colors().warning,
             );
             icon(
                 ui.painter(),
                 pos2(left + 16.0, status_rect.center().y),
                 16.0,
                 Icon::Warning,
-                Color32::from_rgb(255, 195, 139),
+                colors().warning,
             );
             clipped_text(
                 ui.painter(),

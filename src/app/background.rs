@@ -15,9 +15,8 @@ impl App {
             }
         } else if self.mode == Mode::Current && !self.verify && !self.capture {
             native::set_desktop_look(self.model.appearance.wallpaper_message(self.model.theme));
-            if !session::own() {
-                app_theme::follow(wiz_ui::theme::selected(ctx));
-            } else if self.host.placed() {
+            app_theme::follow(wiz_ui::theme::selected(ctx), wiz_ui::theme::look(ctx));
+            if session::own() && self.host.placed() {
                 session::ready();
             }
         }

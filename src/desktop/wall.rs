@@ -87,6 +87,7 @@ impl Desktop {
                 if keep {
                     use crate::desktop_picture::{Own, ground};
                     ground::keep(Own::load().lock.then_some(&painting));
+                    crate::looks::keep_picture(&painting.pixels);
                 }
                 let _ = tx.send((theme, painting));
                 ctx.request_repaint();

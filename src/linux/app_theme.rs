@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock, mpsc},
 };
-use wiz_ui::{Palette, Product};
+use wiz_ui::{Look, Palette, Product};
 
 pub const NAME: &str = "ShellWiz";
 /// GTK reads its theme name from this variable first.
@@ -57,15 +57,13 @@ pub fn save() -> io::Result<()> {
 }
 
 fn palette() -> Palette {
-    wiz_ui::theme::read()
-        .ok()
-        .flatten()
-        .unwrap_or(Product::ShellWiz)
-        .palette()
+    let product = wiz_ui::theme::read().ok().flatten();
+    let look = wiz_ui::theme::read_look().unwrap_or_default();
+    look.palette(product.unwrap_or(Product::ShellWiz))
 }
 
 fn write(theme: &Path, palette: &Palette) -> io::Result<()> {
-    for (folder, base) in BASES {
+    for (folder, base) in bases(palette) {
         let folder = theme.join(folder);
         fs::create_dir_all(&folder)?;
         // Another session of the same user may be reading the old file.
@@ -202,7 +200,9 @@ pub fn set_matching(on: bool) -> Result<(), String> {
     }
     let palette = palette();
     let mut colors = DefaultHasher::new();
-    BASES.map(|(_, base)| css(base, &palette)).hash(&mut colors);
+    bases(&palette)
+        .map(|(_, base)| css(base, &palette))
+        .hash(&mut colors);
     let name = format!("{SHARED}{:08x}", colors.finish() as u32);
     if name == chosen {
         return Ok(());
@@ -211,6 +211,18 @@ pub fn set_matching(on: bool) -> Result<(), String> {
     remove_old(&themes, [&chosen, &name]);
     write(&themes.join(&name), &palette).map_err(save)?;
     control::set(schema, KEY, &control::text(&name))
+}
+
+/// Asks websites and apps that have both to be light or dark.
+fn set_scheme(light: bool) -> Result<(), String> {
+    const KEY: &str = "color-scheme";
+    let schemas = ["org.x.apps.portal", "org.gnome.desktop.interface"];
+    let mut schemas = schemas.into_iter();
+    let Some(schema) = schemas.find(|schema| control::has_key(schema, KEY)) else {
+        return Ok(());
+    };
+    let value = if light { "prefer-light" } else { "prefer-dark" };
+    control::set(schema, KEY, &control::text(value))
 }
 
 /// Removes themes for colors that are no longer in use.
@@ -228,7 +240,7 @@ fn remove_old(themes: &Path, keep: [&str; 2]) {
             continue;
         }
         // Only what `write` made, so nothing else can be lost.
-        for (folder, _) in BASES {
+        for folder in FOLDERS {
             let folder = theme.path().join(folder);
             for name in ["gtk.css".to_owned(), DARK.to_owned()]
                 .into_iter()
@@ -244,19 +256,31 @@ fn remove_old(themes: &Path, keep: [&str; 2]) {
 
 /// Keeps the look in the current colors. The first call turns it on once, and
 /// after that the choice in the settings counts.
-pub fn follow(colors: Option<Product>) {
-    static WORKER: OnceLock<mpsc::Sender<()>> = OnceLock::new();
-    static LAST: Mutex<Option<Option<Product>>> = Mutex::new(None);
-    {
+pub fn follow(colors: Option<Product>, look: Look) {
+    // Whether it became dark or light, which is not known at first.
+    static WORKER: OnceLock<mpsc::Sender<Option<bool>>> = OnceLock::new();
+    static LAST: Mutex<Option<(Option<Product>, Look)>> = Mutex::new(None);
+    let turned = {
         let mut last = LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if last.replace(colors) == Some(colors) {
+        let before = last.replace((colors, look));
+        if before == Some((colors, look)) {
             return;
         }
-    }
+        before
+            .is_some_and(|(_, before)| before.light != look.light)
+            .then_some(look.light)
+    };
     let worker = WORKER.get_or_init(|| {
         let (sender, changes) = mpsc::channel();
         std::thread::spawn(move || {
-            for () in changes {
+            for turned in changes {
+                if crate::session::own() {
+                    // Apps that start from now on read it.
+                    if let Err(error) = save() {
+                        crate::log(&format!("App windows: {error}"));
+                    }
+                    continue;
+                }
                 let first = before().is_some_and(|before| !before.exists());
                 if (first || matching() == Some(true))
                     && schema().is_some()
@@ -264,18 +288,31 @@ pub fn follow(colors: Option<Product>) {
                 {
                     crate::log(&format!("App windows: {error}"));
                 }
+                // Websites and apps with a look of their own turn with ours.
+                if let Some(light) = turned
+                    && matching() == Some(true)
+                    && let Err(error) = set_scheme(light)
+                {
+                    crate::log(&format!("App windows: {error}"));
+                }
             }
         });
         sender
     });
-    let _ = worker.send(());
+    let _ = worker.send(turned);
 }
 
+const FOLDERS: [&str; 2] = ["gtk-3.0", "gtk-4.0"];
+
 /// The folder of each GTK version and the built-in theme the rules build on.
-const BASES: [(&str, &str); 2] = [
-    ("gtk-3.0", "Adwaita/gtk-contained-dark.css"),
-    ("gtk-4.0", "Default/Default-dark.css"),
-];
+fn bases(palette: &Palette) -> [(&'static str, &'static str); 2] {
+    let bases = if palette.light {
+        ["Adwaita/gtk-contained.css", "Default/Default-light.css"]
+    } else {
+        ["Adwaita/gtk-contained-dark.css", "Default/Default-dark.css"]
+    };
+    [(FOLDERS[0], bases[0]), (FOLDERS[1], bases[1])]
+}
 
 fn css(base: &str, palette: &Palette) -> String {
     let mut css = format!("@import url(\"resource:///org/gtk/libgtk/theme/{base}\");\n");

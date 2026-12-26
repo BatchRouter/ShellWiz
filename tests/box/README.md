@@ -17,6 +17,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `LIMIT` | Seconds until the run is stopped. Default: 90 |
 | `BOX_OUT` | Folder for the results |
 | `SIZE` | Size of the screen. Default: `1440x900` |
+| `LOOK` | `light`, `contrast` or both, to see a case in these colors |
 
 ## Files
 

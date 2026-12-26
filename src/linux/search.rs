@@ -61,27 +61,6 @@ pub fn start(line: &[String], terminal: bool) -> Result<(), String> {
     Ok(())
 }
 
-const SCHEME: &str = "color-scheme";
-
-/// The desktop's own schema, or the one apps read through the portal.
-fn schema() -> Option<&'static str> {
-    ["org.x.apps.portal", "org.gnome.desktop.interface"]
-        .into_iter()
-        .find(|schema| control::has_key(schema, SCHEME))
-}
-
-/// Whether apps are asked to be dark. None without such a choice.
-pub fn dark() -> Option<bool> {
-    let value = control::get(schema()?, SCHEME).ok()?;
-    Some(value == "prefer-dark")
-}
-
-pub fn set_dark(on: bool) -> Result<(), String> {
-    let value = if on { "prefer-dark" } else { "default" };
-    let schema = schema().ok_or("This desktop has no such choice.")?;
-    control::set(schema, SCHEME, &control::text(value))
-}
-
 /// The folders that hold trashed things: the home one and those of drives in
 /// this computer. Others are left alone, because a silent server would hang.
 fn trash_folders() -> Vec<PathBuf> {

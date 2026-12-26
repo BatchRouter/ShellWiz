@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use eframe::egui::{
-    self, Align, Color32, Key, Modifiers, Rect, Response, Sense, Stroke, Ui, Vec2, WidgetInfo,
+    self, Align, Key, Modifiers, Rect, Response, Sense, Stroke, Ui, Vec2, WidgetInfo,
     WidgetType, vec2,
 };
 use wiz_ui::{CONTROL_HEIGHT, Icon, fonts};
@@ -28,7 +28,6 @@ const INSET: f32 = 7.0;
 const DIVIDER: f32 = 7.0;
 // Room for the recent files and tasks of an app above its window commands.
 const MAX_BODY_HEIGHT: f32 = 640.0;
-const DANGER: Color32 = Color32::from_rgb(255, 174, 160);
 
 mod rows;
 use rows::{Row, menu_rows};
@@ -226,7 +225,7 @@ impl AppMenu {
         panel(painter, surface, 11.0, palette.panel, palette.line);
         let center = surface.left_top() + vec2(24.0, HEADER * 0.5);
         if self.confirmation.is_some() {
-            icon(painter, center, 21.0, Icon::Warning, DANGER);
+            icon(painter, center, 21.0, Icon::Warning, colors().danger);
         } else if let Some(task) = selected.or_else(|| windows.first().copied()) {
             task_icon(painter, center, 23.0, task, data);
         } else if let Some(pin) = app.pin {

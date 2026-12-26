@@ -10,7 +10,6 @@ use crate::{catalog, download, local};
 fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
 }
-const WARNING: Color32 = Color32::from_rgb(255, 190, 146);
 const PREVIEW: &str = "evidence/setup.png";
 
 pub fn run(source: PathBuf, capture: bool) -> Result<(), String> {
@@ -267,7 +266,9 @@ impl Setup {
         for choice in &self.choices {
             if let ToolState::Failed(error) = &choice.state {
                 ui.add_space(8.0);
-                ui.label(fonts::weight(ui.ctx(), choice.tool.name, fonts::LABEL).color(WARNING));
+                ui.label(
+                    fonts::weight(ui.ctx(), choice.tool.name, fonts::LABEL).color(colors().warning),
+                );
                 ui.add(egui::Label::new(error).wrap());
             }
         }
@@ -289,7 +290,8 @@ impl Setup {
                 });
             } else if self.error.is_some() || has_tool_errors {
                 ui.label(
-                    fonts::weight(ui.ctx(), "Setup needs attention", fonts::LABEL).color(WARNING),
+                    fonts::weight(ui.ctx(), "Setup needs attention", fonts::LABEL)
+                        .color(colors().warning),
                 );
             } else if complete {
                 ui.label(
@@ -398,7 +400,7 @@ impl eframe::App for Setup {
                         self.header(ui);
                         ui.add_space(16.0);
                         if let Some(error) = &self.error {
-                            ui.label(RichText::new(error).color(WARNING));
+                            ui.label(RichText::new(error).color(colors().warning));
                             ui.add_space(8.0);
                         }
                         self.core(ui);
@@ -464,8 +466,12 @@ fn tool_card(ui: &mut egui::Ui, choice: &mut Choice, busy: bool) {
                     ui.label(RichText::new(*phase).small().color(colors().accent));
                 }
                 ToolState::Failed(error) => {
-                    ui.label(RichText::new("Installation failed").small().color(WARNING))
-                        .on_hover_text(error);
+                    ui.label(
+                        RichText::new("Installation failed")
+                            .small()
+                            .color(colors().warning),
+                    )
+                    .on_hover_text(error);
                 }
                 ToolState::Ready { installed, tag } => {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -511,7 +517,11 @@ fn open_folder(path: &Path) -> std::io::Result<std::process::Child> {
 
 fn show_launch_error(ui: &mut egui::Ui, outcome: std::io::Result<std::process::Child>) {
     if let Err(error) = outcome {
-        ui.label(RichText::new(error.to_string()).small().color(WARNING));
+        ui.label(
+            RichText::new(error.to_string())
+                .small()
+                .color(colors().warning),
+        );
     }
 }
 

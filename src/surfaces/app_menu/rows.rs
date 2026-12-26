@@ -57,7 +57,7 @@ impl AppMenu {
                         let tint = if self.confirmation.is_some() {
                             colors().text
                         } else {
-                            DANGER
+                            colors().danger
                         };
                         ui.scope(|ui| {
                             ui.set_width(width);
@@ -349,7 +349,7 @@ fn draw_row(ui: &Ui, rect: Rect, row: &Row) -> Response {
     let tint = if !row.enabled {
         palette.muted.gamma_multiply(0.65)
     } else if matches!(row.command, Command::End | Command::ConfirmEnd) {
-        DANGER
+        colors().danger
     } else {
         palette.text
     };

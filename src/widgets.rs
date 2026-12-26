@@ -38,15 +38,17 @@ fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
 }
 
+/// The edge of a card on the desktop. The picture shines through it a little.
+pub(crate) fn edge(lit: bool) -> Color32 {
+    colors().text.gamma_multiply(if lit { 0.32 } else { 0.12 })
+}
+
 fn card(painter: &Painter, rect: Rect, lit: bool) {
     painter.rect(
         rect,
         16,
         colors().bg.gamma_multiply(0.9),
-        Stroke::new(
-            1.0_f32,
-            Color32::from_white_alpha(if lit { 80 } else { 29 }),
-        ),
+        Stroke::new(1.0_f32, edge(lit)),
         StrokeKind::Inside,
     );
 }
