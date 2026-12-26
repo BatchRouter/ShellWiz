@@ -14,6 +14,8 @@ pub const STRIP: f32 = 2.0;
 const REST: f64 = 0.1;
 /// The bar stays this long after the pointer has left it.
 const LEAVE: f64 = 0.4;
+/// A bar that a finger asked for stays this long.
+const SUMMONED_FOR: f64 = 4.0;
 /// Times that add up to a hair less than their sum still count.
 const EARLY: f64 = 0.001;
 
@@ -36,11 +38,21 @@ pub struct Hider {
     hidden: bool,
     rest: Option<f64>,
     away: Option<f64>,
+    /// A finger asked for the bar, until then.
+    until: Option<f64>,
 }
 
 impl Hider {
     pub fn hidden(&self) -> bool {
         self.hidden
+    }
+
+    /// Brings the bar back without a pointer at its edge.
+    pub fn summon(&mut self, now: f64) {
+        *self = Self {
+            until: Some(now + SUMMONED_FOR),
+            ..Self::default()
+        };
     }
 
     /// Returns after how many seconds it has to look again.
@@ -53,6 +65,12 @@ impl Hider {
         if !may_hide || seen.held {
             *self = Self::default();
             return None;
+        }
+        if let Some(until) = self.until {
+            if until - now > EARLY {
+                return Some(until - now);
+            }
+            self.until = None;
         }
         let (reach, since, wait) = if self.hidden {
             self.away = None;
@@ -83,6 +101,29 @@ thread_local! {
 }
 static COVERED: AtomicBool = AtomicBool::new(false);
 static ATTENTION: AtomicBool = AtomicBool::new(false);
+static HIDDEN: AtomicBool = AtomicBool::new(false);
+static SUMMONED: AtomicBool = AtomicBool::new(false);
+
+/// What the taskbar says after it has looked.
+pub fn note_hidden(hidden: bool) {
+    HIDDEN.store(hidden, Ordering::Relaxed);
+}
+
+#[cfg(target_os = "linux")]
+pub fn hidden() -> bool {
+    HIDDEN.load(Ordering::Relaxed)
+}
+
+/// Asks the taskbar to come back, for a finger from the edge.
+#[cfg(target_os = "linux")]
+pub fn summon() {
+    SUMMONED.store(true, Ordering::Relaxed);
+}
+
+/// Whether that was asked for since the taskbar looked last.
+pub fn take_summons() -> bool {
+    SUMMONED.swap(false, Ordering::Relaxed)
+}
 
 /// What the taskbar has drawn: how far it has left the screen, how long it is,
 /// and whether the room of other windows has to be free.
@@ -161,6 +202,23 @@ pub fn covers(screen: [i32; 4], bar: [i32; 4], windows: &[Other]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bar_that_a_finger_asked_for_stays_for_a_while() {
+        let mut hider = Hider::default();
+        let away = seen(HideBar::Always, None);
+        hider.update(away, 48.0, 0.0);
+        hider.update(away, 48.0, 1.0);
+        assert!(hider.hidden());
+        hider.summon(2.0);
+        assert!(!hider.hidden());
+        assert_eq!(hider.update(away, 48.0, 3.0), Some(3.0));
+        assert!(!hider.hidden());
+        // Then it leaves as it always does.
+        hider.update(away, 48.0, 6.5);
+        hider.update(away, 48.0, 7.5);
+        assert!(hider.hidden());
+    }
 
     fn seen(mode: HideBar, above: Option<f32>) -> Seen {
         Seen {

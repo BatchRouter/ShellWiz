@@ -182,6 +182,8 @@ impl Ours {
                 }
                 Ok(News::Keymap { keys }) => crate::screen_keys::native::heard(keys),
                 Ok(News::Swiped { way }) => crate::swipes::swiped(way),
+                Ok(News::TextTouched) => crate::screen_keys::native::text_touched(),
+                Ok(News::Edge { from, low }) => crate::swipes::drawn_in(from, low),
                 Ok(News::Corner { corner }) => {
                     crate::corners::entered(corner, crate::notices::filled());
                 }
