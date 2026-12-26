@@ -6,7 +6,7 @@ import zipfile
 
 PROGRAMS = {"ShellWiz.exe", "FileWiz.exe", "KeyWiz.exe", "ShellWizSetup.exe"}
 NOTICES = {
-    "CoreWiz-LICENSE.txt", "FileWiz-NOTICE.txt", "Inter-LICENSE.txt", "KeyWiz-NOTICE.txt", "dependency-versions.txt",
+    "CoreWiz-LICENSE.txt", "FileWiz-NOTICE.txt", "emojis-LICENSE.txt", "Inter-LICENSE.txt", "KeyWiz-NOTICE.txt", "dependency-versions.txt",
     "egui-Hack-Regular.txt", "egui-OFL.txt", "egui-UFL.txt", "egui-emoji-icon-font-mit-license.txt",
     "icon-licenses.txt", "shellwiz.svg", "wiz-ui-NOTICE.txt",
 }
