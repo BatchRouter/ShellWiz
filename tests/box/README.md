@@ -31,7 +31,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_crash.sh` | Kills the taskbar, the desktop and the taskbar with Settings open, and prints how long each takes to be back and what the pretend Cinnamon was asked to do with its panels. `pages/keeper.sh` and `pages/mock_panel.py` are shared with the next one |
 | `pages/raw_crash_loop.sh` | A taskbar that always crashes: safe mode, then the end. Then the way out of a session of our own. Run with `LIMIT=90` |
 | `pages/raw_crash_session.sh` | The same in our own window manager. The apps of the sign-in must not start twice |
-| `pages/raw_trial.sh` | A trial that ends by hand, by itself and with its terminal. Compares every file and the theme of other apps before and after. Run with `LIMIT=230`; `TRY=45` is its length in seconds, which only a development build accepts |
+| `pages/raw_trial.sh` | A trial that ends by hand, by itself and with its terminal. Compares every file and the theme of other apps before and after. Run with `LIMIT=260`; `TRY=60` is its length in seconds, which only a development build accepts |
 | `pages/case_log.sh` | The Problems page with a made-up log, and the copied text |
 | `pages/raw_drag.sh` | Drags a pinned app, lets go, starts again, and gives a drag up |
 | `pages/raw_results.sh` | Search results while a letter is typed, with and without animations, and the options of the taskbar |

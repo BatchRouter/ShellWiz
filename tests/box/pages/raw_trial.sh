@@ -2,7 +2,7 @@
 # Uses a development build, which can make a trial shorter than 15 minutes.
 window_manager
 source "$T/keeper.sh"
-export SHELLWIZ_TRY_SECONDS=${TRY:-45}
+export SHELLWIZ_TRY_SECONDS=${TRY:-60}
 colors=$XDG_CONFIG_HOME/shellwiz
 mkdir -p "$colors"
 echo shellwiz >"$colors/theme.txt"
@@ -25,13 +25,15 @@ button() {
     place=$(xwininfo -name "Trying it out" | awk '/Absolute/ {print $NF}')
     "$XT" click $(($1 + ${place%%$'\n'*})) $(($2 + ${place##*$'\n'}))
 }
+drawn() { xprop -name "ShellWiz Desktop" _NET_WM_OPAQUE_REGION 2>/dev/null | grep -q =; }
 no_bar() { ! bar; }
 
 left >"$T/before.txt"
 "$BIN" --try >"$T/shell.log" 2>&1 &
 trial=$!
 wait_for 100 bar
-"$XT" sleep 5
+wait_for 100 drawn
+"$XT" sleep 2
 picture 1-running
 panel
 "$BIN" --try; echo "a second one ended with $?"
@@ -63,7 +65,7 @@ wait_for 50 over
 picture 4-asked
 "$XT" key Escape
 start=$SECONDS
-wait_for 400 no_bar
+wait_for 500 no_bar
 echo "ended by itself after $((SECONDS - start)) more seconds"
 wait_for 50 over
 picture 5-over
