@@ -47,7 +47,7 @@ flate2 = "1"
 libc = "0.2"
 resvg = { version = "0.47", default-features = false }
 skrifa = { version = "0.40", default-features = false, features = ["std"] }
-x11rb = { version = "0.13", features = ["composite", "damage", "randr", "res", "shape", "xfixes", "xinput", "xtest"] }
+x11rb = { version = "0.13", features = ["composite", "damage", "randr", "render", "res", "shape", "xfixes", "xinput", "xtest"] }
 zbus = "5"
 xkeysym = "0.2"
 wayland-client = "0.31"
