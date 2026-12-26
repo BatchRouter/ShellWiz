@@ -13,7 +13,10 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     ptr::null,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
@@ -78,7 +81,7 @@ pub fn place() -> Option<(f64, f64)> {
 
 /// The system keeps this in a form that is not documented: byte 18 says
 /// whether its night light is on. Anything else counts as off.
-// Known from: memory of tools that others wrote for this value; no Microsoft page, not tried on Windows.
+// Not yet tried on a Windows computer.
 fn system_night_light() -> bool {
     let key = wide(concat!(
         r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\",
@@ -155,7 +158,8 @@ fn displays() -> Vec<(String, bool)> {
 type Ramp = [[u16; 256]; 3];
 
 /// What Windows takes without a word.
-// Known from: memory of what night light tools say about `GdiIcmGammaRange`; no Microsoft page, not tried.
+// The limit belongs to the registry value `GdiIcmGammaRange`, which Microsoft
+// does not document. Not yet tried on a Windows computer.
 fn allowed(table: &Table) -> Ramp {
     std::array::from_fn(|channel| {
         std::array::from_fn(|step| {
@@ -216,6 +220,8 @@ struct Held {
 
 /// Also read by `restore`, from another thread.
 static HELD: Mutex<Option<HashMap<String, Held>>> = Mutex::new(None);
+/// The program ends, so nothing may be tinted again. Set while `HELD` is locked.
+static OVER: AtomicBool = AtomicBool::new(false);
 
 fn held() -> MutexGuard<'static, Option<HashMap<String, Held>>> {
     HELD.lock().unwrap_or_else(PoisonError::into_inner)
@@ -267,7 +273,9 @@ fn base_of(now: Ramp, held: Option<Held>) -> Ramp {
 }
 
 pub fn restore() {
-    for (name, held) in held().take().unwrap_or_default() {
+    let mut all = held();
+    OVER.store(true, Ordering::Release);
+    for (name, held) in all.take().unwrap_or_default() {
         if let Some(screen) = Screen::open(&name)
             && screen.write(&held.base)
         {
@@ -308,6 +316,9 @@ impl Displays {
         let asked = night.on || night.preview.is_some();
         self.unable = (system && asked).then_some(SYSTEM_ON);
         let mut all = held();
+        if OVER.load(Ordering::Acquire) {
+            return None;
+        }
         let all = all.get_or_insert_default();
         for (name, hdr) in displays() {
             if hdr && asked {
