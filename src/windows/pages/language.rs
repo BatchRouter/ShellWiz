@@ -1,6 +1,6 @@
 //! Display language, region and formats. Windows has no documented way for a
 //! program to change the display language, so changing stays in its page.
-use crate::reg::wide;
+use crate::registry::wide;
 use windows_sys::Win32::{
     Foundation::SYSTEMTIME, Globalization::*, System::SystemInformation::GetLocalTime,
 };

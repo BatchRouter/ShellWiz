@@ -1,6 +1,6 @@
 //! Default apps, startup apps and installed apps on Windows. What a connected
 //! device does is left to the system, see `pages/apps/no_media.rs`.
-use crate::reg::wide;
+use crate::registry::wide;
 use std::path::Path;
 use windows_sys::Win32::UI::Shell::{
     ASSOCF_IS_PROTOCOL, ASSOCF_NONE, ASSOCSTR, ASSOCSTR_EXECUTABLE, ASSOCSTR_FRIENDLYAPPNAME,

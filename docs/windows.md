@@ -16,6 +16,6 @@ Startup switches are stored the way Task Manager stores them. Microsoft does not
 
 ## What has been tried
 
-The pictures of the job "Windows screens" show these pages on a test machine of GitHub in light mode. The job runs by hand. The tests on the same machine read the apps, printers, updates and languages, and change only registry keys of their own.
+The job "Windows screens" takes pictures of these pages on a test machine of GitHub, in our dark, light and high contrast looks. The machine is in light mode. The job runs by hand. The tests on the same machine read the apps, printers, updates and languages, and change only registry keys of their own.
 
 Nobody has uninstalled an app, switched a startup app, changed a printer or installed an update through these pages yet. The test machine has no Bluetooth adapter, so only the message for that case has been seen. Power and accounts pages are not built for Windows.

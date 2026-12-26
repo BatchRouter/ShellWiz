@@ -129,6 +129,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-17 | Done on Linux. It opens by itself when the settings folder is empty and there is no log. On Windows and macOS it only opens from About |
 | C-20 | Partly. Apps, Printers, Updates, Bluetooth and Language & region are on Windows and were looked at on a test machine of GitHub. No change was tried on a real computer, and Bluetooth has not been tried with an adapter. Power and accounts are not built. See [windows.md](windows.md) |
 | C-24 | Partly. Per network and day on Linux, tested with made-up counters, not yet compared over a real day. Nothing gives numbers per app without administrator rights, so that part is left out |
+| C-23 | Partly. Built for our own window manager and for Windows; Cinnamon and GNOME keep their own. The calculations and what is written to a display are unit tested. Writing and restoring is tried on the virtual display of the kernel. Never tried on a real display, and Windows never on a real computer. macOS has its own |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
 | L-02 | Done in our own window manager with a made-up player and made-up apps. The text of a message is hidden until it is allowed |
 | L-08 | Done on Linux with a made-up keyring of GNOME Keyring. KWallet, the question for a keyring with its own password, and Windows are not tried |
@@ -143,6 +144,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | G-08 | Mostly done. The shared set has the bell, alarm, calendar, printer, pin and other icons that were missing. A few signs in the tray are still drawn by the taskbar itself |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-10 | Done for notifications, desktop icons, widgets and apps on the taskbar, and for workspaces in our own window manager. They keep the speed of the hand and go too far at most once |
+| G-12 | Done on Linux, tested in the box with made-up players and through libXcursor. Built for Windows and not used there yet. In our own session, plugging in a device has no sound yet. macOS has no official way |
 | G-11 | Done on Linux: ten pictures in light and dark, drawn at the size of each display. One for 2560 x 1440 took between 0.13 and 0.6 s on a laptop, also in a build for development. Two displays were only tried as two parts of one X11 screen. On Windows the separate desktop has them, which compiles and has not been tried |
 | G-13 | Done: [How a page is made](design.md). Its pictures come from the case `design` in the test box |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |

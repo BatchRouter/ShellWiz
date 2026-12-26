@@ -1,6 +1,6 @@
 //! One change that needs administrator rights: this program is started once
 //! more for it, and Windows asks the person first.
-use crate::reg::wide;
+use crate::registry::wide;
 use windows_sys::Win32::{
     Foundation::{CloseHandle, WAIT_OBJECT_0},
     System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},

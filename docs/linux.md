@@ -146,6 +146,26 @@ All Wiz apps follow within a second. They read `look.txt`, beside `theme.txt` in
 
 **Saved looks**, on the same page, keep the colors, the taskbar, Start and what is behind the icons together, and one click changes all of it. They are in `looks.json` in the settings folder. **Save to a file** writes one look with its picture into a `.look` file for somebody else. The picture is packed anew, so nothing goes along that a camera noted in it, such as where a photo was taken. A folder of pictures, or one picture for each display, stays on this computer. Loading such a file puts its picture into your pictures folder.
 
+## Night light
+
+Under Cinnamon and GNOME the service of the desktop does it, and **Settings → Display** changes its settings. Two services never fight, so ours stays out of the way there.
+
+In our own session and on Windows, **Settings → Display** and the tile in the quick settings do it: from sunset to sunrise or between two times, with a warmth in kelvin. The change takes 30 minutes by the schedule and one second after a switch. **Off until tomorrow** leaves one night out. Sunset follows from the city of the time zone, so no location is asked for. A zone without a city there uses 18:00 to 06:00.
+
+The tint goes on top of the gamma table the display had, so its color profile stays. The window manager puts it on the graphics card, not into the picture, so screenshots and recordings stay as they were. A window manager that was killed leaves its tint behind. The next start takes it off where the display had a straight table; under a color profile it cannot tell. It also offers `wlr-gamma-control-unstable-v1`: a tool such as `wlsunset` wins for a display while it holds it. A display without a gamma table, such as the one of many virtual computers, says that it cannot.
+
+On Windows the gamma ramp of each display is used, which Microsoft calls limited. The warmest choice there is 3400 K. A display that shows HDR is left alone, and so is everything while the night light of Windows is on. Whether that is on is read from a registry value that is not documented. None of this has been tried on a real Windows computer. macOS has its own night light and nothing is done there.
+
+## Mouse pointer and sounds
+
+Both are made by code (`pictures/src/pointer.rs` and `src/sounds/make.rs`), both are off until chosen, and turning them off brings back what was there before.
+
+**Settings → Themes → Mouse pointer** has a dark and a light one in 22 forms. The ring that turns while something works has the accent color, and the pointer is written again when the accent changes. On Linux it is a theme in `~/.icons`, with every size up to 96 pixels. The older apps in our own session read it at the start of the session, so they change after the next sign-in. On Windows it is a set of `.cur` and `.ani` files that the registry names.
+
+**Settings → Sound → Soft sounds** has twelve short sounds, and eight of them can be heard before choosing. On Linux they are a sound theme in `~/.local/share/sounds/Wiz`, which apps ask by name. Cinnamon names a file for each of its own events, so those are changed as well; which events make a sound stays as it was. Where the taskbar shows the notifications of apps, it plays their sound too, and keeps quiet in quiet mode or when the app asks for no sound. In our own session the volume keys and signing in have a sound. On Windows the registry names a file for each event.
+
+The pointer and the sounds of Windows were built and the files loaded on a Windows machine, but nobody has used them there yet.
+
 ## Our own pictures
 
 **Settings → Desktop → Our pictures** has ten pictures that are drawn by code: Silk, Dunes, Aurora, Paper, Lake, Contours, Glass, Orbit, Folds and Rain. One click puts one on every display. Each is drawn at the size and shape of its display, on a thread, and has a dark and a light version, so **Light by day** changes it with the colors. The colors come from the palette and accent in use. High contrast draws the same picture, only calmer. With **accent color from the picture** on, these pictures leave the accent as it was, because they take their own colors from it.
@@ -336,9 +356,9 @@ How the parts fit:
 - A question or a dialog opens over the window it belongs to.
 - Shortcuts come from **Settings → Shortcuts**. The shell reads them and tells the window manager, which hands every press back. Special keys for volume, brightness and music work without being chosen, and a small bar shows what they changed. While the screen is locked, only those keys and the power button work. The power button asks first, unless **Settings → Power & sleep** says otherwise.
 - `wiz-windows --window 1280x800` runs it in a window, for trying a change.
-- Other shells and tools can use the usual protocols for window lists and screenshots.
+- Other shells and tools can use the usual protocols for window lists, screenshots and gamma tables.
 
-`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, `tests/vm/run.sh lock` locks that computer, and `tests/vm/run.sh sign_in` signs in there through the login service greetd. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
+`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, `tests/vm/run.sh lock` locks that computer, `tests/vm/run.sh night` reads the gamma table back from the virtual display of the kernel (`night_none` tries a display without one), and `tests/vm/run.sh sign_in` signs in there through the login service greetd. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
 
 The shell hands over what is chosen about the keyboard, the mouse, the touchpad and animations (`src/linux/input_settings.rs`), at the start and after every change. Until then, and on the sign-in screen, the keyboard layout of the system counts. Super+Space goes to the next layout. Three or four fingers on a touchpad go to the next workspace, and pinching belongs to the app.
 

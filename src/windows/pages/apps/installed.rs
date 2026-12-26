@@ -1,7 +1,7 @@
 //! Installed apps: those with an entry under `Uninstall` in the registry, and
 //! the packaged apps of the person.
 use super::wide_path;
-use crate::reg::{Key, wide};
+use crate::registry::{Key, wide};
 use std::path::{Path, PathBuf};
 use windows::{
     ApplicationModel::PackageSignatureKind, Management::Deployment::PackageManager, core::HSTRING,
@@ -395,7 +395,7 @@ fn run(program: &str, parameters: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reg::{self, TestKey};
+    use crate::registry::{self, TestKey};
 
     #[test]
     fn a_command_is_cut_after_its_program() {
@@ -444,9 +444,9 @@ mod tests {
     fn an_entry_of_the_test_is_read_and_parts_of_apps_are_left_out() {
         let test = TestKey::new("installed");
         let root = HKEY_CURRENT_USER;
-        reg::set_text(root, &test.0, "DisplayName", "Test app").unwrap();
-        reg::set_text(root, &test.0, "Publisher", "Maker").unwrap();
-        reg::set_text(root, &test.0, "UninstallString", r"C:\x\un.exe /S").unwrap();
+        registry::set_text(root, &test.0, "DisplayName", "Test app").unwrap();
+        registry::set_text(root, &test.0, "Publisher", "Maker").unwrap();
+        registry::set_text(root, &test.0, "UninstallString", r"C:\x\un.exe /S").unwrap();
         let read = || {
             let key = Key::open(root, &test.0, 0).unwrap();
             entry(&key, 'u', "Test app", 24)
@@ -458,7 +458,7 @@ mod tests {
         );
         assert!(removable(&app.source));
         let dword = windows_sys::Win32::System::Registry::REG_DWORD;
-        reg::set(
+        registry::set(
             root,
             &test.0,
             "SystemComponent",

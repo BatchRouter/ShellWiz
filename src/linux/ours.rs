@@ -44,6 +44,8 @@ struct Latest {
     arranged: Option<Option<Refused>>,
     /// Whether the screen is locked, as it was said last.
     locked: Option<bool>,
+    /// Some display cannot change its colors.
+    untinted: bool,
     /// Goes up with every message.
     count: u64,
     ended: bool,
@@ -168,6 +170,12 @@ impl Ours {
                     self.news().snapped = Some((id as isize, part));
                     crate::native::wake();
                 }
+                Ok(News::Tint { unable }) => {
+                    let untinted = !unable.is_empty();
+                    if std::mem::replace(&mut self.news().untinted, untinted) != untinted {
+                        crate::native::wake();
+                    }
+                }
                 Ok(News::Keyboard(now)) => crate::session_keys::heard(now),
                 Ok(News::Swiped { way }) => crate::swipes::swiped(way),
                 Ok(News::Corner { corner }) => {
@@ -290,6 +298,10 @@ impl Ours {
             .iter()
             .find(|window| window.id as isize == id);
         found.cloned().ok_or_else(|| GONE.into())
+    }
+
+    pub fn untinted(&self) -> bool {
+        self.news().untinted
     }
 
     pub fn next_snapped(&self) -> Option<(isize, layouts::Command)> {

@@ -1,5 +1,5 @@
 //! Apps that start at sign-in: the `Run` keys and the two Startup folders.
-use crate::reg::{self, Key};
+use crate::registry::{self, Key};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -100,7 +100,7 @@ fn approve(root: HKEY, below: &str, place: &str, name: &str, on: bool) -> Result
     // SAFETY: a room of this function.
     unsafe { GetSystemTimeAsFileTime(&mut now) };
     let key = format!(r"{below}\{place}");
-    reg::set(root, &key, name, REG_BINARY, &approval(on, now))
+    registry::set(root, &key, name, REG_BINARY, &approval(on, now))
 }
 
 fn approved(root: HKEY, place: &str, name: &str) -> bool {
@@ -225,7 +225,7 @@ pub fn add_command(name: &str, command: &str) -> Result<(), String> {
         return Err("This command is too long for Windows to start.".into());
     }
     let name = name.trim();
-    reg::set_text(HKEY_CURRENT_USER, RUN, name, command.trim())?;
+    registry::set_text(HKEY_CURRENT_USER, RUN, name, command.trim())?;
     // A switch left over from an app of this name would keep it off.
     approve(HKEY_CURRENT_USER, APPROVED, "Run", name, true)
 }
@@ -275,7 +275,7 @@ pub fn add_startup(id: &str) -> Result<(), String> {
 pub fn remove_startup(file: &str) -> Result<(), String> {
     let (place, name) = parts(file)?;
     match place.id {
-        "run" => reg::remove(HKEY_CURRENT_USER, RUN, name)?,
+        "run" => registry::remove(HKEY_CURRENT_USER, RUN, name)?,
         "folder" => {
             let folder = known_folder(&FOLDERID_Startup).ok_or("There is no Startup folder.")?;
             // The name came from that folder, and nothing outside it goes.
@@ -286,13 +286,13 @@ pub fn remove_startup(file: &str) -> Result<(), String> {
         _ => return Err("This entry is for everyone and stays.".into()),
     }
     let key = format!(r"{APPROVED}\{}", place.approved);
-    reg::remove(HKEY_CURRENT_USER, &key, name)
+    registry::remove(HKEY_CURRENT_USER, &key, name)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reg::TestKey;
+    use crate::registry::TestKey;
 
     #[test]
     fn a_switch_is_stored_the_way_task_manager_reads_it() {

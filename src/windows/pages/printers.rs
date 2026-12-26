@@ -1,7 +1,7 @@
 //! Printers, through the print spooler of Windows.
 use crate::{
     dates, elevate,
-    reg::{Key, wide},
+    registry::{Key, wide},
 };
 use std::{io, ptr::null_mut};
 use windows_sys::Win32::{

@@ -26,18 +26,20 @@ const KEYS: &str = "org.gnome.desktop.peripherals.keyboard";
 const LAYOUTS: &str = "org.gnome.desktop.input-sources";
 const SHORTCUTS: &str = "org.gnome.desktop.wm.keybindings";
 const WINDOWS: &str = "org.gnome.desktop.wm.preferences";
+const LOOKS: &str = "org.gnome.desktop.interface";
 
 /// Reads a part of the settings, as it is told to the window manager.
 type Read = fn() -> Vec<Ask>;
 
 /// Sends everything once, and again whenever something changes.
 pub fn follow() {
-    let shared: [(&str, Read); 5] = [
+    let shared: [(&str, Read); 6] = [
         (MOUSE, pointing),
         (PAD, pointing),
         (KEYS, typing),
         (LAYOUTS, typing),
         (WINDOWS, windows),
+        (LOOKS, pointer),
     ];
     for (schema, read) in shared {
         thread::spawn(move || {
@@ -75,6 +77,19 @@ pub fn use_windows(look: &Appearance) {
     if asks.iter().all(|ask| ours.ask(ask).is_ok()) {
         *told = Some(now);
     }
+}
+
+fn pointer() -> Vec<Ask> {
+    let values = Values::of(LOOKS);
+    let theme = values.text("cursor-theme");
+    let size = values.number("cursor-size");
+    size.filter(|_| !theme.is_empty())
+        .map(|size| Ask::Pointer {
+            theme: theme.into(),
+            size,
+        })
+        .into_iter()
+        .collect()
 }
 
 fn windows() -> Vec<Ask> {

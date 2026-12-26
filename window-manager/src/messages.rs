@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 pub use crate::layouts::Manner;
+pub use crate::night::Night;
 
 /// Names the socket. Programs started by the window manager find it here.
 pub const SOCKET: &str = "WIZ_WINDOWS";
@@ -172,6 +173,10 @@ pub enum News {
     /// One of the swipes that do something. The number is its place in `Ask`.
     Swiped {
         way: usize,
+    },
+    /// The answer to `Night`: the displays that cannot change their colors.
+    Tint {
+        unable: Vec<String>,
     },
 }
 
@@ -604,6 +609,13 @@ pub enum Ask {
         workspaces: bool,
         on: [bool; SWIPES],
     },
+    /// The theme of the mouse pointer and its size.
+    Pointer {
+        theme: String,
+        size: u32,
+    },
+    /// The night light, for all displays. `Tint` answers.
+    Night(Night),
 }
 
 #[cfg(test)]
@@ -653,8 +665,13 @@ mod tests {
                 workspaces: false,
                 on: [true, false, true, false, false, true],
             },
+            Ask::Night(Night::default()),
             Ask::Manners {
                 apps: vec![("org.made.Up".into(), Manner::default())],
+            },
+            Ask::Pointer {
+                theme: "Made up".into(),
+                size: 32,
             },
         ] {
             let text = serde_json::to_string(&ask).unwrap();

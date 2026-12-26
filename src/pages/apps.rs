@@ -496,7 +496,13 @@ impl Apps {
                 None => {
                     let (rect, _) = ui.allocate_exact_size(vec2(ICON, ICON), Sense::hover());
                     let ink = wiz_ui::palette(ui.ctx()).muted;
-                    wiz_ui::icons::paint(ui.painter(), rect.shrink(3.), Icon::File, ink, ink);
+                    wiz_ui::icons::paint(
+                        ui.painter(),
+                        rect.shrink(3.),
+                        Icon::Application,
+                        ink,
+                        ink,
+                    );
                 }
             }
             remove = center::row(ui, &app.name, &app.detail, |ui| {

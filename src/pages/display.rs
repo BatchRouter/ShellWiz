@@ -7,9 +7,9 @@ pub const PAGE: super::Page = super::Page {
     title: "Display",
     words: "screen monitors resolution refresh scaling layout night light warm brightness rotate mirror projector",
     rows: if cfg!(target_os = "linux") {
-        &["Resolution", "Refresh rate", "Scale", "Rotation"]
+        &["Resolution", "Refresh rate", "Scale", "Rotation", "Warmth"]
     } else if cfg!(windows) {
-        &["Resolution", "Refresh rate"]
+        &["Resolution", "Refresh rate", "Warmth"]
     } else {
         &[]
     },
@@ -25,8 +25,12 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         if !monitors.available() {
             shown.views.machine.show(ui, shown.id);
         }
+        super::night::show(ui, shown);
         shown.options(ui);
     }
     #[cfg(not(target_os = "linux"))]
-    shown.views.machine.show(ui, shown.id);
+    {
+        shown.views.machine.show(ui, shown.id);
+        super::night::show(ui, shown);
+    }
 }

@@ -5,7 +5,9 @@ param(
     [Parameter(Mandatory)][string] $Program,
     # A page, and after a colon how often to scroll down for one more picture.
     [Parameter(Mandatory)][string[]] $Pages,
-    [string] $Folder = 'screens'
+    [string] $Folder = 'screens',
+    # Our own look: light, or contrast for high contrast. Without one it is dark.
+    [ValidateSet('', 'light', 'contrast')][string] $Look = ''
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -28,6 +30,16 @@ function Save-Screen([string] $Name) {
 
 New-Item -ItemType Directory -Force $Folder | Out-Null
 $Folder = (Resolve-Path $Folder).Path
+$settings = Join-Path $env:LOCALAPPDATA 'ShellWiz'
+$prefix = ''
+if ($Look) {
+    $prefix = "$Look-"
+    New-Item -ItemType Directory -Force $settings | Out-Null
+    Set-Content -Path (Join-Path $settings 'look.txt') -Value $Look
+    if ($Look -eq 'light') {
+        Set-Content -Path (Join-Path $settings 'desktop.json') -Value '{"appearance":{"brightness":"Light"}}'
+    }
+}
 # The console of the machine would lie over the window.
 (New-Object -ComObject Shell.Application).MinimizeAll()
 $failed = @()
@@ -35,17 +47,19 @@ foreach ($entry in $Pages) {
     $page, $scrolls = $entry.Split(':')
     $process = Start-Process $Program -ArgumentList '--settings', $page -PassThru
     Start-Sleep -Seconds 15
-    Save-Screen $page
+    Save-Screen "$prefix$page"
     $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     [void][Wiz.Mouse]::SetCursorPos($size.Width * 3 / 5, $size.Height / 2)
     for ($step = 1; $step -le [int]$scrolls; $step++) {
         [Wiz.Mouse]::mouse_event(0x0800, 0, 0, -600, 0)
         Start-Sleep -Seconds 2
-        Save-Screen "$page-$step"
+        Save-Screen "$prefix$page-$step"
     }
     if ($process.HasExited) { $failed += $page } else { Stop-Process -Id $process.Id -Force }
     Start-Sleep -Seconds 1
 }
 $log = Join-Path ([IO.Path]::GetTempPath()) 'ShellWiz-prototype.log'
 if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 40 }
+# The next run starts dark again.
+if ($Look) { Remove-Item (Join-Path $settings 'look.txt'), (Join-Path $settings 'desktop.json') -ErrorAction SilentlyContinue }
 if ($failed) { throw "These pages ended the program: $($failed -join ', ')" }
