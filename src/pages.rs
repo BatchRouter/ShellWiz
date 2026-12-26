@@ -166,6 +166,7 @@ const SOMETIMES: &[&str] = &[
     "boot",
     "sources",
     "scanners",
+    "windows",
 ];
 
 /// Whether what a page is about is here.
@@ -193,6 +194,8 @@ fn listed(id: &str) -> bool {
     match id {
         #[cfg(target_os = "linux")]
         "scanners" => scanners::listed(),
+        #[cfg(target_os = "linux")]
+        "windows" => crate::machine::more_tools(),
         _ => present(id),
     }
 }

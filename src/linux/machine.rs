@@ -21,18 +21,10 @@ macro_rules! pages {
     };
 }
 
-/// Our own pages cover the settings of Cinnamon. These are tools beside them.
+/// Our own pages cover the settings of Cinnamon and of our own session.
 const CINNAMON: &[Page] = pages! {
-    "Apps" {
-        "App store" "apps" [["mintinstall"], ["gnome-software"]]
-    }
-    "Disks" {
-        "Disks" "disks" [["gnome-disks"]]
-        "Disk usage" "storagesense" [["baobab"]]
-    }
     "Accounts" {
         "Online accounts" "online" [["gnome-online-accounts-gtk"]]
-        "Sign-in screen" "greeter" [["pkexec", "/usr/bin/lightdm-settings"]]
     }
 };
 
@@ -129,11 +121,7 @@ fn page_file(command: &[&str]) -> Option<String> {
 
 fn installed(command: &[&str], programs: &[PathBuf], data: &[PathBuf]) -> bool {
     let found = |folders: &[PathBuf], name: &str| folders.iter().any(|f| f.join(name).is_file());
-    let program = match command {
-        ["pkexec", program, ..] => program,
-        _ => command[0],
-    };
-    found(programs, program) && page_file(command).is_none_or(|file| found(data, &file))
+    found(programs, command[0]) && page_file(command).is_none_or(|file| found(data, &file))
 }
 
 fn folders(variable: &str, fallback: &str) -> Vec<PathBuf> {
@@ -149,7 +137,12 @@ fn available() -> &'static [(&'static Page, &'static [&'static str])] {
     FOUND.get_or_init(|| {
         let programs = folders("PATH", "/usr/bin:/bin");
         let data = folders("XDG_DATA_DIRS", "/usr/local/share:/usr/share");
-        table(control::desktop())
+        let desktop = if crate::session::own() {
+            Desktop::Cinnamon
+        } else {
+            control::desktop()
+        };
+        table(desktop)
             .iter()
             .filter_map(|page| {
                 let command = page
@@ -429,10 +422,6 @@ mod tests {
             groups.dedup();
             let unique = groups.iter().collect::<std::collections::HashSet<_>>();
             assert_eq!(groups.len(), unique.len());
-            // A bare name could be another program in the person's own folder.
-            for command in pages.iter().flat_map(|page| page.commands) {
-                assert!(command[0] != "pkexec" || command[1].starts_with("/usr/bin/"));
-            }
         }
         assert!(table(Desktop::Other).is_empty());
         assert_eq!(

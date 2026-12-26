@@ -119,8 +119,15 @@ pub const REPLACED: &[(&str, &str)] = &[
     ("cinnamon-settings-windows", "multitasking"),
     ("cinnamon-settings-workspaces", "multitasking"),
     ("cinnamon-wacom-panel", "tablet"),
+    ("blueman-manager", "bluetooth"),
+    ("gufw", "firewall"),
+    ("lightdm-settings", "greeter"),
     ("mintdrivers", "updates"),
+    ("mintlocale", "language"),
+    ("mintreport", "hardware"),
     ("mintsources", "sources"),
+    ("mintupdate", "updates"),
+    ("system-config-printer", "printers"),
     ("timeshift-gtk", "backup"),
 ];
 

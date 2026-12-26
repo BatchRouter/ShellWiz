@@ -12,7 +12,7 @@ use wiz_ui::{Button, Icon, settings::settings_card};
 pub const PAGE: super::Page = super::Page {
     id: "firewall",
     title: "Firewall",
-    words: "security protection incoming ports rules allow block",
+    words: "security protection incoming ports rules allow block configuration",
     rows: &["Firewall on"],
     show: |ui, shown| shown.state::<Firewall>().show(ui),
 };
