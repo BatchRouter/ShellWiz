@@ -294,6 +294,14 @@ pub static ALL: &[Command] = &[
         keys::Deed::Shot(keys::Take::Color),
     )
     .found_by("colour picker pipette hex"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "record",
+        "Record the screen",
+        Icon::Video,
+        keys::Deed::Shot(keys::Take::Record),
+    )
+    .found_by("video capture film recording screencast stop"),
     #[cfg(not(windows))]
     Command::new(
         "power",

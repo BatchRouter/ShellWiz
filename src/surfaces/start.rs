@@ -523,12 +523,13 @@ pub(super) fn body_note(ui: &mut Ui, label: &str) {
 fn frame(painter: &Painter, whole: Rect, surface: Rect, footer_top: f32, full: bool) {
     let line = Stroke::new(1.0_f32, colors().line);
     if full {
-        painter.rect_filled(whole, 0.0, colors().panel);
+        crate::depth::fill(painter, whole, 0.0, colors().panel);
         painter.hline(surface.x_range(), footer_top, line);
         return;
     }
-    painter.rect_filled(surface, 12.0, colors().panel);
-    painter.rect_filled(
+    crate::depth::fill(painter, surface, 12.0, colors().panel);
+    crate::depth::fill(
+        painter,
         Rect::from_min_max(pos2(surface.left(), footer_top), surface.right_bottom()),
         egui::CornerRadius {
             nw: 0,

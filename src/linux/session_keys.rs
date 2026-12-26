@@ -165,6 +165,7 @@ fn built_in() -> Vec<(&'static str, Do)> {
         ("<Super>v", Do::Command("clipboard")),
         ("<Super>period", Do::Command("emoji")),
         ("<Super>semicolon", Do::Command("emoji")),
+        ("<Super><Shift>r", Do::Command("record")),
     ];
     let deeds = deeds.into_iter().map(|(keys, deed)| (keys, Do::Deed(deed)));
     deeds.chain(others).collect()

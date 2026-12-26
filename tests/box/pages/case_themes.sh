@@ -11,3 +11,4 @@ at 730 267 .8; shot 6-own; look "own color"
 at 923 267 .3; "$XT" key Control_L+a type "#ff8800" key Return sleep .8; shot 7-typed; look "typed"
 at 947 307 1.5; shot 8-from-picture; look "from the picture"
 at 947 307 1.5; look "no longer from it"
+"$XT" move 820 450 wheel 4 sleep .5 still; shot 9-see-through

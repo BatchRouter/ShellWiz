@@ -57,6 +57,14 @@ pub fn reload_time_zone() {
     unsafe { tzset() }
 }
 
+/// Names the folder that a trial keeps everything in, so that nothing of it is
+/// left. Set for the desktop that is tried out and for its own windows.
+pub const TRIAL: &str = "SHELLWIZ_TRIAL";
+
+pub fn trial() -> Option<PathBuf> {
+    absolute(TRIAL)
+}
+
 /// `$XDG_CONFIG_HOME`, or `~/.config`. CoreWiz keeps its colors there too.
 pub fn settings_base() -> Option<PathBuf> {
     absolute("XDG_CONFIG_HOME").or_else(|| absolute("HOME").map(|home| home.join(".config")))
@@ -64,6 +72,9 @@ pub fn settings_base() -> Option<PathBuf> {
 
 /// The log stays in the person's own state folder, not in the shared /tmp.
 pub fn log_folder() -> Option<PathBuf> {
+    if let Some(trial) = trial() {
+        return Some(trial.join("log"));
+    }
     let state = absolute("XDG_STATE_HOME")
         .or_else(|| absolute("HOME").map(|home| home.join(".local/state")))?;
     Some(state.join("ShellWiz"))

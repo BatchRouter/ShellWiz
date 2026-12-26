@@ -12,6 +12,7 @@ const HELP: &str = "\
 shellwiz                    Start the taskbar
 shellwiz --session          Start it as the whole desktop, from the login screen
 shellwiz --preview          Try ShellWiz in a window
+shellwiz --try              Try it as your desktop for 15 minutes
 
 With the taskbar running:
 shellwiz --toggle           Open or close Start
@@ -43,6 +44,11 @@ pub fn runtime_path() -> Option<PathBuf> {
             .join("shellwiz")
             .join(name),
     )
+}
+
+/// Whether a taskbar runs on this display.
+pub fn running() -> bool {
+    runtime_path().is_some_and(|path| UnixStream::connect(path.with_extension("sock")).is_ok())
 }
 
 impl Instance {

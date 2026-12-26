@@ -18,6 +18,18 @@ Your usual desktop stays on the login screen, so you can always go back to it.
 
 The X11 session uses parts of the Cinnamon project that Mint, Ubuntu and Debian already carry: Muffin for windows, `cinnamon-session` for sign-in and sign-out, its settings services and its lock screen. If the taskbar stops, it starts again and open apps keep running, as described below.
 
+## Try it for 15 minutes
+
+```sh
+shellwiz --try
+```
+
+This starts the desktop next to the one you use now, without installing anything. The taskbar shows how many minutes are left. Click there for 15 more minutes or to end it at once. When the time is up, the panel from before comes back and a window says so. Exit taskbar, Ctrl+C and closing the terminal end the trial in the same way.
+
+Its settings, layout and log are kept in a folder in memory, which is removed at the end. Settings from before stay as they were. The shared colors of the Wiz apps and the theme of other apps are put back if you changed them. What you change in the system itself stays, for example the volume, the desktop picture or a network, and so do files you make.
+
+If the computer loses power or the trial is killed with `kill -9`, nothing is put back. Then the folder in memory is gone after the next start, but a changed theme stays.
+
 ## Build and install
 
 You need stable Rust on x64 Linux.
@@ -128,6 +140,8 @@ Pages that need administrator rights ask through the system's own password windo
 
 **Settings → Themes** has the light look, the dark one, and light by day with hours of your choice. High contrast is on the same page and under **Accessibility**. Besides the eight palettes there is a color of your own, and a color that follows the desktop picture. A color that is too pale or too dark for text is moved until it can be read.
 
+**See-through panels** on the same page lets the desktop picture shine softly through the taskbar, its panels, menus and pop-ups. The program that draws the desktop keeps a small, blurred copy of what each display shows in `picture-soft.bin`, beside the settings. The taskbar mixes that copy into the color of a panel once, and only as far as text on it keeps a contrast of 4.5 to 1. Other windows never shine through. Panels stay plain in high contrast, in safe mode and while another program draws the desktop.
+
 All Wiz apps follow within a second. They read `look.txt`, beside `theme.txt` in `shellwiz` in the configuration folder. With **Use these colors in other apps** on, apps that use GTK get the same colors, and a change between light and dark also tells the desktop, so that websites can follow.
 
 **Saved looks**, on the same page, keep the colors, the taskbar, Start and what is behind the icons together, and one click changes all of it. They are in `looks.json` in the settings folder. **Save to a file** writes one look with its picture into a `.look` file for somebody else. The picture is packed anew, so nothing goes along that a camera noted in it, such as where a photo was taken. A folder of pictures, or one picture for each display, stays on this computer. Loading such a file puts its picture into your pictures folder.
@@ -158,6 +172,18 @@ Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless a shortc
 In the picker A, W and S choose area, window or screen, arrows move the area and Shift+arrows resize it, Ctrl makes the steps small, P adds the pointer, D sets a delay, Enter takes it and Escape leaves. Saved pictures go to `Screenshots` in the folder for pictures and never replace a file.
 
 Each window is a process of its own, started with `--shot`. So is the one that keeps a copied picture or color on the clipboard until something else is copied. On X11 the picture comes from the X server, and the pointer in it is a drawn arrow. Our own window manager writes it to a file in the runtime folder that only the person can read, and refuses while the screen is locked. A picture larger than about 16 MB as PNG cannot be copied yet.
+
+## Recording the screen
+
+`record` is an action, and a second one ends the recording. In our own session Super+Shift+R does the same. It opens the picker with **Video** chosen; V goes between picture and video, O turns the sound of the computer on, M the microphone and P the pointer. Sound and microphone are off at first, and everything but the microphone is remembered. A count of three follows, which Enter skips and Escape ends.
+
+While it records, every taskbar shows the time that passed. A click there ends it, and so does the same action. A thin frame stands just outside a recorded area or window. The video is WebM with VP8 and Opus (or Vorbis), 15 pictures a second, in `Recordings` in the folder for videos, named after date and time and never over a file. Afterwards it can be opened, shown in its folder or moved to the Trash.
+
+It ends by itself, with a whole file and a sentence that says why, when less than 1 GB is free, the screen or a recorded window changes its size, the screen is locked, the computer goes to sleep or shuts down, or the person signs out. On other desktops the lock is heard from their screen saver, so the first moment of a lock screen can be in the video.
+
+It needs `gst-launch-1.0`, `gst-inspect-1.0` and the GStreamer parts for VP8, WebM, sound and, on X11, `ximagesrc`. The window says what is missing and does nothing else. On X11 a window is recorded by itself. In our own window manager its place on the screen is recorded and followed, so what lies over it is in the video.
+
+The taskbar starts the recorder as its child, and the recorder starts GStreamer as its own. Each gets a signal from the kernel when its parent is gone, so nothing keeps recording after a crash. A lock in the runtime folder lets only one record.
 
 ## Clipboard history
 
@@ -198,6 +224,8 @@ On Windows and macOS, other apps keep the header their system gives them.
 `tests/box/run.sh <case>` opens the desktop on a private screen with made-up devices, clicks through it and saves pictures. See [tests/box](../tests/box/README.md).
 
 ## Where a new thing goes
+
+[How a page is made](design.md) has the rules for layout, controls, words, colors and movement.
 
 | New | File |
 | --- | --- |

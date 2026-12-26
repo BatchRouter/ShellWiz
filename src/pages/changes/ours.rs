@@ -78,6 +78,7 @@ pub const OWN: &[Own] = &[
         "themes",
         "Color from the desktop picture",
     ),
+    own("see_through", "themes", "See-through panels"),
     own("left", "taskbar", "Alignment").names(&[("false", "Center"), ("true", "Left")]),
     own("launcher", "taskbar", "Open apps from").names(&[
         ("Start", "Start at the taskbar"),

@@ -487,6 +487,14 @@ impl Host {
         dock.window(sides(self.screen()), breadth)
     }
 
+    /// Where the window stands, in pixels of the whole desktop, and how many of
+    /// them a point has. Our own window manager counts in points.
+    pub fn stands(&self, scale: f32) -> (egui::Pos2, f32) {
+        let [left, top, ..] = self.place();
+        let scale = if ours::get().is_some() { 1. } else { scale };
+        (egui::pos2(left as f32, top as f32), scale)
+    }
+
     /// How much room panels need above the bar. The launcher needs all of it.
     pub fn make_room(&mut self, room: f32) {
         if self.room != room {
