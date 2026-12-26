@@ -1,0 +1,39 @@
+# The corners of windows and the line around them, in our own window manager:
+# Settings, a terminal, an old X11 app and an app with a bar of its own. The
+# choice changes while they are open. SCALE=1.5 for a sharper screen.
+size
+export XDG_CURRENT_DESKTOP=Wiz:GNOME
+mkdir -p "$XDG_CONFIG_HOME/shellwiz" "$XDG_CONFIG_HOME/autostart"
+for file in /etc/xdg/autostart/*.desktop; do
+    printf '[Desktop Entry]\nType=Application\nName=None\nHidden=true\n' >"$XDG_CONFIG_HOME/autostart/${file##*/}"
+done
+libraries=${LABWC_ROOT:+$LABWC_ROOT/usr/lib/$(uname -m)-linux-gnu}
+env LD_LIBRARY_PATH="$libraries" "$S/../../window-manager/target/debug/wiz-windows" --window "$SIZE" \
+    --scale "${SCALE:-1}" -- env -u LD_LIBRARY_PATH "$BIN" --session >"$T/windows.log" 2>&1 &
+for _ in $(seq 100); do grep -q "^DISPLAY=" "$T/windows.log" && break; sleep .1; done
+inner() {
+    env "WAYLAND_DISPLAY=$(sed -n 's/^WAYLAND_DISPLAY=//p' "$T/windows.log")" \
+        "DISPLAY=$(sed -n 's/^DISPLAY=//p' "$T/windows.log")" "$@"
+}
+# What all Wiz apps read. It is replaced at once, like the apps do it.
+choose() {
+    printf '%s\n' "$@" >"$XDG_CONFIG_HOME/shellwiz/look.new"
+    mv "$XDG_CONFIG_HOME/shellwiz/look.new" "$XDG_CONFIG_HOME/shellwiz/look.txt"
+    sleep 1.5
+}
+picture() { "$XT" still 3 shot "$T/corners-${SCALE:-1}-$1.png"; }
+sleep 4
+inner env LD_LIBRARY_PATH="$libraries" "${LABWC_ROOT:+$LABWC_ROOT/usr/bin/}foot" --title Terminal \
+    --override colors.background=ffffff sh -c 'stty -echo; exec cat' >"$T/foot.log" 2>&1 &
+sleep 1
+inner env -u WAYLAND_DISPLAY python3 "$S/pages/entry_app.py" "$T/entry.txt" >"$T/entry.log" 2>&1 &
+sleep 1
+inner "$BIN" --settings themes &
+sleep 3
+picture 1-round
+choose "corners small" "line thick"; picture 2-small-thick
+choose "corners square"; picture 3-square
+choose light "corners round" "line thick"; picture 4-round-light
+choose light; picture 5-light
+grep -i "panic\|corners" "$T/windows.log"
+echo DONE

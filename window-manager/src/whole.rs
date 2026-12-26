@@ -96,8 +96,7 @@ pub fn whole_window(
     );
     let radius = edge.radius as f32 * scale as f32;
     for part in own {
-        let part = Rounded::new(renderer, part, window, radius, scale);
-        parts.push(part.map_or_else(Part::from, Part::from));
+        parts.push(Rounded::part(renderer, part, window, radius, scale));
     }
     Ok(parts)
 }

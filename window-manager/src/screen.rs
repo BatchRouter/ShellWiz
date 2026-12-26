@@ -35,7 +35,7 @@ use smithay::{
         wayland_server::Display,
         winit::{dpi::LogicalSize, window::Window as HostWindow},
     },
-    utils::{IsAlive, Logical, Physical, Point, Scale, Size, Transform},
+    utils::{IsAlive, Physical, Size, Transform},
     wayland::{compositor::with_states, shell::wlr_layer::Layer, socket::ListeningSocketSource},
     xwayland::{X11Wm, XWayland, XWaylandEvent},
 };

@@ -14,6 +14,8 @@ use smithay::{
     utils::{Buffer, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
+use crate::screen::Part;
+
 /// The line of a window, with its corners.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Edge {
@@ -45,7 +47,7 @@ impl Edge {
     /// The line alone, for a lower corner. The other one is its mirror image.
     pub fn corner(&self, side: usize, scale: f32, right: bool) -> Vec<u8> {
         let mut pixels = vec![0; side * side * 4];
-        for (index, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+        for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let (x, y) = (index % side, index / side);
             let x = if right { side - 1 - x } else { x };
             self.cut(pixel, (x, side - 1 - y), scale);
@@ -90,28 +92,29 @@ pub struct Rounded {
 }
 
 impl Rounded {
-    /// The element comes back when there is nothing to cut.
-    pub fn new(
+    /// The part as it is when there is nothing to cut.
+    pub fn part(
         renderer: &mut GlesRenderer,
         element: WaylandSurfaceRenderElement<GlesRenderer>,
         window: Rectangle<i32, Physical>,
         radius: f32,
         scale: f64,
-    ) -> Result<Self, WaylandSurfaceRenderElement<GlesRenderer>> {
+    ) -> Part {
         let area = element.geometry(scale.into());
         if !corners(window, radius).iter().any(|at| at.overlaps(area)) {
-            return Err(element);
+            return element.into();
         }
         let Some(program) = program(renderer) else {
-            return Err(element);
+            return element.into();
         };
-        Ok(Self {
+        Self {
             element,
             area,
             window,
             radius,
             program,
-        })
+        }
+        .into()
     }
 }
 
