@@ -51,10 +51,11 @@ power() { echo "$1" >"$T/power"; }
 desktop
 cost "without a video"
 chosen
-
+sleep 5
 plays 1-playing
 cost "playing"
 # Half a desktop can still be seen.
+sleep 1
 "$T/video_window.py" half & window=$!
 sleep 1.5
 plays 2-half
@@ -64,7 +65,7 @@ sleep 1.5
 cost "under a maximized window"
 "$XT" shot "$T/video-3-covered.png"
 kill $window
-
+sleep 2
 plays 4-after
 "$T/video_window.py" full & window=$!
 sleep 1.5
