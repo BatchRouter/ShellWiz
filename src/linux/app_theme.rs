@@ -27,7 +27,7 @@ const KEY: &str = "gtk-theme";
 /// The theme from before ours, in the settings folder.
 const BEFORE: &str = "app-theme-before";
 
-fn data() -> io::Result<PathBuf> {
+pub fn data() -> io::Result<PathBuf> {
     shellwiz::native::absolute("XDG_DATA_HOME")
         .or_else(|| shellwiz::native::absolute("HOME").map(|home| home.join(".local/share")))
         .ok_or_else(|| io::Error::other("there is no home folder"))
@@ -58,7 +58,7 @@ pub fn save() -> io::Result<()> {
     write(&data()?.join("themes").join(NAME), &palette())
 }
 
-fn palette() -> Palette {
+pub fn palette() -> Palette {
     let product = wiz_ui::theme::read().ok().flatten();
     let look = wiz_ui::theme::read_look().unwrap_or_default();
     look.palette(product.unwrap_or(Product::ShellWiz))
@@ -201,6 +201,9 @@ pub fn set_matching(on: bool) -> Result<(), String> {
         fs::write(before, &chosen).map_err(save)?;
     }
     let palette = palette();
+    if let Err(error) = crate::qt_theme::refresh(&palette) {
+        crate::log(&format!("Qt apps: {error}"));
+    }
     let mut colors = DefaultHasher::new();
     bases(&palette)
         .map(|(_, base)| css(base, &palette))
@@ -280,6 +283,9 @@ pub fn follow(colors: Option<Product>, look: Look) {
                     // Apps that start from now on read it.
                     if let Err(error) = save() {
                         crate::log(&format!("App windows: {error}"));
+                    }
+                    if let Err(error) = crate::qt_theme::save(&palette()) {
+                        crate::log(&format!("Qt apps: {error}"));
                     }
                     continue;
                 }

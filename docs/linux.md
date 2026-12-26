@@ -239,6 +239,8 @@ Other Linux apps get an ordinary GTK theme with the same height, colors and butt
 
 Browsers and editors draw a bar of their own. **Settings → Themes → Apps with a title bar of their own** lists Firefox, Chrome, Chromium, Brave, Edge, Visual Studio Code, VSCodium and Cursor when they are installed, also from Flatpak or snap. It writes the setting that the app itself has for this: `browser.tabs.inTitlebar`, `browser.custom_chrome_frame` or `window.titleBarStyle`, for every profile. **The app decides** takes it out again. A browser has to be closed for this, because it writes its settings when it closes. No other byte of the file changes, and a file that cannot be understood is left alone. Other apps with their own bar keep it.
 
+Our own session also asks Qt apps to read our colors from a `kdeglobals` in a folder of its own, and on Cinnamon and GNOME the same switch does it through a few lines in `~/.xprofile`, from the next X11 sign-in on; what you set yourself (`QT_QPA_PLATFORMTHEME`, your own `kdeglobals`) wins. Where Qt's own GTK part is installed, as on Mint and Ubuntu, it goes first: from Qt 6.5 it follows our GTK theme, while Qt 5 and Qt 6 up to 6.4 keep their own colors there. Qt apps read a change of colors when they start again. At the end of our own session, services are told to forget these settings. Their title bar is the one every other app gets.
+
 On Windows and macOS, other apps keep the header their system gives them.
 
 ## Test without touching your desktop
