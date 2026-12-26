@@ -109,6 +109,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | D-07 | Done on Linux. Trash folders of other drives are only covered by unit tests |
 | D-08 | Done on Linux. Icons and widgets of a display that is gone show on the main one, and go back with it. Turning is covered by a test of the calculation only, and no real display was unplugged |
 | W-01, W-02, W-03, W-04, W-07, W-09, W-10, W-11 | Built in our own window manager and tested in the box. Not yet used in a real session |
+| W-02 on X11 | The overview and the previews over the taskbar have live pictures, tested in the box with the case `previews_x11`. Not tried on a real desktop or with many large windows. Alt+Tab is still the one of the desktop there |
 | W-05, W-08 | Built for every system. Shown in the box with our own window manager and on X11. Not tried on Windows or with two displays |
 | W-06 | Built in our own window manager. The decisions are tested, plugging displays in and out is not |
 | W-12 | Done in our own window manager. The case `together` shows it |
