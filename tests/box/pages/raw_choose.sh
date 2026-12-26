@@ -1,5 +1,5 @@
 # Other apps ask for a file window through the real desktop portal of this
-# computer. Run with LIMIT=280. STEP=apps runs only the programs of others.
+# computer. Run with LIMIT=420. STEP=apps runs only the programs of others.
 window_manager
 export PATH=$T/bin:$PATH
 mkdir -p "$HOME/files/sub" "$HOME/Documents" "$XDG_CONFIG_HOME/xdg-desktop-portal"
@@ -25,6 +25,8 @@ portals=$T/system/xdg-desktop-portal/portals
 mkdir -p "$portals"
 ln -s /usr/share/xdg-desktop-portal/portals/* "$portals/"
 cp "$S/../../packaging/linux/wiz.portal" "$portals/"
+# With this folder set, the portal reads the choice from it too.
+ln -s "$conf" "$portals/x-cinnamon-portals.conf"
 export XDG_DATA_DIRS=$T/system:/usr/local/share:/usr/share
 portal() {
     XDG_DESKTOP_PORTAL_DIR=$portals /usr/libexec/xdg-desktop-portal -v -r >>"$T/portal.log" 2>&1 &
@@ -61,7 +63,7 @@ switch() {
     picture "switch-before-$1"
     "$XT" click $((X + SX)) $((Y + SY)) sleep 2 still
     picture "switch-after-$1"
-    "$XT" key alt+F4 sleep 1
+    "$XT" click $((X + 972)) $((Y + 26)) sleep 1
 }
 SX=948 SY=564
 taskbar

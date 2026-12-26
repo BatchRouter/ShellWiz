@@ -77,7 +77,7 @@ fn keep_files() {
         } else if portal_setup::is_on(&places) {
             portal_setup::stand_in(&places, &program)
         } else {
-            return Ok(());
+            Ok(())
         }
     });
     match kept {
@@ -297,7 +297,7 @@ fn old(connection: &Connection, calls: &Calls, handle: &str, message: &Message) 
     let replied = match answered {
         Ok(reply) => match reply.body().deserialize::<(u32, Options)>() {
             Ok(body) => connection.reply(&header, &body),
-            Err(error) => Err(error.into()),
+            Err(error) => Err(error),
         },
         Err(error) => {
             crate::log(&format!("The window from before: {error}"));
@@ -433,11 +433,19 @@ fn response(answer: Option<Answer>, filters: &[SentFilter]) -> (u32, Results) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zbus::zvariant::{Array, Type};
 
     fn options(all: Vec<(&str, Value<'static>)>) -> Options {
         all.into_iter()
             .map(|(name, value)| (name.to_owned(), value.try_to_owned().unwrap()))
             .collect()
+    }
+
+    fn list(filter: &SentFilter) -> Value<'static> {
+        let mut all = Array::new(<SentFilter as Type>::SIGNATURE);
+        all.append(Value::from(Structure::from(filter.clone())))
+            .unwrap();
+        Value::from(all)
     }
 
     #[test]

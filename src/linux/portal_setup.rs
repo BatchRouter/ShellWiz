@@ -279,7 +279,7 @@ pub fn on(places: &Places, program: &Path) -> io::Result<()> {
         Some(own) => (own, false),
         None => {
             let read = places.read_by_the_portal();
-            let base = read.map(|file| fs::read_to_string(file)).transpose()?;
+            let base = read.map(fs::read_to_string).transpose()?;
             (base.unwrap_or_else(|| "[preferred]\n".into()), true)
         }
     };
