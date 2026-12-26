@@ -36,6 +36,8 @@ pub struct Scene {
     pub pointed: Picture,
     /// From the one on top, in pixels of the picture.
     pub windows: Vec<Area>,
+    /// The number of each of them.
+    pub ids: Vec<isize>,
     pub screens: Vec<Area>,
     pub active: Option<Area>,
     /// The screen with the pointer or the window in use.
@@ -171,6 +173,7 @@ fn read(windows: &dyn WindowManager) -> Result<Scene, String> {
         .or_else(|| displays.iter().position(|display| display.primary))
         .unwrap_or(0);
     Ok(Scene {
+        ids: seen.iter().map(|(id, _)| *id).collect(),
         windows: seen.iter().map(|(_, area)| pixels(*area)).collect(),
         screens: screens.into_iter().map(pixels).collect(),
         active: active.map(pixels),
