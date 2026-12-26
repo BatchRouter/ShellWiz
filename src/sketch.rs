@@ -476,13 +476,18 @@ impl Part {
 /// Draws the desktop as it is with these options. It covers all of `place`, and
 /// what lies outside has to be cut off by the painter.
 pub fn paint(painter: &Painter, place: Rect, look: &Appearance, part: Part) {
+    paint_with(wiz_ui::palette(painter.ctx()), painter, place, look, part);
+}
+
+/// The same in colors that are not used now.
+pub fn paint_with(colors: Palette, painter: &Painter, place: Rect, look: &Appearance, part: Part) {
     let (closer, side) = part.view(look);
     let size = (place.size() / SCREEN).max_elem() * closer * SCREEN;
     let place = Rect::from_min_size(place.min + (place.size() - size) * side, size);
     let pen = Pen {
         painter,
         place,
-        colors: wiz_ui::palette(painter.ctx()),
+        colors,
         part,
     };
     pen.background();

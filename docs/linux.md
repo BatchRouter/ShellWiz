@@ -97,6 +97,12 @@ Pages that need administrator rights ask through the system's own password windo
 
 **What I changed** lists every value that differs from the default, with a button to set it back. It also saves all settings to a file. Loading that file on another computer first shows what will change. Passwords, networks, own commands and own files stay out of it, and the file cannot turn on the new lock screen.
 
+## Light, dark and own colors
+
+**Settings → Themes** has the light look, the dark one, and light by day with hours of your choice. High contrast is on the same page and under **Accessibility**. Besides the eight palettes there is a color of your own, and a color that follows the desktop picture. A color that is too pale or too dark for text is moved until it can be read.
+
+All Wiz apps follow within a second. They read `look.txt`, beside `theme.txt` in `shellwiz` in the configuration folder. With **Use these colors in other apps** on, apps that use GTK get the same colors, and a change between light and dark also tells the desktop, so that websites can follow.
+
 ## Desktop widgets
 
 Right-click the desktop and choose the widgets to edit, or use **Settings → Desktop → Edit widgets**. There are clock, storage space, system load, calendar, notes, world clock, network, player, tasks, photos and weather, in three sizes. Their places are saved in `widgets.json` in the settings folder.
@@ -156,10 +162,8 @@ On Windows and macOS, other apps keep the header their system gives them.
 
 ## What is missing on Linux
 
-- Tray icons of older apps that use XEmbed
 - The network icon shows neither the signal strength nor a cable
 - FileWiz has no progress for long copies and no view of the Trash
-- Light themes. Every Wiz theme is dark today
 - Dragging files out of the desktop into other apps on Wayland. On X11 they are copied, and nothing leaves the desktop
 - Keeping KeyWiz shortcuts after ShellWiz is closed
 

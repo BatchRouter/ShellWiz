@@ -256,11 +256,7 @@ impl Machine {
             let used = disk.total.saturating_sub(disk.free);
             let progress = used as f32 / disk.total as f32;
             settings_card(ui, &format!("Local disk ({})", disk.name), None, |ui| {
-                ui.add(
-                    egui::ProgressBar::new(progress)
-                        .desired_width(ui.available_width())
-                        .desired_height(7.),
-                );
+                wiz_ui::progress(ui, "Used", progress);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!(
                         "{:.1} GiB free of {:.1} GiB",

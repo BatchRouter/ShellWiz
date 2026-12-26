@@ -94,14 +94,6 @@ fn program(name: &str) -> Result<std::path::PathBuf, String> {
         .ok_or_else(|| format!("There is no program called “{name}”."))
 }
 
-pub fn dark() -> Option<bool> {
-    None
-}
-
-pub fn set_dark(_: bool) -> Result<(), String> {
-    Err("This is not available here.".into())
-}
-
 pub fn trash_count() -> Option<usize> {
     None
 }

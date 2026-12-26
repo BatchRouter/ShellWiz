@@ -17,7 +17,7 @@ pub(super) fn network_icon(painter: &Painter, center: Pos2, size: f32, network: 
     if matches!(network.reach, Reach::Local | Reach::Limited) {
         // A warning at the top: the network is there, the internet is not.
         let mark = point(7.0, -6.0);
-        painter.circle_filled(mark, 4.2 * scale, AMBER);
+        painter.circle_filled(mark, 4.2 * scale, colors().warning);
         let ink = Stroke::new(1.3 * scale, colors().bg);
         painter.line_segment(
             [

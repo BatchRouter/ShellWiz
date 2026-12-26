@@ -161,7 +161,7 @@ impl Icons {
         if !item.trusted {
             let mark = Rect::from_center_size(at.right_bottom() - vec2(6., 6.), Vec2::splat(18.));
             painter.circle_filled(mark.center(), 10., colors().panel);
-            let ink = Color32::from_rgb(255, 190, 90);
+            let ink = colors().warning;
             wiz_ui::icons::paint(&painter, mark.shrink(2.), Icon::Warning, ink, ink);
         }
         let top = pos2(rect.center().x, at.bottom() + 5.);

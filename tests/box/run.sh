@@ -50,7 +50,7 @@ timeout $((limit + 10)) bwrap --ro-bind / / --tmpfs /tmp \
     --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/nonexistent \
     --setenv S "$box" --setenv T /tmp/box --setenv OUT /tmp/box --setenv PAGE "$name" \
     --setenv XT "$box/xt.py" --setenv BIN "$program" --setenv SCREEN "$display" \
-    --setenv SIZE "${SIZE:-1440x900}" --setenv CALLS /tmp/box/calls \
+    --setenv LOOK "${LOOK:-}" --setenv SIZE "${SIZE:-1440x900}" --setenv CALLS /tmp/box/calls \
     --setenv XDG_RUNTIME_DIR /tmp/box/run --setenv XDG_CONFIG_HOME "/tmp/box/home/.config" \
     --setenv XDG_CACHE_HOME "/tmp/box/home/.cache" --setenv XDG_DATA_HOME "/tmp/box/home/.local/share" \
     --setenv GTK_USE_PORTAL 0 --setenv NO_AT_BRIDGE 1 --setenv GIO_USE_VFS local \
