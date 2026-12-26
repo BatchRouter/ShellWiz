@@ -187,7 +187,7 @@ pub(super) fn actions(entry: &Entry, pinned: bool, rules: &Rules) -> Vec<Extra> 
     let open = Do::Open(entry.clone());
     let mut rows = vec![Extra::new(Icon::Forward, "Open", entry.label.clone(), open)];
     #[cfg(windows)]
-    if catalog::can_open_as_admin(entry) {
+    if crate::catalog::can_open_as_admin(entry) {
         let does = Do::Action(Action::OpenAsAdmin(entry.clone()));
         rows.push(Extra::new(Icon::Lock, "Open as administrator", "", does));
     }
