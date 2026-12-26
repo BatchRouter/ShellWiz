@@ -10,6 +10,8 @@ use std::{
 const USUAL: Duration = Duration::from_secs(60);
 /// One and a half pictures of a display that shows 60 a second.
 const LATE: Duration = Duration::from_millis(25);
+/// After a longer wait something new woke the window, such as the clock.
+const PAUSE: Duration = Duration::from_millis(400);
 
 pub(crate) struct Frames {
     on: bool,
@@ -33,7 +35,8 @@ struct Motion {
 
 impl Motion {
     fn add(&mut self, at_once: bool, waited: Duration) {
-        self.row = if at_once { self.row + 1 } else { 0 };
+        let moves = at_once && waited < PAUSE;
+        self.row = if moves { self.row + 1 } else { 0 };
         // Any news is drawn twice at once. Only more than that is a movement.
         if self.row <= 2 {
             return;
@@ -131,8 +134,11 @@ mod tests {
         for waited in [90, 90, 16, 17, 25, 41] {
             motion.add(true, Duration::from_millis(waited));
         }
-        motion.add(false, Duration::from_millis(900));
+        motion.add(false, Duration::from_millis(90));
         motion.add(true, Duration::from_millis(90));
+        for _ in 0..4 {
+            motion.add(true, Duration::from_secs(1));
+        }
         assert_eq!(
             motion.line(),
             ". Moving: 4 pictures, 1 late, longest wait 41 ms"
