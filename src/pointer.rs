@@ -56,6 +56,7 @@ fn kind_of(name: &str) -> Option<Kind> {
 pub struct Status {
     pub ours: Option<Kind>,
     /// The name of the one that is used when it is not ours, and all there are.
+    #[cfg(target_os = "linux")]
     pub others: Option<(String, Vec<String>)>,
 }
 

@@ -50,7 +50,6 @@ fn reload() -> Result<(), String> {
 pub fn read() -> Option<Status> {
     Some(Status {
         ours: registry::read(KEY, SET).as_deref().and_then(kind_of),
-        others: None,
     })
 }
 
