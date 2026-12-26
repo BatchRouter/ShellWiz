@@ -1,5 +1,5 @@
 # What search does besides finding: what was chosen comes first, actions on a
-# result, a command, the dark look, the Trash and ending a program. All apps,
+# result, a command, light and dark, the Trash and ending a program. All apps,
 # programs and trashed files are made up.
 export PATH=$T/fakes:$PATH
 mkdir -p "$T/fakes" "$XDG_DATA_HOME/applications" "$XDG_DATA_HOME/Trash/files"
@@ -55,8 +55,12 @@ open "> made-up in"; "$XT" key Down key Return sleep 1.2
 open "> nothing-like-this"; "$XT" key Return sleep 1.2; picture 06-missing
 close
 
-open dark; picture 07-dark
+open light; picture 07-light
 "$XT" key Return sleep 1.2
+echo "look: $(tr '\n' ' ' <"$XDG_CONFIG_HOME/shellwiz/look.txt" 2>/dev/null)"
+open dark; picture 07a-dark
+"$XT" key Return sleep 1.2
+echo "look: $(tr '\n' ' ' <"$XDG_CONFIG_HOME/shellwiz/look.txt" 2>/dev/null)"
 echo "scheme: $(gsettings get org.x.apps.portal color-scheme 2>/dev/null) $(gsettings get org.gnome.desktop.interface color-scheme)"
 
 open "empty trash"; picture 08-trash

@@ -58,6 +58,7 @@ impl Own {
         match value {
             Value::Bool(true) => "On".into(),
             Value::Bool(false) => "Off".into(),
+            _ if self.field.starts_with("light_") => format!("{stored:0>2}:00"),
             _ if self.field == "second_zone" => match stored.rsplit('/').next() {
                 Some("") | None => "None".into(),
                 Some(city) => city.replace('_', " "),
@@ -68,6 +69,15 @@ impl Own {
 }
 
 pub const OWN: &[Own] = &[
+    own("brightness", "themes", "Brightness")
+        .names(&[("Day", "Light by day"), ("System", "Same as Windows apps")]),
+    own("light_from", "themes", "Light from"),
+    own("light_until", "themes", "Dark from"),
+    own(
+        "accent_from_picture",
+        "themes",
+        "Color from the desktop picture",
+    ),
     own("left", "taskbar", "Alignment").names(&[("false", "Center"), ("true", "Left")]),
     own("launcher", "taskbar", "Open apps from").names(&[
         ("Start", "Start at the taskbar"),

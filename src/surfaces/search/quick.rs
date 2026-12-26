@@ -38,12 +38,12 @@ pub(super) fn wants_trash(query: &str) -> bool {
 /// Asking for the look that is there already offers the other one.
 pub(super) fn look(asked: bool, now: bool) -> Extra {
     let light = if asked == now { !now } else { asked };
-    let title = if light {
-        "Use the light look"
+    let (icon, title) = if light {
+        (Icon::Sun, "Use the light look")
     } else {
-        "Use the dark look"
+        (Icon::Moon, "Use the dark look")
     };
-    Extra::new(Icon::View, title, "", Do::Action(Action::Light(light)))
+    Extra::new(icon, title, "", Do::Action(Action::Light(light)))
 }
 
 /// The saved sets of windows that were asked for, by name or as such.
@@ -220,10 +220,10 @@ pub(super) fn actions(entry: &Entry, pinned: bool, rules: &Rules) -> Vec<Extra> 
         "Pin to Start"
     };
     let does = Do::Action(Action::Pin(entry.clone()));
-    rows.push(Extra::new(Icon::Grid, pin, "", does));
+    rows.push(Extra::new(Icon::Pin, pin, "", does));
     let path = entry.path.display().to_string();
     let copy = Do::Action(Action::Copy(path.clone()));
-    rows.push(Extra::new(Icon::Document, "Copy the path", path, copy));
+    rows.push(Extra::new(Icon::Copy, "Copy the path", path, copy));
     #[cfg(any(windows, target_os = "linux"))]
     if can_uninstall(entry) {
         let does = Do::Action(Action::Uninstall(entry.clone()));

@@ -79,7 +79,7 @@ pub static ALL: &[Command] = &[
     Command::new(
         "notifications",
         "Notifications",
-        Icon::Info,
+        Icon::Bell,
         Action::Notifications,
     )
     .found_by("messages history")
@@ -97,12 +97,12 @@ pub static ALL: &[Command] = &[
         .found_by("mixer sound louder quieter"),
     Command::new("mute", "Sound on or off", Icon::Audio, Action::Mute)
         .found_by("mute unmute silent quiet volume"),
-    Command::new("calendar", "Calendar", Icon::Table, Action::Calendar)
+    Command::new("calendar", "Calendar", Icon::Calendar, Action::Calendar)
         .found_by("month week date today"),
     Command::new(
         "clipboard",
         "Clipboard history",
-        Icon::Copy,
+        Icon::Clipboard,
         Action::Clipboard,
     )
     .found_by("paste copied history"),
@@ -116,7 +116,7 @@ pub static ALL: &[Command] = &[
     Command::new(
         "show-desktop",
         "Show the desktop",
-        Icon::View,
+        Icon::Display,
         Action::MinimizeAll,
     )
     .found_by("minimize minimise all windows hide")
@@ -280,7 +280,7 @@ pub static ALL: &[Command] = &[
     keys::command(
         "screenshot-screen",
         "Screenshot of the screen",
-        Icon::View,
+        Icon::Display,
         keys::Deed::Shot(keys::Take::Screen),
     )
     .found_by("picture capture print whole"),
@@ -296,13 +296,13 @@ pub static ALL: &[Command] = &[
     Command::new(
         "power",
         "Lock, sleep or shut down",
-        Icon::Lock,
+        Icon::Power,
         Action::PowerMenu,
     ),
     #[cfg(not(windows))]
     power::command("lock", "Lock", Icon::Lock, power::Power::Lock).found_by("screen password away"),
     #[cfg(not(windows))]
-    power::command("sleep", "Sleep", Icon::Stop, power::Power::Sleep).found_by("suspend standby"),
+    power::command("sleep", "Sleep", Icon::Moon, power::Power::Sleep).found_by("suspend standby"),
     #[cfg(not(windows))]
     power::command("sign-out", "Sign out", Icon::Back, power::Power::SignOut)
         .found_by("log out logout logoff"),
@@ -313,7 +313,7 @@ pub static ALL: &[Command] = &[
     power::command(
         "shut-down",
         "Shut down",
-        Icon::Close,
+        Icon::Power,
         power::Power::ShutDown,
     )
     .found_by("shutdown power off computer"),

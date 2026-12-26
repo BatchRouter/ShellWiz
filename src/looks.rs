@@ -173,7 +173,7 @@ pub fn accent_of(pixels: &[Color32]) -> Option<Color32> {
     let much = |at: usize| around(at).map(|(at, _)| found[at]).iter().sum::<f32>();
     let most = (0..HUES).max_by(|a, b| much(*a).total_cmp(&much(*b)))?;
     let weight = much(most);
-    if weight < seen * 0.01 {
+    if weight <= seen * 0.01 {
         return None;
     }
     let off = around(most).map(|(at, side)| found[at] * side);

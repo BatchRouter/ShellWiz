@@ -128,6 +128,8 @@ impl Desktop {
     }
     pub fn ui(&self, ui: &mut Ui, bounds: Rect, model: &Model, background: bool) -> Option<Action> {
         let mut action = None;
+        // The painting behind it is dark in every look.
+        let text = C::WHITE;
         let p = ui.painter();
         let inset = (bounds.width() * 0.03).clamp(23., 54.);
         let left = bounds.left() + inset;
@@ -140,14 +142,14 @@ impl Desktop {
                 Align2::RIGHT_TOP,
                 &model.clock,
                 font(ui.ctx(), 64. * factor, LABEL),
-                colors().text,
+                text,
             );
             p.text(
                 pos2(right, top + 71. * factor),
                 Align2::RIGHT_TOP,
                 &model.long_date,
                 font(ui.ctx(), 18. * factor, LABEL),
-                colors().muted,
+                C::from_white_alpha(190),
             );
         }
         let badge = Rect::from_min_size(pos2(left, top), vec2(151., 43.));
@@ -167,7 +169,7 @@ impl Desktop {
             Align2::LEFT_CENTER,
             "Settings",
             font(ui.ctx(), 21., BRAND),
-            colors().text,
+            text,
         );
         if resp.clicked() {
             action = Some(Action::Settings)
@@ -221,7 +223,7 @@ impl Desktop {
                 Align2::CENTER_CENTER,
                 *name,
                 font(ui.ctx(), 13., LABEL),
-                colors().text,
+                text,
             );
             if hit.clicked() {
                 action = Some(Action::Launch(entry.clone()))

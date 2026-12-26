@@ -193,7 +193,7 @@ impl Printers {
             }
             if let Some(page) = native::test_page()
                 && ui
-                    .add(Button::secondary(Icon::Document, "Print test page"))
+                    .add(Button::secondary(Icon::Printer, "Print test page"))
                     .clicked()
             {
                 *act = Some(Act::TestPage(name.clone(), page));

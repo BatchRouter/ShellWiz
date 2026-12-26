@@ -20,7 +20,7 @@ mod own;
 pub const PAGE: super::Page = super::Page {
     id: "themes",
     title: "Themes",
-    words: "dark light mode bright night day sunrise sunset high contrast colors colours palette appearance own accent hue picture wallpaper animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold",
+    words: "dark light mode bright night day sunrise sunset high contrast colors colours palette appearance own accent hue animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold",
     rows: &[
         "Brightness",
         "Contrast",

@@ -290,9 +290,9 @@ pub(super) fn menu_rows(
             launch
         });
         let (label, glyph) = if pinned {
-            ("Unpin from taskbar", Icon::Lock)
+            ("Unpin from taskbar", Icon::Close)
         } else {
-            ("Pin to taskbar", Icon::Add)
+            ("Pin to taskbar", Icon::Pin)
         };
         rows.push(Row::new(Command::Pin, label, glyph, true));
     }

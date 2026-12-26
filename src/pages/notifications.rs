@@ -70,7 +70,7 @@ impl Notifications {
             if ui
                 .add_enabled(
                     !self.test.busy(),
-                    Button::secondary(Icon::Text, "Send a test notification"),
+                    Button::secondary(Icon::Bell, "Send a test notification"),
                 )
                 .clicked()
             {

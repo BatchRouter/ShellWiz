@@ -58,7 +58,9 @@ pub(super) fn from_picture(ui: &mut Ui, m: &mut Model) {
     let label = "Color from the desktop picture";
     let mut on = m.appearance.accent_from_picture;
     let before = on;
-    crate::desktop::switch_row(ui, label, &mut on);
+    center::row(ui, label, "A gray picture changes nothing.", |ui| {
+        center::switch(ui, &mut on, label);
+    });
     if on == before {
         return;
     }
@@ -102,13 +104,19 @@ fn hues(ui: &mut Ui, hue: &mut f32, width: f32) -> Response {
     }
     let value = f64::from((*hue * 360.).round());
     response.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), value, LABEL));
+    // What each hue becomes, so that it can be read in this look.
+    let look = theme::look(ui.ctx());
+    let shown = |hue: f32| {
+        let accent = Some(from_hue(hue));
+        super::in_look(ui.ctx(), wiz_ui::Look { accent, ..look }).accent
+    };
     let painter = ui.painter();
     let mut mesh = Mesh::default();
     const STEPS: u32 = 36;
     for step in 0..=STEPS {
         let part = step as f32 / STEPS as f32;
         let x = strip.left() + strip.width() * part;
-        let color = from_hue(part.min(0.999));
+        let color = shown(part.min(0.999));
         mesh.colored_vertex(pos2(x, strip.top()), color);
         mesh.colored_vertex(pos2(x, strip.bottom()), color);
         if step > 0 {
@@ -126,12 +134,7 @@ fn hues(ui: &mut Ui, hue: &mut f32, width: f32) -> Response {
     let stroke = Stroke::new(1.0_f32, line);
     painter.rect_stroke(strip, 0, stroke, StrokeKind::Outside);
     let at = pos2(strip.left() + strip.width() * *hue, strip.center().y);
-    painter.circle(
-        at,
-        9.,
-        from_hue(*hue),
-        Stroke::new(2.0_f32, colors().strong()),
-    );
+    painter.circle(at, 9., shown(*hue), Stroke::new(2.0_f32, colors().strong()));
     response
 }
 

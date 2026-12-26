@@ -108,7 +108,7 @@ impl Passwords {
                 center::warning(ui, wrong);
             }
             let ready = !busy && !self.typed.is_empty();
-            let button = Button::primary(Icon::Lock, "Show the list");
+            let button = Button::primary(Icon::Unlock, "Show the list");
             let pressed = ui.add_enabled(ready, button).clicked();
             if ready && (pressed || entered) {
                 self.wrong = None;
@@ -215,7 +215,7 @@ impl Open {
                 };
                 let detail = "It has a password of its own.";
                 let pressed = center::row(ui, name, detail, |ui| {
-                    let button = Button::secondary(Icon::Lock, "Unlock");
+                    let button = Button::secondary(Icon::Unlock, "Unlock");
                     ui.add_enabled(!self.job.busy(), button).clicked()
                 });
                 if pressed {

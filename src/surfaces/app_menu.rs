@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use eframe::egui::{
-    self, Align, Key, Modifiers, Rect, Response, Sense, Stroke, Ui, Vec2, WidgetInfo,
-    WidgetType, vec2,
+    self, Align, Key, Modifiers, Rect, Response, Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType,
+    vec2,
 };
 use wiz_ui::{CONTROL_HEIGHT, Icon, fonts};
 
