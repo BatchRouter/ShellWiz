@@ -31,5 +31,5 @@ What you type is only held in memory, never more of it than the longest code, an
 | --- | --- |
 | Linux with an X11 desktop | work |
 | Our session with its own window manager | work in most newer apps. Older X11 apps keep the code |
-| Windows | built, not tried yet |
+| Windows | work |
 | Other Wayland desktops and macOS | do not work |

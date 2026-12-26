@@ -10,8 +10,8 @@ $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'This types into whatever is open. It is only for a machine of GitHub.' }
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-# SendKeys keeps the input of all other programs out while it types, also the
-# text of a code. A keyboard does not.
+# Not SendKeys: right after its keys, what another program types can get lost,
+# also the text of a code. After keys pressed like this it does not.
 Add-Type -Namespace Wiz -Name Keys -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern short VkKeyScanW(char letter);
