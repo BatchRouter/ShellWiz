@@ -37,7 +37,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 
 | No. | What | Linux | Our session | Windows | macOS |
 | --- | --- | --- | --- | --- | --- |
-| M-01 | Start rises and fades | partly (slower than goal) | partly (slower than goal) | partly (built, never tried) | no |
+| M-01 | Start rises and fades | yes | partly (speed not measured) | partly (built, never tried) | no |
 | M-02 | Panels grow from buttons | yes | yes | partly (built, never tried) | no |
 | M-03 | Panels reshape | yes | yes | partly (built, never tried) | no |
 | M-04 | Settings pages slide | yes | yes | partly (built, never tried) | no |
