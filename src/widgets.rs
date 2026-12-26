@@ -12,7 +12,7 @@ mod layout;
 mod load;
 mod network;
 mod notes;
-mod photos;
+pub mod photos;
 mod place;
 mod player;
 mod sampler;

@@ -279,7 +279,6 @@ pub struct Shown<'a> {
 
 impl Shown<'_> {
     /// What a page or a part of it remembers while the window is open.
-    #[cfg(target_os = "linux")]
     pub fn state<T: Default + 'static>(&mut self) -> &mut T {
         self.views.pages.get()
     }
@@ -309,7 +308,6 @@ impl Shown<'_> {
 pub struct States(HashMap<TypeId, Box<dyn Any>>);
 
 impl States {
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn get<T: Default + 'static>(&mut self) -> &mut T {
         self.0
             .entry(TypeId::of::<T>())

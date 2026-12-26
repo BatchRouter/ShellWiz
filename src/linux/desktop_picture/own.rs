@@ -80,9 +80,9 @@ impl Own {
         }
     }
 
-    fn write(&self) -> Vec<u8> {
+    pub fn json(&self) -> Value {
         let mode = MODES.into_iter().find(|(mode, _)| *mode == self.mode);
-        let value = json!({
+        json!({
             "mode": mode.map(|(_, id)| id),
             "color": self.color,
             "folder": self.folder.as_ref().and_then(|folder| folder.to_str()),
@@ -93,8 +93,7 @@ impl Own {
                 .iter()
                 .filter_map(|(name, path)| Some((name.clone(), json!(path.to_str()?))))
                 .collect::<serde_json::Map<_, _>>(),
-        });
-        format!("{value:#}").into_bytes()
+        })
     }
 
     pub fn load() -> Self {
@@ -105,7 +104,7 @@ impl Own {
 
     pub fn store(&self) -> Result<(), String> {
         let path = path().ok_or("There is no folder for settings.")?;
-        crate::widgets::replace(&path, &self.write())
+        crate::widgets::replace(&path, format!("{:#}", self.json()).as_bytes())
             .map_err(|error| format!("The background could not be saved: {error}"))
     }
 }
@@ -163,7 +162,7 @@ mod tests {
         assert_eq!(found.color, Own::default().color);
         assert_eq!(found.minutes, 1);
         assert_eq!(found.displays.len(), 1);
-        let again = Own::read(&serde_json::from_slice(&found.write()).unwrap());
+        let again = Own::read(&found.json());
         assert_eq!(again, found);
         assert_eq!(Own::read(&json!("x")), Own::default());
     }
