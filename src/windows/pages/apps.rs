@@ -3,7 +3,8 @@
 use crate::reg::wide;
 use std::path::Path;
 use windows_sys::Win32::UI::Shell::{
-    ASSOCF_IS_PROTOCOL, ASSOCF_NONE, ASSOCSTR_FRIENDLYAPPNAME, AssocQueryStringW,
+    ASSOCF_IS_PROTOCOL, ASSOCF_NONE, ASSOCSTR, ASSOCSTR_EXECUTABLE, ASSOCSTR_FRIENDLYAPPNAME,
+    AssocQueryStringW,
 };
 
 #[path = "apps/installed.rs"]
@@ -55,27 +56,37 @@ const ROLES: [(&str, &str); 12] = [
     ("Archives", ".zip"),
 ];
 
-fn opens(kind: &str) -> Option<String> {
+fn ask(kind: &str, what: ASSOCSTR) -> Option<String> {
     let flags = if kind.starts_with('.') {
         ASSOCF_NONE
     } else {
         ASSOCF_IS_PROTOCOL
     };
-    let mut name = [0_u16; 260];
-    let mut length = name.len() as u32;
+    let mut text = [0_u16; 1024];
+    let mut length = text.len() as u32;
     // SAFETY: the texts end with zero, and the room is as long as said.
     let answer = unsafe {
         AssocQueryStringW(
             flags,
-            ASSOCSTR_FRIENDLYAPPNAME,
+            what,
             wide(kind).as_ptr(),
             std::ptr::null(),
-            name.as_mut_ptr(),
+            text.as_mut_ptr(),
             &mut length,
         )
     };
-    let end = name.iter().position(|unit| *unit == 0)?;
-    (answer == 0 && end > 0).then(|| String::from_utf16_lossy(&name[..end]))
+    let end = text.iter().position(|unit| *unit == 0)?;
+    (answer == 0 && end > 0).then(|| String::from_utf16_lossy(&text[..end]))
+}
+
+/// The name of the app that opens a kind. Without one, Windows names its own
+/// window that asks, which counts as none.
+fn opens(kind: &str) -> Option<String> {
+    let program = ask(kind, ASSOCSTR_EXECUTABLE);
+    if program.is_some_and(|path| path.to_ascii_lowercase().ends_with(r"\openwith.exe")) {
+        return None;
+    }
+    ask(kind, ASSOCSTR_FRIENDLYAPPNAME)
 }
 
 pub fn roles() -> Vec<Role> {
@@ -117,8 +128,8 @@ mod tests {
         let roles = roles();
         assert_eq!(roles.len(), ROLES.len());
         let of = |name| roles.iter().find(|role| role.name == name).unwrap();
-        assert!(of("Text files").current.is_some());
-        assert!(of("Web browser").current.is_some());
+        // Which kinds have an app differs between the machines.
+        assert!(of("Web browser").current.is_some() || of("Text files").current.is_some());
         assert_eq!(opens(".shellwiz-nothing-opens-this"), None);
     }
 }

@@ -191,7 +191,7 @@ jobs:
         shell: pwsh
         env:
           GALLIUM_DRIVER: llvmpipe
-        run: ./tests/windows/screens.ps1 -Program target/debug/shellwiz.exe -Pages apps:5, printers:1, updates:2, home, about
+        run: ./tests/windows/screens.ps1 -Program target/debug/shellwiz.exe -Pages apps:5, printers, updates, bluetooth, language:1, home, about
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

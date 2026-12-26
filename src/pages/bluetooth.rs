@@ -1,5 +1,6 @@
 //! Bluetooth: the adapter, paired devices and pairing.
-#[path = "../linux/pages/bluetooth.rs"]
+#[cfg_attr(target_os = "linux", path = "../linux/pages/bluetooth.rs")]
+#[cfg_attr(windows, path = "../windows/pages/bluetooth.rs")]
 mod native;
 
 use crate::center::{self, Job};
@@ -12,7 +13,7 @@ pub const PAGE: super::Page = super::Page {
     id: "bluetooth",
     title: "Bluetooth",
     words: "wireless headphones headset mouse keyboard phone pair connect device battery manager",
-    rows: &["Use Bluetooth", "Visible to other devices"],
+    rows: native::ROWS,
     show: |ui, shown| shown.state::<Bluetooth>().show(ui),
 };
 
@@ -47,6 +48,7 @@ enum Act {
     Power(bool),
     Connect(String),
     Disconnect(String),
+    OpenElsewhere,
     Remove(String),
     Find,
     StopFinding,
@@ -168,6 +170,13 @@ impl Bluetooth {
             if none {
                 center::muted(ui, "No paired devices yet.");
             }
+            if !native::CONNECTS {
+                center::muted(ui, "Devices are connected in Windows Settings.");
+                let button = Button::secondary(Icon::Open, "Open Bluetooth settings");
+                if ui.add(button).clicked() {
+                    *act = Some(Act::OpenElsewhere);
+                }
+            }
         });
     }
 
@@ -180,7 +189,8 @@ impl Bluetooth {
             {
                 self.removing = Some(device.path.clone());
             }
-            if device.connected {
+            if !native::CONNECTS {
+            } else if device.connected {
                 if ui
                     .add(Button::secondary(Icon::Close, "Disconnect"))
                     .clicked()
@@ -252,6 +262,9 @@ impl Bluetooth {
     }
 
     fn more_options(&mut self, ui: &mut Ui, state: &State, act: &mut Option<Act>) {
+        if !native::HAS_COMPUTER {
+            return;
+        }
         let pressed = center::more(ui, self.more, |ui| self.this_computer(ui, state, act));
         if pressed {
             self.more = !self.more;
@@ -321,6 +334,7 @@ impl Bluetooth {
                 self.change
                     .start(ui, move || native::set_power(&adapter, on));
             }
+            Act::OpenElsewhere => self.change.start(ui, native::open_page),
             Act::Connect(device) => self.change.start(ui, move || native::connect(&device)),
             Act::Disconnect(device) => self.change.start(ui, move || native::disconnect(&device)),
             Act::Remove(device) => self

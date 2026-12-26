@@ -11,7 +11,7 @@ mod accounts;
 pub(crate) mod apps;
 #[cfg(target_os = "linux")]
 mod backup;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod bluetooth;
 #[cfg(target_os = "linux")]
 mod boot;
@@ -45,7 +45,7 @@ mod icons;
 #[cfg(target_os = "linux")]
 pub(crate) mod keep;
 mod keyboard;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod language;
 #[cfg(target_os = "linux")]
 pub(crate) mod lock_screen;
@@ -427,7 +427,7 @@ pages! {
     "": [home,],
     "Connections": [
         network,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         bluetooth,
         #[cfg(target_os = "linux")]
         vpn,
@@ -485,7 +485,7 @@ pages! {
         privacy,
         #[cfg(target_os = "linux")]
         permissions,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         language,
         date,
         accessibility,
