@@ -30,7 +30,7 @@ Risky changes to the display, network or input ask **Keep this change?** and go 
 
 ## System
 
-**Power & sleep**, **Storage**, **Welcome**, **Problems**, **About this PC**, and **Desktop shell** (**Windows shell** on Windows). **More tools** opens windows of the system that have no page here. Linux only: **Computer start**, **Updates**, **App sources**, **Disks**, **Hardware**, **Backup**, **What I changed**.
+**Power & sleep**, **Storage**, **Welcome**, **Problems**, **About this PC**, and **Desktop shell** (**Windows shell** on Windows). **More tools** (**Windows settings** on Windows) opens windows of the system that have no page here. Linux only: **Computer start**, **Updates**, **App sources**, **Disks**, **Hardware**, **Backup**, **What I changed**.
 
 ## Keys
 
