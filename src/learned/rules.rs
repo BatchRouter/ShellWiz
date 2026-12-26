@@ -21,6 +21,8 @@ pub struct Kept {
 pub struct Rules {
     pub left_out: Vec<PathBuf>,
     pub kept: Vec<Kept>,
+    /// The row that offers a faster file search was turned down.
+    pub no_offer: bool,
 }
 
 /// One change.
@@ -30,6 +32,7 @@ pub enum Change {
     LookAgain(PathBuf),
     Keep(Kept),
     Unkeep(String),
+    NoOffer,
 }
 
 impl Rules {
@@ -47,6 +50,7 @@ impl Rules {
                 }
             }
             Change::Unkeep(key) => self.kept.retain(|kept| kept.key != *key),
+            Change::NoOffer => self.no_offer = true,
         }
     }
 

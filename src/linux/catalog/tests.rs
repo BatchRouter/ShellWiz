@@ -114,6 +114,22 @@ fn search_output_is_filtered() {
 }
 
 #[test]
+fn the_state_of_the_index_is_read() {
+    let output = br#"{"background_running":false,"database":{"path":"/x"},"entries":3,"indexed_roots":1,"roots":2}
+"#;
+    let status = parse_status(output).expect("status");
+    assert_eq!((status.roots, status.indexed_roots), (2, 1));
+    assert!(!status.background_running);
+    assert_eq!(parse_status(&output[..20]), None);
+    assert_eq!(parse_status(b"SearchWiz: no"), None);
+    let roots = ["/h/Documents", "/h", "/data"].map(std::path::PathBuf::from);
+    assert_eq!(
+        outermost(roots.into()),
+        ["/h", "/data"].map(std::path::PathBuf::from)
+    );
+}
+
+#[test]
 fn apps_for_a_type_are_read_with_the_usual_one_first() {
     let text = "Default application for “text/plain”: b.desktop\nRegistered applications:\n\ta.desktop\n\tb.desktop\nNo recommended applications\n";
     let ids = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();

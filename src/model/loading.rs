@@ -186,8 +186,12 @@ fn async_sources(
         let mut cache = std::collections::VecDeque::<(String, Instant, Vec<Entry>)>::new();
         #[cfg(target_os = "linux")]
         let mut rules = crate::learned::rules::shown();
+        #[cfg(target_os = "linux")]
+        let mut lists = 0;
         while let Ok((mut generation, mut text)) = qrx.recv() {
-            while let Ok((g, q)) = qrx.recv_timeout(Duration::from_millis(100)) {
+            // Only the newest question is asked. No pause for more typing: the
+            // answer should be there while the key is still in mind.
+            while let Ok((g, q)) = qrx.try_recv() {
                 generation = g;
                 text = q;
             }
@@ -200,6 +204,10 @@ fn async_sources(
             }
             #[cfg(target_os = "linux")]
             {
+                if catalog::lists_made() != lists {
+                    lists = catalog::lists_made();
+                    cache.clear();
+                }
                 let now = crate::learned::rules::read();
                 if now != rules {
                     cache.clear();
@@ -288,6 +296,7 @@ impl Model {
             loaded: false,
             icons_loaded: false,
             last_query: String::new(),
+            lists_made: 0,
             apps: vec![],
             places: vec![],
             pins,

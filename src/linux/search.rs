@@ -1,16 +1,125 @@
-//! What the search asks Linux to do: start programs, the dark look, the Trash
-//! and ending programs.
+//! What the search asks Linux to do: start programs, the dark look, the Trash,
+//! ending programs and looking into files.
+use super::content::{self, Ask, Hit, Listed, Offer, Shared};
 use super::programs::{self, Facts, Me, Program};
 use super::state::Outcome;
 use crate::{control, tasks::Task};
 use shellwiz::catalog::{self, desktop_entry};
+#[path = "search/documents.rs"]
+mod documents;
+#[path = "search/inside.rs"]
+mod inside;
+
 use std::{
     fs,
     os::unix::{fs::MetadataExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::{Arc, PoisonError, atomic::AtomicBool, atomic::Ordering},
     time::Duration,
 };
+
+fn installed(name: &str) -> Option<PathBuf> {
+    desktop_entry::find_program(name, &desktop_entry::Environment::current().path)
+}
+
+/// Whether the text inside files can be searched. Tests draw the same results
+/// on every computer.
+pub fn content_tool() -> bool {
+    !cfg!(test) && installed("gwz").is_some()
+}
+
+/// Searches away from the screen until it is done or `stop` is set.
+pub fn inside(
+    ask: Ask,
+    left_out: Vec<PathBuf>,
+    stop: Arc<AtomicBool>,
+    progress: Shared,
+    changed: impl Fn() + Send + 'static,
+) {
+    let say = |progress: &Shared, change: &dyn Fn(&mut content::Progress)| {
+        change(&mut progress.lock().unwrap_or_else(PoisonError::into_inner));
+    };
+    std::thread::spawn(move || {
+        // Typing on should not start a search for every letter.
+        std::thread::sleep(Duration::from_millis(250));
+        let _one = inside::ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        if stop.load(Ordering::Acquire) {
+            return;
+        }
+        let Some(tools) = installed("gwz").map(|grep| inside::Tools {
+            grep,
+            pdftotext: installed("pdftotext"),
+        }) else {
+            return;
+        };
+        let home = std::env::home_dir().unwrap_or_default();
+        let places: Vec<_> = catalog::places()
+            .into_iter()
+            .map(|place| (place.label, place.path))
+            .collect();
+        let folders = match &ask.folder {
+            Some(typed) => {
+                let Some(folder) = inside::named(typed, &home, &places) else {
+                    say(&progress, &|progress| {
+                        progress.problem = Some(format!("There is no folder called “{typed}”"));
+                    });
+                    changed();
+                    return;
+                };
+                vec![folder]
+            }
+            None => ["Documents", "Desktop", "Downloads"]
+                .iter()
+                .filter_map(|wanted| places.iter().find(|(name, _)| name == wanted))
+                .map(|(_, path)| path.clone())
+                .collect(),
+        };
+        let found = |lines: Vec<inside::Line>| {
+            say(&progress, &|progress| {
+                progress.hits.extend(lines.iter().map(|line| Hit {
+                    path: line.path.clone(),
+                    line: line.number,
+                    text: line.text.clone(),
+                    marks: line.marks.clone(),
+                }));
+            });
+            changed();
+        };
+        let pdf_left_out = inside::search(
+            &tools,
+            &folders,
+            &ask.words,
+            &left_out,
+            content::MOST,
+            &stop,
+            found,
+        );
+        say(&progress, &|progress| {
+            progress.done = true;
+            progress.pdf_left_out = pdf_left_out;
+        });
+        changed();
+    });
+}
+
+/// What could be listed to make the search for names faster.
+pub fn index_offer() -> Option<Offer> {
+    // Read again: the row may have been turned down since the menu opened.
+    if cfg!(test) || crate::learned::rules::read().no_offer {
+        return None;
+    }
+    let (roots, rebuild) = catalog::index_offer()?;
+    Some(Offer { roots, rebuild })
+}
+
+pub fn make_index(offer: &Offer) -> Listed {
+    match catalog::make_index(&offer.roots, offer.rebuild) {
+        None => Listed::Failed,
+        Some(true) => Listed::Kept,
+        Some(false) => Listed::Once,
+    }
+}
 
 /// What the open windows say about their programs.
 pub struct Windows(Vec<(u32, String, String)>);
