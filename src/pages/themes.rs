@@ -21,7 +21,7 @@ mod saved;
 pub const PAGE: super::Page = super::Page {
     id: "themes",
     title: "Themes",
-    words: "looks saved save share dark light mode bright night day sunrise sunset high contrast colors colours palette appearance own accent hue animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold transparency transparent blur glass depth shine through title bar header browser firefox chrome",
+    words: "looks saved save share dark light mode bright night day sunrise sunset high contrast colors colours palette appearance own accent hue animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold transparency transparent blur glass depth shine through title bar header browser firefox chrome mouse pointer cursor arrow",
     rows: &[
         "Saved looks",
         "Brightness",
@@ -32,6 +32,8 @@ pub const PAGE: super::Page = super::Page {
         #[cfg(any(windows, target_os = "linux"))]
         "See-through panels",
         "Smooth animations",
+        #[cfg(any(windows, target_os = "linux"))]
+        "Mouse pointer",
         #[cfg(target_os = "linux")]
         "Use these colors in other apps",
         #[cfg(target_os = "linux")]
@@ -52,6 +54,8 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     #[cfg(any(windows, target_os = "linux"))]
     see_through(ui, m);
     movement(ui, m);
+    #[cfg(any(windows, target_os = "linux"))]
+    shown.state::<super::pointer::Pointer>().show(ui);
     #[cfg(target_os = "linux")]
     {
         shown.state::<super::look::Look>().show(ui);

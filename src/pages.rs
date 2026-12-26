@@ -62,6 +62,8 @@ mod our_pictures;
 mod passwords;
 #[cfg(target_os = "linux")]
 pub(crate) mod permissions;
+#[cfg(any(windows, target_os = "linux"))]
+mod pointer;
 mod power;
 #[cfg(target_os = "linux")]
 mod printers;

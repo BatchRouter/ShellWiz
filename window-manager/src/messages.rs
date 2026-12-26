@@ -604,6 +604,11 @@ pub enum Ask {
         workspaces: bool,
         on: [bool; SWIPES],
     },
+    /// The theme of the mouse pointer and its size.
+    Pointer {
+        theme: String,
+        size: u32,
+    },
 }
 
 #[cfg(test)]
@@ -655,6 +660,10 @@ mod tests {
             },
             Ask::Manners {
                 apps: vec![("org.made.Up".into(), Manner::default())],
+            },
+            Ask::Pointer {
+                theme: "Made up".into(),
+                size: 32,
             },
         ] {
             let text = serde_json::to_string(&ask).unwrap();

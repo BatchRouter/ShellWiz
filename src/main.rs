@@ -111,6 +111,7 @@ mod pages;
 #[path = "linux/panel_guard.rs"]
 mod panel_guard;
 mod panels;
+mod pointer;
 #[cfg(target_os = "linux")]
 #[path = "linux/power.rs"]
 mod power;
