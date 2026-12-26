@@ -10,14 +10,16 @@ homepage = "https://batchrouter.com"
 default-run = "shellwiz"
 
 [workspace]
+# A changed copy of a library, see third-party/README.md.
+exclude = ["third-party/eframe"]
 
 [dependencies]
 wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "012f27d4b07d74f66b9180c3fa627867ffd4e2fe", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "4a80e3d38a34eeee9510dc6acce190ee5472d2af" }
-keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "a6638a7f7c715de057473b9d94cd1b55798107cf" }
+wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "a1c64b36273029006ba76fe4d530f561acd28074" }
+keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "c17bad1978877b7ef85bf94d73e4b6f844c52520" }
 shellwiz-pictures = { path = "pictures" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "ce8dc35b4067634cee3f92949367b4049dea9649" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "23c52ba76d1513dd10afaaa6af614f66148f8d5e" }
 raw-window-handle = "0.6"
 serde = {version = "1", features = ["derive"]}
 serde_json = "1"
@@ -47,7 +49,7 @@ flate2 = "1"
 libc = "0.2"
 resvg = { version = "0.47", default-features = false }
 skrifa = { version = "0.40", default-features = false, features = ["std"] }
-x11rb = { version = "0.13", features = ["composite", "damage", "randr", "res", "shape", "xfixes", "xinput", "xtest"] }
+x11rb = { version = "0.13", features = ["composite", "damage", "randr", "render", "res", "shape", "xfixes", "xinput", "xtest"] }
 zbus = "5"
 xkeysym = "0.2"
 wayland-client = "0.31"
@@ -84,4 +86,6 @@ strip = "symbols"
 
 # Keeps the scale of the screen on Linux. See third-party/README.md in CoreWiz.
 [patch.crates-io]
-winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "4a80e3d38a34eeee9510dc6acce190ee5472d2af" }
+winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "a1c64b36273029006ba76fe4d530f561acd28074" }
+# Gives every window a tree for screen readers. See third-party/README.md.
+eframe = { path = "third-party/eframe" }

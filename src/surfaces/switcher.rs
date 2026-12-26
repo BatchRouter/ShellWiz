@@ -384,7 +384,7 @@ impl Switcher {
                 grip.dnd_set_drag_payload(item.id);
             }
             let thumb = thumbnail_area(rect);
-            let live = !dragged && self.live(ui, task, thumb);
+            let live = |ui: &Ui| !dragged && self.live(ui, task, thumb);
             let choice = window_card(ui, rect, thumb, task, data, live);
             if index == self.at {
                 let accent = Stroke::new(2.0_f32, colors().accent);

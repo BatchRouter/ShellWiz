@@ -6,6 +6,11 @@ artwork and identity catalog from DesignWiz.
 https://github.com/BatchRouter/DesignWiz
 Dependency notices and font licenses accompany the distribution in notices/.
 
+third-party/eframe is a changed copy of eframe 0.34.3, Copyright (c) 2018-2021
+Emil Ernerfeldt, under the Apache License 2.0 or the MIT license. The change is
+described in third-party/README.md.
+https://github.com/emilk/egui
+
 Some parts are adapted from WinRust, Copyright (c) 2026 Lemxy, which is available
 under the Apache License 2.0 or the MIT license below. Each of these files names its source at the top.
 https://github.com/HuhDept/WinRust
