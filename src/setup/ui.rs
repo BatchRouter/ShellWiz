@@ -29,15 +29,14 @@ pub fn run(source: PathBuf, capture: bool) -> Result<(), String> {
     } else {
         (None, None)
     };
-    eframe::run_native(
+    wiz_ui::start::open(
         "ShellWiz Setup",
         options,
         Box::new(move |cc| {
             shellwiz::configure_ui(&cc.egui_ctx, capture);
             Ok(Box::new(Setup::new(&cc.egui_ctx, source, capture_tx)))
         }),
-    )
-    .map_err(|error| format!("Opening the setup window: {error}"))?;
+    )?;
     if let Some(result) = capture_rx {
         result
             .try_recv()

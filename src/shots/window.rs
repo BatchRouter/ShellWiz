@@ -27,7 +27,7 @@ pub fn open(
         persist_window: false,
         ..Default::default()
     };
-    eframe::run_native(
+    wiz_ui::start::open(
         title,
         options,
         Box::new(move |cc| {
@@ -46,7 +46,6 @@ pub fn open(
             }))
         }),
     )
-    .map_err(|error| format!("The window did not open. {error}"))
 }
 
 /// A window can only get the keyboard once it is on the screen, so it asks

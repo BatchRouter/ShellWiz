@@ -531,7 +531,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
         persist_window: false,
         ..Default::default()
     };
-    eframe::run_native(
+    wiz_ui::start::open(
         title,
         options,
         Box::new(move |cc| {
@@ -728,8 +728,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             }
             Ok(Box::new(keeper::watch::Watch::new(app)))
         }),
-    )
-    .map_err(|e| format!("Could not start the renderer. {e}"))?;
+    )?;
     #[cfg(target_os = "linux")]
     data_used::finish();
     night_light::stop();
