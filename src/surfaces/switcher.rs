@@ -172,10 +172,12 @@ impl Switcher {
     }
 
     /// Ends the offer for the free side when the person goes on with something
-    /// else, which takes the keyboard away.
-    pub fn watch_focus(&mut self, focused: bool) {
+    /// else, which takes the keyboard away. Returns since when it waits for the
+    /// keyboard.
+    pub fn watch_focus(&mut self, focused: bool) -> Option<Instant> {
         self.done |= matches!(self.kind, Kind::Beside(_)) && self.focused && !focused;
         self.focused |= focused;
+        (self.takes_keys() && !self.focused).then_some(self.since)
     }
 
     pub fn finished(&self) -> bool {
@@ -382,7 +384,7 @@ impl Switcher {
                 grip.dnd_set_drag_payload(item.id);
             }
             let thumb = thumbnail_area(rect);
-            let live = !dragged && self.live(ui, task, thumb);
+            let live = |ui: &Ui| !dragged && self.live(ui, task, thumb);
             let choice = window_card(ui, rect, thumb, task, data, live);
             if index == self.at {
                 let accent = Stroke::new(2.0_f32, colors().accent);

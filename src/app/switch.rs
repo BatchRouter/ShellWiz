@@ -66,6 +66,15 @@ impl App {
         }
     }
 
+    /// All windows and workspaces, or away with them.
+    pub(super) fn show_overview(&mut self, ctx: &egui::Context) {
+        let step = match self.switcher {
+            Some(_) => Step::Cancel,
+            None => Step::Overview,
+        };
+        self.switch_step(ctx, step);
+    }
+
     fn switch_step(&mut self, ctx: &egui::Context, step: Step) {
         let wish = match &mut self.switcher {
             Some(switcher) => switcher.step(step),
@@ -98,6 +107,8 @@ impl App {
             .with_resizable(false)
             .with_taskbar(false)
             .with_always_on_top()
+            // On X11 it is no window to choose, neither here nor in a panel.
+            .with_window_type(egui::X11WindowType::Utility)
             .with_active(switcher.takes_keys())
             .with_position(place.min)
             .with_inner_size(place.size());
@@ -107,13 +118,16 @@ impl App {
         let view = self.model.view();
         let id = egui::ViewportId::from_hash_of(TITLE);
         ctx.show_viewport_immediate(id, builder, |ui, _| {
+            crate::access::window(ui.ctx(), "Window switcher");
             let area = ui.max_rect();
             let mut pane = region(ui, area, "switcher");
             let wish = crate::depth::elsewhere((place * scale).min, || {
                 switcher.show(&mut pane, &view, spaces)
             });
             let focused = ui.input(|input| input.viewport().focused) == Some(true);
-            switcher.watch_focus(focused);
+            if let Some(since) = switcher.watch_focus(focused) {
+                crate::access::ask_for_keys(ui.ctx(), since);
+            }
             wish
         })
     }

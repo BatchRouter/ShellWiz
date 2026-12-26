@@ -26,7 +26,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | F-04 | Done. The gallery in `wiz-ui` shows every movement |
 | F-05 | Done. `tests/box/run.sh` |
 | F-06 | Done. `tests/box/compare.sh` |
-| F-07 | Partly. Shortcuts, the command line and search use the list in `src/commands.rs`, now also with volume, brightness, music and workspaces. Screen corners do not exist yet |
+| F-07 | Done. Shortcuts, the command line, search, the corners of the screen and, in our own session, swipes on the touchpad use the list in `src/commands.rs`. The case `corners` shows it. Nobody has tried the swipes with a real touchpad, and the corners on Windows are only built |
 | H-01 | Done. Checked on Linux. Nobody has looked at it on a real Windows or macOS screen |
 | H-02 | Done. Every Wiz app has the same bar |
 | H-03 | Done |
@@ -34,7 +34,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | H-05 | Done. Smithay, for the reasons in [linux.md](linux.md#wayland-and-our-own-window-manager) |
 | H-06 | Works in the test box and on a small virtual computer. Not yet used as a real session |
 | H-07 | Done on Linux for five browsers and three editors. Tried in the test box with a real Firefox and with made-up settings of Chrome and Visual Studio Code. Windows and macOS have no such list yet |
-| H-10 | Partly. One command compares the bars. It does not run on every change yet |
+| H-10 | Done for the bars of Settings, the file window and three made-up apps on X11: every run of the checks measures them in front of the other windows |
+| H-11 | Partly. Colors and bar height match GTK apps in the test box, with Qt 5 and Qt 6.4 without Qt's own GTK part. With that part, as on Mint and Ubuntu, Qt 5 and Qt 6 up to 6.4 keep their own colors. Not tried: Qt 6.5 and newer, a real session, Wayland, KDE apps, GNOME |
 | H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
 | M-01 | Partly. Start rises, fades in and leaves faster. A finished build needs about 90 ms from the key to the first picture on a laptop that was busy with other work, and the goal is 50 |
 | M-02 | Done. The case `panel_motion` films it |
@@ -108,6 +109,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | D-07 | Done on Linux. Trash folders of other drives are only covered by unit tests |
 | D-08 | Done on Linux. Icons and widgets of a display that is gone show on the main one, and go back with it. Turning is covered by a test of the calculation only, and no real display was unplugged |
 | W-01, W-02, W-03, W-04, W-07, W-09, W-10, W-11 | Built in our own window manager and tested in the box. Not yet used in a real session |
+| W-02 on X11 | The overview and the previews over the taskbar have live pictures, tested in the box with the case `previews_x11`. Not tried on a real desktop or with many large windows. Alt+Tab is still the one of the desktop there |
 | W-05, W-08 | Built for every system. Shown in the box with our own window manager and on X11. Not tried on Windows or with two displays |
 | W-06 | Built in our own window manager. The decisions are tested, plugging displays in and out is not |
 | W-12 | Done in our own window manager. The case `together` shows it |
@@ -139,6 +141,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | G-07 | Done on Linux, with a color of one's own beside it. Not tried on Windows |
 | G-08 | Mostly done. The shared set has the bell, alarm, calendar, printer, pin and other icons that were missing. A few signs in the tray are still drawn by the taskbar itself |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
+| G-10 | Done for notifications, desktop icons, widgets and apps on the taskbar, and for workspaces in our own window manager. They keep the speed of the hand and go too far at most once |
 | G-11 | Done on Linux: ten pictures in light and dark, drawn at the size of each display. One for 2560 x 1440 took between 0.13 and 0.6 s on a laptop, also in a build for development. Two displays were only tried as two parts of one X11 screen. On Windows the separate desktop has them, which compiles and has not been tried |
 | G-13 | Done: [How a page is made](design.md). Its pictures come from the case `design` in the test box |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
@@ -153,15 +156,20 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | A-09 | Done on Linux. Typed into a GTK field on X11 in the test box. In our own window manager only apps with `text-input-v3` are typed into, others get it on the clipboard. It opens where the clipboard history does, not at the text cursor. Windows and macOS keep their own panels |
 | A-16 | Done in FileWiz on Linux: "Used by…" in the menu, and by itself when the system says that something is in use. Tried with made-up programs. Windows compiles and has not been tried |
 | A-10 | Partly. The color picker works on Linux. Text from a picture is missing |
+| A-14 | Done on X11 desktops and in our own session. A page of 3,000 rows comes out with every row once, also with a header, a footer and a line at the edge that GTK draws. Tried with a GTK 3 window only, not with a browser. Not on Windows and not on other Wayland desktops |
 | A-15 | Done on Linux |
 | A-17 | Done on Linux, tested with a made-up home folder only. Nobody has run it on a real one. Windows and macOS do not show it |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
+| A-13 | Done. A window shows PNG, JPEG and PDF, and the arrow keys go through the folder. A photo of 12 million pixels took 2 s in a build for development, and nobody has measured a finished one yet. On Windows it was only built |
 | X-01 | Done on Linux. The case `raw_crash` kills the taskbar and the desktop and times their return. On Windows the same code was not run, and the `--session` desktop only returns to the usual one |
 | X-02 | Partly. Safe mode leaves out the colors, tray icons and our desktop. The size and parts of the taskbar stay as saved. `raw_crash_loop` |
 | X-13 | Done on Linux with `shellwiz --try`, tested in the box with a pretend Cinnamon. The case `raw_trial` compares every file before and after. Nothing like it on Windows yet, where `--preview` shows a window |
 | X-03 | Partly. The taskbar and the desktop wake up when something changes instead of looking about ten times a second. A development build counts its pictures and notes the reasons in the log once a minute, and so does a finished one with `SHELLWIZ_FRAMES` set to a number of seconds. The case `idle` fails above two a second. In the test box a finished build used about 0.4 % of a processor for the taskbar and 0.2 % for the desktop. Memory and the start have no limit yet |
+| X-04 | Partly. The taskbar, Start, search, quick settings and the calendar are used with keys alone in the case `raw_keyboard`, Shift+F10 opens the menus and Ctrl+arrows move things. The menu key does nothing, no key brings the keyboard to the desktop, the pages of Settings are not walked through, and dragging tray icons and grouping in Start still want a mouse or a right-click menu. Not tried on a real computer with the mouse unplugged |
+| X-05 | Partly. The controls of the taskbar, the desktop, the panels and the settings pages have names, checked in the box by `raw_access`. Every window can be read, with a changed copy of the drawing library in `third-party/eframe`. Nobody has listened with a real screen reader. Windows and macOS were not tried |
 | X-12 | Done on Linux: the Problems page, tested with made-up logs. A name in the middle of a sentence cannot always be recognized |
 | X-14 | Done on Linux with a program that always crashes, in `raw_crash_loop` with a pretend Cinnamon. On Windows only the decision is tested, and nobody has run it |
+| R-01 | Partly. Every pull request is built and tested for Linux and Windows, the window manager is tested, and on Linux the screens are looked at (`tests/box/screens.sh`). Mac builds are off, and no picture test runs on Windows or macOS. Which checks a merge requires is a setting of the repository |
 
 ## Already there
 

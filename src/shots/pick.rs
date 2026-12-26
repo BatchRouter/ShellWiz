@@ -33,6 +33,14 @@ struct Chosen {
     delay: u8,
     pointer: bool,
     video: Option<Choice>,
+    page: Option<Page>,
+}
+
+/// The window or the part of it that is scrolled, in units of the desktop.
+#[derive(Clone, Copy)]
+struct Page {
+    window: Option<isize>,
+    area: record::Area,
 }
 
 pub fn run(scene: Scene, purpose: For) -> Result<(), String> {
@@ -59,6 +67,15 @@ pub fn run(scene: Scene, purpose: For) -> Result<(), String> {
     };
     if let Some(choice) = chosen.video {
         return super::record::begin(&choice);
+    }
+    if let Some(page) = chosen.page {
+        thread::sleep(Duration::from_secs(chosen.delay.into()));
+        let (picture, said) = super::page::take(&scene, page.window, page.area)?;
+        return if purpose == For::Clipboard {
+            super::copy(&picture)
+        } else {
+            super::show_and_say(&picture, said.unwrap_or_default())
+        };
     }
     let picture = take(&scene, chosen)?;
     if purpose == For::Clipboard {
@@ -98,6 +115,8 @@ struct State {
     from: Option<[i32; 2]>,
     delay: u8,
     pointer: bool,
+    /// Scrolls through the whole page of a window or an area.
+    page: bool,
     /// A picture can become a video, unless it was asked for the clipboard.
     can_record: bool,
     video: bool,
@@ -121,6 +140,7 @@ impl State {
             from: None,
             delay: 0,
             pointer: false,
+            page: false,
             can_record: purpose != For::Clipboard,
             video: false,
             kept,
@@ -142,6 +162,16 @@ impl State {
                 _ => Kind::Area,
             };
         }
+    }
+
+    /// A whole screen has no page that could be scrolled.
+    fn page(&self, scene: &Scene, area: Area) -> Option<Page> {
+        let scrolls = self.page && !self.video && self.kind != Kind::Screen;
+        let window = self.window.filter(|_| self.kind == Kind::Window);
+        scrolls.then(|| Page {
+            window: window.and_then(|at| scene.ids.get(at)).copied(),
+            area: units(scene, area),
+        })
     }
 
     fn pointer(&self) -> bool {
@@ -228,7 +258,7 @@ impl State {
 }
 
 /// From pixels of the picture to the units that windows are placed in.
-fn units(scene: &Scene, area: Area) -> record::Area {
+pub(super) fn units(scene: &Scene, area: Area) -> record::Area {
     let all = scene.units;
     let scale = f64::from((all[2] - all[0]).max(1)) / scene.picture.size[0].max(1) as f64;
     [0, 1, 2, 3].map(|side| (f64::from(area[side]) * scale).round() as i32 + all[side % 2])
@@ -281,6 +311,7 @@ impl Picker {
             delay: self.state.delay,
             pointer: self.state.pointer,
             video,
+            page: self.state.page(&self.scene, area),
         });
         close(ctx);
     }
@@ -312,6 +343,9 @@ impl Picker {
             if pressed(ctx, none, Key::M) {
                 self.state.microphone = !self.state.microphone;
             }
+        }
+        if !self.state.video && pressed(ctx, none, Key::L) {
+            self.state.page = !self.state.page;
         }
         if !self.state.video && pressed(ctx, none, Key::D) {
             let now = DELAYS.iter().position(|delay| *delay == self.state.delay);
@@ -464,6 +498,10 @@ impl Picker {
             }
             ui.separator();
             wiz_ui::checkbox(ui, &mut self.state.pointer, "Pointer");
+            ui.add_enabled_ui(self.state.kind != Kind::Screen, |ui| {
+                wiz_ui::checkbox(ui, &mut self.state.page, "Whole page")
+                    .on_hover_text("Scrolls down to the end and makes one long picture (L)");
+            });
         }
         ui.separator();
         // Windows and screens are taken with a click, so the bar has no
@@ -521,6 +559,25 @@ mod tests {
         assert_eq!(state.meant(&scene), Some([1, 1, 9, 9]));
         state.kind = Kind::Screen;
         assert_eq!(state.meant(&scene), Some([30, 0, 60, 30]));
+    }
+
+    #[test]
+    fn a_whole_page_belongs_to_a_window_or_an_area() {
+        let scene = scene();
+        let mut state = State::new(&scene, For::Picture);
+        assert!(state.page(&scene, [0, 0, 30, 30]).is_none());
+        state.page = true;
+        state.kind = Kind::Window;
+        let page = state.page(&scene, [0, 0, 30, 30]).unwrap();
+        assert_eq!((page.window, page.area), (Some(8), [0, 0, 30, 30]));
+        // The window under a part of it is found by its place.
+        state.kind = Kind::Area;
+        let page = state.page(&scene, [2, 2, 8, 8]).unwrap();
+        assert_eq!(page.window, None);
+        assert_eq!(scene.window_at(page.area), Some(7));
+        assert_eq!(scene.window_at([40, 0, 60, 30]), None);
+        state.kind = Kind::Screen;
+        assert!(state.page(&scene, [0, 0, 30, 30]).is_none());
     }
 
     #[test]

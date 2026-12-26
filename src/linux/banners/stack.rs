@@ -34,10 +34,15 @@ pub(super) fn fit(heights: &[f32], room: f32) -> usize {
     shown
 }
 
-/// Whether letting go here throws the pop-up away.
-pub(super) fn thrown(drag: f32, width: f32) -> bool {
-    drag.abs() > width / 3.
+/// Whether letting go here throws the pop-up away. A quick flick is enough, and
+/// one that is on its way back stays.
+pub(super) fn thrown(drag: f32, speed: f32, width: f32) -> bool {
+    let onward = speed * drag.signum();
+    (drag.abs() > width / 3. && onward > -FLICK) || (drag.abs() > 12. && onward > FLICK)
 }
+
+/// In points for a second.
+const FLICK: f32 = 700.;
 
 /// Counts down the time of the pop-ups and returns those that are over. The
 /// time stands still while the pointer is on them, so none of them moves away.
@@ -82,12 +87,12 @@ fn sideways(ctx: &Context, id: u32, banner: &mut Banner, width: f32) -> (f32, bo
     } else {
         0.
     };
-    let at = motion::number(ctx, swipe_key(id, banner.lets_go), to, Speed::Panel);
+    let at = crate::motion::spring(ctx, swipe_key(id, banner.lets_go), vec2(to, 0.)).x;
     if !banner.away {
         // Grabbing it again goes on from where it is.
         banner.drag = at;
     }
-    (at, banner.away && at == to)
+    (at, banner.away && at.abs() >= width)
 }
 
 /// What the person does with a card. Returns whether it was thrown away with
@@ -105,14 +110,10 @@ fn swipe(ctx: &Context, response: &Response, id: u32, banner: &mut Banner, width
         return false;
     }
     banner.grabbed = false;
-    banner.away = thrown(banner.drag, width);
+    let speed = ctx.input(|input| input.pointer.velocity().x);
+    banner.away = thrown(banner.drag, speed, width);
     banner.lets_go += 1;
-    motion::number(
-        ctx,
-        swipe_key(id, banner.lets_go),
-        banner.drag,
-        Speed::Panel,
-    );
+    crate::motion::hold(ctx, swipe_key(id, banner.lets_go), vec2(banner.drag, 0.));
     ctx.request_repaint();
     banner.away && !motion::on(ctx)
 }
@@ -170,6 +171,10 @@ fn draw(ctx: &Context, area: Rect, inbox: &mut Inbox, shown: &[u32]) -> Drawn {
         let Some(mut banner) = note.banner else {
             continue;
         };
+        // Read once, when it comes.
+        let said = [note.app.as_str(), &note.title, &note.body];
+        let said: Vec<_> = said.into_iter().filter(|part| !part.is_empty()).collect();
+        crate::access::say(ctx, ("popup", id), &said.join(". "));
         let height = if banner.height > 0. {
             banner.height
         } else {

@@ -4,6 +4,7 @@ use crate::{
     Action, App, Mode, Model, Panel, art, desktop, mixer::Mixer, native, network::Network,
 };
 use eframe::egui::{self, Align2, Context, Rect, Ui, ViewportCommand, ViewportId, pos2, vec2};
+use std::time::Instant;
 use wiz_ui::{Icon, Product, fonts, icons};
 
 pub const TITLE: &str = "Settings";
@@ -14,6 +15,8 @@ pub const APP: &str = "Settings";
 pub struct Center {
     pub open: bool,
     focus: bool,
+    /// Since when a new window waits for the keyboard.
+    waits: Option<Instant>,
     viewport: Option<egui::ViewportBuilder>,
     views: Views,
     flyout: Views,
@@ -116,6 +119,9 @@ impl Center {
             ctx.send_viewport_cmd_to(id, ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd_to(id, ViewportCommand::Focus);
         }
+        if self.viewport.is_none() {
+            self.waits = Some(Instant::now());
+        }
         let builder = self
             .viewport
             .get_or_insert_with(|| {
@@ -150,6 +156,11 @@ impl Center {
             if closed {
                 return None;
             }
+            crate::access::window(ui.ctx(), TITLE);
+            let focused = ui.input(|i| i.viewport().focused) == Some(true);
+            self.waits.take_if(|_| focused);
+            self.waits
+                .take_if(|since| !crate::access::ask_for_keys(ui.ctx(), *since));
             let bounds = ui.max_rect();
             let mut page = crate::region(ui, bounds, "settings_window");
             desktop::settings(&mut page, model, &mut self.views)

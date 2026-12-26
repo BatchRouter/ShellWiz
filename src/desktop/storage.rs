@@ -9,9 +9,9 @@ pub fn storage_height(disks: usize) -> f32 {
 /// Shows these drives. A click opens SpaceWiz, or the first drive.
 pub fn storage_card(ui: &Ui, card: Rect, disks: &[Disk], apps: &[Entry]) -> Option<Action> {
     let p = ui.painter();
-    let hit = ui
-        .interact(card, ui.id().with("storage"), Sense::click())
-        .on_hover_text("Open SpaceWiz");
+    let hit = ui.interact(card, ui.id().with("storage"), Sense::click());
+    let hit =
+        crate::access::button(hit, "Storage, show what takes space").on_hover_text("Open SpaceWiz");
     p.rect(
         card,
         16,

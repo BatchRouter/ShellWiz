@@ -7,6 +7,7 @@
 //! system has one file per system with the same functions, so a missing
 //! piece is a compile error. Windows keeps its files in place and Linux has
 //! its versions in `src/linux`.
+mod access;
 mod app;
 #[cfg(target_os = "linux")]
 #[path = "linux/app_theme.rs"]
@@ -27,6 +28,9 @@ mod civil;
 #[cfg(target_os = "linux")]
 #[path = "linux/cleanup.rs"]
 mod cleanup;
+#[cfg(target_os = "linux")]
+#[path = "linux/qt_theme.rs"]
+mod qt_theme;
 // Other systems have only a few of the pages that use it.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod center;
@@ -36,6 +40,8 @@ mod commands;
 #[cfg(target_os = "linux")]
 #[path = "linux/control.rs"]
 mod control;
+#[cfg(any(target_os = "linux", windows))]
+mod corners;
 #[cfg_attr(target_os = "linux", path = "linux/current.rs")]
 mod current;
 #[cfg(target_os = "linux")]
@@ -46,6 +52,7 @@ mod depth;
 mod displays;
 #[cfg(target_os = "linux")]
 mod emoji;
+mod file_windows;
 mod hover;
 mod keeper;
 mod layouts;
@@ -67,9 +74,10 @@ mod snap_pref;
 #[cfg(target_os = "linux")]
 #[path = "linux/sound.rs"]
 mod sound;
+mod spring;
 #[cfg(not(target_os = "linux"))]
 mod system_controls;
-use shellwiz::{catalog, files, log};
+use shellwiz::{catalog, log};
 #[cfg(target_os = "linux")]
 #[path = "linux/deeds.rs"]
 mod deeds;
@@ -132,6 +140,9 @@ mod sketch;
 mod snap_picker;
 mod sunset;
 mod surfaces;
+#[cfg(target_os = "linux")]
+#[path = "linux/swipes.rs"]
+mod swipes;
 #[cfg_attr(target_os = "linux", path = "linux/tasks.rs")]
 mod tasks;
 #[cfg(target_os = "linux")]
@@ -259,23 +270,8 @@ fn main() {
     }
 }
 /// The included file browser, in the given folder or the home folder.
-fn browse() -> Result<(), String> {
-    let folder: std::path::PathBuf = env::args_os()
-        .nth(2)
-        .map(Into::into)
-        .or_else(env::home_dir)
-        .ok_or("Missing folder")?;
-    // Other programs may pass an address, or the file to show in its folder.
-    #[cfg(target_os = "linux")]
-    let folder = match files::addressed(folder) {
-        file if file.is_file() => file.parent().map_or(file.clone(), Into::into),
-        folder => folder,
-    };
-    native::init_dpi();
-    files::run(folder)
-}
 fn has(name: &str) -> bool {
-    env::args().any(|a| a == name)
+    env::args_os().any(|a| a == name)
 }
 fn is_preview_executable(path: &std::path::Path) -> bool {
     path.file_name()
@@ -316,7 +312,8 @@ fn dispatch() -> Result<(), String> {
         Some("--session-guard") => return session::run_guard(),
         Some("--session") => return session::run(false),
         Some("--timed-session") => return session::run_timed(),
-        Some("--files") => return browse(),
+        Some("--files") => return file_windows::browse(),
+        Some("--view") => return file_windows::view(),
         Some("--verify-ops") => {
             session::ensure_probe_desktop()?;
             shellwiz::ops_probe::run()?;
@@ -371,18 +368,22 @@ fn dispatch() -> Result<(), String> {
     if let Some(followed) = old_links::follow() {
         return followed;
     }
-    let arguments: Vec<_> = env::args().skip(1).collect();
+    // The name of a file can have bytes that are no text.
+    let text = |argument: std::ffi::OsString| argument.to_string_lossy().into_owned();
+    let arguments: Vec<_> = env::args_os().skip(1).map(text).collect();
     let mode = match arguments.first().map(String::as_str) {
         None | Some("--current" | "--live") => Mode::Current,
         Some("--manage-windows") => return session::manage_windows(),
         Some("--sign-in") => return session::sign_in(&arguments[1..]),
+        Some(session::SIGNED_OUT) => return session::signed_out(),
         Some("--session") => {
             session::join();
             Mode::Current
         }
-        Some("--files") => return browse(),
+        Some("--files") => return file_windows::browse(),
+        Some("--view") => return file_windows::view(),
         // The window for other apps, and what answers them without a taskbar.
-        Some("--open-save") => return files::choose(),
+        Some("--open-save") => return file_windows::choose(),
         Some("--old-file-window") => return file_chooser::old_window(),
         Some(shots::OPTION) => return shots::run(&arguments[1..]),
         Some(panel_guard::OPTION) => return panel_guard::run(),
@@ -549,6 +550,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 wiz_ui::theme::apply(&cc.egui_ctx, Product::ShellWiz, Some(palette));
             }
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+            cc.egui_ctx.add_plugin(access::Names);
             #[cfg(target_os = "linux")]
             native::wake_with(&cc.egui_ctx);
             #[cfg(target_os = "linux")]
@@ -656,6 +658,8 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 win_key,
                 bars,
                 return_focus: None,
+                opener: None,
+                enter_panel: false,
                 bindings,
                 current: Default::default(),
                 tiled: None,

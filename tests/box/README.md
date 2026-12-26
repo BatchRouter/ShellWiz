@@ -19,6 +19,21 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `SIZE` | Size of the screen. Default: `1440x900` |
 | `LOOK` | `light`, `contrast` or both, to see a case in these colors |
 
+A graphics card is not needed. Without one, the processor draws everything, which is how GitHub's computers run it. `WLR_RENDERER=pixman` does the same on a computer that has one.
+
+## On every change
+
+`tests/box/screens.sh` runs in the job "Screens" of the CI. It compares nothing with stored pictures, because fonts and drawing differ between computers.
+
+| Check | What fails it |
+| --- | --- |
+| Bars | A window of ours or of a made-up app with another bar height, bar color or button places than Settings |
+| Settings pages | A page that does not open, has no title or is empty, in the dark or the light look, or a panic in the log |
+| Panels | Start, quick settings, the calendar or the notifications do not open or close, or the taskbar has other pixels afterwards |
+| Motion | Something still moves when nobody touches anything |
+
+The job keeps the pictures for three days. `pages.png` shows every page at once. Run it here with `tests/box/screens.sh 41`, which uses two display numbers.
+
 ## Files
 
 | File | What it does |
@@ -33,6 +48,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_crash_loop.sh` | A taskbar that always crashes: safe mode, then the end. Then the way out of a session of our own. Run with `LIMIT=90` |
 | `pages/raw_crash_session.sh` | The same in our own window manager. The apps of the sign-in must not start twice |
 | `pages/raw_trial.sh` | A trial that ends by hand, by itself and with its terminal. Compares every file and the theme of other apps before and after. Run with `LIMIT=260`; `TRY=60` is its length in seconds, which only a development build accepts |
+| `pages/raw_session_end.sh` | What services are told about the colors of GTK and Qt apps at the start and at the end of our own session, with `OK` or `WRONG` |
+| `pages/raw_qt_colors.sh` | A GTK, a Qt 5 and a Qt 6 window side by side, dark and light, with `OK` or `WRONG` for colors and bar height. Needs unpacked PyQt packages in `target/qt-root`. Run with `LIMIT=100` |
 | `pages/case_log.sh` | The Problems page with a made-up log, and the copied text |
 | `pages/raw_drag.sh` | Drags a pinned app, lets go, starts again, and gives a drag up |
 | `pages/raw_results.sh` | Search results while a letter is typed, with and without animations, and the options of the taskbar |
@@ -49,6 +66,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_edges*.sh` | The taskbar on every edge, full width and floating, with its panels and large windows, hidden at a side, and in our own session. They print `WRONG` when the room that is kept is not right |
 | `pages/raw_alerts_*.sh` | Pop-ups that slide, stack and are swiped away, the signs for drives and things in use, and the calendar with week numbers and cities |
 | `pages/raw_shots_x11.sh` | Takes, draws on, saves, copies and keeps screenshots on X11, and picks a color |
+| `pages/raw_shots_page.sh` | Screenshots of a whole page: a window, a part of it, the window in use and one that is ended with the mouse. Compares every row with the page. Run with `LIMIT=170` |
+| `pages/raw_shots_page_session.sh` | The same in our own session, with a Wayland window. Run with `LIMIT=100` |
 | `pages/raw_shots_session.sh` | The same with the Print keys in our own session, and nothing while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
 | `pages/raw_record.sh` | Recording on X11: a screen, an area and a window that moves, sound from test tones, the sign, the countdown, missing parts, and what ends it: lock, sleep, another screen size, a closed window and a killed taskbar, two taskbars and one at a side. Run with `LIMIT=520` |
 | `pages/raw_record_session.sh` | The same in our own window manager, with Super+Shift+R. Run with `LIMIT=150` |
@@ -71,6 +90,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_pictures.sh` | Our own pictures: the card and a click on it, three as the desktop, two displays of different size, and light by day while it changes, with and without animations. Run with `LIMIT=150`, and with `LOOK=light` for the card in the light look |
 | `pages/raw_window_sets.sh` | Saves two open windows as a set, moves one and closes the other, and opens the set again. Then an app that always opens in its own place, going from one header menu to the next, and a question over the window that asks it |
 | `pages/raw_window_sets_x11.sh` | The same sets and rules on a desktop with a window manager of its own |
+| `pages/raw_corners*.sh` | The corners of the screen on X11 and in our own session: a rest, a quick visit, a held button and a full-screen app. They print `WRONG` when a corner starts something it should not. Run with `LIMIT=150` |
+| `pages/raw_previews_x11.sh` | Live pictures of windows on X11, in the overview and over the taskbar, also of a minimized one, and what they cost. They have to change with the window. Run with `LIMIT=150` |
 | `pages/raw_peek.sh` | Rests on previews in our own session and films the other windows fading, also for a minimized window and without animations |
 | `pages/raw_displays.sh` | A taskbar on each of two displays made with RandR, the windows each one shows, and a display that goes and comes back. Run with `SIZE=1920x1080` |
 | `pages/raw_find_files.sh` | Search with a made-up `srw`: the row that offers an index, turning it down, and what a click lists and starts |
@@ -79,7 +100,13 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_old_tray.sh` | Tray icons of older apps on X11: a GTK 3 icon and a bare X11 window that show, hear clicks, open their menu and leave |
 | `pages/raw_old_tray_session.sh` | The same icons in our own session, where the menu has to open at the pointer |
 | `pages/raw_own_bars.sh` | Gives a real Firefox the title bar of other windows, its own and the usual one again, and the same in made-up settings of Chrome and an editor. Run with `LIMIT=170` |
+| `pages/raw_viewer.sh` | The viewer for pictures and PDF, with a file name that is no text, without a file and with a missing one |
 | `pages/raw_smooth.sh` | Opens and closes Start three times and says how many pictures came late while it moved. Then nothing may move any more. Run with `LIMIT=90` |
+| `pages/raw_access.sh` | Reads the desktop, the taskbar, the panels and every page of Settings as a screen reader does, into one `.tree` file each. `to_fix.txt` lists controls without a name or a state. Run with `LIMIT=600` |
+| `pages/raw_access_session.sh` | The same for the switcher and the window menu, which only our own window manager has, and for Settings closed and opened again. Run with `LIMIT=150` |
+| `pages/raw_keyboard.sh` | Keys only, but for one click that gives the desktop the keyboard: Tab and Shift+Tab through the taskbar, panels and Start, the arrows, Shift+F10, Ctrl+arrows and Escape. `keys.txt` says `OK` or `NOT OK`, and a `.walk` file lists what had the keyboard. Run with `LIMIT=580`, and once with `LOOK=contrast` |
+| `pages/a11y.sh` | Starts the accessibility bus of the box. Source it before the program |
+| `access.py` | Reads the accessibility tree and checks it. It only works inside the box |
 | `pages/raw_idle.sh` | Processor time and wake-ups of the taskbar and the desktop while nobody touches anything. Prints numbers. Run with `LIMIT=70` |
 | `pages/raw_busy.sh` | The battery view with a made-up app that keeps the processor busy, and after it has ended |
 | `pages/case_themes.sh` | Light, light by day, high contrast, an own color by strip and by typing, and the color from a made-up desktop picture. Prints what the other Wiz apps read |
@@ -96,6 +123,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/case_fingerprints.sh` | Fingerprints with a made-up reader: password, adding, testing, removing and leaving the page in the middle. Run with `SIZE=1920x1440 LIMIT=120` |
 | `pages/raw_uninstall.sh` | Uninstalling a made-up app from search, up to the question and its answer, and Ctrl+Shift+Esc |
 | `pages/raw_task_key_session.sh` | Ctrl+Shift+Esc in our own window manager |
+| `screens.sh`, `screens.py` | The checks of every change, described above |
+| `pages/raw_ci_*.sh` | The three cases of `screens.sh`: bars, settings pages and panels |
 | `compare.sh` | Runs cases with an old and a new program and fails when a picture differs |
 | `compare.py` | Compares two pictures, two folders, or areas of one picture |
 | `ignore.txt` | Areas that may differ, such as the clock |

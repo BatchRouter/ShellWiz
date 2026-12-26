@@ -11,7 +11,7 @@ use super::{
     world::{self, World},
     *,
 };
-use crate::{Action, model::Model, native::Disk};
+use crate::{Action, model::Model, motion, native::Disk};
 use eframe::egui::{Event, Key, Ui, UiBuilder};
 use std::{
     path::PathBuf,
@@ -248,13 +248,17 @@ impl Board {
             if let Some(every) = every(item.kind) {
                 ui.ctx().request_repaint_after(every);
             }
-            let mut rect = item.rect;
-            if let Some((name, kind, by)) = &self.dragged
-                && *name == screen.name
-                && *kind == item.kind
-            {
-                rect = place::inside(rect.translate(*by), screen.area);
-            }
+            let travel = eframe::egui::Id::new(("widget", &screen.name, item.kind.name()));
+            let held = self.dragged.as_ref();
+            let held = held.filter(|held| held.0 == screen.name && held.1 == item.kind);
+            let rect = if let Some((_, _, by)) = held {
+                let rect = place::inside(item.rect.translate(*by), screen.area);
+                motion::hold(ui.ctx(), travel, rect.min.to_vec2());
+                rect
+            } else {
+                let at = motion::spring(ui.ctx(), travel, item.rect.min.to_vec2());
+                Rect::from_min_size(at.to_pos2(), item.rect.size())
+            };
             if self.editing {
                 changes.extend(editing::handle(ui, rect, item.kind, &screen.name));
             }
@@ -329,6 +333,7 @@ impl Board {
                     shellwiz::catalog::task_manager(&model.apps).filter(|_| !self.editing);
                 let id = ui.id().with("open");
                 let hit = manager.map(|_| ui.interact(rect, id, eframe::egui::Sense::click()));
+                let hit = hit.map(|hit| crate::access::button(hit, "Processor and memory use"));
                 let lit = hit.as_ref().is_some_and(|hit| hit.hovered());
                 load::show(&painter, rect, size, &self.sampler, lit);
                 if hit.is_some_and(|hit| hit.clicked()) {

@@ -46,6 +46,9 @@ pub enum Part {
     Hide,
     /// Buttons with names.
     Names,
+    /// The corners that do something.
+    #[cfg(any(target_os = "linux", windows))]
+    Corners,
     /// The edge and the shape of the taskbar.
     #[cfg(not(windows))]
     Dock,
@@ -304,6 +307,28 @@ impl Pen<'_> {
         self.fill(edge, 0.0, self.ink(Part::Hide));
     }
 
+    #[cfg(any(target_os = "linux", windows))]
+    fn corners(&self, look: &Appearance) {
+        let place = self.place;
+        let corners = [
+            place.left_top(),
+            place.right_top(),
+            place.left_bottom(),
+            place.right_bottom(),
+        ];
+        for (at, starts) in corners.into_iter().zip(crate::corners::chosen(look)) {
+            if starts.0.is_some() {
+                let glow = self.colors.accent.gamma_multiply(0.3);
+                self.painter.circle_filled(at, 13.0 * self.scale(), glow);
+                let radius = 7.0 * self.scale();
+                self.painter.circle_filled(at, radius, self.colors.accent);
+            } else {
+                let calm = Stroke::new(1.0_f32, self.colors.muted);
+                self.painter.circle_stroke(at, 7.0 * self.scale(), calm);
+            }
+        }
+    }
+
     fn glass(&self, x: f32, y: f32, color: Color32) {
         let line = Stroke::new((0.9 * self.scale()).max(1.0), color);
         let center = self.at(x, y);
@@ -481,6 +506,8 @@ impl Part {
             Self::Clock => (1.4, vec2(1.0, 0.0)),
             Self::Files | Self::Shortcuts => (1.4, vec2(0.0, 0.0)),
             Self::Load | Self::Storage | Self::Calendar => (1.4, vec2(1.0, 1.0)),
+            #[cfg(any(target_os = "linux", windows))]
+            Self::Corners => (1.0, Vec2::ZERO),
             #[cfg(not(windows))]
             Self::Dock => (1.0, Vec2::ZERO),
             #[cfg(target_os = "linux")]
@@ -550,6 +577,10 @@ pub fn paint_on(
         return;
     }
     let first = pen.bar(look);
+    #[cfg(any(target_os = "linux", windows))]
+    if part == Part::Corners {
+        pen.corners(look);
+    }
     if part == Part::Apps {
         match look.launcher {
             Launcher::Start => pen.start(first, look),

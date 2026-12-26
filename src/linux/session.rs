@@ -6,7 +6,7 @@
 use crate::{
     app_theme, autostart, bars, input_settings, native,
     power_menu::Power,
-    session_keys,
+    qt_theme, session_keys,
     window::Op,
     wm::{self, WindowManager, ours::messages::Ask},
 };
@@ -42,14 +42,26 @@ pub fn sign_in(arguments: &[String]) -> Result<(), String> {
     }
     let mut manager = Command::new("cinnamon-session");
     manager.args(["--session", "shellwiz"]).args(arguments);
+    dress(&mut manager);
+    Err(format!("Starting cinnamon-session: {}", manager.exec()))
+}
+
+/// Puts other apps in our colors, unless the person chose theirs. Only the
+/// environment of the session says so, so no file of theirs is changed.
+fn dress(manager: &mut Command) {
+    // Nobody should be kept from signing in by a color.
     if std::env::var_os(app_theme::VARIABLE).is_none() {
-        // Nobody should be kept from signing in by a color.
         match app_theme::save() {
             Ok(()) => drop(manager.env(app_theme::VARIABLE, app_theme::NAME)),
             Err(error) => crate::log(&format!("Theme for other apps: {error}")),
         }
     }
-    Err(format!("Starting cinnamon-session: {}", manager.exec()))
+    match qt_theme::save(&app_theme::palette()) {
+        Ok(folder) => drop(manager.envs(qt_theme::session_env(&folder, |name| {
+            std::env::var_os(name)
+        }))),
+        Err(error) => crate::log(&format!("Colors for Qt apps: {error}")),
+    }
 }
 
 /// Our own window manager is the display server too. It starts this program
@@ -71,8 +83,19 @@ fn sign_in_with_own_windows() -> Result<(), String> {
     if let Some(path) = crate::old_links::path(&program) {
         manager.env("PATH", path);
     }
-    manager.arg("--").arg(program).arg("--session");
+    dress(&mut manager);
+    manager.args(["--after", SIGNED_OUT, "--"]);
+    manager.arg(program).arg("--session");
     Err(format!("Starting the window manager: {}", manager.exec()))
+}
+
+/// Runs at the very end of a session with our own window manager.
+pub const SIGNED_OUT: &str = "--signed-out";
+
+pub fn signed_out() -> Result<(), String> {
+    Connection::session()
+        .and_then(|bus| withdraw_theme(&bus))
+        .map_err(|error| format!("Theme for other apps: {error}"))
 }
 
 /// Turns this process into the window manager. Returns only when that fails.
@@ -89,22 +112,42 @@ pub fn manage_windows() -> Result<(), String> {
 /// the session. Without this, they could open apps with the ShellWiz theme in
 /// the next desktop.
 fn withdraw_theme(bus: &Connection) -> zbus::Result<()> {
-    if std::env::var(app_theme::VARIABLE).as_deref() != Ok(app_theme::NAME) {
+    let mut vars = Vec::new();
+    if std::env::var(app_theme::VARIABLE).as_deref() == Ok(app_theme::NAME) {
+        vars.push((app_theme::VARIABLE, None));
+    }
+    if let Some(folder) = qt_theme::own_folder() {
+        vars.extend(qt_theme::to_withdraw(&folder, |name| {
+            std::env::var_os(name)
+        }));
+    }
+    if vars.is_empty() {
         return Ok(());
     }
     const BUS: &str = "org.freedesktop.DBus";
     const SYSTEMD: &str = "org.freedesktop.systemd1";
-    Proxy::new(bus, BUS, "/org/freedesktop/DBus", BUS)?.call::<_, _, ()>(
-        "UpdateActivationEnvironment",
-        &HashMap::from([(app_theme::VARIABLE, "")]),
-    )?;
+    let said: HashMap<&str, &str> = vars
+        .iter()
+        .map(|(name, value)| (*name, value.as_deref().unwrap_or_default()))
+        .collect();
+    Proxy::new(bus, BUS, "/org/freedesktop/DBus", BUS)?
+        .call::<_, _, ()>("UpdateActivationEnvironment", &said)?;
+    let gone: Vec<&str> = vars
+        .iter()
+        .filter(|(_, value)| value.is_none())
+        .map(|(name, _)| *name)
+        .collect();
+    let back: Vec<String> = vars
+        .iter()
+        .filter_map(|(name, value)| Some(format!("{name}={}", value.as_ref()?)))
+        .collect();
     Proxy::new(
         bus,
         SYSTEMD,
         "/org/freedesktop/systemd1",
         "org.freedesktop.systemd1.Manager",
     )?
-    .call("UnsetEnvironment", &[app_theme::VARIABLE].as_slice())
+    .call("UnsetAndSetEnvironment", &(gone, back))
 }
 
 /// Marks this process as the taskbar of its own session.

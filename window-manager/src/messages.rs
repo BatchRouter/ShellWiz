@@ -165,6 +165,14 @@ pub enum News {
         at: [i32; 2],
         layouts: bool,
     },
+    /// The pointer rests in this corner of the screen.
+    Corner {
+        corner: usize,
+    },
+    /// One of the swipes that do something. The number is its place in `Ask`.
+    Swiped {
+        way: usize,
+    },
 }
 
 /// One step on the way to another window. It starts with Alt and Tab, and ends
@@ -334,8 +342,6 @@ pub struct Pad {
     pub scroll: Scroll,
     /// How to click with the right button. `None` is what suits the device.
     pub click: Option<PadClick>,
-    /// Three or four fingers go from one workspace to the next.
-    pub swipe: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -374,7 +380,6 @@ impl Default for Pad {
             rest: true,
             scroll: Scroll::TwoFingers,
             click: None,
-            swipe: true,
         }
     }
 }
@@ -416,6 +421,9 @@ pub enum Role {
     /// clicks go to what is behind it.
     Glance,
 }
+
+/// Swipes that can start something.
+pub const SWIPES: usize = 6;
 
 /// What the shell asks for.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -472,6 +480,12 @@ pub enum Ask {
     Type {
         id: u64,
         text: String,
+    },
+    /// Turns the wheel down over this place of the desktop. Without clicks, the
+    /// pointer goes there. With clicks nothing happens when it has left since.
+    Scroll {
+        at: [i32; 2],
+        clicks: u32,
     },
     /// Closes all apps, then ends the session.
     SignOut,
@@ -576,6 +590,20 @@ pub enum Ask {
     Written {
         keys: Vec<Written>,
     },
+    /// The corners of the screen that do something, left and right at the top
+    /// and then at the bottom, and for how many milliseconds the pointer has
+    /// to rest there.
+    Corners {
+        on: [bool; 4],
+        rest: u64,
+    },
+    /// Whether fingers that go sideways change the workspace, and which of the
+    /// other swipes do something: up and down with three fingers, then up,
+    /// down, left and right with four.
+    Swipes {
+        workspaces: bool,
+        on: [bool; SWIPES],
+    },
 }
 
 #[cfg(test)]
@@ -617,6 +645,14 @@ mod tests {
             Ask::Typing(Typing::default()),
             Ask::Habits(Habits::default()),
             Ask::Opening { at: Opening::Room },
+            Ask::Corners {
+                on: [true, false, false, true],
+                rest: 250,
+            },
+            Ask::Swipes {
+                workspaces: false,
+                on: [true, false, true, false, false, true],
+            },
             Ask::Manners {
                 apps: vec![("org.made.Up".into(), Manner::default())],
             },

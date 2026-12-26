@@ -106,15 +106,19 @@ impl Moves {
         let held = lift
             .filter(|lift| lift.from == app)
             .and_then(|lift| lift.dx);
-        let (goal, speed) = match (held, lift) {
-            (Some(dx), _) => (place + dx, Speed::None),
-            (None, Some(lift)) => {
-                let shift = drag::shift(&self.widths, app, lift.from, lift.to);
-                (place + shift, Speed::Large)
+        let id = Id::new(("bar app", *arrival));
+        let at = match (held, lift) {
+            (Some(dx), _) => {
+                crate::motion::hold(context, id, vec2(place + dx, 0.));
+                place + dx
             }
-            (None, None) => (place, Speed::Large),
+            (None, lift) => {
+                let shift = lift.map_or(0., |lift| {
+                    drag::shift(&self.widths, app, lift.from, lift.to)
+                });
+                crate::motion::spring(context, id, vec2(place + shift, 0.)).x
+            }
         };
-        let id = ("bar app", *arrival);
         let since = self
             .starting
             .as_ref()
@@ -124,8 +128,8 @@ impl Moves {
             context.request_repaint();
         }
         Look {
-            shift: motion::number(context, id, goal, speed) - place + strip,
-            shown: motion::enter(context, id, true),
+            shift: at - place + strip,
+            shown: motion::enter(context, ("bar app", *arrival), true),
             light: since.map_or(1.0, pulse),
             lifted: held.is_some(),
         }
@@ -204,13 +208,13 @@ mod tests {
         assert_eq!((looks[0].shift, looks[0].shown), (TASK_PITCH, 1.0));
         let looks = at(&mut moves, &context, 2.05, &["b"]);
         assert!(looks[0].shift > 0.0 && looks[0].shift < TASK_PITCH);
-        assert!(at_rest(&at(&mut moves, &context, 2.2, &["b"])[0]));
+        assert!(at_rest(&at(&mut moves, &context, 2.5, &["b"])[0]));
         // It returns, fading in at its new place.
         let looks = at(&mut moves, &context, 3.0, &["b", "a"]);
         assert!(at_rest(&looks[0]));
         assert_eq!((looks[1].shift, looks[1].shown), (0.0, 0.0));
         assert!(
-            at(&mut moves, &context, 3.2, &["b", "a"])
+            at(&mut moves, &context, 3.5, &["b", "a"])
                 .iter()
                 .all(at_rest)
         );

@@ -164,8 +164,11 @@ fn five_fit_and_the_rest_go_into_one_line() {
 #[test]
 fn a_third_of_the_width_throws_it_away() {
     use super::super::stack::thrown;
-    assert!(!thrown(100., 340.) && !thrown(-100., 340.));
-    assert!(thrown(120., 340.) && thrown(-200., 340.));
+    assert!(!thrown(100., 0., 340.) && !thrown(-100., 0., 340.));
+    assert!(thrown(120., 0., 340.) && thrown(-200., 0., 340.));
+    // A flick is enough, but not one that goes back.
+    assert!(thrown(30., 900., 340.) && thrown(-30., -900., 340.));
+    assert!(!thrown(150., -900., 340.) && !thrown(4., 900., 340.));
 }
 
 #[test]

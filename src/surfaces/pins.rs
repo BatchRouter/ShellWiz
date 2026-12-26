@@ -255,6 +255,18 @@ pub(super) fn entry_button(
         dropped = drop_on(ui, &response, rect, at, group);
     }
 
+    if let Held::Grid(at) = held
+        && response.has_focus()
+    {
+        let step = ui.input_mut(|input| {
+            let back = input.consume_key(Modifiers::CTRL, Key::ArrowLeft);
+            let on = input.consume_key(Modifiers::CTRL, Key::ArrowRight);
+            (back || on).then_some(if back { -1 } else { 1 })
+        });
+        let to = step.and_then(|step| super::strip::neighbor(at, step, data.pins.len()));
+        dropped = to.map(|to| Action::MovePin(at, to)).or(dropped);
+    }
+
     let pin_label = if pinned {
         "Unpin from Start"
     } else {
