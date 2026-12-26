@@ -16,7 +16,7 @@ Right-click the app and choose **Pin to taskbar**. Drag the icons to change thei
 
 ## Switch between windows of one app
 
-Rest the pointer on the app's icon to see its windows, then click one. Right-click a window there, or the icon, to close it.
+Rest the pointer on the app's icon to see its windows, then click one. On Linux the pictures are live, on X11 and in our session. Right-click a window there, or the icon, to close it.
 
 ## Sound, network and the calendar
 
@@ -26,7 +26,7 @@ Click the speaker, the network sign or the clock. The clock panel also has a tim
 
 ## Move or change the taskbar
 
-Right-click an empty spot and open **Settings → Taskbar**. There you choose the height, window names, automatic hiding and the clock. On Linux the bar can also sit at the top or a side, or float as a short dock. Windows keeps it at the bottom.
+Right-click an empty spot and open **Settings → Taskbar**. There you choose the height and window names. The clock is under **Settings → Date & time**. On Linux the bar can also hide by itself, sit at the top or a side, or float as a short dock. Windows keeps it at the bottom and hides it in its own way.
 
 ## Keys
 
