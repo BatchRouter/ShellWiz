@@ -224,7 +224,7 @@ pub fn info(said: &str) -> Option<Info> {
     let fraction = |name: &str| {
         let (top, bottom) = value(name)?.split_once('/')?;
         let (top, bottom) = (top.parse::<f32>().ok()?, bottom.parse::<f32>().ok()?);
-        (bottom > 0.0).then(|| top / bottom)
+        (bottom > 0.0).then_some(top / bottom)
     };
     let side = |name: &str| value(name)?.parse::<u32>().ok().filter(|side| *side > 0);
     let stretch = fraction("pixel-aspect-ratio")
