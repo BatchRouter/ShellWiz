@@ -87,12 +87,15 @@ impl Panel {
 
     fn timers(&mut self, ui: &mut Ui, kept: &State) {
         ui.horizontal(|ui| {
+            // Five things on one line of a narrow panel.
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().button_padding.x = 6.0;
             for minutes in READY {
                 if ui.button(format!("{minutes} min")).clicked() {
                     super::start_timer(minutes);
                 }
             }
-            let typed = field(ui, &mut self.minutes, "Minutes", 58.0);
+            let typed = field(ui, &mut self.minutes, "min", 54.0);
             if ui.button("Start").clicked() || entered(ui, &typed) {
                 if let Some(minutes) = state::read_minutes(&self.minutes) {
                     super::start_timer(minutes);
@@ -133,8 +136,8 @@ impl Panel {
         }
         let mut add = false;
         ui.horizontal(|ui| {
-            let time = field(ui, &mut self.time, "07:00", 52.0);
-            let name = field(ui, &mut self.name, "Name", 150.0);
+            let time = field(ui, &mut self.time, "07:00", 62.0);
+            let name = field(ui, &mut self.name, "Name", 140.0);
             add = ui.button("Add").clicked() || entered(ui, &time) || entered(ui, &name);
         });
         ui.horizontal(|ui| {

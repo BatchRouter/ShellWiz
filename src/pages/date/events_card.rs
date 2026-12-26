@@ -1,6 +1,8 @@
 //! The calendar files and the reminder, on the page of the clock.
-use super::{MOST_FILES, Settings};
-use crate::center::{self, Job};
+use crate::{
+    center::{self, Job},
+    events::{self, MOST_FILES, Settings},
+};
 use eframe::egui::Ui;
 use std::path::PathBuf;
 use wiz_ui::{Button, Icon, settings::settings_card};
@@ -39,7 +41,7 @@ impl Card {
             self.error = Some("The choice could not be saved.");
         }
         if self.settings.is_none() && !self.read.busy() {
-            self.read.start(ui, super::settings);
+            self.read.start(ui, events::settings);
         }
         let Some(before) = self.settings.clone() else {
             return;
@@ -69,7 +71,7 @@ impl Card {
         if chosen != before {
             self.settings = Some(chosen.clone());
             self.write.start(ui, move || {
-                let saved = super::save(&chosen);
+                let saved = events::save(&chosen);
                 #[cfg(target_os = "linux")]
                 crate::timers::calendar_changed();
                 saved.is_ok()

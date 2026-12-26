@@ -5,6 +5,7 @@ use eframe::egui::Ui;
 use wiz_ui::settings::settings_card;
 
 mod cities;
+mod events_card;
 mod second;
 mod style;
 
@@ -74,7 +75,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     );
     second::card(ui, &mut shown.model.appearance.second_zone);
     cities::card(ui, &mut shown.model.appearance);
-    shown.state::<crate::events::card::Card>().show(ui);
+    shown.state::<events_card::Card>().show(ui);
     #[cfg(target_os = "linux")]
     {
         shown.state::<super::date_time::DateTime>().show(ui);

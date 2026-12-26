@@ -5,7 +5,6 @@ use crate::civil::DAY;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub mod card;
 #[cfg(target_os = "linux")]
 mod eds;
 mod ics;

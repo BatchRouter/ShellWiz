@@ -2,8 +2,8 @@
 # taskbar was off, and one timer ends a few seconds after it has started.
 window_manager
 # Where the buttons are on a screen of 1440x900.
-SNOOZE="1205 815" TIMER_TAB="1133 774" FIVE="0 0" ALARM_TAB="0 0" TIME_FIELD="0 0" NAME_FIELD="0 0"
-MONDAY="0 0" ADD="0 0" WATCH_TAB="0 0" WATCH_START="0 0" WATCH_LAP="0 0"
+SNOOZE="1205 815" TIMER_TAB="1133 774" FIVE="1112 738" ALARM_TAB="1226 672" TIME_FIELD="1118 738" NAME_FIELD="1225 738"
+MONDAY="1109 775" ADD="1330 738" WATCH_TAB="1335 615" WATCH_START="1120 760" WATCH_LAP="1200 760"
 picture() { "$XT" still 2 shot "$T/timers-$1.png"; }
 kept=$XDG_CONFIG_HOME/ShellWiz
 mkdir -p "$kept" "$T/fake"
@@ -43,7 +43,7 @@ echo "kept after snooze:"; cat "$kept/timers.json"; echo
 "$XT" click $TIME_FIELD type 07:30 click $NAME_FIELD type Gym click $MONDAY click $ADD sleep 1.5; picture 8-added
 "$XT" click $WATCH_TAB sleep 1 click $WATCH_START sleep 2 click $WATCH_LAP sleep 1; picture 9-stopwatch
 "$XT" key Escape sleep 1; picture 10-sign
-"$XT" click 24 875 sleep 1 type "timer 10" sleep 1.5; picture 11-search
+"$XT" click 610 875 sleep 1 type "timer 10" sleep 1.5; picture 11-search
 "$XT" key Return sleep 1.5; picture 12-started
 echo "kept at the end:"; cat "$kept/timers.json"; echo
 kill $app; wait $app 2>/dev/null
