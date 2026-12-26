@@ -26,12 +26,20 @@ pub struct Behind {
 }
 
 impl Behind {
-    /// `None` on a desktop that keeps its background somewhere else.
+    /// `None` on a desktop that keeps its background somewhere else, unless
+    /// something of ours is shown there.
     pub fn now() -> Option<Self> {
-        let schema = schema()?;
+        let own = Own::load();
+        let Some(schema) = schema() else {
+            return (own.mode != Mode::System).then(|| Self {
+                own,
+                picture: None,
+                fit: String::new(),
+            });
+        };
         let picture = control::get(schema, "picture-uri").ok();
         Some(Self {
-            own: Own::load(),
+            own,
             picture: picture.and_then(|uri| file(&uri)),
             fit: control::get(schema, "picture-options").unwrap_or_default(),
         })
@@ -45,6 +53,7 @@ impl Behind {
                 Mode::Color => one.color == two.color,
                 Mode::Folder => one.folder == two.folder && one.minutes == two.minutes,
                 Mode::Displays => one.displays == two.displays,
+                Mode::Ours => one.ours == two.ours,
             }
     }
 

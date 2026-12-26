@@ -15,7 +15,7 @@ use wiz_ui::settings::settings_card;
 pub const PAGE: super::Page = super::Page {
     id: "desktop",
     title: "Desktop",
-    words: "wallpaper background picture photo tide dusk glacier clock widget storage folders shortcuts",
+    words: "wallpaper background picture photo silk dunes aurora paper lake contours glass orbit folds rain tide dusk glacier clock widget storage folders shortcuts",
     rows: if cfg!(target_os = "linux") {
         &[
             "Files, drives and Trash",
@@ -31,9 +31,10 @@ pub const PAGE: super::Page = super::Page {
             "A plain color",
             "A folder in turn",
             "One for each display",
+            "Our pictures",
         ]
     } else {
-        &["Clock", "Folder shortcuts", "Storage space"]
+        &["Our pictures", "Clock", "Folder shortcuts", "Storage space"]
     },
     show,
 };
@@ -49,7 +50,14 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         shown.model.appearance.own_picture = true;
     }
     #[cfg(target_os = "linux")]
-    desktop_choices(ui, shown.model);
+    if behind_icons(ui, shown.model) {
+        let in_use = shown.model.appearance.own_picture;
+        let cards = shown.state::<super::our_pictures::Pictures>();
+        if cards.show(ui, in_use).is_some() {
+            shown.model.appearance.own_picture = true;
+        }
+        icons_and_widgets(ui, &mut shown.model.appearance);
+    }
     #[cfg(not(target_os = "linux"))]
     {
         let m = &mut *shown.model;
@@ -60,11 +68,19 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (index, label) in art::THEMES.into_iter().enumerate() {
-                        wiz_ui::radio_value(ui, &mut m.theme, index, label);
+                        if wiz_ui::radio_value(ui, &mut m.theme, index, label).clicked()
+                            && let Err(error) = crate::wallpapers::choice::remove()
+                        {
+                            crate::log(&error);
+                        }
                     }
                 });
             },
         );
+        shown
+            .state::<super::our_pictures::Pictures>()
+            .show(ui, true);
+        let m = &mut *shown.model;
         settings_card(ui, "Desktop widgets", None, |ui| {
             let look = &mut m.appearance;
             sketch::switch_row(ui, "Clock", look, Part::Clock, |look| {
@@ -80,8 +96,9 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     }
 }
 
+/// False where the desktop that draws is not ours.
 #[cfg(target_os = "linux")]
-fn desktop_choices(ui: &mut Ui, m: &mut Model) {
+fn behind_icons(ui: &mut Ui, m: &mut Model) -> bool {
     let look = &mut m.appearance;
     if !own_session() && can_replace() {
         settings_card(ui, "Icons and widgets", None, |ui| {
@@ -91,10 +108,10 @@ fn desktop_choices(ui: &mut Ui, m: &mut Model) {
             }
         });
         if !look.own_desktop {
-            return;
+            return false;
         }
     } else if !own_session() {
-        return;
+        return false;
     }
     settings_card(ui, "Behind the icons", None, |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -108,6 +125,11 @@ fn desktop_choices(ui: &mut Ui, m: &mut Model) {
             }
         });
     });
+    true
+}
+
+#[cfg(target_os = "linux")]
+fn icons_and_widgets(ui: &mut Ui, look: &mut Appearance) {
     settings_card(ui, "Icons", None, |ui| {
         sketch::switch_row(ui, "Files, drives and Trash", look, Part::Files, |look| {
             &mut look.desktop_files

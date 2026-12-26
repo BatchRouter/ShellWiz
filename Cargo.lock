@@ -978,6 +978,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "emojis"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "589871e639330783bc20ad89d32ac1b049e02c273d96c907ca27478c8bc674a2"
+dependencies = [
+ "phf",
+]
+
+[[package]]
 name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1116,7 +1125,7 @@ dependencies = [
 [[package]]
 name = "filewiz"
 version = "0.2.0"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=87291d7213816a129d57ec516a8be12a3abb91b4#87291d7213816a129d57ec516a8be12a3abb91b4"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=3ab049cede142b40a1084fbe73588e395881e5db#3ab049cede142b40a1084fbe73588e395881e5db"
 dependencies = [
  "copywiz-core",
  "eframe",
@@ -2776,6 +2785,7 @@ version = "0.1.16"
 dependencies = [
  "base64",
  "eframe",
+ "emojis",
  "filewiz",
  "flate2",
  "image",
@@ -2787,6 +2797,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "shellwiz-pictures",
+ "skrifa",
  "wayland-client",
  "wayland-protocols",
  "windows",
@@ -2800,6 +2812,10 @@ dependencies = [
  "zbus",
  "zip",
 ]
+
+[[package]]
+name = "shellwiz-pictures"
+version = "0.1.0"
 
 [[package]]
 name = "shlex"

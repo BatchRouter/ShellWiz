@@ -167,6 +167,8 @@ impl App {
                 None
             }
             Panel::Clipboard => crate::clips::panel(pane, &mut self.model),
+            #[cfg(target_os = "linux")]
+            Panel::Emoji => crate::emoji::panel(pane, self.return_focus, self.host.handle),
             _ => desktop::options(pane, &mut self.model),
         }
     }
@@ -420,6 +422,8 @@ impl App {
             let escape = !self.ui.shelf.moving()
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
                 && !(self.model.panel == Panel::Start && self.ui.back_from_search());
+            #[cfg(target_os = "linux")]
+            let escape = escape && !(self.model.panel == Panel::Emoji && crate::emoji::back());
             let outside = ctx.input(|i| {
                 i.pointer.any_pressed()
                     && i.pointer
@@ -436,6 +440,8 @@ impl App {
                 && self.unfocused_start.is_none_or(|origin| {
                     tasks::foreground() != origin || self.opened.elapsed() > Duration::from_secs(8)
                 });
+            #[cfg(target_os = "linux")]
+            let lost = lost && !crate::emoji::busy();
             if escape || outside || lost {
                 self.panel(Panel::Closed)
             }

@@ -137,14 +137,18 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | G-07 | Done on Linux, with a color of one's own beside it. Not tried on Windows |
 | G-08 | Mostly done. The shared set has the bell, alarm, calendar, printer, pin and other icons that were missing. A few signs in the tray are still drawn by the taskbar itself |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
+| G-11 | Done on Linux: ten pictures in light and dark, drawn at the size of each display. One for 2560 x 1440 took between 0.13 and 0.6 s on a laptop, also in a build for development. Two displays were only tried as two parts of one X11 screen. On Windows the separate desktop has them, which compiles and has not been tried |
 | G-13 | Done: [How a page is made](design.md). Its pictures come from the case `design` in the test box |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
 | A-02 | Partly. The Trash is a folder in FileWiz on Linux, with put back, delete forever and empty. Network places, phones and cloud folders are missing |
+| A-03 | Done in FileWiz on Linux when ZipWiz is installed. Tried with ZIP archives in the window. Windows compiles and has not been tried |
 | A-04 | Done in FileWiz. PDF pages, videos and the length of sounds only on Linux. Only PNG and JPEG show as pictures. The window on Windows was not looked at |
 | A-06 | Done on Linux, on X11 and in our own window manager. Not tried with two displays or a scaled screen. Windows and macOS keep their own |
 | A-07 | Done on Linux, on X11 and in our own window manager, in the test box with test tones instead of sound. Not tried with a real sound service, a microphone, two real displays, a scaled screen, real sleep or a real sign-out. No sound or video outside WebM, and no pause. Windows and macOS keep their own |
 | A-08 | Done on Linux on X11 and in our own window manager, tested with made-up programs. In our own window manager a Wayland app cannot paste large things straight from an X11 program. Built for Windows, text and PNG pictures only, not tried there. It does not paste by itself |
+| A-09 | Done on Linux. Typed into a GTK field on X11 in the test box. In our own window manager only apps with `text-input-v3` are typed into, others get it on the clipboard. It opens where the clipboard history does, not at the text cursor. Windows and macOS keep their own panels |
+| A-16 | Done in FileWiz on Linux: "Used by…" in the menu, and by itself when the system says that something is in use. Tried with made-up programs. Windows compiles and has not been tried |
 | A-10 | Partly. The color picker works on Linux. Text from a picture is missing |
 | A-15 | Done on Linux |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |

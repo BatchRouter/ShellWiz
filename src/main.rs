@@ -41,6 +41,8 @@ mod data_used;
 mod depth;
 #[cfg_attr(target_os = "linux", path = "linux/displays.rs")]
 mod displays;
+#[cfg(target_os = "linux")]
+mod emoji;
 mod hover;
 mod keeper;
 mod layouts;
@@ -138,6 +140,7 @@ mod tray_guard;
 mod trial;
 #[cfg_attr(target_os = "linux", path = "linux/verify.rs")]
 mod verify;
+mod wallpapers;
 #[cfg(target_os = "linux")]
 mod widgets;
 #[cfg_attr(target_os = "linux", path = "linux/win_key.rs")]

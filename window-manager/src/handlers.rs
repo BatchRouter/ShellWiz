@@ -203,6 +203,10 @@ impl SeatHandler for State {
         let client = surface.and_then(|surface| self.display.get_client(surface.id()).ok());
         set_data_device_focus(&self.display, seat, client.clone());
         set_primary_focus(&self.display, seat, client);
+        let surface = focus.and_then(WaylandFocus::wl_surface);
+        self.protocols
+            .text
+            .focus(surface.map(|surface| surface.into_owned()));
     }
 
     fn led_state_changed(&mut self, _: &Seat<Self>, lights: LedState) {

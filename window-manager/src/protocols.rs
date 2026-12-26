@@ -64,6 +64,8 @@ pub struct Protocols {
     awake: Vec<WlSurface>,
     /// One of them can be seen.
     pub kept_awake: bool,
+    /// Where apps take text.
+    pub text: crate::text::Text,
     lock: SessionLockManagerState,
     /// These only have to stay alive.
     _others: (
@@ -109,6 +111,7 @@ impl Protocols {
             idle: IdleNotifierState::new(display, handle.clone()),
             awake: Vec::new(),
             kept_awake: false,
+            text: crate::text::Text::offer(display),
             // Whoever locks can also unlock, so that is only for our own program.
             lock: SessionLockManagerState::new::<State, _>(display, move |client| {
                 let pid = client.get_data::<ClientState>().map_or(0, |own| own.pid);

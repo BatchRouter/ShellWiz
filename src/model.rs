@@ -114,6 +114,8 @@ pub enum Action {
     Calendar,
     /// The last things that were copied.
     Clipboard,
+    /// Emoji and other signs to type.
+    Emoji,
     /// The panel of the drive and in-use signs.
     #[cfg(target_os = "linux")]
     Signs,
@@ -147,6 +149,8 @@ pub enum Panel {
     Shortcuts,
     Calendar,
     Clipboard,
+    #[cfg(target_os = "linux")]
+    Emoji,
     #[cfg(target_os = "linux")]
     Signs,
     #[cfg(not(windows))]

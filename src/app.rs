@@ -83,9 +83,10 @@ pub(crate) fn region(ui: &mut Ui, r: Rect, name: &str) -> Ui {
     child
 }
 
+/// Panels in the corner where the tray is.
 fn at_the_tray(panel: Panel) -> bool {
     #[cfg(target_os = "linux")]
-    return panel == Panel::Signs;
+    return matches!(panel, Panel::Signs | Panel::Emoji);
     #[cfg(not(target_os = "linux"))]
     {
         let _ = panel;
@@ -103,6 +104,8 @@ pub(super) fn layout(r: Rect, bar: Rect, dock: Dock, panel: Panel, left: bool) -
         Panel::Notifications => (366., 400.),
         Panel::Calendar => (355., 394.),
         Panel::Clipboard => (412., 546.),
+        #[cfg(target_os = "linux")]
+        Panel::Emoji => (412., 546.),
         #[cfg(target_os = "linux")]
         Panel::Signs => (crate::tray::signs::WIDTH, crate::tray::signs::height()),
         Panel::Confirm => (MENU_W, 337.),

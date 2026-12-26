@@ -13,7 +13,12 @@ use crate::{
     sketch::{self, Ground, Part},
 };
 #[cfg(target_os = "linux")]
-use crate::{center::Job, desktop_picture::Mode, pages::background::native};
+use crate::{
+    center::Job,
+    desktop_picture::Mode,
+    pages::background::native,
+    wallpapers::{self, Kind, Tint},
+};
 #[cfg(target_os = "linux")]
 use behind::Behind;
 #[cfg(target_os = "linux")]
@@ -60,8 +65,8 @@ struct System {
     put: Job<Result<(), String>>,
     send: Job<Result<bool, String>>,
     open: Job<Result<Option<Saved>, String>>,
-    tiles: HashMap<PathBuf, Option<TextureHandle>>,
-    loading: Job<(PathBuf, Option<ColorImage>)>,
+    tiles: HashMap<Tile, Option<TextureHandle>>,
+    loading: Job<(Tile, Option<ColorImage>)>,
 }
 
 pub(super) fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
@@ -237,7 +242,8 @@ impl Looks {
                 let [r, g, b] = behind.own.color;
                 return Ground::Plain(Color32::from_rgb(r, g, b));
             }
-            let tile = first_picture(behind).and_then(|path| self.system.tiles.get(&path));
+            let colors = look_colors(look);
+            let tile = tile_of(behind, colors).and_then(|tile| self.system.tiles.get(&tile));
             if let Some(Some(tile)) = tile {
                 return Ground::Picture(tile.id());
             }
@@ -272,25 +278,31 @@ impl Looks {
         if let Some(Err(error)) = system.send.finished() {
             self.error = Some(error);
         }
-        if let Some((path, picture)) = system.loading.finished() {
+        if let Some((tile, picture)) = system.loading.finished() {
             let load = |picture| {
                 ui.ctx()
                     .load_texture("saved look", picture, TextureOptions::LINEAR)
             };
-            system.tiles.insert(path, picture.map(load));
+            system.tiles.insert(tile, picture.map(load));
         }
         if !system.loading.busy() {
             let all = self.all.iter().flatten().filter_map(|look| {
                 let behind = look.behind.as_ref()?;
-                first_picture(behind).filter(|_| look.options.own_picture)
+                tile_of(behind, look_colors(look)).filter(|_| look.options.own_picture)
             });
             let missing = all
                 .into_iter()
-                .find(|path| !system.tiles.contains_key(path));
-            if let Some(path) = missing {
+                .find(|tile| !system.tiles.contains_key(tile));
+            if let Some(tile) = missing {
                 system.loading.start(ui, move || {
-                    let picture = native::thumbnail(&path, THUMBNAIL.0, THUMBNAIL.1);
-                    (path, picture)
+                    let (width, height) = THUMBNAIL;
+                    let picture = match &tile {
+                        Tile::File(path) => native::thumbnail(path, width, height),
+                        Tile::Ours(kind, tint) => {
+                            Some(wallpapers::draw(*kind, *tint, width, height))
+                        }
+                    };
+                    (tile, picture)
                 });
             }
         }
@@ -317,12 +329,35 @@ fn add(all: &mut Vec<Saved>, mut look: Saved) {
     all.push(look);
 }
 
+/// What a small picture is made of.
+#[cfg(target_os = "linux")]
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Tile {
+    File(PathBuf),
+    Ours(Kind, Tint),
+}
+
+/// The colors that a saved look has now.
+#[cfg(target_os = "linux")]
+fn look_colors(look: &Saved) -> Tint {
+    let light = looks::light(&look.options, shellwiz::native::local_time().hour);
+    wallpapers::tint_of(look.look(light), look.theme)
+}
+
+#[cfg(target_os = "linux")]
+fn tile_of(behind: &Behind, colors: Tint) -> Option<Tile> {
+    match behind.own.mode {
+        Mode::Ours => Some(Tile::Ours(behind.own.ours, colors)),
+        _ => first_picture(behind).map(Tile::File),
+    }
+}
+
 /// The picture that stands for what is behind the icons.
 #[cfg(target_os = "linux")]
 fn first_picture(behind: &Behind) -> Option<PathBuf> {
     match behind.own.mode {
         Mode::System => behind.picture.clone(),
-        Mode::Color => None,
+        Mode::Color | Mode::Ours => None,
         Mode::Folder => {
             let folder = behind.own.folder.as_ref()?;
             crate::desktop_picture::pictures_in(folder)
