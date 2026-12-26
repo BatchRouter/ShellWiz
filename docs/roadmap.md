@@ -107,7 +107,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | W-05, W-08 | Built for every system. Shown in the box with our own window manager and on X11. Not tried on Windows or with two displays |
 | W-06 | Built in our own window manager. The decisions are tested, plugging displays in and out is not |
 | W-12 | Done in our own window manager. The case `together` shows it |
-| C-18 | Partly. The old windows are gone from Start and search, and in our own session a link to them opens our page. Online accounts are the last tool without a page. Links that go through D-Bus instead of a program are not caught |
+| C-18 | Partly. The old windows are gone from Start and search, "More tools" is empty in Cinnamon and in our own session, and there a link to an old window opens our page. Links that go through D-Bus instead of a program are not caught. GNOME and KDE Plasma still have entries in "More tools" and were not looked at |
+| C-03 | Done on Linux with a made-up account service. Signing in opens the window of the system. No real account was added, changed or removed |
 | C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
 | C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
 | C-04 | Done on computers with apt. The script behind the page is tried with the real apt: wrong and unsigned sources are refused, and every change can be undone |

@@ -110,7 +110,9 @@ The reader is small. It knows repeating by day, week, month and year with an int
 
 **Fingerprints** is a card on **Accounts**, shown when `net.reactivated.Fprint` (fprintd or open-fprintd) has a reader. It adds, tests and removes the fingers of your own account, and asks for your password before adding or removing. It says whether PAM uses `pam_fprintd`, and never changes that. A reader that does not choose by itself asks for one finger in a test, and one that recognises any of them does not say which it was.
 
-**More tools** still opens the system's own window for online accounts, and is gone from the list when there is nothing left in it. The [roadmap](roadmap.md) lists the page that replaces it.
+**Online accounts** lists the accounts of `org.gnome.OnlineAccounts`, which GNOME and Cinnamon use, and is there when that service is installed. It turns mail, calendars, contacts and files on or off for each one and removes an account after a question. Signing in shows a page of the provider, so **Sign in** opens the system's own window for that. The accounts are only read and changed over the session bus, and nothing about them goes into a log.
+
+**More tools** opens windows of the system that have no page here. Cinnamon and our own session have none left, so the page is not in the list there.
 
 Some changes can leave you without a picture, without a way to point and type, or without the old addresses. After one of those, Settings asks **Keep this change?** and puts the old value back after 15 seconds without an answer, also when it was closed. Someone who uses the computer from another one is also asked after turning off Wi-Fi or turning on the firewall.
 

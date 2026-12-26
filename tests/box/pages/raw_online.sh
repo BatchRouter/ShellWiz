@@ -21,8 +21,8 @@ press() { "$XT" click "$1" "$2" sleep "${3:-1}"; }
 picture 1-list
 press 1864 207; picture 2-mail-off
 press 1864 660; picture 3-refused
-press 306 701; picture 4-asked
-press 422 746; picture 5-kept
+press 306 727; picture 4-asked
+press 422 751; picture 5-kept
 # "Sign in" is below the four cards, and one more card comes above it.
 press 290 1156 2; picture 6-signed-in
 press 306 368; press 306 413 1.5; picture 7-removed
