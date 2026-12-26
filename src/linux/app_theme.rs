@@ -367,7 +367,8 @@ fn css(base: &str, palette: &Palette, frame: Frame) -> String {
 }
 
 /// The corners of windows and the line around them. The built-in theme has
-/// longer rules for some of it, so these name the same things.
+/// longer rules for some of it, so these name the same things. With `ssd` the
+/// window manager draws the bar and the shadow, and only the bar can be cut.
 fn edge_rules(frame: Frame) -> String {
     let (radius, line) = (frame.corners.radius(), frame.line.width());
     format!(
@@ -376,6 +377,9 @@ fn edge_rules(frame: Frame) -> String {
          decoration:backdrop {{ \
          box-shadow: 0 0 0 {line}px @wiz_line, 0 8px 24px rgba(0, 0, 0, 0.45); }}\n\
          window.csd {{ border-radius: {radius}px; }}\n\
+         .ssd decoration {{ border-radius: {radius}px {radius}px 0 0; \
+         box-shadow: 0 0 0 {line}px @wiz_edge; }}\n\
+         .ssd decoration:backdrop {{ box-shadow: 0 0 0 {line}px @wiz_line; }}\n\
          headerbar, .titlebar, .titlebar:backdrop, headerbar:backdrop, \
          headerbar.default-decoration, .default-decoration.titlebar:not(headerbar), \
          window headerbar, window headerbar:backdrop, \
@@ -434,7 +438,8 @@ mod tests {
             let css = css("x", &Product::ShellWiz.palette(), Frame { corners, line });
             let (radius, line) = (corners.radius(), line.width());
             assert!(css.contains(&format!("decoration {{ border-radius: {radius}px;")));
-            assert!(css.contains(&format!("0 0 0 {line}px @wiz_edge")));
+            assert!(css.contains(&format!("0 0 0 {line}px @wiz_edge, 0 8px")));
+            assert!(css.contains(&format!("0 0 0 {line}px @wiz_edge; }}")));
             assert!(css.contains(&format!("border-radius: {radius}px {radius}px 0 0;")));
         }
     }
