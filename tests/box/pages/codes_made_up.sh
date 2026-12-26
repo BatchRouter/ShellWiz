@@ -1,6 +1,7 @@
 # Codes for the cases, written before the program starts.
 mkdir -p "$XDG_CONFIG_HOME/ShellWiz" && touch "$XDG_CONFIG_HOME/ShellWiz/welcomed"
-cat >"$XDG_CONFIG_HOME/ShellWiz/short-codes.json" <<'JSON'
+codes=$XDG_CONFIG_HOME/ShellWiz/short-codes.json
+cat >"$codes" <<'JSON'
 {"codes": [
   {"code": ";mail", "text": "someone@example.org"},
   {"code": ";hi", "text": "Hello {cursor},\nBest regards"},
