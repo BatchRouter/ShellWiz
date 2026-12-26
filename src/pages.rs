@@ -108,6 +108,8 @@ pub(crate) mod monitors;
 #[cfg(target_os = "linux")]
 mod options;
 #[cfg(target_os = "linux")]
+mod own_bars;
+#[cfg(target_os = "linux")]
 pub(crate) mod shortcut_keys;
 #[cfg(target_os = "linux")]
 mod sound_devices;
