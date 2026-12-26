@@ -93,11 +93,13 @@ impl Dispatch<Manager, ()> for State {
 impl State {
     fn give(&mut self, control: Control, output: &WlOutput) {
         let gamma = Output::from_resource(output).and_then(|output| self.gamma_of(&output));
-        match gamma {
-            Some(gamma) if gamma.ramp.take(control.clone()) => {
-                control.gamma_size(gamma.ramp.size() as u32);
-            }
-            _ => control.failed(),
+        let size = gamma.and_then(|gamma| {
+            let taken = gamma.ramp.take(control.clone());
+            taken.then(|| gamma.ramp.size() as u32)
+        });
+        match size {
+            Some(size) => control.gamma_size(size),
+            None => control.failed(),
         }
     }
 }

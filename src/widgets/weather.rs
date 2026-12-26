@@ -2,7 +2,7 @@
 //! they have said yes.
 mod data;
 mod fetch;
-pub(crate) mod places;
+mod places;
 mod sign;
 mod store;
 mod view;

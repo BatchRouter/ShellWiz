@@ -1,6 +1,10 @@
 //! What time it is somewhere else, for the search field.
 
 use std::sync::OnceLock;
+
+#[path = "zones/number.rs"]
+mod digits;
+use digits::number;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(not(windows))]
@@ -318,16 +322,6 @@ fn time_of_day(text: &str) -> Option<(i64, &str)> {
     };
     let minute = minute.unwrap_or(0);
     (minute < 60).then_some((hour * 3600 + minute * 60, rest))
-}
-
-fn number(text: &str) -> Option<(i64, &str)> {
-    let end = text
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(text.len());
-    let (digits, rest) = text.split_at(end);
-    (digits.len() <= 2)
-        .then(|| digits.parse().ok())?
-        .map(|number| (number, rest))
 }
 
 fn after_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {

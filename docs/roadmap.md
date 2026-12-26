@@ -126,6 +126,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-16 | Done on Linux. Own commands and sound files are left out |
 | C-17 | Done on Linux. It opens by itself when the settings folder is empty and there is no log. On Windows and macOS it only opens from About |
 | C-24 | Partly. Per network and day on Linux, tested with made-up counters, not yet compared over a real day. Nothing gives numbers per app without administrator rights, so that part is left out |
+| C-23 | Partly. Built for our own window manager and for Windows; Cinnamon and GNOME keep their own. The calculations and what is written to a display are unit tested. Never tried on a real display, and Windows never on a real computer. macOS has its own |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
 | L-02 | Done in our own window manager with a made-up player and made-up apps. The text of a message is hidden until it is allowed |
 | L-08 | Done on Linux with a made-up keyring of GNOME Keyring. KWallet, the question for a keyring with its own password, and Windows are not tried |

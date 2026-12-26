@@ -17,7 +17,7 @@ pub fn unable() -> Option<&'static str> {
 pub fn restore() {}
 
 #[derive(Default)]
-pub struct Displays;
+pub struct Displays {}
 
 impl Displays {
     pub fn apply(&mut self, _: &Night, _: i64, _: bool) -> Option<Duration> {

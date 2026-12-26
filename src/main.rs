@@ -158,6 +158,7 @@ mod window_sets;
 #[cfg(target_os = "linux")]
 #[path = "linux/wm.rs"]
 mod wm;
+mod zone_table;
 mod zones;
 #[cfg(windows)]
 use app::file_browser_command;

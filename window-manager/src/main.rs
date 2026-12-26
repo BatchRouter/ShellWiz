@@ -16,6 +16,10 @@ mod closing;
 mod desk;
 #[cfg(target_os = "linux")]
 mod devices;
+/// What `zone_files` takes from beside it.
+#[cfg(target_os = "linux")]
+#[path = "../../src/zones/number.rs"]
+mod digits;
 mod displays;
 #[cfg(target_os = "linux")]
 mod frame;
@@ -89,6 +93,8 @@ mod x11;
 #[path = "../../src/zones/files.rs"]
 #[allow(dead_code)] // The shell uses the rest.
 mod zone_files;
+#[cfg(target_os = "linux")]
+use digits::number;
 
 #[cfg(target_os = "linux")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {

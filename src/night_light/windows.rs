@@ -73,7 +73,7 @@ pub fn place() -> Option<(f64, f64)> {
         "America/Indianapolis" => "America/Indiana/Indianapolis",
         other => other,
     };
-    crate::widgets::weather::places::in_table(ZONES, zone)
+    crate::zone_table::find(ZONES, zone)
 }
 
 /// The system keeps this in a form that is not documented: byte 18 says
@@ -348,6 +348,9 @@ impl Displays {
                 let written = screen.read().unwrap_or(written);
                 let next = Held { base, written };
                 store(&name, Some(&next));
+                all.insert(name, next);
+            } else {
+                // Ours from before a restart, which has to be given back too.
                 all.insert(name, next);
             }
         }

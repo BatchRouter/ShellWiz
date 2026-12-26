@@ -21,7 +21,15 @@ pub fn place() -> Option<(f64, f64)> {
             let (_, zone) = target.to_str()?.split_once("zoneinfo/")?;
             Some(zone.to_owned())
         })?;
-    crate::widgets::weather::places::of_zone(&zone)
+    let tables = [
+        "/usr/share/zoneinfo/zone.tab",
+        "/etc/zoneinfo/zone.tab",
+        "/usr/share/zoneinfo/zone1970.tab",
+    ];
+    let table = tables
+        .iter()
+        .find_map(|path| std::fs::read_to_string(path).ok())?;
+    crate::zone_table::find(&table, &zone)
 }
 
 /// What the window manager said about the displays. Only memory is read.
@@ -34,7 +42,7 @@ pub fn unable() -> Option<&'static str> {
 pub fn restore() {}
 
 #[derive(Default)]
-pub struct Displays;
+pub struct Displays {}
 
 impl Displays {
     /// Returns how soon to tell it again.
