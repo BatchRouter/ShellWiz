@@ -219,6 +219,12 @@ How the sign gets into the app:
 
 Nothing is typed while the screen is locked, and never into a window of the shell itself, which may show a password field: the sign is copied instead. Windows and macOS have panels of their own (Windows key and period, or Control, Command and Space), so ours is not offered there.
 
+## Clean up
+
+**Settings → Storage → Clean up** looks for temporary files only after **Look for files**. It covers preview pictures, the copies of web pages of Firefox, Chrome, Chromium, Brave and Edge (never a profile, cookies, history or sessions), a fixed list of folders in the cache folder, things that have been in the Trash for more than 30 days and logs older than 30 days. Files that changed in the last seven days stay, and so do links, special files, files with more than one name, files that are open and everything on another drive or outside the home folder. A running app keeps its files.
+
+Every file can be seen first. Cleaned up files are renamed into `~/.local/share/ShellWiz/cleaned`, never copied, with a list of where each one was. That list is written before the first file moves. They can be brought back for 30 days, one by one or all of one time, and something new at the old place stays. Then the taskbar deletes them; it looks once a day. Things from the Trash are deleted at once, which the question says.
+
 ## The same header everywhere
 
 Settings, FileWiz and KeyWiz draw their own header from `wiz-ui`, so it is the same on Windows, Linux and macOS.
