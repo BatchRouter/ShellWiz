@@ -110,7 +110,10 @@ def bar(picture, place):
         top, bottom = mask.crop((first, 0, last + 1, mask.height)).getbbox()[1::2]
         # The middle, from the right edge and from the top of the window.
         buttons.append(((first + last + 1) / 2 + left - x - width, (top + bottom) / 2 + 3))
-    return height, color, buttons
+    # Our line is the first pixel of a window. The one of other apps is around it.
+    beside = [picture.getpixel((x + at, y + height // 2)) for at in (0, -1) if x + at >= 0]
+    # Below the bar is the line of a window at rest.
+    return height, color, buttons, beside, picture.getpixel((column, y + height))
 
 
 def raised(title, ours, number):
@@ -130,13 +133,16 @@ def raised(title, ours, number):
 
 def faults(ours, other):
     """What differs between two bars, by part."""
-    height, color, buttons = ours
-    other_height, other_color, other_buttons = other
+    height, color, buttons, (used, *_), rest = ours
+    other_height, other_color, other_buttons, beside, _ = other
     wrong = {}
     if other_height != height:
         wrong["height"] = f"its bar is {other_height} high, ours is {height}"
     if max(abs(a - b) for a, b in zip(color, other_color)) > 3:
         wrong["color"] = f"its bar has the color {other_color}, ours has {color}"
+    near = lambda one, two: max(abs(a - b) for a, b in zip(one, two)) <= 16
+    if not any(near(seen, line) for seen in beside for line in (used, rest)):
+        wrong["line"] = f"beside it are the colors {beside}, our line has {used} or {rest}"
     if len(other_buttons) != len(buttons):
         wrong["count"] = f"it shows {len(other_buttons)} buttons, ours has {len(buttons)}"
     elif any(
