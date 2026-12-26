@@ -257,8 +257,14 @@ pub fn run_as_shell(verify: bool) -> Result<(), String> {
         return Ok(());
     }
 
-    let shell = open_desktop(&desktop)
-        .and_then(|handle| run_standalone_children(&handle, &desktop, &new_token()?, false));
+    // A crash starts both windows again. Explorer comes back after the fourth
+    // in a minute, or at once when the person asks for it.
+    let shell = open_desktop(&desktop).and_then(|handle| {
+        crate::keeper::until_given_up(
+            || run_standalone_children(&handle, &desktop, &new_token()?, false),
+            shutting_down,
+        )
+    });
     let explorer = start_explorer_fallback(&desktop);
     match (shell, explorer) {
         (Err(shell_error), Err(explorer_error)) => Err(format!("{shell_error}\n{explorer_error}")),
@@ -312,6 +318,9 @@ fn run_standalone_children(
         args.push("--verify-shell");
     }
     args.extend(["--session-token", token]);
+    if crate::keeper::safe() {
+        args.push("--safe");
+    }
     let shell = ShellProcess(start_process(name, &args, true)?);
     let mut wallpaper = None;
     let result = (|| {
