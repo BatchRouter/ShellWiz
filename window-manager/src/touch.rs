@@ -176,15 +176,6 @@ impl State {
         event.position_transformed(area.size) + area.loc.to_f64()
     }
 
-    /// The uppermost window of this screen, when it is maximized or fills it.
-    fn large_window(&self, monitor: usize) -> Option<usize> {
-        let top = self.windows.iter().rposition(|managed| {
-            let app = managed.role == Role::App && managed.visible();
-            app && self.monitor_of(managed.area) == Some(monitor)
-        })?;
-        (self.windows[top].mode != Mode::Normal).then_some(top)
-    }
-
     fn finger_down(&mut self, slot: TouchSlot, at: Point<f64, Logical>, time: u32) {
         // Nothing on the lock screen is for a finger.
         if self.locked.is_some() {
@@ -202,7 +193,8 @@ impl State {
             (Some(monitor), Some(side))
                 if self.fingers.on[swipe::number(side)]
                     && self.fingers.down.is_empty()
-                    && (side != Side::Top || self.large_window(monitor).is_some()) =>
+                    // The top is only for bringing back a title bar.
+                    && (side != Side::Top || self.full_window(monitor).is_some()) =>
             {
                 Some(Start {
                     side,
@@ -460,7 +452,10 @@ impl State {
 
     fn show_handle(&mut self, start: Start) {
         let progress = swipe::progress(start.side, start.from, start.at);
-        let screen = self.monitors[start.monitor].area;
+        // The display can be unplugged while the finger is down.
+        let Some(screen) = self.monitors.get(start.monitor).map(|monitor| monitor.area) else {
+            return;
+        };
         let area = swipe::handle_area(start.side, start.at, screen, progress);
         // Past half the way it is clear that letting go does something.
         let color = self
@@ -478,18 +473,18 @@ impl State {
         self.dirty = true;
     }
 
-    /// The top edge belongs to the window there, the others to the desktop.
+    /// From the top a full-screen window gets its title bar back, the other
+    /// edges belong to the desktop.
     fn arrived(&mut self, start: Start) {
         if start.side == Side::Top {
             if let Some(index) = self.full_window(start.monitor) {
                 self.show_as(index, Mode::Maximized);
-            } else if let Some(index) = self.large_window(start.monitor) {
-                self.pointer = start.at;
-                self.tell_menu(index, false);
             }
             return;
         }
-        let screen = self.monitors[start.monitor].area;
+        let Some(screen) = self.monitors.get(start.monitor).map(|monitor| monitor.area) else {
+            return;
+        };
         let low = start.from.y > f64::from(screen.loc.y) + f64::from(screen.size.h) / 2.0;
         self.tell_shell(&News::Edge {
             from: start.side,

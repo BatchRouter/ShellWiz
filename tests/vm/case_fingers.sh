@@ -1,5 +1,5 @@
 # A touch screen: each edge, a swipe that is let go halfway, a full-screen app
-# that keeps its edges, a tap close to an edge, a sentence typed with fingers
+# that keeps its edges, a header dragged and held, a hidden taskbar, a sentence typed with fingers
 # on the keys that open at a touched field, and nothing on the lock screen.
 source "$root/tests/vm/person.sh"
 mkfifo /tmp/glass
@@ -50,19 +50,26 @@ if desk list | grep -i "foot.*fullscreen" >/dev/null; then echo "OK: the first s
 else echo "NOT OK: the first swipe from the top leaves it full"; fi
 finger swipe 640 3 640 200 .4
 is foot maximized "the second one brings its title bar"
+finger swipe 3 200 3 500 .4;        said "along an edge is the app's"
+kill $terminal
+foot >"$T/foot.txt" 2>&1 & terminal=$!
+sleep 3
 looked=$(wc -l <"$T/heard.txt")
-finger swipe 640 3 640 200 .4;      said "from the top of a maximized window" menu
-read -r x y <<<"$(desk at foot close)"
-finger tap "$x" 12
-sleep 2
-is foot gone "a tap close to an edge is still a tap"
+read -r x y <<<"$(desk at foot header)"
+finger swipe "$x" "$y" $((x + 150)) $((y + 100)) .4
+read -r x2 y2 <<<"$(desk at foot header)"
+if [ $((x2 - x)) -gt 100 ] && [ $((y2 - y)) -gt 60 ]; then echo "OK: a header is dragged with a finger"
+else echo "NOT OK: a header dragged from $x $y is at $x2 $y2"; fi
+finger hold "$x2" "$y2" "$x2" "$y2" .1
+sleep .8
+finger lift;                        said "and held it opens the menu of the window" menu
 kill $terminal $hears 2>/dev/null
 # The shell, with the keys opening at a touched field.
 export DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address)
 export XDG_CONFIG_HOME=$HOME/.config
 mkdir -p "$XDG_CONFIG_HOME/ShellWiz" && touch "$XDG_CONFIG_HOME/ShellWiz/welcomed"
 echo '{"appearance":{"keys_on_touch":true}}' >"$XDG_CONFIG_HOME/ShellWiz/desktop.json"
-"$root/target/debug/shellwiz" >"$T/shell.txt" 2>&1 &
+"$root/target/debug/shellwiz" >"$T/shell.txt" 2>&1 & shell=$!
 sleep 8
 GDK_BACKEND=wayland python3 -I "$root/tests/box/pages/entry_app.py" "$T/typed" >"$T/app.txt" 2>&1 & app=$!
 sleep 4
@@ -90,6 +97,23 @@ for edge in "4-left 3 300 300 300" "5-notifications 1276 200 1000 200" "6-quick 
     finger tap 640 120
     sleep 1
 done
+# The corner that shows the desktop lies in two edges.
+GDK_BACKEND=wayland python3 -I "$root/tests/box/pages/entry_app.py" "$T/typed" >>"$T/app.txt" 2>&1 & app=$!
+sleep 4
+finger tap 1276 776
+sleep 1
+is "Text app" minimized "a tap close to an edge is still a tap"
+kill $app $shell
+sleep 2
+echo '{"appearance":{"hide_bar":"Always"}}' >"$XDG_CONFIG_HOME/ShellWiz/desktop.json"
+"$root/target/debug/shellwiz" >>"$T/shell.txt" 2>&1 &
+sleep 8
+finger tap 640 300
+sleep 2
+picture 8-hidden
+finger swipe 640 796 640 560 .4
+sleep 1
+picture 9-summoned
 desk ask '{"do":"lock"}'
 check "the screen locks" true
 sleep 3
@@ -99,7 +123,7 @@ sleep 1
 finger swipe 3 400 300 400 .4
 finger swipe 640 796 640 560 .4
 said "nothing on the lock screen"
-picture 8-locked
+picture 10-locked
 kill $hears
 ready end
 sleep 2

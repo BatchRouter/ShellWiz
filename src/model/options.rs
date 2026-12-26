@@ -118,7 +118,7 @@ options! {
         edge_right_up: Starts = Starts::named("notifications"),
         edge_right_down: Starts = Starts::named("quick"),
         edge_bottom: Starts = Starts::named("start"),
-        /// From the top, a maximized or full-screen window shows its bar.
+        /// From the top, a full-screen window shows its title bar.
         edge_top: bool = true,
         /// A small bar says what a key changed, such as the volume.
         key_bar: bool = true,

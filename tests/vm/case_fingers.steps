@@ -19,7 +19,13 @@ say seen-6-quick
 wait 7-bottom
 shot 7-bottom
 say seen-7-bottom
-wait 8-locked
-shot 8-locked
-say seen-8-locked
+wait 8-hidden
+shot 8-hidden
+say seen-8-hidden
+wait 9-summoned
+shot 9-summoned
+say seen-9-summoned
+wait 10-locked
+shot 10-locked
+say seen-10-locked
 wait end

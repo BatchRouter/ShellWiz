@@ -107,6 +107,8 @@ pub fn follow(look: &Appearance) -> Option<Action> {
     // A taskbar that has hidden itself comes back before Start opens.
     if drawn == BOTTOM && bar_hide::hidden() {
         bar_hide::summon();
+        // The taskbar may have been drawn already.
+        crate::native::wake();
         return None;
     }
     let starts = swiped

@@ -68,7 +68,7 @@ fn own(ui: &mut Ui, look: &mut Appearance) {
         switch_row(ui, "From the top edge", &mut look.edge_top);
         center::muted(
             ui,
-            "From the top, a maximized window opens its menu and a full-screen app shows its title bar. A hidden taskbar comes back first from the bottom.",
+            "From the top, a full-screen app shows its title bar. A hidden taskbar comes back first from the bottom.",
         );
     });
 }
