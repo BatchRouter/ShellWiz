@@ -163,6 +163,7 @@ fn built_in() -> Vec<(&'static str, Do)> {
         ("<Super>l", Do::Command("lock")),
         ("<Super>e", Do::Command("files")),
         ("<Super>v", Do::Command("clipboard")),
+        ("<Super><Shift>r", Do::Command("record")),
     ];
     let deeds = deeds.into_iter().map(|(keys, deed)| (keys, Do::Deed(deed)));
     deeds.chain(others).collect()
