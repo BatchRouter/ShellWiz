@@ -26,6 +26,8 @@ calendars = {
     ]),
     'hidden': ('#e01b24', 'false', [event('6', 'NOT SHOWN', f'DTSTART:{at(30)}')]),
 }
+if 'empty' in sys.argv[2:]:
+    calendars = {uid: (color, selected, []) for uid, (color, selected, _) in calendars.items()}
 class Sources(dbus.service.Object):
     @dbus.service.method('org.freedesktop.DBus.ObjectManager', out_signature='a{oa{sa{sv}}}')
     def GetManagedObjects(self):

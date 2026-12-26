@@ -11,7 +11,7 @@ mod quiet;
 #[path = "notify/screen.rs"]
 mod screen;
 
-pub use inbox::{Banner, DISMISSED, Inbox, MAX_REPLY, Note, Signal};
+pub use inbox::{Banner, DISMISSED, Heard, Inbox, MAX_REPLY, Note, Signal};
 pub use markup::plain;
 pub use quiet::{Quiet, problem, save};
 
@@ -83,7 +83,7 @@ pub fn post(
     body: &str,
     urgency: u8,
     actions: &[(&str, &str)],
-    own: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    own: Option<Heard>,
 ) -> u32 {
     let ask_screen = inbox().quiet.fullscreen;
     let time = shellwiz::native::local_time();

@@ -2,7 +2,7 @@
 # taskbar was off, and one timer ends a few seconds after it has started.
 window_manager
 # Where the buttons are on a screen of 1440x900.
-SNOOZE="0 0" TIMER_TAB="0 0" FIVE="0 0" ALARM_TAB="0 0" TIME_FIELD="0 0" NAME_FIELD="0 0"
+SNOOZE="1205 815" TIMER_TAB="1133 774" FIVE="0 0" ALARM_TAB="0 0" TIME_FIELD="0 0" NAME_FIELD="0 0"
 MONDAY="0 0" ADD="0 0" WATCH_TAB="0 0" WATCH_START="0 0" WATCH_LAP="0 0"
 picture() { "$XT" still 2 shot "$T/timers-$1.png"; }
 kept=$XDG_CONFIG_HOME/ShellWiz
@@ -34,6 +34,8 @@ echo "kept after ringing:"; cat "$kept/timers.json"; echo
 # Snooze is the second button of the newest pop-up.
 "$XT" click $SNOOZE sleep 2; picture 3-snoozed
 echo "kept after snooze:"; cat "$kept/timers.json"; echo
+# The two notices of what passed are closed.
+"$XT" click 1398 764 sleep 1 click 1398 764 sleep 1
 "$XT" click 1356 875 sleep 1.5; picture 4-calendar
 "$XT" click $TIMER_TAB sleep 1; picture 5-timer
 "$XT" click $FIVE sleep 1.5; picture 6-two-running

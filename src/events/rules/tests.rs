@@ -149,3 +149,28 @@ fn a_moved_or_cancelled_time_takes_the_place_of_the_ruled_one() {
     let titles: Vec<_> = found.iter().map(|event| event.title.as_str()).collect();
     assert_eq!(titles, ["Daily", "Moved"]);
 }
+
+#[test]
+fn whole_days_stay_whole_when_the_clock_is_moved() {
+    // The clock goes forward on 28 March 2027 and back on 31 October.
+    for (month, last) in [(3, 28), (10, 31)] {
+        let covered = |lines: String| {
+            let found = events(&lines, day(2027, month, 1), day(2027, month + 1, 10));
+            (day(2027, month, 1)..day(2027, month + 1, 10))
+                .filter(|&at| found[0].on(at))
+                .collect::<Vec<_>>()
+        };
+        let start = format!("DTSTART;VALUE=DATE:2027{month:02}{last}");
+        let next = if month == 3 { "20270329" } else { "20271101" };
+        let one = format!("{start}\nDTEND;VALUE=DATE:{next}");
+        assert_eq!(covered(one), [day(2027, month, last)]);
+        let two = format!(
+            "DTSTART;VALUE=DATE:2027{month:02}{}\nDTEND;VALUE=DATE:{next}",
+            last - 1
+        );
+        assert_eq!(
+            covered(two),
+            [day(2027, month, last - 1), day(2027, month, last)]
+        );
+    }
+}

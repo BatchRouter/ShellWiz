@@ -257,6 +257,8 @@ pub fn expand(
     for item in items.iter().filter(|item| !item.cancelled) {
         let whole = item.start.whole_day;
         let length = match (&item.end, item.length) {
+            // Days, not hours: one is 25 hours long when the clock goes back.
+            (Some(end), _) if whole => end.local - item.start.local,
             (Some(end), _) => {
                 moment(end, end.local, zones) - moment(&item.start, item.start.local, zones)
             }

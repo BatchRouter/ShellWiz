@@ -53,8 +53,8 @@ impl Card {
             };
         }
         let hint = if cfg!(target_os = "linux") {
-            "Events come from the calendars of this computer and its accounts. \
-             Where it keeps none, from calendar files that you choose."
+            "Events come from the calendars of this computer and its accounts, \
+             and from calendar files that you choose."
         } else {
             "Events come from calendar files that you choose."
         };
@@ -69,10 +69,10 @@ impl Card {
         if chosen != before {
             self.settings = Some(chosen.clone());
             self.write.start(ui, move || {
-                let kept = super::save(&chosen).is_ok();
+                let saved = super::save(&chosen);
                 #[cfg(target_os = "linux")]
                 crate::timers::calendar_changed();
-                kept
+                saved.is_ok()
             });
         }
     }

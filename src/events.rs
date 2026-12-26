@@ -1,6 +1,6 @@
 //! The events of the calendar: the person's own calendars where the system
-//! keeps them, otherwise the calendar files they chose. Only read, never
-//! written, and what is in them never goes into a log.
+//! keeps them, and the calendar files they chose. Only read, never written,
+//! and what is in them never goes into a log.
 use crate::civil::DAY;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -38,6 +38,7 @@ impl Event {
 }
 
 /// An event that is about to begin.
+#[cfg(target_os = "linux")]
 #[derive(Clone, PartialEq, Eq)]
 pub struct Soon {
     pub start: i64,
@@ -87,25 +88,38 @@ fn zones(zone: Option<&str>, utc: i64) -> Option<i64> {
 /// The events from the day `first` on, for `count` days. Reads files and asks
 /// services, so it is not for the screen.
 pub fn load(first: i64, count: i64) -> Loaded {
+    let files = from_files(&settings().files, first, count);
     #[cfg(target_os = "linux")]
-    if let Some(found) = eds::read(first, first + count) {
-        let (calendars, problem) = found;
-        let mut events = Vec::new();
-        for (color, objects) in &calendars {
-            // One object at a time would not know its moved instances.
-            let items = objects
-                .iter()
-                .flat_map(|object| ics::read(object))
-                .collect();
-            events.extend(rules::expand(items, first, first + count, *color, &zones));
+    let files = match eds::read(first, first + count) {
+        Some((calendars, problem)) => {
+            let mut events = Vec::new();
+            for (color, objects) in &calendars {
+                // One object at a time would not know its moved instances.
+                let items = objects
+                    .iter()
+                    .flat_map(|object| ics::read(object))
+                    .collect();
+                events.extend(rules::expand(items, first, first + count, *color, &zones));
+            }
+            let kept = Loaded {
+                events,
+                any: true,
+                problem,
+            };
+            joined(kept, files)
         }
-        return sorted(Loaded {
-            events,
-            any: true,
-            problem,
-        });
-    }
-    from_files(&settings().files, first, count)
+        None => files,
+    };
+    sorted(files)
+}
+
+/// What the system keeps and what the files hold, as one.
+#[cfg(any(test, target_os = "linux"))]
+fn joined(mut kept: Loaded, files: Loaded) -> Loaded {
+    kept.events.extend(files.events);
+    kept.any |= files.any;
+    kept.problem = kept.problem.or(files.problem);
+    kept
 }
 
 fn from_files(files: &[PathBuf], first: i64, count: i64) -> Loaded {
@@ -124,7 +138,7 @@ fn from_files(files: &[PathBuf], first: i64, count: i64) -> Loaded {
             _ => loaded.problem = Some("A calendar file could not be read."),
         }
     }
-    sorted(loaded)
+    loaded
 }
 
 /// Files name no color, so each has one by its place in the list.
@@ -160,6 +174,30 @@ mod tests {
         // One that ends at midnight is not on the next day.
         assert!(!event(DAY - 3600, DAY).on(1));
         assert!(event(5, 5).on(0));
+    }
+
+    #[test]
+    fn calendars_and_files_are_shown_together() {
+        let one = |start, problem| Loaded {
+            events: vec![Event {
+                start,
+                end: start + 60,
+                all_day: false,
+                title: String::new(),
+                color: None,
+            }],
+            any: true,
+            problem,
+        };
+        let found = sorted(joined(one(500, None), one(100, Some("file"))));
+        let starts: Vec<_> = found.events.iter().map(|event| event.start).collect();
+        assert_eq!(starts, [100, 500]);
+        assert_eq!(found.problem, Some("file"));
+        let first = joined(one(1, Some("service")), one(2, Some("file")));
+        assert_eq!(first.problem, Some("service"));
+        assert!(joined(Loaded::default(), one(1, None)).any);
+        assert!(joined(one(1, None), Loaded::default()).any);
+        assert!(!joined(Loaded::default(), Loaded::default()).any);
     }
 
     #[test]
