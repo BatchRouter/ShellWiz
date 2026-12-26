@@ -75,7 +75,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | Q-05 | Done on Linux |
 | Q-06 | Done on Linux with a made-up calendar service and made-up files. Not tried on a real calendar or online account. Windows and macOS read chosen files, without a reminder, and have not been looked at |
 | Q-07 | Done on Linux. Windows counts weeks the ISO way |
-| Q-08 | Partly. Batteries, time left and the power mode are there. What uses the most is missing |
+| Q-08 | Done on Linux. Batteries, time left, the power mode and the three apps that keep the processor busiest. A battery does not say which app uses it |
 | Q-09 | Done on Linux with a made-up disk service. Not tried on real drives |
 | Q-10 | Partly. Signs, names and muting work with a made-up sound service. Sharing of the screen cannot be stopped, and nothing was tried on a real one |
 | Q-11 | Done on Linux. Sound was tried with a made-up player only, and waking from sleep not at all. An alarm cannot wake the computer. Windows and macOS do not have it |
@@ -85,7 +85,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-03 | Done. `>` starts a program with its arguments, also in a terminal. Nothing is given to a shell |
 | S-04 | Done on Linux. New means the menu file changed in the last seven days, so an updated app can show as New too. Windows and macOS show no list |
 | S-05 | Done on Linux. Windows and macOS build the same code and have not been looked at |
-| S-06 | Partly. Opening as administrator and uninstalling are missing |
+| S-06 | Done. Uninstall leads to the question on the Apps page, and to the list of apps on Windows. Opening as administrator is there on Windows, not tried yet. On Linux an app asks for the rights itself |
+| A-11 | Done on Linux. Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless something else has these keys. Windows keeps them for its own |
 | S-08 | Done on Linux. Windows has lock, sleep and mute. Emptying the Trash and ending the session have to be picked |
 | S-09 | Done on Linux, with a switch under Privacy. Off on Windows, which has no Privacy page yet |
 | S-10 | Done on Linux. Touch was not tried. Windows and macOS have not been looked at |
@@ -93,7 +94,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-13 | Done on Linux, with the list under Privacy. Other systems have it on the Taskbar page and have not been looked at |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
 | D-01 | Done on Linux. Not tried with two displays |
-| D-02 | Partly. Notes, world clock and network are there. Weather, player, photos and tasks are missing |
+| D-02 | Done on Linux. Weather, player, photos and tasks were tried in the test box with made-up services. No real player, folder window or weather answer was tried |
 | D-03 | Partly. Works on X11, tried with a GTK window and the taskbar. A browser and FileWiz are not tried, and Wayland is missing |
 | D-04 | Done on Linux. Every display keeps its own places. In an automatic order and with stacks the icons stay on the main display. Tried on X11 with one screen cut in two, not with two real displays. A screen that comes back on another connector counts as a new one |
 | D-05 | Done on Linux. Pictures for several displays are not tried |
@@ -119,10 +120,15 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-24 | Partly. Per network and day on Linux, tested with made-up counters, not yet compared over a real day. Nothing gives numbers per app without administrator rights, so that part is left out |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
 | L-02 | Done in our own window manager with a made-up player and made-up apps. The text of a message is hidden until it is allowed |
+| L-08 | Done on Linux with a made-up keyring of GNOME Keyring. KWallet, the question for a keyring with its own password, and Windows are not tried |
 | L-03 | Built, and tested on a small virtual computer. The package of LoginWiz sets it up and brings back the old screen when ours fails. Off until someone outside has reviewed it |
 | T-07 | Done in our own session: the other windows fade while the pointer rests on a preview. Other window managers do not let us fade them |
 | T-12 | Done on Linux, with the choice of windows for each bar. Two displays were only tried as two halves of one X11 screen. Windows has a bar on each display, without the choice |
 | T-17 | Done on Linux, on X11 and in our own window manager. Windows keeps the taskbar at the bottom and does not show the two options. |
+| X-06 | Done on Linux. Every page, panel and widget was looked at in light and in high contrast. Windows can also follow the system. That part compiles and has not been tried |
+| G-06 | Done on Linux. On Windows a look keeps the colors, the taskbar and Start, but not the picture, and cannot be sent as a file yet |
+| G-07 | Done on Linux, with a color of one's own beside it. Not tried on Windows |
+| G-08 | Mostly done. The shared set has the bell, alarm, calendar, printer, pin and other icons that were missing. A few signs in the tray are still drawn by the taskbar itself |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
@@ -131,7 +137,11 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | A-10 | Partly. The color picker works on Linux. Text from a picture is missing |
 | A-15 | Done on Linux |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
-| X-03 | Partly. The taskbar and the desktop wake up when something changes instead of looking about ten times a second. A development build counts its pictures and notes the reasons in the log once a minute, and the case `idle` fails above two a second. A finished build used 1.7 % of a processor for the taskbar and 0.1 % for the desktop, without a graphics card. Memory and the start have no limit yet |
+| X-01 | Done on Linux. The case `raw_crash` kills the taskbar and the desktop and times their return. On Windows the same code was not run, and the `--session` desktop only returns to the usual one |
+| X-02 | Partly. Safe mode leaves out the colors, tray icons and our desktop. The size and parts of the taskbar stay as saved. `raw_crash_loop` |
+| X-03 | Partly. The taskbar and the desktop wake up when something changes instead of looking about ten times a second. A development build counts its pictures and notes the reasons in the log once a minute, and so does a finished one with `SHELLWIZ_FRAMES` set to a number of seconds. The case `idle` fails above two a second. In the test box a finished build used about 0.4 % of a processor for the taskbar and 0.2 % for the desktop. Memory and the start have no limit yet |
+| X-12 | Done on Linux: the Problems page, tested with made-up logs. A name in the middle of a sentence cannot always be recognized |
+| X-14 | Done on Linux with a program that always crashes, in `raw_crash_loop` with a pretend Cinnamon. On Windows only the decision is tested, and nobody has run it |
 
 ## Already there
 

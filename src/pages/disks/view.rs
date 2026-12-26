@@ -158,7 +158,7 @@ impl Drive<'_> {
                 if button(ui, can.disconnect, Icon::Stop, "Disconnect") {
                     *pressed = Some(Press::Do(What::Disconnect(name())));
                 }
-                if button(ui, can.unlock, Icon::Lock, "Unlock") {
+                if button(ui, can.unlock, Icon::Unlock, "Unlock") {
                     *pressed = Some(Press::Ask(name(), Ask::Unlock(Default::default())));
                 }
                 if button(ui, can.lock, Icon::Lock, "Lock") {

@@ -1,10 +1,8 @@
 //! Lock, sleep, sign out, restart and shut down, from Start.
 use crate::Action;
 use eframe::egui::{
-    self, Align2, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, WidgetInfo, WidgetType,
-    pos2, vec2,
+    self, Align2, Color32, Painter, Pos2, Rect, Sense, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
-use std::f32::consts::{PI, TAU};
 use wiz_ui::{
     fonts,
     icons::{self, Icon},
@@ -41,7 +39,8 @@ pub fn button(ui: &Ui, rect: Rect) -> Option<Action> {
     let response = ui.interact(rect, ui.id().with("power"), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Power"));
     row(ui, &response, "Power", |painter, center, color| {
-        power_mark(painter, center, color);
+        let area = Rect::from_center_size(center, egui::Vec2::splat(16.0));
+        icons::paint(painter, area, Icon::Power, color, color);
     });
     let asked = ui.data_mut(|data| data.remove_temp::<bool>(wanted()));
     if asked.is_some() {
@@ -62,10 +61,10 @@ pub fn button(ui: &Ui, rect: Rect) -> Option<Action> {
                     let known = |icon| icons::paint(painter, area, icon, color, color);
                     match power {
                         Power::Lock => known(Icon::Lock),
-                        Power::Sleep => moon(painter, center, color),
+                        Power::Sleep => known(Icon::Moon),
                         Power::SignOut => known(Icon::Back),
                         Power::Restart => known(Icon::Refresh),
-                        Power::ShutDown => power_mark(painter, center, color),
+                        Power::ShutDown => known(Icon::Power),
                     }
                 });
                 if response.clicked() {
@@ -108,29 +107,4 @@ fn arc(center: Pos2, radius: f32, from: f32, to: f32) -> impl Iterator<Item = Po
         let angle = from + (to - from) * step as f32 / STEPS as f32;
         center + radius * vec2(angle.cos(), angle.sin())
     })
-}
-
-fn power_mark(painter: &Painter, center: Pos2, color: Color32) {
-    let stroke = Stroke::new(1.5_f32, color);
-    let (top, gap) = (-PI / 2.0, 0.7);
-    painter.add(Shape::line(
-        arc(center + vec2(0.0, 0.7), 5.6, top + gap, top + TAU - gap).collect(),
-        stroke,
-    ));
-    painter.line_segment([center - vec2(0.0, 7.0), center - vec2(0.0, 0.6)], stroke);
-}
-
-fn moon(painter: &Painter, center: Pos2, color: Color32) {
-    // Two circles that meet at the tips of the crescent.
-    let outer = arc(center, 6.2, -0.1, 1.5 * PI + 0.1);
-    let inner = arc(
-        center + vec2(3.3, -3.3),
-        4.6,
-        1.0 * PI + 0.35,
-        0.5 * PI - 0.35,
-    );
-    painter.add(Shape::closed_line(
-        outer.chain(inner).collect(),
-        Stroke::new(1.5_f32, color),
-    ));
 }

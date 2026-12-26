@@ -42,11 +42,12 @@ pub fn write_new(wanted: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
         fs::create_dir_all(folder).map_err(|_| FAILED)?;
     }
     let stem = wanted.file_stem().unwrap_or_default().to_string_lossy();
+    let kind = wanted.extension().unwrap_or_default().to_string_lossy();
     for number in 1..1000 {
         let path = if number == 1 {
             wanted.to_owned()
         } else {
-            wanted.with_file_name(format!("{stem} ({number}).png"))
+            wanted.with_file_name(format!("{stem} ({number}).{kind}"))
         };
         match File::options().write(true).create_new(true).open(&path) {
             Ok(mut file) => {

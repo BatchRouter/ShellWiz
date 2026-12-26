@@ -29,8 +29,8 @@ mod loading;
 use loading::{Event, default_pins, stored_defaults};
 mod options;
 pub use options::{
-    Appearance, BarPosition, BarShape, BarSize, BatteryText, Grouping, HideBar, Launcher,
-    SearchStyle, StartMark, StartSize,
+    Appearance, BarPosition, BarShape, BarSize, BatteryText, Brightness, Grouping, HideBar,
+    Launcher, SearchStyle, StartMark, StartSize,
 };
 #[cfg(target_os = "linux")]
 pub use options::{IconSize, IconSort};
@@ -78,6 +78,14 @@ pub enum Action {
     #[cfg(target_os = "linux")]
     AppTask(Entry, String),
     Copy(String),
+    /// The light look, or the dark one.
+    Light(bool),
+    /// Goes to where this app can be removed, which asks first.
+    #[cfg(any(windows, target_os = "linux"))]
+    Uninstall(Entry),
+    /// On other systems an app asks for the rights itself.
+    #[cfg(windows)]
+    OpenAsAdmin(Entry),
     Pin(Entry),
     MovePin(usize, usize),
     WindowGroup(String, f32),

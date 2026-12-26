@@ -22,21 +22,28 @@ pub(super) fn means(query: &str, main: &[&str], more: &str) -> bool {
         })
 }
 
-pub(super) fn wants_dark(query: &str) -> bool {
-    means(query, &["dark"], "mode look theme apps on off")
+/// Whether the light look was asked for, or the dark one.
+pub(super) fn wants_look(query: &str) -> Option<bool> {
+    let more = "mode look theme apps on";
+    let asked = |word| means(query, &[word], more);
+    asked("light")
+        .then_some(true)
+        .or(asked("dark").then_some(false))
 }
 
 pub(super) fn wants_trash(query: &str) -> bool {
     means(query, &["empty", "trash"], "the bin")
 }
 
-pub(super) fn dark(on: bool) -> Extra {
-    let title = if on {
-        "Turn off the dark look of apps"
+/// Asking for the look that is there already offers the other one.
+pub(super) fn look(asked: bool, now: bool) -> Extra {
+    let light = if asked == now { !now } else { asked };
+    let (icon, title) = if light {
+        (Icon::Sun, "Use the light look")
     } else {
-        "Turn on the dark look of apps"
+        (Icon::Moon, "Use the dark look")
     };
-    Extra::new(Icon::View, title, "", Do::Dark(!on))
+    Extra::new(icon, title, "", Do::Action(Action::Light(light)))
 }
 
 /// `timer 10` starts a timer of ten minutes.
@@ -194,6 +201,11 @@ pub(super) fn other(name: &str, action: &Action, rules: &Rules) -> Vec<Extra> {
 pub(super) fn actions(entry: &Entry, pinned: bool, rules: &Rules) -> Vec<Extra> {
     let open = Do::Open(entry.clone());
     let mut rows = vec![Extra::new(Icon::Forward, "Open", entry.label.clone(), open)];
+    #[cfg(windows)]
+    if crate::catalog::can_open_as_admin(entry) {
+        let does = Do::Action(Action::OpenAsAdmin(entry.clone()));
+        rows.push(Extra::new(Icon::Lock, "Open as administrator", "", does));
+    }
     rows.extend(show_in_folder(entry));
     let name = match entry.kind {
         Kind::App => entry.label.clone(),
@@ -216,11 +228,27 @@ pub(super) fn actions(entry: &Entry, pinned: bool, rules: &Rules) -> Vec<Extra> 
         "Pin to Start"
     };
     let does = Do::Action(Action::Pin(entry.clone()));
-    rows.push(Extra::new(Icon::Grid, pin, "", does));
+    rows.push(Extra::new(Icon::Pin, pin, "", does));
     let path = entry.path.display().to_string();
     let copy = Do::Action(Action::Copy(path.clone()));
-    rows.push(Extra::new(Icon::Document, "Copy the path", path, copy));
+    rows.push(Extra::new(Icon::Copy, "Copy the path", path, copy));
+    #[cfg(any(windows, target_os = "linux"))]
+    if can_uninstall(entry) {
+        let does = Do::Action(Action::Uninstall(entry.clone()));
+        rows.push(Extra::new(Icon::Trash, "Uninstall", "Asks first", does));
+    }
     rows
+}
+
+#[cfg(target_os = "linux")]
+fn can_uninstall(entry: &Entry) -> bool {
+    entry.kind == Kind::App && crate::pages::apps::can_remove(&entry.path)
+}
+
+/// Its own list says which of them can go.
+#[cfg(windows)]
+fn can_uninstall(entry: &Entry) -> bool {
+    entry.kind == Kind::App
 }
 
 #[cfg(test)]
@@ -249,14 +277,17 @@ mod tests {
 
     #[test]
     fn the_quick_rows_need_a_clear_word() {
-        for query in ["dark", "Dark mode", "turn dark"] {
-            assert_eq!(wants_dark(query), query != "turn dark", "{query}");
-        }
+        assert_eq!(wants_look("Dark mode"), Some(false));
+        assert_eq!(wants_look("light theme"), Some(true));
+        assert_eq!(wants_look("turn dark"), None);
         for query in ["trash", "empty trash", "empty the bin", "empt"] {
             assert!(wants_trash(query), "{query}");
         }
         for query in ["tra", "bin", "the", "dar", "trash bag"] {
-            assert!(!wants_trash(query) && !wants_dark(query), "{query}");
+            assert!(
+                !wants_trash(query) && wants_look(query).is_none(),
+                "{query}"
+            );
         }
     }
 
@@ -285,6 +316,30 @@ mod tests {
             titles(Kind::File),
             ["Open", "Show in folder", "Remove from this list"]
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_an_app_that_can_go_is_offered_for_uninstalling() {
+        let offered = |path: &str, kind| {
+            let entry = Entry {
+                label: "Notes".into(),
+                path: path.into(),
+                kind,
+            };
+            let rows = actions(&entry, false, &Rules::default());
+            rows.iter().any(|row| row.title == "Uninstall")
+        };
+        assert!(offered("/usr/share/applications/notes.desktop", Kind::App));
+        assert!(!offered(
+            "/usr/share/applications/notes.desktop",
+            Kind::File
+        ));
+        // From something that this program knows nothing about.
+        assert!(!offered("/opt/notes/notes.desktop", Kind::App));
+        // This launcher opens one of our own pages.
+        let ours = "/usr/share/applications/timeshift-gtk.desktop";
+        assert!(!offered(ours, Kind::App));
     }
 
     #[test]

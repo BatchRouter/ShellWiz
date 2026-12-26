@@ -14,9 +14,9 @@ default-run = "shellwiz"
 [dependencies]
 wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "012f27d4b07d74f66b9180c3fa627867ffd4e2fe", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "d3eb115bb529190ea26a8ef46b2ff0ace42a7359" }
-keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "18a8f06398985fe65ca4eff06881207544e7a8ef" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "8d20576a37da02c2176ccc9c1b201cb7b4f1af52" }
+wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "4a80e3d38a34eeee9510dc6acce190ee5472d2af" }
+keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "a6638a7f7c715de057473b9d94cd1b55798107cf" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "8d0268d9c761e6aa4bd31fd4b94dc639c2489f93" }
 raw-window-handle = "0.6"
 serde = {version = "1", features = ["derive"]}
 serde_json = "1"
@@ -39,6 +39,7 @@ windows-sys = { version = "0.61.2", features = [
  "Win32_NetworkManagement_Ndis","Win32_Networking_WinSock", "Win32_UI_HiDpi", "Win32_Storage_FileSystem","Win32_Storage_Packaging_Appx" ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+base64 = "0.22"
 eframe = { version = "0.34.3", default-features = false, features = ["x11", "wayland"] }
 flate2 = "1"
 libc = "0.2"
@@ -68,4 +69,4 @@ strip = "symbols"
 
 # Keeps the scale of the screen on Linux. See third-party/README.md in CoreWiz.
 [patch.crates-io]
-winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "d3eb115bb529190ea26a8ef46b2ff0ace42a7359" }
+winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "4a80e3d38a34eeee9510dc6acce190ee5472d2af" }

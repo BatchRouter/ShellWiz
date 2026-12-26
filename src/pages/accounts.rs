@@ -6,7 +6,8 @@ use crate::center::{self, Job};
 use eframe::egui::{
     self, Align, ColorImage, ComboBox, Id, Image, Key, TextureHandle, TextureOptions, Ui, vec2,
 };
-use native::secret::{MOST_CHARACTERS, Secret};
+use native::secret::MOST_CHARACTERS;
+pub(crate) use native::secret::{Secret, check_own};
 use native::{Account, Change, Picture, Status};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -370,7 +371,7 @@ fn automatic(ui: &mut Ui, account: &Account, label: &str, act: &mut Option<Act>)
 
 /// A labelled password box. Its undo history would keep copies, so it is
 /// emptied. True when Enter was pressed in it.
-fn secret_box(ui: &mut Ui, id: &str, label: &str, secret: &mut Secret) -> bool {
+pub(super) fn secret_box(ui: &mut Ui, id: &str, label: &str, secret: &mut Secret) -> bool {
     center::row(ui, label, "", |ui| {
         let output = wiz_ui::text_edit(ui, secret.buffer())
             .id(Id::new(id))

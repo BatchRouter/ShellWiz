@@ -2,8 +2,8 @@
 # taskbar was off, and one timer ends a few seconds after it has started.
 window_manager
 # Where the buttons are on a screen of 1440x900.
-SNOOZE="1205 815" TIMER_TAB="1133 774" FIVE="1112 738" ALARM_TAB="1226 672" TIME_FIELD="1118 738" NAME_FIELD="1225 738"
-MONDAY="1109 775" ADD="1330 738" WATCH_TAB="1335 615" WATCH_START="1120 760" WATCH_LAP="1200 760"
+SNOOZE="1205 815" TIMER_TAB="1133 774" FIVE="1112 738" ALARM_TAB="1226 672" TIME_FIELD="1118 719" NAME_FIELD="1225 719"
+MONDAY="1152 775" ADD="1330 719" WATCH_TAB="1335 592" WATCH_START="1120 760" WATCH_LAP="1200 760"
 picture() { "$XT" still 2 shot "$T/timers-$1.png"; }
 kept=$XDG_CONFIG_HOME/ShellWiz
 mkdir -p "$kept" "$T/fake"

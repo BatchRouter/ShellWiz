@@ -120,7 +120,7 @@ pub(in crate::surfaces) struct Program {
     pub tasks: Vec<Task>,
 }
 
-pub(super) fn part_of_the_system(name: &str) -> bool {
+pub(crate) fn part_of_the_system(name: &str) -> bool {
     let name = name.to_lowercase();
     let name = name.strip_suffix(".exe").unwrap_or(&name);
     PARTS.contains(&name) || FAMILIES.iter().any(|start| name.starts_with(start))

@@ -56,6 +56,8 @@ mod pins;
 mod search;
 #[cfg(target_os = "linux")]
 pub(crate) use search::forget_recent;
+#[cfg(target_os = "linux")]
+pub(crate) use search::part_of_the_system;
 mod slide;
 use search::{Group, GroupLayout, MenuItem, menu_groups, move_selection};
 mod start;

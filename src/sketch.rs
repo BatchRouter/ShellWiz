@@ -138,10 +138,26 @@ impl Pen<'_> {
         );
     }
 
-    fn background(&self) {
+    fn background(&self, ground: Ground) {
+        let accent = match ground {
+            Ground::Theme => self.colors.accent,
+            Ground::Shades(color) => color,
+            #[cfg(target_os = "linux")]
+            Ground::Plain(color) => {
+                self.painter.rect_filled(self.place, 0.0, color);
+                return;
+            }
+            #[cfg(target_os = "linux")]
+            Ground::Picture(texture) => {
+                let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+                self.painter
+                    .image(texture, self.place, whole, Color32::WHITE);
+                return;
+            }
+        };
         let (top, bottom) = (
-            blend(self.colors.bg, self.colors.accent, 0.24),
-            blend(self.colors.bg, self.colors.accent, 0.06),
+            blend(self.colors.bg, accent, 0.24),
+            blend(self.colors.bg, accent, 0.06),
         );
         let mut mesh = Mesh::default();
         let place = self.place;
@@ -476,16 +492,44 @@ impl Part {
 /// Draws the desktop as it is with these options. It covers all of `place`, and
 /// what lies outside has to be cut off by the painter.
 pub fn paint(painter: &Painter, place: Rect, look: &Appearance, part: Part) {
+    paint_with(wiz_ui::palette(painter.ctx()), painter, place, look, part);
+}
+
+/// The same in colors that are not used now.
+pub fn paint_with(colors: Palette, painter: &Painter, place: Rect, look: &Appearance, part: Part) {
+    paint_on(Ground::Theme, colors, painter, place, look, part);
+}
+
+/// What the drawing has behind the icons.
+#[derive(Clone, Copy)]
+pub enum Ground {
+    /// Shades of the accent color.
+    Theme,
+    Shades(Color32),
+    #[cfg(target_os = "linux")]
+    Plain(Color32),
+    #[cfg(target_os = "linux")]
+    Picture(egui::TextureId),
+}
+
+pub fn paint_on(
+    ground: Ground,
+    colors: Palette,
+    painter: &Painter,
+    place: Rect,
+    look: &Appearance,
+    part: Part,
+) {
     let (closer, side) = part.view(look);
     let size = (place.size() / SCREEN).max_elem() * closer * SCREEN;
     let place = Rect::from_min_size(place.min + (place.size() - size) * side, size);
     let pen = Pen {
         painter,
         place,
-        colors: wiz_ui::palette(painter.ctx()),
+        colors,
         part,
     };
-    pen.background();
+    pen.background(ground);
     #[cfg(not(windows))]
     if part == Part::Dock {
         return pen.dock(look);

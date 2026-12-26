@@ -16,7 +16,7 @@ On Cinnamon the panel and its menu key come back when you exit, also after a cra
 
 Your usual desktop stays on the login screen, so you can always go back to it.
 
-The X11 session uses parts of the Cinnamon project that Mint, Ubuntu and Debian already carry: Muffin for windows, `cinnamon-session` for sign-in and sign-out, its settings services and its lock screen. If the taskbar stops, the session starts it again and open apps keep running.
+The X11 session uses parts of the Cinnamon project that Mint, Ubuntu and Debian already carry: Muffin for windows, `cinnamon-session` for sign-in and sign-out, its settings services and its lock screen. If the taskbar stops, it starts again and open apps keep running, as described below.
 
 ## Build and install
 
@@ -30,9 +30,21 @@ sudo apt install ./package/shellwiz_*.deb
 
 Other Linux apps may be using the ShellWiz theme. Turn it off under **Settings → Themes** first, so the theme from before returns. Then remove ShellWiz with `sudo apt remove shellwiz`.
 
-ShellWiz writes its log to `~/.local/state/ShellWiz/ShellWiz.log`. Only your account can read it.
+ShellWiz writes its log to `~/.local/state/ShellWiz/ShellWiz.log`. Only your account can read it. Past 1 MB it becomes `ShellWiz.old.log` and a new one starts.
 
 To try only the taskbar without installing, run `packaging/linux/ewz.sh target/release/shellwiz package` with [ExeWiz](https://batchrouter.github.io/ExeWiz/) installed and open the file it makes.
+
+## When something crashes
+
+`shellwiz` only starts a second copy of itself and waits for it, without using the processor. That copy shows the taskbar. If it ends without being asked to, it is back within a moment, with the settings page that was open. Open apps are not touched, and on Cinnamon the panel stays hidden meanwhile. The taskbars of other displays and the desktop are started again by the taskbar. Exit taskbar, `shellwiz --exit`, signing out and ending the first process do not start anything again. Live mode has its own restart and does not use this.
+
+Three ends within a minute start safe mode: the default colors, no tray icons of apps and no desktop with icons, widgets and picture. A message says so and offers to try again with everything or to open Settings. The saved settings are not changed. The size of the taskbar and what it shows stay as saved.
+
+A fourth end within that minute is the last. On Cinnamon the panel comes back. In the ShellWiz session a plain window offers to sign out; it needs `zenity` or `xmessage`, and without them the session signs out by itself. The count is kept in the runtime folder, so restarting the computer starts fresh.
+
+**Settings → Problems** shows the last 200 lines of the log. **Copy for a report** copies exactly what is shown: the version, the system, the kind of session, the graphics card, the scale and the lines. Names of people, the computer, networks and open windows, paths, addresses and anything quoted are taken out first. Read it before you send it, because a name in the middle of a sentence cannot always be recognized.
+
+On Windows the taskbar next to Explorer's starts again in the same way. The desktop that replaces Explorer's also does, and Explorer comes back after the fourth end. Nobody has run either on Windows. The `--session` desktop does not start again; it returns to the usual desktop, as before.
 
 ## Change the code while you use it
 
@@ -56,7 +68,7 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 | Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers. With the device connected also Color profiles, Drawing tablet, Thunderbolt & docks |
 | Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
 | Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
-| Personal | Accounts, Lock screen, Sign-in screen, Privacy, Language & region, Date & time, Accessibility |
+| Personal | Accounts, Lock screen, Sign-in screen, Saved passwords, Privacy, Language & region, Date & time, Accessibility |
 | System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, About this PC |
 
 Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets and extensions stay in Start.
@@ -92,6 +104,8 @@ The reader is small. It knows repeating by day, week, month and year with an int
 
 **Backup** goes back to a snapshot with `timeshift --restore --snapshot <name> --skip-grub --scripted --yes`, so the boot loader stays as it is. It needs the drive with the snapshots, and power from the wall or over 30 % battery. It cannot start where `/etc/fstab` names the drives by label, because Timeshift then finds no drive. How often snapshots are saved is changed in `/etc/timeshift/timeshift.json`, and Timeshift sets its own timers by it. `tests/restore` does all of this on a small virtual computer.
 
+**Saved passwords** lists what apps keep in the keyring of the system, over `org.freedesktop.secrets`, which GNOME Keyring and KWallet offer. It asks for your own password first and closes again after five minutes without a key or a click. A shown password hides after 30 seconds and cannot be copied with a button. The check runs `passwd` and stops at the question for the new password, so nothing changes. It keeps out somebody who sits down at your computer. Programs that run as you can read the keyring without this page, as on every desktop.
+
 **More tools** still opens the system's own window for the app store, disks and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
 
 Some changes can leave you without a picture, without a way to point and type, or without the old addresses. After one of those, Settings asks **Keep this change?** and puts the old value back after 15 seconds without an answer, also when it was closed. Someone who uses the computer from another one is also asked after turning off Wi-Fi or turning on the firewall.
@@ -100,11 +114,32 @@ Pages that need administrator rights ask through the system's own password windo
 
 **What I changed** lists every value that differs from the default, with a button to set it back. It also saves all settings to a file. Loading that file on another computer first shows what will change. Passwords, networks, own commands and own files stay out of it, and the file cannot turn on the new lock screen.
 
+## Light, dark and own colors
+
+**Settings → Themes** has the light look, the dark one, and light by day with hours of your choice. High contrast is on the same page and under **Accessibility**. Besides the eight palettes there is a color of your own, and a color that follows the desktop picture. A color that is too pale or too dark for text is moved until it can be read.
+
+All Wiz apps follow within a second. They read `look.txt`, beside `theme.txt` in `shellwiz` in the configuration folder. With **Use these colors in other apps** on, apps that use GTK get the same colors, and a change between light and dark also tells the desktop, so that websites can follow.
+
+**Saved looks**, on the same page, keep the colors, the taskbar, Start and what is behind the icons together, and one click changes all of it. They are in `looks.json` in the settings folder. **Save to a file** writes one look with its picture into a `.look` file for somebody else. The picture is packed anew, so nothing goes along that a camera noted in it, such as where a photo was taken. A folder of pictures, or one picture for each display, stays on this computer. Loading such a file puts its picture into your pictures folder.
+
+## Desktop widgets
+
+Right-click the desktop and choose the widgets to edit, or use **Settings → Desktop → Edit widgets**. There are clock, storage space, system load, calendar, notes, world clock, network, player, tasks, photos and weather, in three sizes. Their places are saved in `widgets.json` in the settings folder.
+
+- **Player** shows what a media player says over the session bus. A cover is read from a file on this computer, never from the internet.
+- **Tasks** are saved in `tasks.json`, beside the notes.
+- **Photos** shows one folder's pictures in turn. Choosing a folder needs `zenity`.
+- **Weather** sends nothing before you say yes. Then the coordinates of the city you chose, cut to two decimals, go to the Norwegian weather service, met.no, about once an hour and never more often than every 30 minutes. It uses `curl`, or `wget` where there is no `curl`. **Settings → Privacy** turns it off and removes the place and the fetched data.
+
 ## Actions by name
 
 `shellwiz --do <name>` does what the taskbar can do, for example `shellwiz --do mute` or `shellwiz --do snap-left`. `shellwiz --help` lists the names. The same actions are under **Settings → Shortcuts → Add a shortcut**, and the search in Start finds them along with the settings pages.
 
 Signing out, restarting and shutting down have to be picked in the search results. Typing and Enter alone never do it.
+
+The arrow to the right on an app in search shows what else can be done with it. **Uninstall** opens the Apps page at that app with its question. There is no way to open an app as administrator there: on Linux an app asks for the password itself when it needs to.
+
+Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless a shortcut in KeyWiz or another program has these keys.
 
 ## Screenshots
 
@@ -146,10 +181,8 @@ On Windows and macOS, other apps keep the header their system gives them.
 
 ## What is missing on Linux
 
-- Tray icons of older apps that use XEmbed
 - The network icon shows neither the signal strength nor a cable
 - FileWiz has no progress for long copies and no view of the Trash
-- Light themes. Every Wiz theme is dark today
 - Dragging files out of the desktop into other apps on Wayland. On X11 they are copied, and nothing leaves the desktop
 - Keeping KeyWiz shortcuts after ShellWiz is closed
 

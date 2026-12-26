@@ -54,12 +54,15 @@ mod network;
 #[cfg(target_os = "linux")]
 mod notifications;
 #[cfg(target_os = "linux")]
+mod passwords;
+#[cfg(target_os = "linux")]
 pub(crate) mod permissions;
 mod power;
 #[cfg(target_os = "linux")]
 mod printers;
 #[cfg(target_os = "linux")]
 mod privacy;
+mod problems;
 mod shell;
 mod shortcuts;
 mod sound;
@@ -413,6 +416,8 @@ pages! {
         #[cfg(target_os = "linux")]
         greeter,
         #[cfg(target_os = "linux")]
+        passwords,
+        #[cfg(target_os = "linux")]
         privacy,
         #[cfg(target_os = "linux")]
         permissions,
@@ -441,6 +446,7 @@ pages! {
         shell,
         more_tools,
         welcome,
+        problems,
         about,
     ],
 }

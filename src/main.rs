@@ -41,8 +41,10 @@ mod data_used;
 #[cfg_attr(target_os = "linux", path = "linux/displays.rs")]
 mod displays;
 mod hover;
+mod keeper;
 mod layouts;
 mod learned;
+mod looks;
 mod machine;
 mod mark;
 mod mixer;
@@ -212,9 +214,8 @@ fn report(err: &str) {
     eprintln!("ShellWiz: {err}");
 }
 fn main() {
-    std::panic::set_hook(Box::new(|err| {
-        log(&format!("Startup/runtime panic: {err}"))
-    }));
+    keeper::begin();
+    std::panic::set_hook(Box::new(|err| log(&format!("Panic: {err}"))));
     if let Err(e) = dispatch() {
         log(&e);
         if matches!(
@@ -262,6 +263,7 @@ fn dispatch() -> Result<(), String> {
     let mode = match arg.as_deref() {
         Some("--snap-guard") => return snap_pref::run_guard(),
         Some("--tray-guard") => return tray_guard::run_guard(),
+        Some(keeper::notice::OPTION) => return keeper::notice::show(),
         Some("--verify-current") => return current::read_only_check(),
         Some("--verify-attach") => return session::verify_attach(),
         Some("--attach-probe") => {
@@ -351,6 +353,7 @@ fn dispatch() -> Result<(), String> {
         Some("--files") => return browse(),
         Some(shots::OPTION) => return shots::run(&arguments[1..]),
         Some(panel_guard::OPTION) => return panel_guard::run(),
+        Some(keeper::notice::OPTION) => return keeper::notice::show(),
         Some("--display-bar") => Mode::Secondary,
         Some("--backdrop") => {
             if let Err(error) = desktop_icons::catch_signals() {
@@ -372,6 +375,9 @@ fn dispatch() -> Result<(), String> {
 }
 
 fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> {
+    if !attach && mode == Mode::Current && keeper::wanted() {
+        return keeper::keep();
+    }
     let instance = if !attach && matches!(mode, Mode::Current | Mode::Keys) {
         #[cfg(windows)]
         if current::explorer_bar() == 0 {
@@ -397,6 +403,11 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
     let welcome = mode == Mode::Current && !verify && !capture && pages::first_start();
     let compact = has("--compact");
     native::init_dpi();
+    keeper::crash_if_asked(match mode {
+        Mode::Secondary => "bar",
+        Mode::Backdrop(..) => "desktop",
+        _ => "taskbar",
+    });
     if verify || capture {
         log(&format!("Starting {mode:?}"))
     }
@@ -481,13 +492,15 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
         Box::new(move |cc| {
             let isolated = verify || capture || offline_preview;
             let mut theme_error = None;
-            if !isolated && matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) {
+            // Safe mode leaves out what most often breaks.
+            let safe = keeper::safe();
+            if !isolated && !safe && matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) {
                 theme_error = wiz_ui::theme::initialize(wiz_ui::Product::ShellWiz)
                     .and_then(|_| wiz_ui::theme::read())
                     .err()
                     .map(|error| format!("Couldn’t load colors. {error}"));
             }
-            shellwiz::configure_ui(&cc.egui_ctx, isolated);
+            shellwiz::configure_ui(&cc.egui_ctx, isolated || safe);
             if capture {
                 use wiz_ui::Product;
                 let palette = if has("--left") {
@@ -590,7 +603,9 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             }
             #[cfg(target_os = "linux")]
             if matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) && !verify && !capture {
-                tray_apps::start(&cc.egui_ctx);
+                if !safe {
+                    tray_apps::start(&cc.egui_ctx);
+                }
                 notices::start(&cc.egui_ctx);
                 timers::start(&cc.egui_ctx);
                 data_used::start();
@@ -613,7 +628,8 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 host,
                 mode,
                 model,
-                desktop: (!mode.floating()).then(|| desktop::Desktop::new(capture)),
+                desktop: (!mode.floating() && !(mode.background() && safe))
+                    .then(|| desktop::Desktop::new(capture)),
                 ui: Default::default(),
                 window_picker: None,
                 previews: None,
@@ -632,6 +648,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 settings: Default::default(),
                 started: Instant::now(),
                 frames: app::frames::Frames::new(),
+                looks: looks::Follow::default(),
                 ready: false,
                 backdrop_pid,
                 backdrop: 0,
@@ -647,7 +664,10 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             if welcome {
                 app.open_settings(&cc.egui_ctx, Some("welcome"));
             }
-            Ok(Box::new(app))
+            if let Some(page) = keeper::open_page().and_then(pages::known) {
+                app.open_settings(&cc.egui_ctx, Some(page));
+            }
+            Ok(Box::new(keeper::watch::Watch::new(app)))
         }),
     )
     .map_err(|e| format!("Could not start the renderer. {e}"))?;

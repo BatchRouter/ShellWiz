@@ -17,6 +17,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `LIMIT` | Seconds until the run is stopped. Default: 90 |
 | `BOX_OUT` | Folder for the results |
 | `SIZE` | Size of the screen. Default: `1440x900` |
+| `LOOK` | `light`, `contrast` or both, to see a case in these colors |
 
 ## Files
 
@@ -27,6 +28,10 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/mock_<name>.py` | Made-up system services on a private bus. `log()` records each call |
 | `pages/bin*` | Made-up commands. They write what they were asked to `$CALLS` |
 | `pages/raw_<name>.sh` | A case that starts everything itself, such as `headers`, `start`, `search`, `panels` and `windows`. `desktop` starts the program and waits until it is drawn |
+| `pages/raw_crash.sh` | Kills the taskbar, the desktop and the taskbar with Settings open, and prints how long each takes to be back and what the pretend Cinnamon was asked to do with its panels. `pages/keeper.sh` and `pages/mock_panel.py` are shared with the next one |
+| `pages/raw_crash_loop.sh` | A taskbar that always crashes: safe mode, then the end. Then the way out of a session of our own. Run with `LIMIT=90` |
+| `pages/raw_crash_session.sh` | The same in our own window manager. The apps of the sign-in must not start twice |
+| `pages/case_log.sh` | The Problems page with a made-up log, and the copied text |
 | `pages/raw_drag.sh` | Drags a pinned app, lets go, starts again, and gives a drag up |
 | `pages/raw_results.sh` | Search results while a letter is typed, with and without animations, and the options of the taskbar |
 | `pages/raw_window_motion.sh` | Films windows of our own window manager that close, and the way between two workspaces |
@@ -50,6 +55,10 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/globals.py` | Prints what a Wayland program from outside is offered |
 | `pages/raw_desk_displays.sh` | Icons and a widget on two displays made with RandR: drags to the second one, takes it away, puts it back and makes it smaller. Prints `OK` or `WRONG` for the saved places. Run with `SIZE=1920x1080` |
 | `pages/raw_icons_*.sh` | The desktop icons: size, order and stacks, the Trash, easing after a drop, and dragging into other apps |
+| `pages/raw_widgets_new.sh` | The player, tasks, photos and weather widgets in their three sizes, adding and removing tasks, and a player that stops and starts |
+| `pages/raw_widgets_weather.sh` | The question before the weather, choosing a city and no network. A made-up `curl` answers. Run with `LIMIT=100` |
+| `pages/raw_widgets_weather_old.sh` | Weather from hours ago, the edit mode, Fahrenheit and the switch on the Privacy page. Run with `LIMIT=100` |
+| `pages/raw_widgets_photos.sh` | The photo widget with no, an empty and a missing folder, the fade with and without animations, and opening a picture |
 | `pages/raw_window_sets.sh` | Saves two open windows as a set, moves one and closes the other, and opens the set again. Then an app that always opens in its own place, going from one header menu to the next, and a question over the window that asks it |
 | `pages/raw_window_sets_x11.sh` | The same sets and rules on a desktop with a window manager of its own |
 | `pages/raw_peek.sh` | Rests on previews in our own session and films the other windows fading, also for a minimized window and without animations |
@@ -57,6 +66,14 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_old_tray.sh` | Tray icons of older apps on X11: a GTK 3 icon and a bare X11 window that show, hear clicks, open their menu and leave |
 | `pages/raw_old_tray_session.sh` | The same icons in our own session, where the menu has to open at the pointer |
 | `pages/raw_idle.sh` | Processor time and wake-ups of the taskbar and the desktop while nobody touches anything. Prints numbers. Run with `LIMIT=70` |
+| `pages/raw_busy.sh` | The battery view with a made-up app that keeps the processor busy, and after it has ended |
+| `pages/case_themes.sh` | Light, light by day, high contrast, an own color by strip and by typing, and the color from a made-up desktop picture. Prints what the other Wiz apps read |
+| `pages/case_saved_looks.sh` | Saves two looks, goes from one to the other and back, renames, removes, sends one as a file and loads it, also a broken one. Run with `LIMIT=110` |
+| `pages/raw_looks.sh` | Every widget, Start, search, all panels and the menus in one look. Run with `LOOK=light`, `LOOK=contrast` or both |
+| `pages/case_pages_more.sh` | Pictures of the second half of the settings pages. `case_pages.sh` has the first |
+| `pages/case_passwords.sh` | Saved passwords in a real keyring of the box with made-up entries: a wrong password, showing, searching and removing |
+| `pages/raw_uninstall.sh` | Uninstalling a made-up app from search, up to the question and its answer, and Ctrl+Shift+Esc |
+| `pages/raw_task_key_session.sh` | Ctrl+Shift+Esc in our own window manager |
 | `compare.sh` | Runs cases with an old and a new program and fails when a picture differs |
 | `compare.py` | Compares two pictures, two folders, or areas of one picture |
 | `ignore.txt` | Areas that may differ, such as the clock |

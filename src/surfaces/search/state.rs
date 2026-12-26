@@ -101,7 +101,6 @@ pub(in crate::surfaces) struct State {
     view: Shows,
     said: Option<String>,
     doing: Option<Receiver<Outcome>>,
-    dark: Fetch<Option<bool>>,
     trash: Fetch<Option<usize>>,
     programs: Fetch<Vec<Program>>,
     recent: Fetch<Vec<Recent>>,
@@ -261,10 +260,8 @@ impl Surfaces {
             }
             if self.scope.includes(Scope::Settings) {
                 let mut rows = Vec::new();
-                if quick::wants_dark(&query)
-                    && let Some(&Some(on)) = state.dark.get(ctx, native::dark)
-                {
-                    rows.push(quick::dark(on));
+                if let Some(light) = quick::wants_look(&query) {
+                    rows.push(quick::look(light, wiz_ui::theme::look(ctx).light));
                 }
                 if quick::wants_trash(&query)
                     && let Some(&Some(count)) = state.trash.get(ctx, native::trash_count)
@@ -364,7 +361,6 @@ impl Surfaces {
                 return Some(Action::Dismiss);
             }
             Do::Start { line, terminal } => Box::new(move || done(native::start(&line, terminal))),
-            Do::Dark(on) => Box::new(move || done(native::set_dark(on))),
             Do::EmptyTrash => Box::new(|| done(native::empty_trash())),
             #[cfg(target_os = "linux")]
             Do::End { program, force } => Box::new(move || native::end(program, force)),

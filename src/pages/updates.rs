@@ -6,7 +6,7 @@ use crate::{
     center::{self, Job},
     packages::{Change, ChangeKind, Failure},
 };
-use eframe::egui::{ComboBox, ProgressBar, Ui};
+use eframe::egui::{ComboBox, Ui};
 use native::{Activity, Listing, Place, Restart, State, Target, Update};
 use std::time::Duration;
 use wiz_ui::{Button, Icon, settings::settings_card};
@@ -490,7 +490,8 @@ fn progress(ui: &mut Ui, activity: &Activity) {
                 center::waiting(ui, &format!("Installing {item}"));
             }
             if let Some(percent) = percent {
-                ui.add(ProgressBar::new(f32::from(*percent) / 100.).show_percentage());
+                wiz_ui::progress(ui, "Installing", f32::from(*percent) / 100.);
+                center::muted(ui, &format!("{percent} %"));
             }
         }
         Activity::Idle | Activity::Reading | Activity::Confirm(..) => {}

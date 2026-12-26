@@ -5,6 +5,8 @@ use wiz_ui::{Icon, fonts, icons, settings::settings_card};
 
 #[cfg_attr(target_os = "linux", path = "linux/machine.rs")]
 mod native_pages;
+#[cfg(windows)]
+pub use native_pages::open as open_page;
 
 /// Windows has every page. A Linux desktop has the ones it installed.
 #[cfg(windows)]
@@ -254,11 +256,7 @@ impl Machine {
             let used = disk.total.saturating_sub(disk.free);
             let progress = used as f32 / disk.total as f32;
             settings_card(ui, &format!("Local disk ({})", disk.name), None, |ui| {
-                ui.add(
-                    egui::ProgressBar::new(progress)
-                        .desired_width(ui.available_width())
-                        .desired_height(7.),
-                );
+                wiz_ui::progress(ui, "Used", progress);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!(
                         "{:.1} GiB free of {:.1} GiB",

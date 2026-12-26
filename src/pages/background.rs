@@ -1,6 +1,6 @@
 //! The picture behind the desktop.
 #[path = "../linux/pages/background.rs"]
-mod native;
+pub(super) mod native;
 
 use crate::{
     center::{self, Job},

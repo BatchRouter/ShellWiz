@@ -1,5 +1,5 @@
-//! Counts the pictures of a development build and notes once in a while what
-//! asked for them, so that nothing draws all the time unnoticed.
+//! Counts the pictures and notes once in a while what asked for them, so that
+//! nothing draws all the time unnoticed. A finished build does it when asked.
 use eframe::egui::Context;
 use std::{
     collections::HashMap,
@@ -9,6 +9,7 @@ use std::{
 const USUAL: Duration = Duration::from_secs(60);
 
 pub(crate) struct Frames {
+    on: bool,
     since: Instant,
     every: Duration,
     drawn: u32,
@@ -20,6 +21,7 @@ impl Frames {
         let seconds = std::env::var("SHELLWIZ_FRAMES").ok();
         let seconds = seconds.and_then(|text| text.parse().ok());
         Self {
+            on: cfg!(debug_assertions) || seconds.is_some(),
             since: Instant::now(),
             every: seconds.map_or(USUAL, Duration::from_secs),
             drawn: 0,
@@ -28,7 +30,7 @@ impl Frames {
     }
 
     pub fn count(&mut self, ctx: &Context, name: &str) {
-        if !cfg!(debug_assertions) {
+        if !self.on {
             return;
         }
         self.drawn += 1;

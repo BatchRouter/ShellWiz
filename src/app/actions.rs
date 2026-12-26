@@ -1,5 +1,6 @@
 //! What happens when something is chosen, by pointer or by keys.
 use super::*;
+use crate::model::Brightness;
 
 impl App {
     pub(crate) fn action(&mut self, action: Action, ctx: &egui::Context) {
@@ -204,9 +205,38 @@ impl App {
                     self.panel(Panel::Notifications);
                 }
             }
+            #[cfg(target_os = "linux")]
+            Action::Uninstall(entry) => {
+                self.settings.ask_to_remove(entry.path);
+                self.open_settings(ctx, Some("apps"));
+            }
+            #[cfg(windows)]
+            Action::Uninstall(entry) => {
+                self.panel(Panel::Closed);
+                if !crate::machine::open_page("appsfeatures") {
+                    let label = &entry.label;
+                    self.model.message(format!(
+                        "Windows could not open its list of apps to remove {label}."
+                    ));
+                }
+            }
+            #[cfg(windows)]
+            Action::OpenAsAdmin(entry) => {
+                self.panel(Panel::Closed);
+                self.work(ctx, move || catalog::launch_as_admin(&entry).map(|()| None));
+            }
             Action::Copy(text) => {
                 self.panel(Panel::Closed);
                 ctx.copy_text(text);
+            }
+            Action::Light(light) => {
+                self.panel(Panel::Closed);
+                self.model.appearance.brightness = if light {
+                    Brightness::Light
+                } else {
+                    Brightness::Dark
+                };
+                self.model.follow_brightness(ctx);
             }
             Action::Task(id) => {
                 self.panel(Panel::Closed);

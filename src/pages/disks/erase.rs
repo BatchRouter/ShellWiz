@@ -150,7 +150,7 @@ impl Erase {
         };
         let text = RichText::new(label).color(wiz_ui::palette(ui.ctx()).ink);
         let button = egui::Button::new(text)
-            .fill(wiz_ui::palette::DANGER)
+            .fill(wiz_ui::palette(ui.ctx()).danger)
             .min_size(egui::vec2(0., wiz_ui::CONTROL_HEIGHT));
         ui.add_enabled(confirmed(&self.typed, &self.name), button)
             .clicked()

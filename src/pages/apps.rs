@@ -8,11 +8,11 @@ use crate::{
     packages::{Change, ChangeKind},
 };
 use eframe::egui::{
-    ColorImage, ComboBox, Id, Image, Sense, TextureHandle, TextureOptions, Ui, load::SizedTexture,
-    vec2,
+    Align, ColorImage, ComboBox, Id, Image, Sense, TextureHandle, TextureOptions, Ui,
+    load::SizedTexture, vec2,
 };
-pub(crate) use native::start_usual;
 use native::{Action, App, Media, Plan, Role, Source, Startup};
+pub(crate) use native::{can_remove, start_usual};
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -33,6 +33,8 @@ const ICON: f32 = 24.;
 /// More than this appears only when asked for.
 const FIRST: usize = 12;
 const DELAYS: [u32; 6] = [0, 5, 10, 20, 30, 60];
+/// The cards above can still fill in this time.
+const SETTLING: Duration = Duration::from_millis(700);
 
 struct Installed {
     app: native::Installed,
@@ -71,6 +73,10 @@ pub struct Apps {
     search: String,
     all: bool,
     removal: Option<Removal>,
+    /// An app that search asked to remove.
+    asked: Option<PathBuf>,
+    /// Since when its question is kept in sight.
+    followed: Option<Instant>,
     planning: Job<Result<Plan, String>>,
     removing: Job<Result<(), String>>,
     removed: Option<String>,
@@ -95,6 +101,11 @@ struct Adding {
 }
 
 impl Apps {
+    pub fn ask(&mut self, app: PathBuf) {
+        self.asked = Some(app);
+        self.followed = None;
+    }
+
     pub fn show(&mut self, ui: &mut Ui) {
         self.update(ui);
         self.defaults_card(ui);
@@ -133,6 +144,7 @@ impl Apps {
                     if let Some(removal) = &mut self.removal {
                         removal.plan = Some(plan);
                     }
+                    self.followed = self.followed.map(|_| Instant::now());
                 }
                 Err(error) => {
                     self.removal = None;
@@ -146,7 +158,13 @@ impl Apps {
                 .take()
                 .and_then(|removal| self.name_of(&removal.path));
             match result {
-                Ok(()) => self.removed = name.map(|name| format!("{name} was removed.")),
+                Ok(()) => {
+                    self.removed = name.map(|name| format!("{name} was removed."));
+                    // Search filled this in, and nothing is left to find.
+                    if self.followed.take().is_some() {
+                        self.search.clear();
+                    }
+                }
                 Err(error) => self.fail(Place::Installed, error),
             }
             self.read(ui);
@@ -446,6 +464,7 @@ impl Apps {
             let Some(list) = self.installed_list.take() else {
                 return center::waiting(ui, "Reading your apps");
             };
+            self.answer_search(ui, &list);
             let field = wiz_ui::text_edit(ui, &mut self.search).hint_text("Search your apps");
             ui.add(field.id(Id::new("installed-apps-search")));
             let wanted = self.search.trim().to_lowercase();
@@ -474,6 +493,42 @@ impl Apps {
         });
     }
 
+    /// Finds the app that search asked to remove, and asks about it.
+    fn answer_search(&mut self, ui: &Ui, list: &[Installed]) {
+        if self.asked.is_none() || self.planning.busy() || self.removing.busy() {
+            return;
+        }
+        let Some(path) = self.asked.take() else {
+            return;
+        };
+        self.removal = None;
+        match list.iter().find(|one| one.app.path == path) {
+            Some(one) => {
+                self.search.clone_from(&one.app.name);
+                self.ask_removal(ui, &one.app);
+                self.followed = Some(Instant::now());
+            }
+            None => self.fail(
+                Place::Installed,
+                "This app was not found in the list.".into(),
+            ),
+        }
+    }
+
+    fn ask_removal(&mut self, ui: &Ui, app: &native::Installed) {
+        self.error = None;
+        self.removed = None;
+        self.removal = Some(Removal {
+            path: app.path.clone(),
+            source: app.source.clone(),
+            plan: None,
+        });
+        if app.source == Source::System {
+            let path = app.path.clone();
+            self.planning.start(ui, move || native::plan(&path));
+        }
+    }
+
     fn installed_row(&mut self, ui: &mut Ui, one: &Installed) {
         let app = &one.app;
         let asking = self
@@ -482,7 +537,7 @@ impl Apps {
             .is_some_and(|removal| removal.path == app.path);
         let free = self.removal.is_none() && !self.removing.busy();
         let mut remove = false;
-        ui.horizontal(|ui| {
+        let row = ui.horizontal(|ui| {
             match &one.icon {
                 Some(icon) => {
                     let source = SizedTexture::new(icon.id(), vec2(ICON, ICON));
@@ -507,23 +562,24 @@ impl Apps {
             });
         });
         if remove {
-            self.error = None;
-            self.removed = None;
-            self.removal = Some(Removal {
-                path: app.path.clone(),
-                source: app.source.clone(),
-                plan: None,
-            });
-            if app.source == Source::System {
-                let path = app.path.clone();
-                self.planning.start(ui, move || native::plan(&path));
-            }
+            self.followed = None;
+            self.ask_removal(ui, app);
         }
         center::question(ui, ("removal", &app.path), asking, |ui| {
             if asking {
                 ui.indent(("removal", &app.path), |ui| self.question(ui, &app.name));
             }
         });
+        if asking
+            && self
+                .followed
+                .is_some_and(|since| since.elapsed() < SETTLING)
+        {
+            let below = ui.min_rect().bottom();
+            let seen = row.response.rect.with_max_y(below);
+            ui.scroll_to_rect(seen, Some(Align::Center));
+            ui.ctx().request_repaint();
+        }
     }
 
     fn question(&mut self, ui: &mut Ui, name: &str) {

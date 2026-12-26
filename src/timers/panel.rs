@@ -60,8 +60,8 @@ impl Panel {
         ui.horizontal(|ui| {
             for (tab, icon, label) in [
                 (Tab::Timer, Icon::Recent, "Timer"),
-                (Tab::Alarm, Icon::Warning, "Alarm"),
-                (Tab::Stopwatch, Icon::Play, "Stopwatch"),
+                (Tab::Alarm, Icon::Alarm, "Alarm"),
+                (Tab::Stopwatch, Icon::Stopwatch, "Stopwatch"),
             ] {
                 let button = if self.tab == Some(tab) {
                     Button::primary(icon, label)
@@ -140,12 +140,16 @@ impl Panel {
             let name = field(ui, &mut self.name, "Name", 140.0);
             add = ui.button("Add").clicked() || entered(ui, &time) || entered(ui, &name);
         });
+        muted(ui, "Repeats on");
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             ui.spacing_mut().button_padding.x = 5.0;
-            for (day, name) in NAMES.iter().enumerate() {
+            // In the order of the calendar above.
+            let first = usize::from(crate::tray::week::rules(ui.ctx()).first_day);
+            for day in (first..first + 7).map(|day| day % 7) {
+                let name = NAMES[day];
                 let mut on = self.days & (1 << day) != 0;
-                if ui.toggle_value(&mut on, *name).changed() {
+                if ui.toggle_value(&mut on, name).changed() {
                     self.days ^= 1 << day;
                 }
             }
@@ -171,17 +175,25 @@ impl Panel {
 
 fn remove(ui: &mut Ui, id: u64) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if ui.button("×").on_hover_text("Remove").clicked() {
+        if ui.add(Button::icon(Icon::Close, "Remove")).clicked() {
             super::change(move |state, _, _| state.remove(id));
         }
     });
 }
 
 fn alarm_row(ui: &mut Ui, alarm: &Alarm, twelve: bool) {
+    // Every row has a switch of the same name.
+    ui.push_id(alarm.id, |ui| alarm_line(ui, alarm, twelve));
+}
+
+fn alarm_line(ui: &mut Ui, alarm: &Alarm, twelve: bool) {
     let id = alarm.id;
     ui.horizontal(|ui| {
         let mut on = alarm.on;
-        if ui.checkbox(&mut on, "").on_hover_text("On").changed() {
+        let size = egui::vec2(36.0, wiz_ui::CONTROL_HEIGHT);
+        let (place, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        wiz_ui::switch_at(ui, place, &mut on, "On");
+        if on != alarm.on {
             super::change(move |state, now, offset| state.turn(id, on, now, offset));
         }
         let at = clock_text(i64::from(alarm.at) * 60, twelve);
@@ -198,7 +210,7 @@ fn alarm_row(ui: &mut Ui, alarm: &Alarm, twelve: bool) {
             about.push_str(" · missed");
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("×").on_hover_text("Remove").clicked() {
+            if ui.add(Button::icon(Icon::Close, "Remove")).clicked() {
                 super::change(move |state, _, _| state.remove(id));
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
