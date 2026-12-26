@@ -28,12 +28,15 @@ inner env LD_LIBRARY_PATH="$libraries" "${LABWC_ROOT:+$LABWC_ROOT/usr/bin/}foot"
 sleep 1
 inner env -u WAYLAND_DISPLAY python3 "$S/pages/entry_app.py" "$T/entry.txt" >"$T/entry.log" 2>&1 &
 sleep 1
+all() {
+    choose; picture "$1-1-round"
+    choose "corners small" "line thick"; picture "$1-2-small-thick"
+    choose "corners square"; picture "$1-3-square"
+    choose light "line thick"; picture "$1-4-light-thick"
+}
+all apps
 inner "$BIN" --settings themes &
 sleep 3
-picture 1-round
-choose "corners small" "line thick"; picture 2-small-thick
-choose "corners square"; picture 3-square
-choose light "corners round" "line thick"; picture 4-round-light
-choose light; picture 5-light
+all settings
 grep -i "panic\|corners" "$T/windows.log"
 echo DONE
