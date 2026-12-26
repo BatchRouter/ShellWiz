@@ -72,6 +72,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_looks.sh` | Every widget, Start, search, all panels and the menus in one look. Run with `LOOK=light`, `LOOK=contrast` or both |
 | `pages/case_pages_more.sh` | Pictures of the second half of the settings pages. `case_pages.sh` has the first |
 | `pages/case_passwords.sh` | Saved passwords in a real keyring of the box with made-up entries: a wrong password, showing, searching and removing |
+| `pages/case_scanners.sh` | The real `scanimage` with its pretend device: looking first, the frame, cancel, a PDF of two pages, the paper feeder and another folder. Run with `SIZE=1920x1440 LIMIT=230` |
+| `pages/case_fingerprints.sh` | Fingerprints with a made-up reader: password, adding, testing, removing and leaving the page in the middle. Run with `SIZE=1920x1440 LIMIT=120` |
 | `pages/raw_uninstall.sh` | Uninstalling a made-up app from search, up to the question and its answer, and Ctrl+Shift+Esc |
 | `pages/raw_task_key_session.sh` | Ctrl+Shift+Esc in our own window manager |
 | `compare.sh` | Runs cases with an old and a new program and fails when a picture differs |

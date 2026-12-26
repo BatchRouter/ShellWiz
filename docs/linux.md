@@ -65,7 +65,7 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 | Group | Pages |
 | --- | --- |
 | Connections | Network, Bluetooth, VPN & proxy, Firewall |
-| Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers. With the device connected also Color profiles, Drawing tablet, Thunderbolt & docks |
+| Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers. Scanners once one was found, or through search. With the device connected also Color profiles, Drawing tablet, Thunderbolt & docks |
 | Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
 | Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
 | Personal | Accounts, Lock screen, Sign-in screen, Saved passwords, Privacy, Language & region, Date & time, Accessibility |
@@ -105,6 +105,10 @@ The reader is small. It knows repeating by day, week, month and year with an int
 **Backup** goes back to a snapshot with `timeshift --restore --snapshot <name> --skip-grub --scripted --yes`, so the boot loader stays as it is. It needs the drive with the snapshots, and power from the wall or over 30 % battery. It cannot start where `/etc/fstab` names the drives by label, because Timeshift then finds no drive. How often snapshots are saved is changed in `/etc/timeshift/timeshift.json`, and Timeshift sets its own timers by it. `tests/restore` does all of this on a small virtual computer.
 
 **Saved passwords** lists what apps keep in the keyring of the system, over `org.freedesktop.secrets`, which GNOME Keyring and KWallet offer. It asks for your own password first and closes again after five minutes without a key or a click. A shown password hides after 30 seconds and cannot be copied with a button. The check runs `passwd` and stops at the question for the new password, so nothing changes. It keeps out somebody who sits down at your computer. Programs that run as you can read the keyring without this page, as on every desktop.
+
+**Scanners** scans with `scanimage` from SANE. It looks for scanners only when the page opens or on **Look again**, which can take a minute with scanners on the network. **Look first** shows a quick picture with a frame to drag. **Scan** writes a PNG or a PDF into the chosen folder, `Scans` in your pictures at first, and never over a file. **Add a page** and **Finish** make one PDF of several pages. A paper feeder is scanned until it is empty.
+
+**Fingerprints** is a card on **Accounts**, shown when `net.reactivated.Fprint` (fprintd or open-fprintd) has a reader. It adds, tests and removes the fingers of your own account, and asks for your password before adding or removing. It says whether PAM uses `pam_fprintd`, and never changes that. A reader that does not choose by itself asks for one finger in a test, and one that recognises any of them does not say which it was.
 
 **More tools** still opens the system's own window for the app store, disks and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
 

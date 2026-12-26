@@ -24,6 +24,8 @@ pub const PAGE: super::Page = super::Page {
 
 #[path = "accounts/details.rs"]
 mod details;
+#[path = "accounts/fingers.rs"]
+mod fingers;
 #[path = "accounts/groups.rs"]
 mod groups;
 
@@ -99,6 +101,7 @@ pub struct Accounts {
     drawn: u64,
     /// A change failed, so the reason is scrolled into view.
     reveal: bool,
+    fingers: fingers::Fingers,
 }
 
 impl Accounts {
@@ -131,6 +134,7 @@ impl Accounts {
         ui.add_enabled_ui(idle, |ui| {
             if let Some(account) = status.accounts.iter().find(|a| a.uid == me) {
                 self.own(ui, &status, account, &mut act);
+                self.fingers.show(ui);
             }
             self.others(ui, &status, me, &mut act);
             self.add(ui, &status, &mut act);
