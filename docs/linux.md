@@ -185,7 +185,7 @@ The switch writes into your own folders:
 - `~/.local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wiz.service`, so that apps still get the window they had before when no taskbar runs
 - `~/.local/share/xdg-desktop-portal/portals/wiz.portal`, which only `xdg-desktop-portal` 1.21 and later reads
 
-Turning it off takes these away again and puts back the line that was there.
+Turning it off takes these away again and puts back the line that was there. The second file goes at the next start of the taskbar, because the portal that runs still asks for this window until you sign out.
 
 Older portals, as in Linux Mint 22, read `.portal` files only from the system folder. There the installed package brings `/usr/share/xdg-desktop-portal/portals/wiz.portal`, and a copy built from source shows a sentence in place of the switch.
 

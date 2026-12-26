@@ -48,6 +48,8 @@ fn turning_off_takes_away_a_file_that_was_made() {
     assert!(service.contains("Exec=\"/opt/a b/program\" --old-file-window"));
     off(&places).unwrap();
     assert!(!is_on(&places));
+    assert!(places.service_file().exists());
+    tidy(&places).unwrap();
     for file in [places.target(), places.portal_file(), places.service_file()] {
         assert!(!file.exists(), "{file:?}");
     }

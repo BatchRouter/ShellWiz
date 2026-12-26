@@ -77,7 +77,7 @@ fn keep_files() {
         } else if portal_setup::is_on(&places) {
             portal_setup::stand_in(&places, &program)
         } else {
-            Ok(())
+            portal_setup::tidy(&places)
         }
     });
     match kept {

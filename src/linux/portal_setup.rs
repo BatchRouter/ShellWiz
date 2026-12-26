@@ -307,7 +307,13 @@ pub fn off(places: &Places) -> io::Result<()> {
             None => {}
         }
     }
-    remove_ours(&places.portal_file())?;
+    // The stand-in stays until `tidy`: the portal that runs now goes on asking
+    // for our window until the next sign-in.
+    remove_ours(&places.portal_file())
+}
+
+/// Takes the stand-in away, once the switch has been off since the last start.
+pub fn tidy(places: &Places) -> io::Result<()> {
     remove_ours(&places.service_file())
 }
 
