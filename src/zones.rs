@@ -1,11 +1,11 @@
 //! What time it is somewhere else, for the search field.
 
 use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[path = "zones/number.rs"]
 mod digits;
 use digits::number;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(not(windows))]
 #[path = "zones/files.rs"]

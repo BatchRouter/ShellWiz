@@ -37,7 +37,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_drag.sh` | Drags a pinned app, lets go, starts again, and gives a drag up |
 | `pages/raw_results.sh` | Search results while a letter is typed, with and without animations, and the options of the taskbar |
 | `pages/raw_window_motion.sh` | Films windows of our own window manager that close, and the way between two workspaces |
-| `pages/raw_night.sh` | Night light on the page Display in our own session. Needs `window-manager` built |
+| `pages/raw_night.sh` | Night light on the page Display and on its tile in our own session. Needs `window-manager` built |
 | `pages/raw_typing.sh` | Types with a Swedish and an American layout in our own window manager |
 | `pages/raw_page_motion.sh` | Films settings pages that slide in, also several in a row and without animations |
 | `pages/case_sources.sh` | App sources with made-up sources: off, undo, faster servers, adding with a key and an error, removing and a refused password |

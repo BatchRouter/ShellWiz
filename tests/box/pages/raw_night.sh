@@ -22,7 +22,10 @@ sleep 4
 inner "$BIN" --settings display
 sleep 2
 "$XT" move 700 450 wheel 30 still 2 shot "$T/night-1-page.png"
-[ -f "$T/night.steps" ] && source "$T/night.steps"
+"$XT" click 658 677 sleep 1.5 still 2 shot "$T/night-2-skipped.png"
+cat "$XDG_CONFIG_HOME/ShellWiz/night.json"
+echo
+"$XT" click 1192 115 sleep 1 click 1260 876 sleep 1.5 click 1100 815 sleep 1.5 move 700 200 still 2 shot "$T/night-3-tile.png"
 cat "$XDG_CONFIG_HOME/ShellWiz/night.json"
 echo
 grep -i panic "$T/windows.log"
