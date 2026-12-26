@@ -6,7 +6,7 @@ binary=$1 root=$2 windows=${3:-} login=${4:-}
 here=$(cd "$(dirname "$0")" && pwd)
 share=$root/usr/share
 install -Dm755 "$binary" "$root/usr/bin/shellwiz"
-for entry in shellwiz shellwiz-files shellwiz-panel shellwiz-windows; do
+for entry in shellwiz shellwiz-files shellwiz-view shellwiz-panel shellwiz-windows; do
     install -Dm644 "$here/$entry.desktop" "$share/applications/$entry.desktop"
 done
 install -Dm644 "$here/shellwiz-xsession.desktop" "$share/xsessions/shellwiz.desktop"

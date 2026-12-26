@@ -73,15 +73,17 @@ impl Swipe {
         }
     }
 
+    /// The speed when the fingers let go. Whoever rests before that is not
+    /// fast any more.
+    fn lets_go(&self, time: u32) -> f64 {
+        let rested = time.wrapping_sub(self.last) > 80;
+        if rested { 0.0 } else { self.speed }
+    }
+
     /// Where the fingers let go: how many workspaces to the right.
     fn ends(&self, before: bool, after: bool, time: u32) -> isize {
         let part = self.part(before, after);
-        // Whoever rests before letting go is not fast any more.
-        let speed = if time.wrapping_sub(self.last) > 80 {
-            0.0
-        } else {
-            self.speed
-        };
+        let speed = self.lets_go(time);
         let free = if part > 0.0 { before } else { after };
         let onward = part * speed > 0.0;
         let far = part.abs() > 0.5 && (onward || speed.abs() < FAST);
@@ -137,6 +139,7 @@ impl State {
                         swipe.ends(before, after, time)
                     };
                     self.show_workspace(self.workspace.saturating_add_signed(by));
+                    self.throw_windows(swipe.lets_go(time));
                 } else {
                     let end = GestureSwipeEndEvent {
                         serial,
@@ -194,6 +197,18 @@ impl State {
     /// Whether there is a workspace before and after this one.
     fn beside(&self) -> (bool, bool) {
         (self.workspace > 0, self.workspace + 1 < self.workspaces)
+    }
+
+    /// Lets the windows of both workspaces go on as fast as the fingers were.
+    fn throw_windows(&mut self, speed: f64) {
+        for index in 0..self.windows.len() {
+            let area = self.windows[index].area;
+            let wide = self.whole(self.monitor_of(area)).size.w;
+            let motion = self.windows[index].motion.as_mut();
+            if let Some(motion) = motion.filter(|motion| motion.slides()) {
+                motion.throw(speed * 1000.0 / WHOLE * f64::from(wide));
+            }
+        }
     }
 
     /// Holds the windows where the fingers have them.

@@ -77,7 +77,7 @@ pub fn begin() {
 
 /// Whether this process still needs someone to wait for it.
 pub fn wanted() -> bool {
-    let has = |wanted: &str| std::env::args().any(|argument| argument == wanted);
+    let has = |wanted: &str| std::env::args_os().any(|argument| argument == wanted);
     // Live mode has its own restart, and goes back to the version before.
     !kept() && !has("--live") && !has("--verify-shell") && !has("--render")
 }
@@ -95,7 +95,7 @@ pub fn again() -> bool {
 
 /// Whether this process starts with less, after it crashed again and again.
 pub fn safe() -> bool {
-    SAFE_HERE.load(Ordering::Acquire) || std::env::args().any(|argument| argument == "--safe")
+    SAFE_HERE.load(Ordering::Acquire) || std::env::args_os().any(|argument| argument == "--safe")
 }
 
 pub fn set_safe(on: bool) {

@@ -225,6 +225,10 @@ Nothing is typed while the screen is locked, and never into a window of the shel
 
 Every file can be seen first. Cleaned up files are renamed into `~/.local/share/ShellWiz/cleaned`, never copied, with a list of where each one was. That list is written before the first file moves. They can be brought back for 30 days, one by one or all of one time, and something new at the old place stays. Then the taskbar deletes them; it looks once a day. Things from the Trash are deleted at once, which the question says.
 
+## Look at pictures and PDF
+
+`shellwiz --view <file>` opens a picture or a PDF in a window of its own. The arrow keys go to the others in the folder, the plus and minus keys zoom, R turns, F fills the screen, and Page Down goes to the next page of a PDF. In the file window, Ctrl+Enter opens the chosen file this way. To use it for every picture, choose **Viewer** under **Settings → Default apps**.
+
 ## The same header everywhere
 
 Settings, FileWiz and KeyWiz draw their own header from `wiz-ui`, so it is the same on Windows, Linux and macOS.

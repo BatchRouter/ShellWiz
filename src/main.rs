@@ -46,6 +46,7 @@ mod depth;
 mod displays;
 #[cfg(target_os = "linux")]
 mod emoji;
+mod file_windows;
 mod hover;
 mod keeper;
 mod layouts;
@@ -67,9 +68,10 @@ mod snap_pref;
 #[cfg(target_os = "linux")]
 #[path = "linux/sound.rs"]
 mod sound;
+mod spring;
 #[cfg(not(target_os = "linux"))]
 mod system_controls;
-use shellwiz::{catalog, files, log};
+use shellwiz::{catalog, log};
 #[cfg(target_os = "linux")]
 #[path = "linux/deeds.rs"]
 mod deeds;
@@ -253,23 +255,8 @@ fn main() {
     }
 }
 /// The included file browser, in the given folder or the home folder.
-fn browse() -> Result<(), String> {
-    let folder: std::path::PathBuf = env::args_os()
-        .nth(2)
-        .map(Into::into)
-        .or_else(env::home_dir)
-        .ok_or("Missing folder")?;
-    // Other programs may pass an address, or the file to show in its folder.
-    #[cfg(target_os = "linux")]
-    let folder = match files::addressed(folder) {
-        file if file.is_file() => file.parent().map_or(file.clone(), Into::into),
-        folder => folder,
-    };
-    native::init_dpi();
-    files::run(folder)
-}
 fn has(name: &str) -> bool {
-    env::args().any(|a| a == name)
+    env::args_os().any(|a| a == name)
 }
 fn is_preview_executable(path: &std::path::Path) -> bool {
     path.file_name()
@@ -310,7 +297,8 @@ fn dispatch() -> Result<(), String> {
         Some("--session-guard") => return session::run_guard(),
         Some("--session") => return session::run(false),
         Some("--timed-session") => return session::run_timed(),
-        Some("--files") => return browse(),
+        Some("--files") => return file_windows::browse(),
+        Some("--view") => return file_windows::view(),
         Some("--verify-ops") => {
             session::ensure_probe_desktop()?;
             shellwiz::ops_probe::run()?;
@@ -365,7 +353,9 @@ fn dispatch() -> Result<(), String> {
     if let Some(followed) = old_links::follow() {
         return followed;
     }
-    let arguments: Vec<_> = env::args().skip(1).collect();
+    // The name of a file can have bytes that are no text.
+    let text = |argument: std::ffi::OsString| argument.to_string_lossy().into_owned();
+    let arguments: Vec<_> = env::args_os().skip(1).map(text).collect();
     let mode = match arguments.first().map(String::as_str) {
         None | Some("--current" | "--live") => Mode::Current,
         Some("--manage-windows") => return session::manage_windows(),
@@ -374,7 +364,8 @@ fn dispatch() -> Result<(), String> {
             session::join();
             Mode::Current
         }
-        Some("--files") => return browse(),
+        Some("--files") => return file_windows::browse(),
+        Some("--view") => return file_windows::view(),
         Some(shots::OPTION) => return shots::run(&arguments[1..]),
         Some(panel_guard::OPTION) => return panel_guard::run(),
         Some(trial::OPTION) => trial::run(),
