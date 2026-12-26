@@ -140,9 +140,12 @@ def faults(ours, other):
         wrong["height"] = f"its bar is {other_height} high, ours is {height}"
     if max(abs(a - b) for a, b in zip(color, other_color)) > 3:
         wrong["color"] = f"its bar has the color {other_color}, ours has {color}"
-    near = lambda one, two: max(abs(a - b) for a, b in zip(one, two)) <= 16
-    if not any(near(seen, line) for seen in beside for line in (used, rest)):
-        wrong["line"] = f"beside it are the colors {beside}, our line has {used} or {rest}"
+    # The line fades from one to the other when another window comes into use.
+    between = lambda seen: all(
+        min(one, two) - 16 <= part <= max(one, two) + 16 for part, one, two in zip(seen, used, rest)
+    )
+    if not any(between(seen) for seen in beside):
+        wrong["line"] = f"beside it are the colors {beside}, our line goes from {used} to {rest}"
     if len(other_buttons) != len(buttons):
         wrong["count"] = f"it shows {len(other_buttons)} buttons, ours has {len(buttons)}"
     elif any(
