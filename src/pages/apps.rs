@@ -1,4 +1,5 @@
 //! Default apps, startup apps, connected devices and installed apps.
+mod file_window;
 #[path = "../linux/pages/apps.rs"]
 mod native;
 
@@ -54,6 +55,10 @@ pub struct Apps {
     seen: Option<Instant>,
     roles: Job<Vec<Role>>,
     role_list: Option<Vec<Role>>,
+    /// Whether other apps show our open and save window.
+    window: Job<(bool, bool)>,
+    /// Whether it can be turned on, and whether it is.
+    window_state: Option<(bool, bool)>,
     startup: Job<Vec<Startup>>,
     startup_list: Option<Vec<Startup>>,
     media: Job<Option<Media>>,
@@ -125,6 +130,9 @@ impl Apps {
         if let Some(roles) = self.roles.finished() {
             self.role_list = Some(roles);
         }
+        if let Some(state) = self.window.finished() {
+            self.window_state = Some(state);
+        }
         if let Some(startup) = self.startup.finished() {
             self.startup_list = Some(startup);
         }
@@ -173,6 +181,7 @@ impl Apps {
 
     fn read(&mut self, ui: &Ui) {
         self.roles.start(ui, native::roles);
+        self.window.start(ui, native::file_window);
         self.startup.start(ui, native::startup);
         self.media.start(ui, native::media);
         let edge = (ICON * ui.ctx().pixels_per_point()).round() as u32;
@@ -235,6 +244,7 @@ impl Apps {
                 }
                 self.save(ui, Place::Defaults, move || native::choose(job, &app.id));
             }
+            self.window_row(ui);
         });
     }
 
