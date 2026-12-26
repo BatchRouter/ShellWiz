@@ -139,8 +139,20 @@ impl Kept {
     }
 }
 
-/// `--try`: runs the desktop until the time is up.
-pub fn run() -> Result<(), String> {
+/// `--try`: runs the desktop until the time is up. What goes wrong is said here
+/// and not in the log, which would be a file that stays.
+pub fn run() -> ! {
+    let failed = match rounds() {
+        Ok(()) => false,
+        Err(error) => {
+            eprintln!("{error}");
+            true
+        }
+    };
+    std::process::exit(failed.into());
+}
+
+fn rounds() -> Result<(), String> {
     if crate::session::own() || current::running() {
         return Err("It is already running here, so there is nothing to try out.".into());
     }
@@ -219,7 +231,7 @@ fn look_after(place: &Path) -> Result<(), String> {
         }
     }
     if let Err(error) = current::remote(&["--exit".into()]) {
-        crate::log(&error);
+        eprintln!("{error}");
     }
     for signal in [libc::SIGTERM, libc::SIGKILL] {
         match ended.recv_timeout(CLOSING) {

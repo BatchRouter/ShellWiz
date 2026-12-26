@@ -63,7 +63,7 @@ fn show(words: Words) -> Result<u8, String> {
     let chosen = Rc::new(Cell::new(0));
     let viewport = egui::ViewportBuilder::default()
         .with_title(TITLE)
-        .with_inner_size([480., 166. + window::HEADER])
+        .with_inner_size([480., 146. + window::HEADER])
         .with_resizable(false)
         .with_always_on_top();
     let said = Rc::clone(&chosen);

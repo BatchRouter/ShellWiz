@@ -19,6 +19,12 @@ running() { pgrep -fxc "$BIN( .*)?"; }
 wait_for() { for _ in $(seq "$1"); do "${@:2}" && return; sleep .2; done; echo "NOT OK waited for ${*:2}"; }
 over() { xwininfo -name "Trying it out" 2>/dev/null | grep -q IsViewable; }
 bar() { xwininfo -name "ShellWiz Taskbar" 2>/dev/null | grep -q IsViewable; }
+# button X Y: clicks inside the window of the trial.
+button() {
+    local place
+    place=$(xwininfo -name "Trying it out" | awk '/Absolute/ {print $NF}')
+    "$XT" click $(($1 + ${place%%$'\n'*})) $(($2 + ${place##*$'\n'}))
+}
 no_bar() { ! bar; }
 
 left >"$T/before.txt"
@@ -34,10 +40,13 @@ panel
 sleep 1.5
 picture 2-settings
 echo "kept in the trial: $(ls "$XDG_RUNTIME_DIR"/shellwiz/*.trial | tr '\n' ' ')"
+cp "$XDG_RUNTIME_DIR"/shellwiz/*.trial/log/ShellWiz.log "$T/trial.log"
+xwininfo -name "ShellWiz Desktop" | grep -E "Map State|error"
 echo "in the own folder: $(ls "$XDG_CONFIG_HOME/ShellWiz" 2>/dev/null | tr '\n' ' ')"
 echo wiz-files >"$colors/theme.txt"
 "$BIN" --exit 2>/dev/null
 wait_for 50 no_bar
+cp "$XDG_RUNTIME_DIR"/shellwiz/*.trial/log/ShellWiz.log "$T/trial.log" 2>/dev/null
 wait_for 50 over
 picture 3-closed-by-hand
 left >"$T/after.txt"
@@ -45,10 +54,10 @@ cmp -s "$T/before.txt" "$T/after.txt" && echo "OK nothing is left" ||
     { echo "NOT OK something is left"; diff "$T/before.txt" "$T/after.txt"; }
 panel
 # Once more, and this time until the time is up.
-"$XT" key Tab Tab Tab key Return
+button 169 168
 wait_for 100 bar
 "$XT" sleep 4
-"$BIN" --try-ask &
+"$XT" click 1141 876
 wait_for 50 over
 "$XT" sleep 1
 picture 4-asked

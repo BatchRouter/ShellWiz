@@ -371,7 +371,7 @@ fn dispatch() -> Result<(), String> {
         Some("--files") => return browse(),
         Some(shots::OPTION) => return shots::run(&arguments[1..]),
         Some(panel_guard::OPTION) => return panel_guard::run(),
-        Some(trial::OPTION) => return trial::run(),
+        Some(trial::OPTION) => trial::run(),
         Some(trial::window::ASK) => return trial::window::ask(),
         Some(trial::window::OVER) => return trial::window::over(),
         Some(keeper::notice::OPTION) => return keeper::notice::show(),

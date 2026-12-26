@@ -115,7 +115,10 @@ pub fn open_page() -> Option<&'static str> {
 /// A file of this session that a restart of the computer removes.
 fn file(name: &str) -> Option<PathBuf> {
     #[cfg(target_os = "linux")]
-    return crate::current::runtime_path().map(|path| path.with_extension(name));
+    return match crate::trial::folder() {
+        Some(trial) => Some(trial.join(name)),
+        None => crate::current::runtime_path().map(|path| path.with_extension(name)),
+    };
     #[cfg(not(target_os = "linux"))]
     Some(std::env::temp_dir().join(format!("ShellWiz.{name}")))
 }
