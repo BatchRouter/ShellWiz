@@ -30,8 +30,9 @@ open_panel; picture 02-used-last
 "$XT" type "waving hand" sleep .8; picture 06-hand
 # The first cell of the grid.
 "$XT" rclick 1051 505 sleep .8; picture 07-tones
-"$XT" click 1190 837 sleep 2; picture 07b-after-tone
-check "$(cat "$T/typed" | tail -c 8)" "👋🏽" "a skin tone"
+cp "$T/typed" "$T/typed.before"
+"$XT" click 1250 806 sleep 2; picture 07b-after-tone
+all=$(cat "$T/typed"); check "${all#"$(cat "$T/typed.before")"}" "👋🏽" "a skin tone"
 check "$(typed "thumbs up")" "👍🏽" "the tone holds for others"
 open_panel
 # Tab goes from the field to the groups.
@@ -44,5 +45,14 @@ open_panel
 "$XT" type "euro" sleep .6 key Shift_L+Return sleep 1.5 key Return sleep 1.8
 all=$(cat "$T/typed"); check "${all#"$(cat "$T/typed.before")"}" "€€" "two with Shift+Enter"
 open_panel; picture 10-used-last
+"$XT" key Escape sleep .8
+# A long press shows the tones too, and a group scrolls.
+open_panel
+"$XT" type "waving hand" sleep .8 move 1051 505 press sleep 1.2 release sleep .8; picture 11-long-press
+"$XT" key Escape key Escape sleep .5
+"$XT" key Tab key Tab key Tab key Return sleep .8
+"$XT" move 1220 600 wheel 6 sleep .8; picture 12-scrolled
+"$XT" key Escape sleep .5
 kill $app
+"$BIN" --settings keyboard; sleep 2.5; picture 13-settings
 grep -i -E "panic|emoji|sign|clipboard" "$T/shell.log" | head

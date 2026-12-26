@@ -52,7 +52,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_clips.sh` | Clipboard history: turned on, copies, filter, keyboard, pins across a restart, and what is never kept. Run with `LIMIT=150` |
 | `pages/raw_clips_session.sh` | The same in our own window manager: copies from Wayland and X11 apps, passwords, pasting a chosen one into both, Super+V, and that other programs are not shown the clipboard. Run with `LIMIT=150` |
 | `pages/raw_emoji.sh` | Emoji and symbols on X11: search, typing into a GTK field and reading it back, skin tones, used last and the keys. Run with `LIMIT=120` |
-| `pages/raw_emoji_looks.sh` | The same panel without a color font, and in other looks. Run also with `LOOK=light` |
+| `pages/raw_emoji_looks.sh` | The same panel as it opens, also with animations off. Run also with `LOOK=light`, and with `LOOK=plain` for a system without a color font |
 | `pages/raw_emoji_session.sh` | Typed into a Wayland app and copied for an X11 app in our own window manager. Run with `LIMIT=120` |
 | `pages/entry_app.py` | A GTK text field that writes what is in it into a file |
 | `pages/clip_app.py` | A GTK app that copies or pastes on a key press, for Wayland or X11 |

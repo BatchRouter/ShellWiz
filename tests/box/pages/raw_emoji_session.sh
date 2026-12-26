@@ -17,7 +17,7 @@ picture() { "$XT" still 3 shot "$T/emoji_session-$1.png"; }
 open_panel() { inner "$BIN" --do emoji; sleep 2; }
 choose() { "$XT" type "$1" sleep .8 key Return sleep 2; }
 sleep 4
-inner env GDK_BACKEND=wayland python3 -I "$S/pages/entry_app.py" "$T/typed" >>"$T/app.log" 2>&1 & app=$!
+inner env GDK_BACKEND=wayland WAYLAND_DEBUG=client python3 -I "$S/pages/entry_app.py" "$T/typed" >>"$T/app.log" 2>&1 & app=$!
 sleep 2.5; "$XT" focus
 open_panel; choose "grinning face"
 open_panel; choose "family man woman girl"

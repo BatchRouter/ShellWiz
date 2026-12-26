@@ -127,10 +127,17 @@ impl State {
             text,
             until: Instant::now() + PATIENCE,
         });
-        if let Some(index) = self.windows.iter().position(|managed| managed.id == window) {
-            self.choose(index);
+        let Some(index) = self.windows.iter().position(|managed| managed.id == window) else {
+            return;
+        };
+        let had = self.windows[index].window.wl_surface();
+        let had = had.is_some_and(|own| self.protocols.text.focus.as_ref() == Some(&*own));
+        self.choose(index);
+        // An app that just got the keyboard says again that it takes text, and
+        // only then listens.
+        if had {
+            self.send_text();
         }
-        self.send_text();
     }
 
     /// Sends what waits, when its window has the keyboard and takes text.
@@ -158,8 +165,6 @@ impl State {
         else {
             return;
         };
-        // The app says that it takes text on every new focus, and only then
-        // is it sure to listen.
         instance.object.commit_string(Some(waiting.text.clone()));
         instance.object.done(instance.field.commits);
         self.protocols.text.waiting = None;
@@ -229,7 +234,10 @@ impl Dispatch<ZwpTextInputV3, ()> for State {
                 let before = instance.field.on.clone();
                 instance.field.commit(focused.as_ref());
                 state.dirty |= before != instance.field.on;
-                state.send_text();
+                // Not while it has no keyboard: then it did not say anything new.
+                if focused.is_some() {
+                    state.send_text();
+                }
             }
             _ => {}
         }
@@ -247,8 +255,10 @@ mod tests {
 
     #[test]
     fn a_field_keeps_its_place_while_another_app_has_the_keyboard() {
-        let mut field = Field::<u8>::default();
-        field.wish = Some(true);
+        let mut field = Field::<u8> {
+            wish: Some(true),
+            ..Field::default()
+        };
         field.commit(Some(&1));
         assert_eq!(field.on, Some(1));
         // The app hears that it lost the keyboard and says so.
