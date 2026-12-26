@@ -74,6 +74,7 @@ mod snap_pref;
 #[cfg(target_os = "linux")]
 #[path = "linux/sound.rs"]
 mod sound;
+mod sounds;
 mod spring;
 #[cfg(not(target_os = "linux"))]
 mod system_controls;
@@ -120,6 +121,8 @@ mod power_menu;
 mod rainbow;
 #[cfg(target_os = "linux")]
 mod record;
+#[cfg(windows)]
+mod registry;
 #[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
 mod replacement;
 mod services;
@@ -696,6 +699,10 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             #[cfg(target_os = "linux")]
             if welcome {
                 app.open_settings(&cc.egui_ctx, Some("welcome"));
+            }
+            #[cfg(target_os = "linux")]
+            if mode == Mode::Current && session::own() && !keeper::again() {
+                sounds::play(sounds::Event::Hello);
             }
             if let Some(page) = keeper::open_page().and_then(pages::known) {
                 app.open_settings(&cc.egui_ctx, Some(page));

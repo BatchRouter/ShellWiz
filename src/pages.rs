@@ -75,6 +75,7 @@ mod scanners;
 mod shell;
 mod shortcuts;
 mod sound;
+mod sounds;
 #[cfg(target_os = "linux")]
 mod sources;
 mod storage;

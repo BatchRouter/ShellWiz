@@ -33,6 +33,8 @@ struct State {
     /// The last time the page was drawn, to notice when it opens again.
     drawn: u64,
     undone: u64,
+    /// The values are read again, and the old ones shown until then.
+    stale: bool,
 }
 
 /// The chosen file, or nothing when the person changed their mind.
@@ -99,6 +101,13 @@ impl Options {
         }
     }
 
+    /// Something else on the page has changed the values.
+    pub fn read_again(&mut self) {
+        for state in self.pages.values_mut() {
+            state.stale = true;
+        }
+    }
+
     /// Like [`Self::show`], and says so when this computer has none of it.
     pub fn page(&mut self, ui: &mut Ui, id: &'static str, nothing: &str) {
         self.show(ui, id);
@@ -142,7 +151,8 @@ impl State {
         if let Some(result) = self.edit.act.finished() {
             self.error = result.err();
         }
-        if self.page.is_none() && !self.read.busy() && !self.store.busy() {
+        let stale = std::mem::take(&mut self.stale);
+        if stale || (self.page.is_none() && !self.read.busy() && !self.store.busy()) {
             self.read.start(ui, move || native::read(id));
         }
         let Some(page) = &mut self.page else {

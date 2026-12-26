@@ -190,10 +190,11 @@ fn once(place: &Path) -> Result<(), String> {
     let apps = app_theme::end_trial(&place.join("settings"));
     let qt = qt_theme::end_trial(&place.join("settings"));
     let pointer = crate::pointer::end_trial(&place.join("settings"));
+    let sounds = crate::sounds::end_trial(&place.join("settings"));
     let colors = colors.give_back().map_err(|error| error.to_string());
     let folder = fs::remove_dir_all(place).map_err(|error| error.to_string());
     done?;
-    [apps, qt, pointer, colors, folder]
+    [apps, qt, pointer, sounds, colors, folder]
         .into_iter()
         .collect::<Result<(), _>>()
         .map_err(|error| format!("Not everything could be put back: {error}"))
