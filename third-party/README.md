@@ -11,7 +11,7 @@
 
 eframe gives a screen reader only the first window of a program. eframe 0.38.1 does the same. In `src/native/glow_integration.rs` every later window now gets its adapter in `initialize_window`: the window is created hidden, gets the adapter and is then shown, because the adapter cannot be added to a window that was already shown. Its place, size state and level are set again after showing, since X11 drops them for a hidden window. egui has one switch for all windows, so it now goes off only when no window is being read. Each part is marked with `ShellWiz:`.
 
-Only the `glow` drawing path is changed, which is the one we use. The `wgpu` path is as published.
+Only the `glow` drawing path is changed, which is the one we use. The `wgpu` path is as published. It draws on a Windows without a graphics driver, so a screen reader reads only the first window there.
 
 ### Updating
 
