@@ -1,6 +1,6 @@
 # Recording the screen on X11: a screen, an area and a window, with and without
 # sound, the sign, and everything that ends a recording. Sound comes from test
-# tones. Run with LIMIT=420.
+# tones. Run with LIMIT=520.
 window_manager
 export PATH=$T/bin-record:$PATH
 python3 -I "$S/pages/moving.py" >"$T/moving.log" 2>&1 &
@@ -41,6 +41,10 @@ close() { "$XT" key Escape sleep .8; }
 ticks() { awk '{print $14+$15}' "/proc/$1/stat" 2>/dev/null || echo 0; }
 taskbar=$(pgrep -o -f "^$BIN\$")
 
+# It is found in search.
+"$XT" key Super_L sleep 1.5 type "record the screen" sleep 1.5; picture 00-search
+"$XT" key Escape sleep .8
+
 # The screen, chosen in the picker.
 "$BIN" --do record; sleep 2.5; picture 01-picker
 "$XT" key s sleep .5; "$XT" key Return
@@ -54,7 +58,10 @@ now 02-screen-records
 ended screen
 about "$(newest)" screen
 check "$(count)" 1 "one file"
-close
+# Delete, in the message afterwards, moves it to the Trash.
+read -r x y <<<"$(xwininfo -name "Record the screen" | awk '/Absolute upper-left X/{x=$NF} /Absolute upper-left Y/{y=$NF} END{print x, y}')"
+"$XT" click $((x + 305)) $((y + 147)) sleep 2
+check "$(count) $(ls "$XDG_DATA_HOME/Trash/files" | grep -c webm)" "0 1" "deleted into the Trash"
 
 # An area: the frame is outside of it, and the sign ends it.
 "$BIN" --do record; sleep 2.5; "$XT" key a sleep .5 drag 140 170 501 401
@@ -64,6 +71,7 @@ check "$(xwininfo -root -tree | grep -c 'Recording frame')" 4 "four sides of a f
 # Only one at a time: the same command ends it, and no other starts.
 "$BIN" --do record
 ended area
+check "$(count)" 1 "one new file"
 about "$(newest)" area
 close
 
@@ -124,6 +132,26 @@ xrandr -s "$SIZE"; size; sleep 2
 "$BIN" --do record; sleep 2.5; "$XT" key w click 750 350; go gone
 sleep 2; pkill -f "$S/pages/moving.py"
 ended gone; about "$(newest)" gone; close
+
+# Two displays have two taskbars, and both show the sign.
+output=$(xrandr | awk '/ connected/{print $1; exit}')
+half=$((${SIZE%x*} / 2)) high=${SIZE#*x}
+xrandr --setmonitor '*Left' "$half/254x$high/238+0+0" "$output"
+xrandr --setmonitor Right "$half/254x$high/238+$half+0" none
+sleep 4
+again displays
+now 12-two-taskbars
+"$BIN" --do record
+ended displays; close
+xrandr --delmonitor Right; xrandr --delmonitor Left; sleep 4
+
+# A taskbar at a side.
+echo '{"appearance":{"bar_position":"Left"}}' >"$XDG_CONFIG_HOME/ShellWiz/desktop.json"
+kill "$taskbar"; sleep 2; desktop; taskbar=$(pgrep -o -f "^$BIN\$")
+again side
+now 13-side-taskbar
+"$BIN" --do record
+ended side; close
 
 # A crash of the shell must not leave anything that records.
 again crash

@@ -171,7 +171,7 @@ fn monitor() -> String {
 
 /// Signals that ask for the end are waited for instead of ending us. Called
 /// before any thread, so that all of them block the same ones.
-fn signals(say: Sender<Event>, parent: libc::pid_t) {
+fn signals(say: Sender<Event>) {
     // SAFETY: a set that is filled before it is used.
     let set = unsafe {
         let mut set: libc::sigset_t = std::mem::zeroed();
@@ -186,10 +186,13 @@ fn signals(say: Sender<Event>, parent: libc::pid_t) {
         let mut signal = 0;
         // SAFETY: both pointers are valid for the call.
         while unsafe { libc::sigwait(&set, &mut signal) } == 0 {
-            // The parent changes when the taskbar is gone.
-            // SAFETY: the call takes nothing.
-            let alone = unsafe { libc::getppid() } != parent;
-            let why = if alone { Why::Desktop } else { Why::Asked };
+            // Our sign and key interrupt. The kernel ends us this other way
+            // when the taskbar is gone.
+            let why = if signal == libc::SIGTERM {
+                Why::Desktop
+            } else {
+                Why::Asked
+            };
             let _ = say.send(Event::Stop(why));
         }
     });
@@ -197,10 +200,8 @@ fn signals(say: Sender<Event>, parent: libc::pid_t) {
 
 /// Records as the file says, until something ends it.
 pub fn run(choice: &Path) -> Result<(), String> {
-    // SAFETY: the call takes nothing.
-    let parent = unsafe { libc::getppid() };
     let (say, hear) = mpsc::channel();
-    signals(say.clone(), parent);
+    signals(say.clone());
     let text = fs::read(choice).map_err(|_| FAILED);
     let _ = fs::remove_file(choice);
     let choice: Choice = serde_json::from_slice(&text?).map_err(|_| FAILED)?;

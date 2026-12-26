@@ -23,9 +23,9 @@ fn arguments(from: &Path, to: &Path, sound: bool) -> Vec<String> {
     out.push(format!("location={}", from.to_string_lossy()));
     out.extend(text("! matroskademux name=in webmmux name=out ! filesink"));
     out.push(format!("location={}", to.to_string_lossy()));
-    out.extend(text("in.video_0 ! queue ! out."));
+    out.extend(text("in.video_0 ! queue ! out.video_0"));
     if sound {
-        out.extend(text("in.audio_0 ! queue ! out."));
+        out.extend(text("in.audio_0 ! queue ! out.audio_0"));
     }
     out
 }
