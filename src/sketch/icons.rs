@@ -109,6 +109,9 @@ pub fn choice(ui: &mut Ui, look: &Appearance, picked: bool, label: &str, width: 
         let line = if picked { colors.accent } else { colors.line };
         ui.painter()
             .rect_stroke(place, 4.0, Stroke::new(1.0_f32, line), StrokeKind::Outside);
+        picture.widget_info(|| {
+            egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, picked, label)
+        });
         let mut now = picked;
         let radio = wiz_ui::radio_value(ui, &mut now, true, label);
         !picked && (radio.clicked() || picture.clicked())

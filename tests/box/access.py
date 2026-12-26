@@ -30,6 +30,9 @@ PRESSED = {"push button", "button", "toggle button", "check box", "radio button"
 CHOICES = {"check box", "radio button", "switch", "check menu item", "radio menu item"}
 
 
+DAY = re.compile(r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d")
+
+
 def box_only():
     bus = os.environ.get("DBUS_SESSION_BUS_ADDRESS", "")
     if os.environ.get("T") != "/tmp/box" or not bus.startswith("unix:path=/tmp/"):
@@ -89,7 +92,8 @@ def rows():
     import pyatspi
     out = []
     for app in pyatspi.Registry.getDesktop(0):
-        if app is None:
+        # Other programs of the box, such as a GTK app, are not ours to check.
+        if app is None or app.name != "shellwiz":
             continue
         for frame in app:
             if frame is None:
@@ -142,8 +146,10 @@ def problems(table):
             found.append(f"no state: {what}")
     for at, one in enumerate(pressed):
         for other in pressed[at + 1:]:
+            # The same place is one control listed twice.
             if one["name"] and one["name"] == other["name"] and one["role"] == other["role"] \
-                    and one["window"] == other["window"] and beside(one, other):
+                    and one["window"] == other["window"] and one["place"] != other["place"] \
+                    and beside(one, other):
                 found.append(f'same name: {one["window"]}: {one["role"]} "{one["name"]}" twice')
     return found
 
@@ -214,11 +220,13 @@ def walk_keys(folder, name, most=90):
     reached = {(key[1], key[2]) for key in keys if key}
     skipped = sorted({f"{row[1]} \"{row[2]}\"" for row in table
                       if row[0] == window and row[1] in PRESSED - {"unknown"}
-                      and "disabled" not in row[3] and (row[1], row[2]) not in reached})
+                      and "disabled" not in row[3] and (row[1], row[2]) not in reached
+                      # The days of a month are one stop, and arrows move in them.
+                      and not DAY.match(row[2])})
     # One step on was the first control again, so the way back starts there.
     back = []
     for _ in range(min(len(keys), 8)):
-        press("shift+Tab")
+        press("Shift_L+Tab")
         row = focused(rows())
         back.append(row and (row[0], row[1], row[2], row[5]))
     wanted = list(reversed(keys))[:len(back)]

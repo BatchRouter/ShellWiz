@@ -1,5 +1,5 @@
 # Only keys, no pointer. Each place is gone through with Tab and Shift+Tab into
-# a .walk file, and the lines of keys.txt say OK or NOT OK. Run with LIMIT=280,
+# a .walk file, and the lines of keys.txt say OK or NOT OK. Run with LIMIT=560,
 # and once more with LOOK=contrast.
 window_manager
 export PATH=$T/bin:$PATH
@@ -43,6 +43,10 @@ walk quick
 check "Quick settings" "$(focus)" "Escape returns to the button that opened"
 tab_to "Calendar"; "$XT" key Return sleep 1.2
 "$XT" key Tab sleep .3; picture 03-calendar
+tab_to "Sat, "; day=$(focus | cut -f3)
+"$XT" key Right sleep .5; next=$(focus | cut -f3)
+[ "$day" != "$next" ] && echo "OK: arrows move in the days, to $next" >>"$T/keys.txt" ||
+    echo "NOT OK: arrows did not move from $day" >>"$T/keys.txt"
 walk calendar
 "$XT" key Escape sleep 1
 check "Calendar" "$(focus)" "Escape returns from the calendar"

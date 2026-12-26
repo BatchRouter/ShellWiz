@@ -538,6 +538,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 wiz_ui::theme::apply(&cc.egui_ctx, Product::ShellWiz, Some(palette));
             }
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+            cc.egui_ctx.add_plugin(access::Names);
             // Only the taskbar's own window has a tree for screen readers, so
             // the test box draws Settings inside it to read the pages.
             if cfg!(debug_assertions) && env::var_os("SHELLWIZ_ONE_WINDOW").is_some() {
