@@ -165,6 +165,7 @@ const HEARD: &[(&str, &str, &str)] = &[
     ("O", "src/shots/pick.rs", "none, Key::O"),
     ("M", "src/shots/pick.rs", "none, Key::M"),
     ("K", "src/shots/edit.rs", "Modifiers::NONE, Key::K"),
+    ("R", "src/shots/edit.rs", "Modifiers::NONE, Key::R"),
     ("Ctrl+Z", "src/shots/edit.rs", "Modifiers::COMMAND, Key::Z"),
     ("Ctrl+S", "src/shots/edit.rs", "Modifiers::COMMAND, Key::S"),
     ("Ctrl+Shift+S", "src/shots/edit.rs", "Modifiers::COMMAND | Modifiers::SHIFT, Key::S"),
