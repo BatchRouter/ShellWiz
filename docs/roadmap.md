@@ -35,6 +35,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | H-06 | Works in the test box and on a small virtual computer. Not yet used as a real session |
 | H-07 | Done on Linux for five browsers and three editors. Tried in the test box with a real Firefox and with made-up settings of Chrome and Visual Studio Code. Windows and macOS have no such list yet |
 | H-10 | Partly. One command compares the bars. It does not run on every change yet |
+| H-11 | Partly. Colors and bar height match GTK apps in the test box, with Qt 5 and Qt 6.4 without Qt's own GTK part. With that part, as on Mint and Ubuntu, Qt 5 and Qt 6 up to 6.4 keep their own colors. Not tried: Qt 6.5 and newer, a real session, Wayland, KDE apps, GNOME |
 | H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
 | M-01 | Partly. Start rises, fades in and leaves faster. A finished build needs about 90 ms from the key to the first picture on a laptop that was busy with other work, and the goal is 50 |
 | M-02 | Done. The case `panel_motion` films it |
@@ -153,6 +154,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | A-09 | Done on Linux. Typed into a GTK field on X11 in the test box. In our own window manager only apps with `text-input-v3` are typed into, others get it on the clipboard. It opens where the clipboard history does, not at the text cursor. Windows and macOS keep their own panels |
 | A-16 | Done in FileWiz on Linux: "Used by…" in the menu, and by itself when the system says that something is in use. Tried with made-up programs. Windows compiles and has not been tried |
 | A-10 | Partly. The color picker works on Linux. Text from a picture is missing |
+| A-14 | Done on X11 desktops and in our own session. A page of 3,000 rows comes out with every row once, also with a header, a footer and a line at the edge that GTK draws. Tried with a GTK 3 window only, not with a browser. Not on Windows and not on other Wayland desktops |
 | A-15 | Done on Linux |
 | A-17 | Done on Linux, tested with a made-up home folder only. Nobody has run it on a real one. Windows and macOS do not show it |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
@@ -161,6 +163,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | X-02 | Partly. Safe mode leaves out the colors, tray icons and our desktop. The size and parts of the taskbar stay as saved. `raw_crash_loop` |
 | X-13 | Done on Linux with `shellwiz --try`, tested in the box with a pretend Cinnamon. The case `raw_trial` compares every file before and after. Nothing like it on Windows yet, where `--preview` shows a window |
 | X-03 | Partly. The taskbar and the desktop wake up when something changes instead of looking about ten times a second. A development build counts its pictures and notes the reasons in the log once a minute, and so does a finished one with `SHELLWIZ_FRAMES` set to a number of seconds. The case `idle` fails above two a second. In the test box a finished build used about 0.4 % of a processor for the taskbar and 0.2 % for the desktop. Memory and the start have no limit yet |
+| X-04 | Partly. The taskbar, Start, search, quick settings and the calendar are used with keys alone in the case `raw_keyboard`, Shift+F10 opens the menus and Ctrl+arrows move things. The menu key does nothing, no key brings the keyboard to the desktop, the pages of Settings are not walked through, and dragging tray icons and grouping in Start still want a mouse or a right-click menu. Not tried on a real computer with the mouse unplugged |
+| X-05 | Partly. The controls of the taskbar, the desktop, the panels and the settings pages have names, checked in the box by `raw_access`. A screen reader only reads the taskbar and the desktop: Settings, the window switcher and the window menu are further windows, which the drawing library does not hand to it. Nobody has listened with a real screen reader. Windows and macOS were not tried |
 | X-12 | Done on Linux: the Problems page, tested with made-up logs. A name in the middle of a sentence cannot always be recognized |
 | X-14 | Done on Linux with a program that always crashes, in `raw_crash_loop` with a pretend Cinnamon. On Windows only the decision is tested, and nobody has run it |
 

@@ -4,7 +4,7 @@ use super::{
     layout::{Kind, Size},
     *,
 };
-use eframe::egui::{self, CursorIcon, Sense, Ui, UiBuilder};
+use eframe::egui::{self, CursorIcon, Key, Modifiers, Sense, Ui, UiBuilder};
 use wiz_ui::{Button, Icon};
 
 /// What the person did to one display in one frame.
@@ -73,7 +73,26 @@ pub fn handle(ui: &mut Ui, rect: Rect, kind: Kind, name: &str) -> Option<Change>
     if handle.drag_stopped() {
         ui.data_mut(|data| data.remove::<Vec2>(id));
     }
+    let by_key = handle.has_focus().then(|| key_step(ui)).flatten();
+    if let Some(step) = by_key {
+        return Some(Change::Drag(kind, step, true));
+    }
     dragged.then(|| Change::Drag(kind, by, handle.drag_stopped()))
+}
+
+/// Ctrl and an arrow move a widget by one step of its grid.
+fn key_step(ui: &Ui) -> Option<Vec2> {
+    let step = super::place::GRID;
+    let ways = [
+        (Key::ArrowLeft, vec2(-step, 0.)),
+        (Key::ArrowRight, vec2(step, 0.)),
+        (Key::ArrowUp, vec2(0., -step)),
+        (Key::ArrowDown, vec2(0., step)),
+    ];
+    ui.input_mut(|input| {
+        let pressed = |(key, _): &(Key, Vec2)| input.consume_key(Modifiers::CTRL, *key);
+        ways.into_iter().find(pressed).map(|(_, way)| way)
+    })
 }
 
 pub fn chrome(

@@ -19,7 +19,7 @@ use smithay::{
         calloop::timer::{TimeoutAction, Timer},
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Logical, Point, SERIAL_COUNTER},
+    utils::{Clock, Logical, Monotonic, Point, SERIAL_COUNTER},
     wayland::shell::wlr_layer::Layer,
 };
 
@@ -531,6 +531,37 @@ impl State {
         }
         pointer.axis(self, frame);
         pointer.frame(self);
+    }
+
+    /// Turns the wheel without a hand, for a picture of a whole page.
+    pub fn scroll_down(&mut self, at: [i32; 2], clicks: u32) {
+        // A drag or a held button is somebody's hand.
+        if self.locked.is_some() || self.drag.is_some() || self.button_down() {
+            return;
+        }
+        let time = Clock::<Monotonic>::new().now().as_millis();
+        let at = Point::from((at[0], at[1])).to_f64();
+        if clicks == 0 {
+            self.pointer_to(at, time);
+            self.dirty = true;
+        }
+        // Some apps ignore the first turn after a movement, so it is not moved
+        // each time. Somebody else who moved it wants to stop this.
+        let away = self.pointer - at;
+        if away.x.hypot(away.y) > 3.0 {
+            return;
+        }
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        for _ in 0..clicks.min(20) {
+            let frame = AxisFrame::new(time)
+                .source(AxisSource::Wheel)
+                .value(Axis::Vertical, 15.0)
+                .v120(Axis::Vertical, 120);
+            pointer.axis(self, frame);
+            pointer.frame(self);
+        }
     }
 
     /// Whether an app has the pointer for itself, as it does with a button held.

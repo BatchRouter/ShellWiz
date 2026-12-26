@@ -71,6 +71,8 @@ pub enum Action {
     SnapLayouts,
     Multitasking,
     Toggle,
+    /// The keyboard goes to the taskbar.
+    Taskbar,
     Dismiss,
     Launch(Entry),
     /// Opens these files in an app.

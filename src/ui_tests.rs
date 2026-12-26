@@ -649,10 +649,17 @@ fn button_bounds(output: &FullOutput, label: &str) -> Rect {
     find_button_bounds(output, label).unwrap_or_else(|| panic!("{label} has no accessible bounds"))
 }
 
+/// Whether a control is called this, also when it goes on with its state.
+fn is_called(said: &str, name: &str) -> bool {
+    said.strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(", "))
+}
+
 fn find_button_bounds(output: &FullOutput, label: &str) -> Option<Rect> {
     let update = output.platform_output.accesskit_update.as_ref()?;
     let bounds = update.nodes.iter().find_map(|(_, node)| {
-        (node.label() == Some(label))
+        node.label()
+            .is_some_and(|said| is_called(said, label))
             .then(|| node.bounds())
             .flatten()
     })?;

@@ -46,6 +46,7 @@ pub fn wanted(ctx: &Context) -> Option<Place> {
 
 /// Called with every option that was just drawn.
 pub fn show(ui: &Ui, card: &str, title: &str, area: Rect) {
+    crate::access::row(area, title);
     let Some(mut mark) = ui.data(|data| data.get_temp::<Mark>(id())) else {
         return;
     };

@@ -231,13 +231,14 @@ impl Firewall {
             let mut chosen = current;
             ui.horizontal(|ui| {
                 ui.label("Write to the system log");
-                ComboBox::from_id_salt("firewall-log")
+                let list = ComboBox::from_id_salt("firewall-log")
                     .selected_text(log_level(current))
                     .show_ui(ui, |ui| {
                         for level in native::LOG_LEVELS {
                             ui.selectable_value(&mut chosen, level, log_level(level));
                         }
                     });
+                crate::access::name(&list.response, "Write to the system log");
             });
             if chosen != current {
                 self.change
@@ -261,9 +262,10 @@ impl Firewall {
         settings_card(ui, "Let something in", None, |ui| {
             let mut add = None;
             ui.horizontal(|ui| {
-                ComboBox::from_id_salt("firewall-service")
+                let list = ComboBox::from_id_salt("firewall-service")
                     .width(200.)
                     .show_index(ui, &mut self.service, SERVICES.len(), |i| SERVICES[i].0);
+                crate::access::name(&list, "What to let in");
                 if ui.add(Button::secondary(Icon::Plus, "Allow")).clicked() {
                     add = Some(
                         SERVICES[self.service]

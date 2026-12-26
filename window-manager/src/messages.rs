@@ -481,6 +481,12 @@ pub enum Ask {
         id: u64,
         text: String,
     },
+    /// Turns the wheel down over this place of the desktop. Without clicks, the
+    /// pointer goes there. With clicks nothing happens when it has left since.
+    Scroll {
+        at: [i32; 2],
+        clicks: u32,
+    },
     /// Closes all apps, then ends the session.
     SignOut,
     /// Locks the screen. `Locked` answers.

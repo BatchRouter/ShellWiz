@@ -3,7 +3,7 @@ use super::layout::{Kind, Place};
 use eframe::egui::{Rect, Vec2, pos2, vec2};
 
 /// The step of the grid that widgets are dragged on.
-const GRID: f32 = 16.;
+pub(super) const GRID: f32 = 16.;
 /// Between a card and the one above it.
 const GAP: f32 = 14.;
 /// How close two widgets may come.

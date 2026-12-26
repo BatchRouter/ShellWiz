@@ -144,13 +144,14 @@ impl Updates {
                 let mut chosen = current;
                 ui.horizontal(|ui| {
                     ui.label("Look for updates");
-                    ComboBox::from_id_salt("check-every")
+                    let list = ComboBox::from_id_salt("check-every")
                         .selected_text(how_often(current))
                         .show_ui(ui, |ui| {
                             for every in [None, Some(120), Some(360), Some(1440), Some(10_080)] {
                                 ui.selectable_value(&mut chosen, every, how_often(every));
                             }
                         });
+                    crate::access::name(&list.response, "Look for updates");
                 });
                 if chosen != current {
                     self.save(ui, move || native::set_check_every(chosen));

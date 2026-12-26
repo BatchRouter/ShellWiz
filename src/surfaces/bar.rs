@@ -131,6 +131,9 @@ impl Surfaces {
         if let Some(start) = layout.start {
             let shift = slide("start", start);
             let response = control(ui, start, "start", "Start");
+            if std::mem::take(&mut self.take_keys) {
+                response.request_focus();
+            }
             let shown = start.translate(shift);
             tray_background(painter, shown, &response, data.panel == Panel::Start);
             let mark = square(shown.center(), measures.start_mark);
@@ -301,6 +304,13 @@ impl Surfaces {
             }
         }
         let status_tip = indicators(ui, right.status);
+        for (at, name) in status_names(&status_tip) {
+            if at < count {
+                let id = ui.make_persistent_id(("status", at));
+                ui.ctx()
+                    .accesskit_node_builder(id, |node| node.set_label(name));
+            }
+        }
         let hint = ui.interact(right.status, ui.id().with("status_hint"), Sense::hover());
         dock.tip(
             hint,
@@ -309,6 +319,9 @@ impl Surfaces {
 
         let clock = right.clock;
         let calendar = control(ui, clock, "calendar", "Calendar");
+        if !data.date.is_empty() {
+            crate::access::name(&calendar, &format!("Calendar, {}", data.date));
+        }
         let painter = ui.painter();
         tray_background(painter, clock, &calendar, data.panel == Panel::Calendar);
         let short = if let Some(column) = &column {
@@ -451,6 +464,21 @@ impl Surfaces {
     }
 }
 
+/// What the three status buttons say, from the lines of their tooltip.
+fn status_names(tip: &str) -> Vec<(usize, String)> {
+    let line = |start: &str| tip.lines().find_map(|line| line.strip_prefix(start));
+    let names = [
+        line("Network: ").map(|value| format!("Network, {value}")),
+        line("Volume: ").map(|value| format!("Audio mixer, volume {value}")),
+        line("Battery: ").map(|value| format!("Quick settings, battery {value}")),
+    ];
+    names
+        .into_iter()
+        .enumerate()
+        .filter_map(|(at, name)| name.map(|name| (at, name)))
+        .collect()
+}
+
 /// The bar without anything on it, which is all that a hidden one shows.
 fn backdrop(ui: &Ui, surface: Rect, dock: Dock) {
     let painter = ui.painter();
@@ -579,5 +607,25 @@ fn shortcut_label(label: &str, hotkey: &str) -> String {
         label.to_owned()
     } else {
         format!("{label} ({hotkey})")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_status_buttons_say_their_values() {
+        let names = status_names("Network: Home\nVolume: 40%\nBattery: 80%, charging");
+        let names: Vec<_> = names.iter().map(|(_, name)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Network, Home",
+                "Audio mixer, volume 40%",
+                "Quick settings, battery 80%, charging"
+            ]
+        );
+        assert!(status_names("Network and sound").is_empty());
     }
 }
