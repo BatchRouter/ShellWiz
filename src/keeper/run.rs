@@ -1,5 +1,5 @@
 //! The process that only waits. It costs no processor time while it does.
-use super::{KEPT, Next, PAGE, SAFE, note};
+use super::{KEPT, LATER, Next, PAGE, SAFE, note};
 use std::{
     process::{Command, ExitStatus},
     sync::atomic::{AtomicBool, AtomicU32, Ordering},
@@ -27,6 +27,9 @@ pub fn keep() -> Result<(), String> {
         command.args(std::env::args_os().skip(1)).env(KEPT, "1");
         if safe {
             command.env(SAFE, "1");
+        }
+        if restarted {
+            command.env(LATER, "1");
         }
         if restarted && let Some(page) = super::watch::saved() {
             command.env(PAGE, page);

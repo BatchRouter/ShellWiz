@@ -23,12 +23,16 @@ pub use run::keep;
 /// Set for the copy that is kept.
 const KEPT: &str = "SHELLWIZ_KEPT";
 const SAFE: &str = "SHELLWIZ_SAFE";
+/// Set when it is not the first copy of this keeper.
+const LATER: &str = "SHELLWIZ_LATER";
 /// The settings page that was open before a crash.
 const PAGE: &str = "SHELLWIZ_PAGE";
 const WINDOW: u64 = 60_000;
 
 static KEPT_HERE: AtomicBool = AtomicBool::new(false);
 static SAFE_HERE: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "linux")]
+static AGAIN_HERE: AtomicBool = AtomicBool::new(false);
 static OPEN_PAGE: OnceLock<String> = OnceLock::new();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,9 +64,12 @@ pub fn begin() {
         let _ = OPEN_PAGE.set(page);
     }
     #[cfg(target_os = "linux")]
-    crate::panel_guard::adopt();
+    {
+        AGAIN_HERE.store(set(LATER), Ordering::Release);
+        crate::panel_guard::adopt();
+    }
     // Apps started from the taskbar must not take these over.
-    for name in [KEPT, SAFE, PAGE] {
+    for name in [KEPT, SAFE, LATER, PAGE] {
         // SAFETY: nothing else runs yet.
         unsafe { std::env::remove_var(name) };
     }
@@ -77,6 +84,13 @@ pub fn wanted() -> bool {
 
 pub fn kept() -> bool {
     KEPT_HERE.load(Ordering::Acquire)
+}
+
+/// Whether another copy ran before in this session, so that what happens once
+/// at sign-in has happened.
+#[cfg(target_os = "linux")]
+pub fn again() -> bool {
+    AGAIN_HERE.load(Ordering::Acquire)
 }
 
 /// Whether this process starts with less, after it crashed again and again.

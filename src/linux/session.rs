@@ -159,7 +159,10 @@ pub fn ready() {
             input_settings::follow();
             crate::snap::keep_rules(&crate::window_sets::saved().rules);
             session_keys::follow();
-            autostart::run();
+            // After a crash the apps of the sign-in are still there.
+            if !crate::keeper::again() {
+                autostart::run();
+            }
         });
     } else {
         READY.call_once(|| {
