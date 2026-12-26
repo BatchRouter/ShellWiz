@@ -213,8 +213,8 @@ impl App {
             Action::Uninstall(_) => {
                 self.panel(Panel::Closed);
                 if !crate::machine::open_page("appsfeatures") {
-                    self.model
-                        .message("Windows could not open its list of apps.".into());
+                    let message = "Windows could not open its list of apps.";
+                    self.model.message(message.to_owned());
                 }
             }
             #[cfg(windows)]
