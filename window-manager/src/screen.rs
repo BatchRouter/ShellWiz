@@ -42,18 +42,20 @@ use smithay::{
 
 use crate::{
     arrange::Known,
+    edge::Rounded,
     hardware::Hardware,
-    layout::{self, Area},
+    layout::Area,
     messages::Role,
     monitors::{Monitor, Target},
-    motion::Shown,
     state::{State, client_state},
+    whole::{moving_window, small_picture, whole_window},
     windows::Managed,
 };
 
 smithay::backend::renderer::element::render_elements! {
     pub Part<=GlesRenderer>;
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
+    Rounded=Rounded,
     Picture=MemoryRenderBufferRenderElement<GlesRenderer>,
     Line=SolidColorRenderElement,
     Last=TextureRenderElement<GlesTexture>,
@@ -600,93 +602,12 @@ impl State {
     }
 }
 
-type Pieces = Result<Vec<Part>, Box<dyn std::error::Error>>;
-
 fn parts(all: Vec<Part>) -> impl Iterator<Item = Elements> {
     all.into_iter().map(Elements::Part)
 }
 
 fn line(element: SolidColorRenderElement) -> Elements {
     Elements::Part(Part::Line(element))
-}
-
-/// A window with its header and lines, the uppermost first. `at` is the
-/// corner of its contents.
-pub fn whole_window(
-    renderer: &mut GlesRenderer,
-    managed: &mut Managed,
-    at: Point<i32, Logical>,
-    scale: f64,
-    solid: f32,
-) -> Pieces {
-    let corner: Point<i32, Physical> =
-        (at - managed.window.geometry().loc).to_physical_precise_round(scale);
-    let mut parts: Vec<Part> =
-        managed
-            .window
-            .render_elements(renderer, corner, scale.into(), solid);
-    if !managed.header() {
-        return Ok(parts);
-    }
-    let contents = Area::new(at, managed.area.size);
-    let frame = layout::outer(contents);
-    let header = MemoryRenderBufferRenderElement::from_buffer(
-        renderer,
-        frame.loc.to_f64().to_physical(scale),
-        managed.frame.picture(),
-        Some(solid),
-        None,
-        Some((frame.size.w, layout::HEADER).into()),
-        Kind::Unspecified,
-    )?;
-    parts.push(header.into());
-    let color = managed.frame.line();
-    for (line, area) in managed.border.iter_mut().zip(layout::lines(contents)) {
-        line.update(area.size, color);
-        let at = area.loc.to_physical_precise_round(scale);
-        let kind = Kind::Unspecified;
-        parts.push(SolidColorRenderElement::from_buffer(line, at, scale, solid, kind).into());
-    }
-    Ok(parts)
-}
-
-/// A window on the way to its place: drawn as it is, and then made to fit.
-fn moving_window(
-    renderer: &mut GlesRenderer,
-    managed: &mut Managed,
-    shown: Shown,
-    screen: Point<i32, Logical>,
-    scale: f64,
-) -> Result<Vec<Elements>, Box<dyn std::error::Error>> {
-    let outer = managed.outer();
-    let corner = shown.area.loc - screen.to_f64();
-    let corner: Point<i32, Logical> = corner.to_i32_round();
-    let at = corner + (managed.area.loc - outer.loc);
-    let parts = whole_window(renderer, managed, at, scale, shown.solid)?;
-    let origin = corner.to_physical_precise_round(scale);
-    let factor = Scale::from((
-        shown.area.size.w / f64::from(outer.size.w.max(1)),
-        shown.area.size.h / f64::from(outer.size.h.max(1)),
-    ));
-    let small = |part| Elements::Small(RescaleRenderElement::from_element(part, origin, factor));
-    Ok(parts.into_iter().map(small).collect())
-}
-
-/// A window in small, in the middle of `room`.
-fn small_picture(
-    renderer: &mut GlesRenderer,
-    managed: &mut Managed,
-    room: Area,
-    scale: f64,
-) -> Result<Vec<Elements>, Box<dyn std::error::Error>> {
-    let whole = managed.outer().size;
-    let (place, factor) = layout::fit(whole, room);
-    // Drawn with the corner of its frame at the place, and then made smaller from there.
-    let contents = place + (managed.area.loc - managed.outer().loc);
-    let parts = whole_window(renderer, managed, contents, scale, 1.0)?;
-    let origin = place.to_physical_precise_round(scale);
-    let small = |part| Elements::Small(RescaleRenderElement::from_element(part, origin, factor));
-    Ok(parts.into_iter().map(small).collect())
 }
 
 fn draw_window(

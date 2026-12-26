@@ -1,6 +1,9 @@
-//! The drawings for the size of the text and the room between things.
-use eframe::egui::{Align2, Color32, FontId, Painter, Rect, pos2, vec2};
-use wiz_ui::Palette;
+//! The drawings for the size of the text, the room between things and the
+//! edges of windows.
+use eframe::egui::{
+    Align2, Color32, CornerRadius, FontId, Painter, Rect, Stroke, StrokeKind, pos2, vec2,
+};
+use wiz_ui::{Frame, Palette};
 
 /// Two letters as large as the choice makes them.
 pub fn letters(painter: &Painter, place: Rect, factor: f32, color: Color32) {
@@ -22,4 +25,26 @@ pub fn rows(painter: &Painter, place: Rect, factor: f32, colors: Palette) {
         );
         painter.rect_filled(line, 2., colors.muted);
     }
+}
+
+/// A window whose corners and line are as large as on a real one.
+pub fn window(painter: &Painter, place: Rect, frame: Frame, colors: Palette) {
+    let window = place.shrink2(place.size() * vec2(0.16, 0.14));
+    let radius = CornerRadius::same(frame.corners.radius());
+    let mut header = window;
+    header.max.y = window.top() + window.height() * 0.3;
+    painter.rect_filled(window, radius, colors.panel);
+    let top = CornerRadius {
+        sw: 0,
+        se: 0,
+        ..radius
+    };
+    painter.rect_filled(header, top, colors.bg);
+    painter.hline(
+        window.x_range(),
+        header.bottom(),
+        Stroke::new(1.0_f32, colors.line),
+    );
+    let line = Stroke::new(frame.line.width(), wiz_ui::window::outline(&colors, true));
+    painter.rect_stroke(window, radius, line, StrokeKind::Inside);
 }

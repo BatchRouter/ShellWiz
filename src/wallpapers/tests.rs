@@ -148,6 +148,7 @@ fn the_colors_are_those_of_the_look() {
         light: true,
         contrast: true,
         accent: Some(own),
+        ..wiz_ui::Look::default()
     };
     let found = tint_of(look, Some(wiz_ui::Product::GrepWiz));
     assert_eq!(

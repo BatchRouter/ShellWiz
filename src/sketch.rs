@@ -9,7 +9,7 @@ mod scenes;
 mod sizes;
 #[cfg(target_os = "linux")]
 mod taskbar;
-pub use sizes::{letters, rows};
+pub use sizes::{letters, rows, window};
 
 use crate::{
     art, desktop,

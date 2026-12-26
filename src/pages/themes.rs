@@ -18,11 +18,12 @@ use wiz_ui::{
 mod own;
 mod saved;
 mod sizes;
+mod windows;
 
 pub const PAGE: super::Page = super::Page {
     id: "themes",
     title: "Themes",
-    words: "looks saved save share dark light mode bright night day sunrise sunset high contrast colors colours palette appearance own accent hue text size font large small larger bigger density compact roomy room spacing animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold transparency transparent blur glass depth shine through title bar header browser firefox chrome mouse pointer cursor arrow",
+    words: "looks saved save share dark light mode bright night day sunrise sunset high contrast colors colours palette appearance own accent hue text size font large small larger bigger density compact roomy room spacing animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold transparency transparent blur glass depth shine through round rounded square corner radius border outline edge frame title bar header browser firefox chrome mouse pointer cursor arrow",
     rows: &[
         "Saved looks",
         "Brightness",
@@ -30,6 +31,8 @@ pub const PAGE: super::Page = super::Page {
         "Your own color",
         "Text size",
         "Room between things",
+        windows::CORNERS,
+        windows::LINE,
         #[cfg(any(windows, target_os = "linux"))]
         "Color from the desktop picture",
         #[cfg(any(windows, target_os = "linux"))]
@@ -55,6 +58,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     contrast(ui, m);
     themes(ui, m);
     sizes::show(ui, m);
+    windows::show(ui, m);
     #[cfg(any(windows, target_os = "linux"))]
     see_through(ui, m);
     movement(ui, m);
