@@ -1,6 +1,6 @@
 # How a page is made
 
-These rules are for anyone who adds a page to Settings or a panel to the taskbar. The controls and colors come from [wiz-ui](https://github.com/BatchRouter/CoreWiz/tree/dev/crates/wiz-ui), so most of them are followed by using it.
+These rules are for anyone who adds a page to Settings or a panel to the taskbar. The controls and colors come from [wiz-ui](https://github.com/BatchRouter/DesignWiz/tree/dev/crates/wiz-ui), so most of them are followed by using it.
 
 ![The Notifications page in the dark and in the light look](assets/design-page.png)
 

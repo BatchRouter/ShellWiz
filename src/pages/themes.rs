@@ -31,8 +31,8 @@ pub const PAGE: super::Page = super::Page {
         "Your own color",
         "Text size",
         "Room between things",
-        windows::CORNERS,
-        windows::LINE,
+        "Window corners",
+        "Line around windows",
         #[cfg(any(windows, target_os = "linux"))]
         "Color from the desktop picture",
         #[cfg(any(windows, target_os = "linux"))]

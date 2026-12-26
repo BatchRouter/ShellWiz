@@ -3,8 +3,8 @@ use crate::{desktop::colors, model::Model, sketch};
 use eframe::egui::Ui;
 use wiz_ui::{Corners, Frame, Line, Look, pictures, settings::settings_card, theme};
 
-pub(super) const CORNERS: &str = "Window corners";
-pub(super) const LINE: &str = "Line around windows";
+const CORNERS: &str = "Window corners";
+const LINE: &str = "Line around windows";
 
 pub(super) fn show(ui: &mut Ui, m: &mut Model) {
     let now = theme::look(ui.ctx());
