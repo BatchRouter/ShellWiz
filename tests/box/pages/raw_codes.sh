@@ -76,6 +76,9 @@ kill "$copier" "$app" 2>/dev/null
 sleep .5
 
 # A terminal is on the list from the start.
+# The box starts no services, so its terminal needs its own.
+/usr/libexec/gnome-terminal-server >"$T/term-server.log" 2>&1 &
+sleep 1.5
 gnome-terminal --wait -- bash -c "read -r line; printf %s \"\$line\" >$T/term; sleep 20" >"$T/term.log" 2>&1 &
 sleep 3
 "$XT" focus type ";mail" sleep 1.5 key Return sleep 1
