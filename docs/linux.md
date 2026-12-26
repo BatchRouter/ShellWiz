@@ -71,7 +71,7 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 | Personal | Accounts, Lock screen, Sign-in screen, Saved passwords, Privacy, Language & region, Date & time, Accessibility |
 | System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, About this PC |
 
-Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon that a page replaces, and a pinned one opens our page. Those for applets, desklets and extensions stay in Start.
+Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon and Mint that a page replaces, and a pinned one opens our page. In our own session, an app that starts `cinnamon-settings`, `gnome-control-center` or `systemsettings` gets our page as well. On another desktop those programs stay as they are. Those for applets, desklets and extensions stay in Start.
 
 With nothing typed, Start shows the pinned apps and, below them, apps of the last seven days and the files used last. This can be switched off, and the list stays without files when the system keeps none. Dropping one pinned app on the middle of another makes a folder, and the right-click menu does the same with the keyboard. A right click on a result can keep it at the top or leave its folder out; both are listed with a way back under **Settings → Privacy**. Start can be compact, normal or cover the screen, chosen on the **Taskbar** page.
 
@@ -110,7 +110,9 @@ The reader is small. It knows repeating by day, week, month and year with an int
 
 **Fingerprints** is a card on **Accounts**, shown when `net.reactivated.Fprint` (fprintd or open-fprintd) has a reader. It adds, tests and removes the fingers of your own account, and asks for your password before adding or removing. It says whether PAM uses `pam_fprintd`, and never changes that. A reader that does not choose by itself asks for one finger in a test, and one that recognises any of them does not say which it was.
 
-**More tools** still opens the system's own window for the app store, disks and online accounts. The [roadmap](roadmap.md) lists the pages that replace them.
+**Online accounts** lists the accounts of `org.gnome.OnlineAccounts`, which GNOME and Cinnamon use, and is there when that service is installed. It turns mail, calendars, contacts and files on or off for each one and removes an account after a question. Signing in shows a page of the provider, so **Sign in** opens the system's own window for that. The accounts are only read and changed over the session bus, and nothing about them goes into a log.
+
+**More tools** opens windows of the system that have no page here. Cinnamon and our own session have none left, so the page is not in the list there.
 
 Some changes can leave you without a picture, without a way to point and type, or without the old addresses. After one of those, Settings asks **Keep this change?** and puts the old value back after 15 seconds without an answer, also when it was closed. Someone who uses the computer from another one is also asked after turning off Wi-Fi or turning on the firewall.
 

@@ -20,7 +20,7 @@ pub(super) fn search() {
 pub const PAGE: super::Page = super::Page {
     id: "updates",
     title: "Updates",
-    words: "upgrade security software firmware drivers nvidia version",
+    words: "update manager upgrade security software firmware driver manager drivers nvidia version",
     rows: &[],
     show: |ui, shown| shown.state::<Updates>().show(ui),
 };

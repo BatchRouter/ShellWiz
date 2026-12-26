@@ -84,6 +84,9 @@ mod lock_news;
 mod model;
 #[cfg_attr(target_os = "linux", path = "linux/native.rs")]
 mod native;
+#[cfg(target_os = "linux")]
+#[path = "linux/old_links.rs"]
+mod old_links;
 #[cfg(windows)]
 mod package_icon;
 #[cfg(target_os = "linux")]
@@ -341,6 +344,9 @@ fn dispatch() -> Result<(), String> {
 
 #[cfg(target_os = "linux")]
 fn dispatch() -> Result<(), String> {
+    if let Some(followed) = old_links::follow() {
+        return followed;
+    }
     let arguments: Vec<_> = env::args().skip(1).collect();
     let mode = match arguments.first().map(String::as_str) {
         None | Some("--current" | "--live") => Mode::Current,

@@ -14,7 +14,7 @@ use wiz_ui::{Button, Icon, Slider, palette, settings::settings_card};
 pub const PAGE: super::Page = super::Page {
     id: "greeter",
     title: "Sign-in screen",
-    words: "login greeter background user list automatic",
+    words: "login window greeter background user list automatic",
     rows: &[],
     show: |ui, shown| shown.state::<Greeter>().show(ui),
 };

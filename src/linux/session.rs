@@ -68,6 +68,9 @@ fn sign_in_with_own_windows() -> Result<(), String> {
     if std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|names| names.is_empty()) {
         manager.env("XDG_CURRENT_DESKTOP", "Wiz:GNOME");
     }
+    if let Some(path) = crate::old_links::path(&program) {
+        manager.env("PATH", path);
+    }
     manager.arg("--").arg(program).arg("--session");
     Err(format!("Starting the window manager: {}", manager.exec()))
 }
