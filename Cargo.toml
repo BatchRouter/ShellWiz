@@ -17,7 +17,7 @@ eframe = { version = "0.34.3", default-features = false, features = ["default_fo
 wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "4a80e3d38a34eeee9510dc6acce190ee5472d2af" }
 keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "a6638a7f7c715de057473b9d94cd1b55798107cf" }
 shellwiz-pictures = { path = "pictures" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "3ab049cede142b40a1084fbe73588e395881e5db" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "2485f619f25bfb528d29c96fef0ab3ea9a0afcc2" }
 raw-window-handle = "0.6"
 serde = {version = "1", features = ["derive"]}
 serde_json = "1"

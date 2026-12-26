@@ -54,6 +54,9 @@ pub struct Apps {
     seen: Option<Instant>,
     roles: Job<Vec<Role>>,
     role_list: Option<Vec<Role>>,
+    /// Whether other apps show our open and save window.
+    window: Job<bool>,
+    window_on: Option<bool>,
     startup: Job<Vec<Startup>>,
     startup_list: Option<Vec<Startup>>,
     media: Job<Option<Media>>,
@@ -125,6 +128,9 @@ impl Apps {
         if let Some(roles) = self.roles.finished() {
             self.role_list = Some(roles);
         }
+        if let Some(on) = self.window.finished() {
+            self.window_on = Some(on);
+        }
         if let Some(startup) = self.startup.finished() {
             self.startup_list = Some(startup);
         }
@@ -173,6 +179,7 @@ impl Apps {
 
     fn read(&mut self, ui: &Ui) {
         self.roles.start(ui, native::roles);
+        self.window.start(ui, native::file_window_on);
         self.startup.start(ui, native::startup);
         self.media.start(ui, native::media);
         let edge = (ICON * ui.ctx().pixels_per_point()).round() as u32;
@@ -235,7 +242,26 @@ impl Apps {
                 }
                 self.save(ui, Place::Defaults, move || native::choose(job, &app.id));
             }
+            self.window_row(ui);
         });
+    }
+
+    /// In our own session the window is always ours.
+    fn window_row(&mut self, ui: &mut Ui) {
+        let Some(mut on) = self.window_on.filter(|_| !crate::session::own()) else {
+            return;
+        };
+        let name = "Use our open and save window in other apps";
+        let detail = "Apps that ask the desktop for one show it after you sign in again.";
+        let changed = center::row(ui, name, detail, |ui| {
+            let before = on;
+            center::switch(ui, &mut on, name);
+            on != before
+        });
+        if changed && !self.change.busy() {
+            self.window_on = Some(on);
+            self.save(ui, Place::Defaults, move || native::use_file_window(on));
+        }
     }
 
     fn startup_card(&mut self, ui: &mut Ui) {

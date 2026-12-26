@@ -27,6 +27,28 @@ pub use startup::{
     Startup, add_command, add_startup, remove_startup, set_delay, set_startup, startable, startup,
 };
 
+/// Whether other apps show our open and save window.
+pub fn file_window_on() -> bool {
+    crate::portal_setup::places().is_some_and(|places| crate::portal_setup::is_on(&places))
+}
+
+pub fn use_file_window(on: bool) -> Result<(), String> {
+    const FAILED: &str = "The choice could not be saved.";
+    let places = crate::portal_setup::places().ok_or(FAILED)?;
+    let program = std::env::current_exe().map_err(|_| FAILED)?;
+    let done = if on {
+        crate::portal_setup::on(&places, &program)
+    } else {
+        crate::portal_setup::off(&places)
+    };
+    done.map_err(|error| {
+        crate::log(&format!("The open and save window for other apps: {error}"));
+        FAILED
+    })?;
+    crate::file_chooser::reload();
+    Ok(())
+}
+
 const QUICK: Duration = Duration::from_secs(10);
 
 /// The files each job covers. The first type decides which app is shown, and
