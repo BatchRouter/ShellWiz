@@ -21,13 +21,6 @@ macro_rules! pages {
     };
 }
 
-/// Our own pages cover the settings of Cinnamon and of our own session.
-const CINNAMON: &[Page] = pages! {
-    "Accounts" {
-        "Online accounts" "online" [["gnome-online-accounts-gtk"]]
-    }
-};
-
 const GNOME: &[Page] = pages! {
     "Devices" {
         "Bluetooth" "bluetooth" [["gnome-control-center", "bluetooth"]]
@@ -92,10 +85,10 @@ const KDE: &[Page] = pages! {
 
 fn table(desktop: Desktop) -> &'static [Page] {
     match desktop {
-        Desktop::Cinnamon => CINNAMON,
         Desktop::Gnome => GNOME,
         Desktop::Kde => KDE,
-        Desktop::Other => &[],
+        // Our own pages cover all of these.
+        Desktop::Cinnamon | Desktop::Other => &[],
     }
 }
 
@@ -137,8 +130,9 @@ fn available() -> &'static [(&'static Page, &'static [&'static str])] {
     FOUND.get_or_init(|| {
         let programs = folders("PATH", "/usr/bin:/bin");
         let data = folders("XDG_DATA_DIRS", "/usr/local/share:/usr/share");
+        // Our own session calls itself GNOME for the sake of apps.
         let desktop = if crate::session::own() {
-            Desktop::Cinnamon
+            Desktop::Other
         } else {
             control::desktop()
         };

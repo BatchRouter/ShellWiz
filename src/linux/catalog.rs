@@ -120,6 +120,7 @@ pub const REPLACED: &[(&str, &str)] = &[
     ("cinnamon-settings-workspaces", "multitasking"),
     ("cinnamon-wacom-panel", "tablet"),
     ("blueman-manager", "bluetooth"),
+    ("gnome-online-accounts-gtk", "online"),
     ("gufw", "firewall"),
     ("lightdm-settings", "greeter"),
     ("mintdrivers", "updates"),

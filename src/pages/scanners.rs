@@ -30,16 +30,11 @@ pub const PAGE: super::Page = super::Page {
 };
 
 static FOUND: AtomicBool = AtomicBool::new(false);
-static OPENED: AtomicBool = AtomicBool::new(false);
 
 /// Whether the list at the side has the page. Looking for scanners is slow, so
 /// it appears once one was found, or after the page was asked for.
 pub fn listed() -> bool {
-    FOUND.load(Ordering::Relaxed) || OPENED.load(Ordering::Relaxed)
-}
-
-pub fn opened() {
-    OPENED.store(true, Ordering::Relaxed);
+    FOUND.load(Ordering::Relaxed)
 }
 
 /// The lowest resolution that still shows what is on the glass.

@@ -1,4 +1,4 @@
-//! What the pages that talk to a service on the system bus share.
+//! What the pages that talk to a service of the system share.
 use std::sync::atomic::{AtomicU64, Ordering};
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::{OwnedValue, Value};
@@ -7,9 +7,10 @@ use crate::control::Properties;
 
 /// Whether someone offers the service, or the system can start it for us.
 pub fn offered(service: &str) -> bool {
-    let Ok(bus) = crate::control::system_bus() else {
-        return false;
-    };
+    crate::control::system_bus().is_ok_and(|bus| knows(&bus, service))
+}
+
+pub fn knows(bus: &Connection, service: &str) -> bool {
     let ask = |method: &str| {
         bus.call_method(
             Some("org.freedesktop.DBus"),
@@ -56,9 +57,17 @@ impl Changes {
     }
 
     pub fn watch(&'static self, service: &'static str) {
+        self.watch_on(service, Connection::system);
+    }
+
+    pub fn watch_on(
+        &'static self,
+        service: &'static str,
+        connect: fn() -> zbus::Result<Connection>,
+    ) {
         self.started.call_once(|| {
             std::thread::spawn(move || -> zbus::Result<()> {
-                let bus = Connection::system()?;
+                let bus = connect()?;
                 let rule = zbus::MatchRule::builder()
                     .msg_type(zbus::message::Type::Signal)
                     .sender(service)?

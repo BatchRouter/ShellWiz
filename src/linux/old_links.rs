@@ -58,6 +58,7 @@ const GNOME: &[(&str, &str)] = &[
     ("multitasking", "multitasking"),
     ("network", "network"),
     ("notifications", "notifications"),
+    ("online-accounts", "online"),
     ("power", "power"),
     ("printers", "printers"),
     ("privacy", "privacy"),
@@ -80,6 +81,7 @@ const KDE: &[(&str, &str)] = &[
     ("kcm_colors", "themes"),
     ("kcm_componentchooser", "file_kinds"),
     ("kcm_fonts", "fonts"),
+    ("kcm_kaccounts", "online"),
     ("kcm_keyboard", "keyboard"),
     ("kcm_kscreen", "display"),
     ("kcm_mouse", "mouse"),
@@ -159,15 +161,20 @@ pub fn follow() -> Option<Result<(), String>> {
     Some(asked.map_err(|reason| real(name).map_or(reason, |error| error.to_string())))
 }
 
-/// Turns this process into the program of that name behind our links. Returns
-/// only when there is none or it does not start.
-fn real(name: &str) -> Option<io::Error> {
-    let ours = folder()?;
-    let found = env::split_paths(&env::var_os("PATH")?)
-        .filter(|folder| *folder != ours)
+/// The program of that name which is not one of our links.
+pub fn program(name: &str) -> Option<PathBuf> {
+    let ours = folder();
+    env::split_paths(&env::var_os("PATH")?)
+        .filter(|folder| Some(folder) != ours.as_ref())
         .map(|folder| folder.join(name))
-        .find(|program| program.is_file())?;
-    Some(Command::new(found).args(env::args_os().skip(1)).exec())
+        .find(|program| program.is_file())
+}
+
+/// Turns this process into the real program. Returns only when there is none
+/// or it does not start.
+fn real(name: &str) -> Option<io::Error> {
+    let mut real = Command::new(program(name)?);
+    Some(real.args(env::args_os().skip(1)).exec())
 }
 
 #[cfg(test)]
