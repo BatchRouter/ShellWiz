@@ -115,15 +115,14 @@ pub fn show() -> Result<(), String> {
         persist_window: false,
         ..Default::default()
     };
-    eframe::run_native(
+    wiz_ui::start::open(
         TITLE,
         options,
         Box::new(move |cc| {
             shellwiz::configure_ui(&cc.egui_ctx, true);
             Ok(Box::new(Notice(told)))
         }),
-    )
-    .map_err(|error| format!("Could not start the renderer. {error}"))?;
+    )?;
     match chosen.load(Ordering::Acquire) {
         0 => Ok(()),
         code => std::process::exit(code),
