@@ -100,3 +100,12 @@ fn the_old_window_is_the_one_named_before_ours() {
     put(portals.join("kde.portal"), &interfaces);
     assert_eq!(old_backend(&places), "x.kde");
 }
+
+#[test]
+fn an_older_portal_needs_the_installed_file() {
+    assert!(!new_enough("xdg-desktop-portal 1.20.0\n"));
+    assert!(new_enough("xdg-desktop-portal 1.21.2\n"));
+    assert!(new_enough("xdg-desktop-portal 2.0"));
+    assert!(!new_enough(""));
+    assert_eq!(PORTAL, include_str!("../../packaging/linux/wiz.portal"));
+}

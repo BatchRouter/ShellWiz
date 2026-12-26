@@ -72,7 +72,7 @@ fn keep_files() {
         return;
     };
     let kept = std::env::current_exe().and_then(|program| {
-        if crate::session::own() {
+        if crate::session::own() && portal_setup::can(&places) {
             portal_setup::on(&places, &program)
         } else if portal_setup::is_on(&places) {
             portal_setup::stand_in(&places, &program)

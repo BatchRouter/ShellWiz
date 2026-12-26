@@ -2,6 +2,9 @@
 //! that tell the desktop portal about it, and a third that starts a stand-in
 //! when no taskbar answers. `portals.conf(5)` says where the portal looks. It
 //! reads one file only, so ours starts as a copy of the one it read before.
+//!
+//! Before version 1.21 the portal reads the file that describes a window only
+//! from the system's folders, where the package puts it.
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
@@ -16,6 +19,9 @@ const GROUP: &str = "# wiz:group";
 /// The first line of the files that are wholly ours.
 const OURS: &str = "# wiz\n";
 const USUAL: &str = "org.freedesktop.impl.portal.desktop.gtk";
+/// The same as `packaging/linux/wiz.portal`.
+const PORTAL: &str = "# wiz\n[portal]\nDBusName=org.freedesktop.impl.portal.desktop.wiz\n\
+                      Interfaces=org.freedesktop.impl.portal.FileChooser;\n";
 
 pub struct Places {
     /// The folders of configuration files, the first one the person's own.
@@ -35,7 +41,7 @@ fn list(name: &str, usual: &str) -> Vec<PathBuf> {
 
 pub fn places() -> Option<Places> {
     let own = |name: &str, under: &str| {
-        crate::native::absolute(name).or_else(|| Some(env::home_dir()?.join(under)))
+        shellwiz::native::absolute(name).or_else(|| Some(env::home_dir()?.join(under)))
     };
     let mut config = vec![own("XDG_CONFIG_HOME", ".config")?];
     config.extend(list("XDG_CONFIG_DIRS", "/etc/xdg"));
@@ -216,6 +222,38 @@ fn remove_ours(file: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether the portal of this computer would find our window.
+pub fn can(places: &Places) -> bool {
+    let installed = places.data.iter().skip(1).any(|folder| {
+        folder
+            .join("xdg-desktop-portal/portals/wiz.portal")
+            .is_file()
+    });
+    installed || reads_own_folders()
+}
+
+fn reads_own_folders() -> bool {
+    ["/usr/libexec", "/usr/lib", "/usr/lib/xdg-desktop-portal"]
+        .iter()
+        .map(|folder| Path::new(folder).join("xdg-desktop-portal"))
+        .find(|program| program.is_file())
+        .and_then(|program| {
+            std::process::Command::new(program)
+                .arg("--version")
+                .output()
+                .ok()
+        })
+        .is_some_and(|said| new_enough(&String::from_utf8_lossy(&said.stdout)))
+}
+
+/// From a line such as `xdg-desktop-portal 1.20.0`.
+fn new_enough(said: &str) -> bool {
+    let version = said.split_whitespace().last().unwrap_or_default();
+    let mut parts = version.split('.').map(|part| part.parse::<u32>().ok());
+    matches!((parts.next().flatten(), parts.next().flatten()), (Some(major), Some(minor))
+        if (major, minor) >= (1, 21))
+}
+
 pub fn is_on(places: &Places) -> bool {
     let target = text(&places.target()).ok().flatten().unwrap_or_default();
     let ours = |line: &str| line.starts_with(&format!("{KEY}=wiz;"));
@@ -235,8 +273,7 @@ pub fn stand_in(places: &Places, program: &Path) -> io::Result<()> {
 
 pub fn on(places: &Places, program: &Path) -> io::Result<()> {
     stand_in(places, program)?;
-    let content = format!("{OURS}[portal]\nDBusName={NAME}\nInterfaces={KEY};\n");
-    write_ours(&places.portal_file(), &content)?;
+    write_ours(&places.portal_file(), PORTAL)?;
     let target = places.target();
     let (base, made) = match text(&target)? {
         Some(own) => (own, false),

@@ -27,9 +27,12 @@ pub use startup::{
     Startup, add_command, add_startup, remove_startup, set_delay, set_startup, startable, startup,
 };
 
-/// Whether other apps show our open and save window.
-pub fn file_window_on() -> bool {
-    crate::portal_setup::places().is_some_and(|places| crate::portal_setup::is_on(&places))
+/// Whether other apps can show our open and save window, and whether they do.
+pub fn file_window() -> (bool, bool) {
+    crate::portal_setup::places().map_or((false, false), |places| {
+        let on = crate::portal_setup::is_on(&places);
+        (on || crate::portal_setup::can(&places), on)
+    })
 }
 
 pub fn use_file_window(on: bool) -> Result<(), String> {
