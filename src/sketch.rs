@@ -1,6 +1,8 @@
 //! Small drawings of the desktop that show what an option does. They are drawn
 //! from the options themselves, so a picture always fits what will happen.
 #[cfg(not(windows))]
+mod sizes;
+pub use sizes::{letters, rows};
 mod dock;
 #[cfg(target_os = "linux")]
 mod icons;

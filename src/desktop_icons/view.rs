@@ -57,6 +57,11 @@ pub(super) fn measures(size: IconSize) -> (Vec2, f32) {
     }
 }
 
+/// The room of one icon. Larger text needs more of it for the names.
+pub(super) fn cell(size: IconSize, ctx: &eframe::egui::Context) -> Vec2 {
+    measures(size).0 * crate::sizes::text(ctx).max(1.) * crate::sizes::room(ctx)
+}
+
 /// Whether the desktop places the icons itself.
 pub(super) fn kept(look: &Appearance) -> bool {
     look.icon_stacks || look.icon_sort != IconSort::ByHand

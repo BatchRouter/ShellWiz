@@ -50,7 +50,9 @@ impl<T: Send + 'static> Job<T> {
 /// The last control added is the leftmost one.
 pub fn row<R>(ui: &mut Ui, name: &str, detail: &str, controls: impl FnOnce(&mut Ui) -> R) -> R {
     let muted = palette(ui.ctx()).muted;
-    let height = CONTROL_HEIGHT + if detail.is_empty() { 0. } else { 10. };
+    let room = crate::sizes::room(ui.ctx());
+    let height = (CONTROL_HEIGHT + if detail.is_empty() { 0. } else { 10. }) * room;
+    let line = ui.text_style_height(&eframe::egui::TextStyle::Body);
     let drawn = ui.allocate_ui_with_layout(
         vec2(ui.available_width(), height),
         Layout::right_to_left(Align::Center),
@@ -60,7 +62,7 @@ pub fn row<R>(ui: &mut Ui, name: &str, detail: &str, controls: impl FnOnce(&mut 
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 1.;
                 if detail.is_empty() {
-                    ui.add_space((height - 18.) / 2.);
+                    ui.add_space(((height - line) / 2.).max(0.));
                     ui.add(title);
                 } else {
                     ui.add_space(2.);

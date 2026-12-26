@@ -105,7 +105,10 @@ impl eframe::App for App {
         };
         self.frames.count(ui.ctx(), name);
         crate::access::window(ui.ctx(), name);
+        crate::sizes::follow(ui.ctx(), &self.model.appearance);
         self.draw(ui);
+        #[cfg(debug_assertions)]
+        crate::text_check::look(ui.ctx(), name);
     }
 }
 

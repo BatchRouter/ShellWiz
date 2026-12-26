@@ -163,7 +163,10 @@ impl Center {
                 .take_if(|since| !crate::access::ask_for_keys(ui.ctx(), *since));
             let bounds = ui.max_rect();
             let mut page = crate::region(ui, bounds, "settings_window");
-            desktop::settings(&mut page, model, &mut self.views)
+            let action = desktop::settings(&mut page, model, &mut self.views);
+            #[cfg(debug_assertions)]
+            crate::text_check::look(page.ctx(), TITLE);
+            action
         });
         if closed
             || matches!(

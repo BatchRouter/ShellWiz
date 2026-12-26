@@ -92,7 +92,7 @@ impl Surfaces {
             &apps,
             data.appearance.group_windows,
             dock.length(room.apps),
-            measures.pitch,
+            measures.pitch * crate::sizes::room(ui.ctx()),
             dock.vertical(),
         );
         if crate::bar_keys::shown() {

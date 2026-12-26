@@ -129,6 +129,7 @@ mod session;
 mod session_keys;
 #[cfg_attr(target_os = "linux", path = "linux/show_desktop.rs")]
 mod show_desktop;
+mod sizes;
 mod sketch;
 #[cfg(not(windows))]
 mod snap_picker;
@@ -139,6 +140,8 @@ mod surfaces;
 mod swipes;
 #[cfg_attr(target_os = "linux", path = "linux/tasks.rs")]
 mod tasks;
+#[cfg(debug_assertions)]
+mod text_check;
 #[cfg(target_os = "linux")]
 #[path = "linux/themed_icon.rs"]
 mod themed_icon;
