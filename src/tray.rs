@@ -230,8 +230,9 @@ fn volume_scroll_lines(event: &Event) -> Option<f32> {
 }
 
 pub(crate) fn draw_surface(painter: &Painter, surface: Rect, footer: f32) {
-    painter.rect_filled(surface, 12.0, colors().panel);
-    painter.rect_filled(
+    crate::depth::fill(painter, surface, 12.0, colors().panel);
+    crate::depth::fill(
+        painter,
         Rect::from_min_max(pos2(surface.left(), footer), surface.right_bottom()),
         eframe::egui::CornerRadius {
             nw: 0,

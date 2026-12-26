@@ -16,9 +16,9 @@ pub use {
     },
 };
 
+use eframe::egui::Ui;
 #[cfg(windows)]
-use eframe::egui::RichText;
-use eframe::egui::{self, Ui};
+use eframe::egui::{self, RichText};
 use std::collections::VecDeque;
 #[cfg(windows)]
 use wiz_ui::fonts;
@@ -136,13 +136,7 @@ impl History {
 }
 fn gui_background(ui: &Ui) {
     let p = wiz_ui::palette(ui.ctx());
-    ui.painter().rect(
-        ui.max_rect(),
-        12,
-        p.panel,
-        egui::Stroke::new(1.0_f32, p.line),
-        egui::StrokeKind::Inside,
-    );
+    crate::depth::panel(ui.painter(), ui.max_rect(), 12, p.panel, p.line);
 }
 #[cfg(test)]
 mod tests {

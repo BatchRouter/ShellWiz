@@ -128,6 +128,8 @@ Pages that need administrator rights ask through the system's own password windo
 
 **Settings → Themes** has the light look, the dark one, and light by day with hours of your choice. High contrast is on the same page and under **Accessibility**. Besides the eight palettes there is a color of your own, and a color that follows the desktop picture. A color that is too pale or too dark for text is moved until it can be read.
 
+**See-through panels** on the same page lets the desktop picture shine softly through the taskbar, its panels, menus and pop-ups. The program that draws the desktop keeps a small, blurred copy of what each display shows in `picture-soft.bin`, beside the settings. The taskbar mixes that copy into the color of a panel once, and only as far as text on it keeps a contrast of 4.5 to 1. Other windows never shine through. Panels stay plain in high contrast, in safe mode and while another program draws the desktop.
+
 All Wiz apps follow within a second. They read `look.txt`, beside `theme.txt` in `shellwiz` in the configuration folder. With **Use these colors in other apps** on, apps that use GTK get the same colors, and a change between light and dark also tells the desktop, so that websites can follow.
 
 **Saved looks**, on the same page, keep the colors, the taskbar, Start and what is behind the icons together, and one click changes all of it. They are in `looks.json` in the settings folder. **Save to a file** writes one look with its picture into a `.look` file for somebody else. The picture is packed anew, so nothing goes along that a camera noted in it, such as where a photo was taken. A folder of pictures, or one picture for each display, stays on this computer. Loading such a file puts its picture into your pictures folder.

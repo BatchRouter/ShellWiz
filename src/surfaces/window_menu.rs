@@ -5,7 +5,7 @@ use eframe::egui::{
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use wiz_ui::{Icon, fonts};
 
-use super::{at, clipped_text, colors, control, icon, panel, row_background};
+use super::{at, clipped_text, colors, control, icon, row_background};
 use crate::{
     layouts, snap, snap_picker,
     tasks::ops::Op,
@@ -109,7 +109,7 @@ impl WindowMenu {
     pub fn show(&mut self, ui: &mut Ui, state: State) -> Option<Wish> {
         let area = ui.max_rect();
         let palette = colors();
-        panel(ui.painter(), area, 11.0, palette.panel, palette.line);
+        crate::depth::panel(ui.painter(), area, 11.0, palette.panel, palette.line);
         let mut wish = None;
         let mut ids = Vec::new();
         let corner = area.min + Vec2::splat(INSET);

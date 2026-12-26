@@ -143,7 +143,9 @@ impl App {
         ctx.show_viewport_immediate(id, builder, |ui, _| {
             let area = ui.max_rect();
             ui.set_opacity(if fades { 1. - going } else { 1. });
-            draw(&region(ui, area, "glance"), area, &glance);
+            crate::depth::elsewhere((place * scale).min, || {
+                draw(&region(ui, area, "glance"), area, &glance);
+            });
         });
     }
 }
@@ -152,9 +154,7 @@ fn draw(ui: &Ui, area: Rect, glance: &Glance) {
     let colors = wiz_ui::palette(ui.ctx());
     let painter = ui.painter();
     let card = area.shrink(1.);
-    painter.rect_filled(card, 14., colors.panel);
-    let edge = Stroke::new(1.0_f32, colors.line);
-    painter.rect_stroke(card, 14., edge, egui::StrokeKind::Inside);
+    crate::depth::panel(painter, card, 14., colors.panel, colors.line);
     let color = if glance.off {
         colors.muted
     } else {

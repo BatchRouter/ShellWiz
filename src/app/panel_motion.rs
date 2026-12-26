@@ -1,7 +1,7 @@
 //! How a panel comes, changes and goes. Clicks always count for its final
 //! place, and a panel on its way out is only a picture of itself.
 use super::*;
-use crate::{bar_edge::Dock, model::BarPosition};
+use crate::{bar_edge::Dock, depth, model::BarPosition};
 use eframe::egui::{
     Context, Id, LayerId, Pos2, Stroke, StrokeKind, Vec2,
     emath::TSTransform,
@@ -327,8 +327,9 @@ impl App {
             drawn.action = self.paint_panel(ui, &mut state, &shot, moved, solid);
             if solid {
                 drawn.shaped = on_screen;
-            } else if !shot.live || on_screen != popup {
-                drawn.also = Some(on_screen);
+            } else {
+                // The shadow is seen as well, but takes no clicks.
+                drawn.also = Some(on_screen.expand(depth::REACH));
             }
         }
         context.data_mut(|data| data.insert_temp(memory, state));
@@ -348,13 +349,11 @@ impl App {
         let layer = ui.layer_id();
         let changing = shot.frame != state.target || shot.content_alpha < 1.0;
         let back = next(&context, layer);
-        if !self.mode.floating() {
-            let shade = egui::Color32::from_black_alpha(30);
-            ui.painter().rect_filled(shot.frame.expand(3.), 15, shade);
+        if !solid {
+            depth::shadow(ui.painter(), shot.frame, ROUNDING);
         }
         if solid || changing {
-            ui.painter()
-                .rect_filled(shot.frame, ROUNDING, palette.panel);
+            depth::fill(ui.painter(), shot.frame, ROUNDING, palette.panel);
         }
         let content = next(&context, layer);
         let mut action = None;

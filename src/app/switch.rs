@@ -109,7 +109,9 @@ impl App {
         ctx.show_viewport_immediate(id, builder, |ui, _| {
             let area = ui.max_rect();
             let mut pane = region(ui, area, "switcher");
-            let wish = switcher.show(&mut pane, &view, spaces);
+            let wish = crate::depth::elsewhere((place * scale).min, || {
+                switcher.show(&mut pane, &view, spaces)
+            });
             let focused = ui.input(|input| input.viewport().focused) == Some(true);
             switcher.watch_focus(focused);
             wish
