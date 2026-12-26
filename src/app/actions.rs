@@ -104,7 +104,7 @@ impl App {
             Action::ScreenKeys => {
                 self.panel(Panel::Closed);
                 if let Err(sentence) = crate::screen_keys::open_of_windows() {
-                    self.model.message(sentence.into());
+                    self.model.message(sentence);
                     self.panel(Panel::Notifications);
                 }
             }

@@ -41,6 +41,7 @@ mod input;
 mod keeper;
 #[cfg(target_os = "linux")]
 mod keys;
+#[cfg(target_os = "linux")]
 mod label;
 #[cfg(target_os = "linux")]
 mod layout;
@@ -87,6 +88,7 @@ mod text;
 mod tint;
 #[cfg(target_os = "linux")]
 mod together;
+#[cfg(target_os = "linux")]
 mod touch;
 #[cfg(target_os = "linux")]
 #[path = "../../src/corners/watch.rs"]
