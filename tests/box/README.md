@@ -76,6 +76,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_online.sh` | Online accounts with a made-up service: turning a use off, one that is refused, a removal that is cancelled, signing in and removing. Run with `SIZE=1920x1440 LIMIT=110` |
 | `pages/raw_old_links.sh` | What our own session puts in front of `PATH`, then links to old settings programs, and searching for the old windows. Run with `LIMIT=110` |
 | `pages/case_saved_looks.sh` | Saves two looks, goes from one to the other and back, renames, removes, sends one as a file and loads it, also a broken one. Run with `LIMIT=110` |
+| `pages/raw_depth.sh` | Start, the notifications and quick settings with a colorful, a white and a black desktop picture, in the dark and the light look, and with see-through panels turned off. Run with `LIMIT=170` |
 | `pages/raw_looks.sh` | Every widget, Start, search, all panels and the menus in one look. Run with `LOOK=light`, `LOOK=contrast` or both |
 | `pages/case_pages_more.sh` | Pictures of the second half of the settings pages. `case_pages.sh` has the first |
 | `pages/case_passwords.sh` | Saved passwords in a real keyring of the box with made-up entries: a wrong password, showing, searching and removing |

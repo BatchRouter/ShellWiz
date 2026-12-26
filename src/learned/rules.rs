@@ -33,6 +33,7 @@ pub enum Change {
     Keep(Kept),
     Unkeep(String),
     NoOffer,
+    OfferAgain,
 }
 
 impl Rules {
@@ -51,6 +52,7 @@ impl Rules {
             }
             Change::Unkeep(key) => self.kept.retain(|kept| kept.key != *key),
             Change::NoOffer => self.no_offer = true,
+            Change::OfferAgain => self.no_offer = false,
         }
     }
 
@@ -157,6 +159,10 @@ mod tests {
         assert!(rules.keeps("/a"));
         rules.change(&Change::Unkeep("/a".into()));
         assert!(!rules.keeps("/a"));
+        rules.change(&Change::NoOffer);
+        assert!(rules.no_offer);
+        rules.change(&Change::OfferAgain);
+        assert!(!rules.no_offer);
     }
 
     #[test]

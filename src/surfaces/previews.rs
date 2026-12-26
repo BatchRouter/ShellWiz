@@ -118,7 +118,7 @@ impl Previews {
         let pages = count.div_ceil(columns);
         let mut cards = content;
         let palette = colors();
-        panel(ui.painter(), surface, 11.0, palette.panel, palette.line);
+        crate::depth::panel(ui.painter(), surface, 11.0, palette.panel, palette.line);
         self.page = self.page.min(pages - 1);
         if pages > 1 {
             let height = PAGER_HEIGHT.min(content.height() * 0.4);

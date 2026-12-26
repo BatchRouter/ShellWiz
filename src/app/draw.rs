@@ -209,6 +209,14 @@ impl App {
         if real && !keeper::safe() && matches!(self.mode, Mode::Current | Mode::Shell) {
             self.looks.run(&ctx, &self.model.appearance);
         }
+        if self.mode.floating() {
+            let on = self.model.appearance.see_through && real && !keeper::safe();
+            // Only then is the picture on the desktop the one that we know.
+            #[cfg(target_os = "linux")]
+            let on = on && self.model.appearance.own_desktop && desktop::can_replace();
+            let (corner, scale) = self.host.stands(ctx.pixels_per_point());
+            crate::depth::follow(&ctx, on, corner, scale);
+        }
         #[cfg(target_os = "linux")]
         {
             session::use_own_lock(self.model.appearance.own_lock);

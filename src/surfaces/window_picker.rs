@@ -5,7 +5,7 @@ use wiz_ui::{Icon, fonts};
 
 use super::{
     Action, Task, View, at, bar_apps, clipped_text, colors, control, entry_icon, icon_control,
-    panel, row_background, task_icon,
+    row_background, task_icon,
 };
 use crate::bar_edge::Dock;
 
@@ -80,7 +80,7 @@ impl WindowPicker {
         let surface = ui.max_rect();
         let palette = colors();
         let painter = ui.painter();
-        panel(painter, surface, 11.0, palette.panel, palette.line);
+        crate::depth::panel(painter, surface, 11.0, palette.panel, palette.line);
         let icon_center = pos2(surface.left() + 26.0, surface.top() + 26.0);
         if let Some(entry) = app.pin {
             entry_icon(painter, icon_center, 24.0, entry, data);

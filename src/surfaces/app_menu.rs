@@ -18,7 +18,7 @@ use crate::{
 
 use super::{
     Action, BarApp, Task, View, app_key, at, bar_apps, clipped_text, colors, entry_icon, icon,
-    panel, row_background, task_icon,
+    row_background, task_icon,
 };
 use crate::bar_edge::Dock;
 
@@ -222,7 +222,7 @@ impl AppMenu {
         let surface = ui.max_rect();
         let painter = ui.painter();
         let palette = colors();
-        panel(painter, surface, 11.0, palette.panel, palette.line);
+        crate::depth::panel(painter, surface, 11.0, palette.panel, palette.line);
         let center = surface.left_top() + vec2(24.0, HEADER * 0.5);
         if self.confirmation.is_some() {
             icon(painter, center, 21.0, Icon::Warning, colors().danger);

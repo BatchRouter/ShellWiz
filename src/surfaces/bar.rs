@@ -457,10 +457,11 @@ fn backdrop(ui: &Ui, surface: Rect, dock: Dock) {
     let line = Stroke::new(1.0_f32, colors().line);
     if dock.floating {
         let round = crate::bar_edge::ROUNDING;
-        painter.rect(surface, round, colors().bg, line, StrokeKind::Inside);
+        crate::depth::fill(painter, surface, round, colors().bg);
+        painter.rect_stroke(surface, round, line, StrokeKind::Inside);
         return;
     }
-    painter.rect_filled(surface, 0.0, colors().bg);
+    crate::depth::fill(painter, surface, 0.0, colors().bg);
     if !dock.vertical() {
         crate::rainbow::paint(ui, surface);
     }
