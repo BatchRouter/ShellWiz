@@ -1,0 +1,4 @@
+# wiz
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.wiz
+Interfaces=org.freedesktop.impl.portal.FileChooser;

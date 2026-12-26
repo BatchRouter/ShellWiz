@@ -1,4 +1,6 @@
 //! Default apps, startup apps, connected devices and installed apps.
+#[cfg_attr(not(target_os = "linux"), path = "apps/no_file_window.rs")]
+mod file_window;
 #[cfg_attr(not(target_os = "linux"), path = "apps/no_media.rs")]
 mod media;
 #[cfg_attr(target_os = "linux", path = "../linux/pages/apps.rs")]
@@ -55,6 +57,8 @@ pub struct Apps {
     seen: Option<Instant>,
     roles: Job<Vec<Role>>,
     role_list: Option<Vec<Role>>,
+    #[cfg(target_os = "linux")]
+    window: file_window::Card,
     startup: Job<Vec<Startup>>,
     startup_list: Option<Vec<Startup>>,
     #[cfg(target_os = "linux")]
@@ -128,6 +132,7 @@ impl Apps {
         if let Some(roles) = self.roles.finished() {
             self.role_list = Some(roles);
         }
+        self.take_window();
         if let Some(startup) = self.startup.finished() {
             self.startup_list = Some(startup);
         }
@@ -177,6 +182,7 @@ impl Apps {
 
     fn read(&mut self, ui: &Ui) {
         self.roles.start(ui, native::roles);
+        self.read_window(ui);
         self.startup.start(ui, native::startup);
         self.read_media(ui);
         let edge = (ICON * ui.ctx().pixels_per_point()).round() as u32;
@@ -251,6 +257,7 @@ impl Apps {
                 }
                 self.save(ui, Place::Defaults, move || native::choose(job, &app.id));
             }
+            self.window_row(ui);
         });
     }
 

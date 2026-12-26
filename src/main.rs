@@ -100,6 +100,9 @@ mod display_controls;
 mod elevate;
 mod events;
 #[cfg(target_os = "linux")]
+#[path = "linux/file_chooser.rs"]
+mod file_chooser;
+#[cfg(target_os = "linux")]
 #[path = "linux/input_settings.rs"]
 mod input_settings;
 #[cfg(target_os = "linux")]
@@ -122,6 +125,9 @@ mod pages;
 mod panel_guard;
 mod panels;
 mod pointer;
+#[cfg(target_os = "linux")]
+#[path = "linux/portal_setup.rs"]
+mod portal_setup;
 #[cfg(target_os = "linux")]
 #[path = "linux/power.rs"]
 mod power;
@@ -394,6 +400,9 @@ fn dispatch() -> Result<(), String> {
         }
         Some("--files") => return file_windows::browse(),
         Some("--view") => return file_windows::view(),
+        // The window for other apps, and what answers them without a taskbar.
+        Some("--open-save") => return file_windows::choose(),
+        Some("--old-file-window") => return file_chooser::old_window(),
         Some(shots::OPTION) => return shots::run(&arguments[1..]),
         Some(panel_guard::OPTION) => return panel_guard::run(),
         Some(trial::OPTION) => trial::run(),
@@ -656,6 +665,8 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             if matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) && !verify && !capture {
                 if !safe {
                     tray_apps::start(&cc.egui_ctx);
+                    // After a crash loop, apps keep the window from before.
+                    file_chooser::start();
                 }
                 notices::start(&cc.egui_ctx);
                 timers::start(&cc.egui_ctx);
