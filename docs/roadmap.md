@@ -177,7 +177,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 
 ## Already there
 
-On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 41 pages, three of them only when the device is there. Changes from Settings go straight to the system. All of this is a preview and waits for review.
+On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 49 pages, three of them only when the device is there. Changes from Settings go straight to the system. All of this is a preview and waits for review.
 
 ## One header everywhere, without hacks
 

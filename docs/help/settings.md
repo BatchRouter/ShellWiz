@@ -14,7 +14,7 @@ Risky changes to the display, network or input ask **Keep this change?** and go 
 
 ## Devices
 
-**Display**, **Sound**, **Mouse & touchpad** (called **Mouse** on Windows), **Keyboard**. Linux only: **Gestures**, **Printers**, **Scanners** (listed once one was found), and, with the device connected, **Color profiles**, **Drawing tablet** and **Thunderbolt & docks**.
+**Display** (with the night light), **Sound**, **Mouse & touchpad** (called **Mouse** on Windows), **Keyboard**. Linux only: **Gestures**, **Printers**, **Scanners** (listed once one was found), and, with the device connected, **Color profiles**, **Drawing tablet** and **Thunderbolt & docks**.
 
 ## Appearance
 

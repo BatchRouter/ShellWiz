@@ -29,7 +29,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | H-07 | Apps with own bar | yes | yes | no | no |
 | H-08 | Bar colors on Windows | does not apply | does not apply | no | does not apply |
 | H-09 | Header on macOS | does not apply | does not apply | does not apply | not known |
-| H-10 | Header check | partly (not every change) | partly (not every change) | no | no |
+| H-10 | Header check | yes | partly (only by hand) | no | no |
 | H-11 | Colors in Qt apps | partly (some Qt differ) | partly (some Qt differ) | does not apply | does not apply |
 | H-12 | One focus look | partly (own apps only) | yes | partly (own apps only) | partly (own apps only) |
 
@@ -134,7 +134,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | No. | What | Linux | Our session | Windows | macOS |
 | --- | --- | --- | --- | --- | --- |
 | W-01 | Alt+Tab with pictures | no | partly (only in tests) | no | no |
-| W-02 | Overview of windows | no | partly (only in tests) | no | no |
+| W-02 | Overview of windows | yes | partly (only in tests) | no | no |
 | W-03 | Snap areas | no | partly (only in tests) | no | no |
 | W-04 | Snap assist | not known | partly (only in tests) | no | no |
 | W-05 | Sets of windows | yes | yes | partly (built, never tried) | no |
@@ -172,7 +172,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | C-20 | Same pages on Windows | does not apply | does not apply | partly (some pages only) | does not apply |
 | C-21 | Same pages on macOS | does not apply | does not apply | does not apply | no |
 | C-22 | Scanners | partly (no real scanner) | partly (no real scanner) | no | no |
-| C-23 | Night light | partly (system's own light) | not known | no | no |
+| C-23 | Night light | partly (system's own light) | partly (only in tests) | partly (built, never tried) | partly (system's own light) |
 | C-24 | Data used | partly (not yet compared) | partly (not yet compared) | no | no |
 
 ## 10. Lock screen, sign-in and security
@@ -196,7 +196,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | A-02 | Trash, network, cloud | partly (only the Trash) | partly (only the Trash) | not known | no |
 | A-03 | Archives | partly (needs ZipWiz installed) | partly (needs ZipWiz installed) | partly (built, never tried) | no |
 | A-04 | Quick look | yes | yes | partly (fewer file kinds) | no |
-| A-05 | Open and save window | no | no | no | no |
+| A-05 | Open and save window | partly (some apps only) | partly (some apps only) | does not apply | does not apply |
 | A-06 | Screenshots | yes | yes | does not apply | does not apply |
 | A-07 | Record the screen | partly (WebM video only) | partly (WebM video only) | does not apply | does not apply |
 | A-08 | Clipboard history | yes | yes | partly (built, never tried) | no |
@@ -218,7 +218,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | X-02 | Safe mode | partly (sizes stay saved) | partly (sizes stay saved) | not known | no |
 | X-03 | Resource limits | partly (no memory limit) | partly (no memory limit) | not known | no |
 | X-04 | Keyboard only | partly (some gaps remain) | partly (some gaps remain) | not known | no |
-| X-05 | Screen reader | partly (settings not read) | partly (settings not read) | not known | not known |
+| X-05 | Screen reader | partly (never listened to) | partly (never listened to) | not known | not known |
 | X-06 | Light and contrast | yes | yes | partly (built, never tried) | no |
 | X-07 | Languages | no | no | no | no |
 | X-08 | Sharp, mixed displays | not known | partly (unit tests only) | not known | no |
@@ -258,6 +258,6 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | G-09 | Text sizes, density | no | no | no | no |
 | G-10 | Springs | yes | yes | partly (built, never tried) | no |
 | G-11 | Our own wallpapers | yes | yes | partly (built, never tried) | no |
-| G-12 | Pointer and sounds | no | no | no | no |
+| G-12 | Pointer and sounds | yes | yes | partly (built, never tried) | no |
 | G-13 | Design rules | yes | yes | yes | yes |
 | G-14 | Drawings beside choices | partly (mostly, not all) | partly (mostly, not all) | partly (built, never tried) | no |

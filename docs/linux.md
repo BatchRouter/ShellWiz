@@ -76,12 +76,13 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 
 | Group | Pages |
 | --- | --- |
+| At the top | Home |
 | Connections | Network, Bluetooth, VPN & proxy, Firewall |
 | Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers. Scanners once one was found, or through search. With the device connected also Color profiles, Drawing tablet, Thunderbolt & docks |
 | Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
 | Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
-| Personal | Accounts, Lock screen, Sign-in screen, Saved passwords, Privacy, Language & region, Date & time, Accessibility |
-| System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, About this PC |
+| Personal | Accounts, Online accounts, Lock screen, Sign-in screen, Saved passwords, Privacy, App permissions, Language & region, Date & time, Accessibility |
+| System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, Desktop shell, More tools, Welcome, Problems, About this PC |
 
 Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon and Mint that a page replaces, and a pinned one opens our page. In our own session, an app that starts `cinnamon-settings`, `gnome-control-center` or `systemsettings` gets our page as well. On another desktop those programs stay as they are. Those for applets, desklets and extensions stay in Start.
 
@@ -272,7 +273,7 @@ Every file can be seen first. Cleaned up files are renamed into `~/.local/share/
 
 ## Look at pictures and PDF
 
-`shellwiz --view <file>` opens a picture or a PDF in a window of its own. The arrow keys go to the others in the folder, the plus and minus keys zoom, R turns, F fills the screen, and Page Down goes to the next page of a PDF. In the file window, Ctrl+Enter opens the chosen file this way. To use it for every picture, choose **Viewer** under **Settings → Default apps**.
+`shellwiz --view <file>` opens a picture or a PDF in a window of its own. The arrow keys go to the others in the folder, the plus and minus keys zoom, R turns, F fills the screen, and Page Down goes to the next page of a PDF. In the file window, Ctrl+Enter opens the chosen file this way. To use it for every picture, choose **Viewer** under **Settings → Apps → Default apps**.
 
 ## The same header everywhere
 
@@ -322,7 +323,6 @@ Nobody has listened to any of this with a screen reader yet. How it sounds, the 
 
 ## What is missing on Linux
 
-- The network icon shows neither the signal strength nor a cable
 - Dragging files out of the desktop into other apps on Wayland. On X11 they are copied, and nothing leaves the desktop
 - Keeping KeyWiz shortcuts after ShellWiz is closed
 

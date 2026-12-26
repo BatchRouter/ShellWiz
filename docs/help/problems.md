@@ -18,4 +18,4 @@ Wait 15 seconds without answering **Keep this change?** and it goes back (Linux,
 
 ## The keyboard or screen reader
 
-Screen readers can read the taskbar and desktop, but not Settings or the window switcher. Nobody has tested it with a real screen reader.
+On Linux a screen reader can read the taskbar, the desktop, Settings and the window switcher. That was checked with a program that reads the same names, and nobody has listened to it with a real screen reader yet.

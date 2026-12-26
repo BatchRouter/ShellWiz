@@ -24,6 +24,10 @@ Double-click it. <kbd>Alt+Up</kbd> goes to the folder above and <kbd>Alt+Left</k
 
 Press <kbd>Space</kbd>. Pictures (PNG and JPEG) and text work everywhere. PDF pages and videos are shown on Linux only. Archives open like folders on Linux when the archive tool of the same family is installed.
 
+## Use this window in other apps
+
+On Linux, turn on **Use our open and save window in other apps** under **Settings → Apps → Default apps** and sign in again. Apps that ask the desktop for a file window then show this one. Some apps bring a window of their own and keep it.
+
 ## Keys
 
 | Keys | What they do |
