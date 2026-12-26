@@ -89,8 +89,6 @@ mod tint;
 #[cfg(target_os = "linux")]
 mod together;
 #[cfg(target_os = "linux")]
-mod touch;
-#[cfg(target_os = "linux")]
 #[path = "../../src/corners/watch.rs"]
 mod watch;
 #[cfg(target_os = "linux")]

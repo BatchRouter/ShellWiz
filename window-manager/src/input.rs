@@ -118,16 +118,9 @@ impl State {
                 self.pointer_to(at, Event::time_msec(&event));
                 self.pick();
             }
-            InputEvent::PointerButton { event } => {
-                let (button, code) = (event.button(), event.button_code());
-                self.button_at(button, code, event.state(), Event::time_msec(&event));
-            }
+            InputEvent::PointerButton { event } => self.button::<B>(&event),
             InputEvent::PointerAxis { event } => self.wheel::<B>(&event),
-            other => {
-                if !self.touch(&other) {
-                    self.gesture(other);
-                }
-            }
+            other => self.gesture(other),
         }
         self.look_at_corner();
     }
@@ -438,20 +431,14 @@ impl State {
         }
     }
 
-    pub fn button_at(
-        &mut self,
-        button: Option<MouseButton>,
-        code: u32,
-        state: ButtonState,
-        time: u32,
-    ) {
-        let pressed = state == ButtonState::Pressed;
-        let left = button == Some(MouseButton::Left);
+    fn button<B: InputBackend>(&mut self, event: &B::PointerButtonEvent) {
+        let pressed = event.state() == ButtonState::Pressed;
+        let left = event.button() == Some(MouseButton::Left);
         if !pressed {
             // A header hears of the release wherever the pointer is by now.
             let mut windows = self.windows.iter_mut();
             let held = left && windows.any(|managed| managed.frame.release());
-            let ends = |drag: &mut Drag| button == Some(drag.button);
+            let ends = |drag: &mut Drag| event.button() == Some(drag.button);
             if let Some(drag) = self.drag.take_if(ends) {
                 self.end_drag(drag);
                 return;
@@ -486,14 +473,14 @@ impl State {
                 Under::Nothing => self.set_focus(None),
             }
         }
-        if pressed && self.drag_from_anywhere(&under, button) {
+        if pressed && self.drag_from_anywhere(&under, event.button()) {
             return;
         }
         match &under {
             // While a menu is open or a button is down, the apps hear everything.
             _ if self.button_down() => {}
             Under::Header(window) if pressed => {
-                self.press_header(window, button, time);
+                self.press_header(window, event.button(), Event::time_msec(event));
                 return;
             }
             Under::Edge(window, edges) if left && pressed => {
@@ -504,10 +491,10 @@ impl State {
         }
         if let Some(pointer) = self.seat.get_pointer() {
             let event = ButtonEvent {
-                button: code,
-                state,
+                button: event.button_code(),
+                state: event.state(),
                 serial: SERIAL_COUNTER.next_serial(),
-                time,
+                time: Event::time_msec(event),
             };
             pointer.button(self, &event);
             pointer.frame(self);

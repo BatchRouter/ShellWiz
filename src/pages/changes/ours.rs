@@ -125,11 +125,6 @@ pub const OWN: &[Own] = &[
     own("count_data", "network", "Count data used"),
     own("clipboard_history", "privacy", "Clipboard history"),
     own("touch", "mouse", "Larger targets"),
-    own(
-        "keys_on_touch",
-        "mouse",
-        "Open the keyboard at a touched text field",
-    ),
     own("keys_button", "mouse", "Keyboard button on the taskbar"),
     own("keys_floating", "mouse", "Small movable keyboard"),
     own("drive_sign", "taskbar", "Sign for removable drives"),

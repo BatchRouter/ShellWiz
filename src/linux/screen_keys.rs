@@ -117,19 +117,6 @@ pub fn layout() -> Layout {
     now().clone()
 }
 
-static TOUCHED: AtomicBool = AtomicBool::new(false);
-
-/// A finger touched a place where text is written.
-pub fn text_touched() {
-    TOUCHED.store(true, Ordering::Release);
-    crate::native::wake();
-}
-
-/// Whether that happened since it was asked last.
-pub fn take_text_touched() -> bool {
-    TOUCHED.swap(false, Ordering::AcqRel)
-}
-
 /// The keys are away, so nothing needs to be looked at.
 pub fn rest() {
     if ours::get().is_some() {
@@ -166,7 +153,10 @@ fn watch() {
     WATCHED.store(false, Ordering::Release);
 }
 
-fn read(connection: &RustConnection) -> Result<Vec<(u8, [u32; 4])>, Box<dyn std::error::Error>> {
+/// Each key with its symbols.
+type Symbols = Vec<(u8, [u32; 4])>;
+
+fn read(connection: &RustConnection) -> Result<Symbols, Box<dyn std::error::Error>> {
     connection.xkb_use_extension(1, 0)?.reply()?;
     let keyboard = u16::from(xkb::ID::USE_CORE_KBD);
     let group = u8::from(connection.xkb_get_state(keyboard)?.reply()?.group);

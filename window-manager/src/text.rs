@@ -233,11 +233,7 @@ impl Dispatch<ZwpTextInputV3, ()> for State {
             zwp_text_input_v3::Request::Commit => {
                 let before = instance.field.on.clone();
                 instance.field.commit(focused.as_ref());
-                let writes = instance.field.on.is_some();
                 state.dirty |= before != instance.field.on;
-                if writes && state.fingers.just_touched() {
-                    state.tell_shell(&crate::messages::News::TextTouched);
-                }
                 // Not while it has no keyboard: then it did not say anything new.
                 if focused.is_some() {
                     state.send_text();

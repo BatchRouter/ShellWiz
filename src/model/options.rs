@@ -169,8 +169,6 @@ options! {
         clipboard_history: bool = false,
         /// Targets large enough for a finger.
         touch: TouchTargets = TouchTargets::Automatic,
-        /// The keys on the screen open when a finger touches a text field.
-        keys_on_touch: bool = false,
         /// A button for them on the taskbar.
         keys_button: bool = false,
         /// They are small and can be moved, instead of along the lower edge.

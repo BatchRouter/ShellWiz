@@ -135,12 +135,6 @@ pub enum News {
     Keymap {
         keys: Vec<(u8, [u32; 4])>,
     },
-    /// A finger touched a place where text is written.
-    TextTouched,
-    /// A finger was drawn in from this edge of the screen.
-    Edge {
-        from: Side,
-    },
     /// The picture is in this file, which the shell deletes. It starts with
     /// the width and the height, and then has four bytes for every pixel.
     Captured {

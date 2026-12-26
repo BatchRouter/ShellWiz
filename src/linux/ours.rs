@@ -181,9 +181,7 @@ impl Ours {
                     crate::session_keys::heard(now);
                 }
                 Ok(News::Keymap { keys }) => crate::screen_keys::native::heard(keys),
-                Ok(News::TextTouched) => crate::screen_keys::native::text_touched(),
                 Ok(News::Swiped { way }) => crate::swipes::swiped(way),
-                Ok(News::Edge { .. }) => {}
                 Ok(News::Corner { corner }) => {
                     crate::corners::entered(corner, crate::notices::filled());
                 }

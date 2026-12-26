@@ -75,9 +75,6 @@ impl App {
     }
 
     pub(super) fn show_screen_keys(&mut self, ctx: &egui::Context) {
-        if native::take_text_touched() && self.model.appearance.keys_on_touch {
-            screen_keys::show(true);
-        }
         if !screen_keys::is_open() {
             if self.keys.place.take().is_some() {
                 self.keys.keyboard.presses.clear();
