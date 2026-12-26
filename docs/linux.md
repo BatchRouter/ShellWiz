@@ -152,7 +152,7 @@ Under Cinnamon and GNOME the service of the desktop does it, and **Settings → 
 
 In our own session and on Windows, **Settings → Display** and the tile in the quick settings do it: from sunset to sunrise or between two times, with a warmth in kelvin. The change takes 30 minutes by the schedule and one second after a switch. **Off until tomorrow** leaves one night out. Sunset follows from the city of the time zone, so no location is asked for. A zone without a city there uses 18:00 to 06:00.
 
-The tint goes on top of the gamma table the display had, so its color profile stays. The window manager puts it on the graphics card, not into the picture, so screenshots and recordings stay as they were. It also offers `wlr-gamma-control-unstable-v1`: a tool such as `wlsunset` wins for a display while it holds it. A display without a gamma table, such as the one of many virtual computers, says that it cannot.
+The tint goes on top of the gamma table the display had, so its color profile stays. The window manager puts it on the graphics card, not into the picture, so screenshots and recordings stay as they were. A window manager that was killed leaves its tint behind. The next start takes it off where the display had a straight table; under a color profile it cannot tell. It also offers `wlr-gamma-control-unstable-v1`: a tool such as `wlsunset` wins for a display while it holds it. A display without a gamma table, such as the one of many virtual computers, says that it cannot.
 
 On Windows the gamma ramp of each display is used, which Microsoft calls limited. The warmest choice there is 3400 K. A display that shows HDR is left alone, and so is everything while the night light of Windows is on. Whether that is on is read from a registry value that is not documented. None of this has been tried on a real Windows computer. macOS has its own night light and nothing is done there.
 
@@ -185,9 +185,11 @@ Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless a shortc
 
 ## Screenshots
 
-`screenshot`, `screenshot-area`, `screenshot-window`, `screenshot-screen` and `pick-color` are actions. In our own session Print opens the picker, Shift+Print chooses an area and Alt+Print takes the window in use, and the shortcuts under **Settings → Shortcuts → Screenshots** are followed. Other desktops keep these keys.
+`screenshot`, `screenshot-area`, `screenshot-window`, `screenshot-page`, `screenshot-screen` and `pick-color` are actions. In our own session Print opens the picker, Shift+Print chooses an area and Alt+Print takes the window in use, and the shortcuts under **Settings → Shortcuts → Screenshots** are followed. Other desktops keep these keys.
 
-In the picker A, W and S choose area, window or screen, arrows move the area and Shift+arrows resize it, Ctrl makes the steps small, P adds the pointer, D sets a delay, Enter takes it and Escape leaves. Saved pictures go to `Screenshots` in the folder for pictures and never replace a file.
+In the picker A, W and S choose area, window or screen, arrows move the area and Shift+arrows resize it, Ctrl makes the steps small, P adds the pointer, L takes the whole page, D sets a delay, Enter takes it and Escape leaves. Saved pictures go to `Screenshots` in the folder for pictures and never replace a file.
+
+For a whole page, the window is scrolled to its end with the mouse wheel and the pictures are joined where they show the same rows. It starts where the page stands, so go to its top first. Moving the mouse ends it early and keeps what is there. A header or a footer of the window that stays in its place is in the picture once. It ends at 16,000 rows, and where a page changes so much that two pictures have nothing in common. Pages that move sideways or that follow the pointer do not fit together. On Wayland desktops other than our own session it does not work, because no program may turn the wheel there.
 
 Each window is a process of its own, started with `--shot`. So is the one that keeps a copied picture or color on the clipboard until something else is copied. On X11 the picture comes from the X server, and the pointer in it is a drawn arrow. Our own window manager writes it to a file in the runtime folder that only the person can read, and refuses while the screen is locked. A picture larger than about 16 MB as PNG cannot be copied yet.
 
@@ -247,7 +249,28 @@ Other Linux apps get an ordinary GTK theme with the same height, colors and butt
 
 Browsers and editors draw a bar of their own. **Settings → Themes → Apps with a title bar of their own** lists Firefox, Chrome, Chromium, Brave, Edge, Visual Studio Code, VSCodium and Cursor when they are installed, also from Flatpak or snap. It writes the setting that the app itself has for this: `browser.tabs.inTitlebar`, `browser.custom_chrome_frame` or `window.titleBarStyle`, for every profile. **The app decides** takes it out again. A browser has to be closed for this, because it writes its settings when it closes. No other byte of the file changes, and a file that cannot be understood is left alone. Other apps with their own bar keep it.
 
+Our own session also asks Qt apps to read our colors from a `kdeglobals` in a folder of its own, and on Cinnamon and GNOME the same switch does it through a few lines in `~/.xprofile`, from the next X11 sign-in on; what you set yourself (`QT_QPA_PLATFORMTHEME`, your own `kdeglobals`) wins. Where Qt's own GTK part is installed, as on Mint and Ubuntu, it goes first: from Qt 6.5 it follows our GTK theme, while Qt 5 and Qt 6 up to 6.4 keep their own colors there. Qt apps read a change of colors when they start again. At the end of our own session, services are told to forget these settings. Their title bar is the one every other app gets.
+
 On Windows and macOS, other apps keep the header their system gives them.
+
+## Keyboard and screen reader
+
+**Super+B** puts the keyboard on the taskbar in the session with our own window manager. Elsewhere, set a shortcut for the action `taskbar`. Escape gives the keyboard back to the window that had it.
+
+| Keys | What they do |
+| --- | --- |
+| Tab, Shift+Tab | Go through the controls in the order they are read |
+| Arrows | Move along the taskbar, in grids, lists and the days of the calendar |
+| Enter, Space | Press the control |
+| Shift+F10 | What the right mouse button does: the menu of an app, of the desktop or of an icon |
+| Ctrl+arrows | Move a pinned app on the taskbar or in Start, an icon on the desktop, or a widget while editing |
+| Escape | Closes what is on top. A panel that was opened from the taskbar gives the keyboard back to its button |
+
+The menu key does not do this yet, because the library that reads the keys does not pass it on. No key brings the keyboard to the desktop itself: it needs one click first. Tab does not yet jump from group to group, it goes through every control. In Settings, Tab first passes the edges of the window, which show nothing, and the list of pages does not scroll along with the keyboard.
+
+Controls have names for a screen reader, and a panel says its title, search says how many results there are, and a pop-up is read once. **Only the windows of the taskbar and the desktop can be read.** Settings, the window switcher and the menu of a window header are windows of their own, and the drawing library gives only the first window of a program to the screen reader. The pages of Settings are named and checked in the test box, but no screen reader reads them until the library is changed.
+
+Nobody has listened to any of this with a screen reader yet. How it sounds, the order in which things are read and whether a message interrupts at the right time are still open.
 
 ## Test without touching your desktop
 
@@ -317,6 +340,7 @@ How the parts fit:
 - `wiz-windows -- shellwiz --session` is the session. The window manager starts the shell and starts it again when it stops. Open apps stay.
 - `window-manager/src/messages.rs` lists everything the two say to each other. The shell reads the same file. The socket is in `XDG_RUNTIME_DIR`, which only the signed-in user can open.
 - **Settings → Windows & workspaces** decides what a double, middle or right click on a header does, whether the pointer picks the window, which key drags a window from anywhere (the right button changes its size), how close windows stick to each other, and where new ones open. Only choices that this window manager follows are shown.
+- **Settings → Gestures** chooses what three and four fingers on the touchpad start. Up shows all open windows and down shows the desktop until somebody changes it. To the side they change the workspace. The window manager sees the fingers and tells the shell which way they went.
 - **Always open like this** in the menu of a window or of an app in the taskbar keeps its place, size, display, workspace and look for the next time the app opens. **Forget how it opens** takes that back.
 - **Save the open windows as a set** in search, or **Settings → Windows & workspaces**, keeps which windows are open and where. Choosing the set in search moves the windows that are open and starts the apps that are not. Workspaces are kept on every Linux desktop that has them. See-through windows and staying on top are kept only with our own window manager.
 - A question or a dialog opens over the window it belongs to.
@@ -324,7 +348,7 @@ How the parts fit:
 - `wiz-windows --window 1280x800` runs it in a window, for trying a change.
 - Other shells and tools can use the usual protocols for window lists, screenshots and gamma tables.
 
-`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, `tests/vm/run.sh lock` locks that computer, `tests/vm/run.sh night` reads the gamma table back where that computer has one, and `tests/vm/run.sh sign_in` signs in there through the login service greetd. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
+`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, `tests/vm/run.sh lock` locks that computer, `tests/vm/run.sh night` reads the gamma table back from the virtual display of the kernel (`night_none` tries a display without one), and `tests/vm/run.sh sign_in` signs in there through the login service greetd. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
 
 The shell hands over what is chosen about the keyboard, the mouse, the touchpad and animations (`src/linux/input_settings.rs`), at the start and after every change. Until then, and on the sign-in screen, the keyboard layout of the system counts. Super+Space goes to the next layout. Three or four fingers on a touchpad go to the next workspace, and pinching belongs to the app.
 

@@ -177,6 +177,10 @@ impl Ours {
                     }
                 }
                 Ok(News::Keyboard(now)) => crate::session_keys::heard(now),
+                Ok(News::Swiped { way }) => crate::swipes::swiped(way),
+                Ok(News::Corner { corner }) => {
+                    crate::corners::entered(corner, crate::notices::filled());
+                }
                 Ok(News::Super) => PRESSED.get().into_iter().for_each(|hear| hear(None)),
                 Ok(News::Desk(desk)) => {
                     crate::native::covered::heard(&desk);

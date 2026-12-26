@@ -13,6 +13,8 @@ mod capture;
 mod clipboard;
 mod closing;
 #[cfg(target_os = "linux")]
+mod corners;
+#[cfg(target_os = "linux")]
 mod desk;
 #[cfg(target_os = "linux")]
 mod devices;
@@ -84,6 +86,9 @@ mod text;
 mod tint;
 #[cfg(target_os = "linux")]
 mod together;
+#[cfg(target_os = "linux")]
+#[path = "../../src/corners/watch.rs"]
+mod watch;
 #[cfg(target_os = "linux")]
 mod windows;
 #[cfg(target_os = "linux")]

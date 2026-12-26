@@ -7,6 +7,7 @@
 //! system has one file per system with the same functions, so a missing
 //! piece is a compile error. Windows keeps its files in place and Linux has
 //! its versions in `src/linux`.
+mod access;
 mod app;
 #[cfg(target_os = "linux")]
 #[path = "linux/app_theme.rs"]
@@ -27,6 +28,9 @@ mod civil;
 #[cfg(target_os = "linux")]
 #[path = "linux/cleanup.rs"]
 mod cleanup;
+#[cfg(target_os = "linux")]
+#[path = "linux/qt_theme.rs"]
+mod qt_theme;
 // Other systems have only a few of the pages that use it.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod center;
@@ -36,6 +40,8 @@ mod commands;
 #[cfg(target_os = "linux")]
 #[path = "linux/control.rs"]
 mod control;
+#[cfg(any(target_os = "linux", windows))]
+mod corners;
 #[cfg_attr(target_os = "linux", path = "linux/current.rs")]
 mod current;
 #[cfg(target_os = "linux")]
@@ -131,6 +137,9 @@ mod sketch;
 mod snap_picker;
 mod sunset;
 mod surfaces;
+#[cfg(target_os = "linux")]
+#[path = "linux/swipes.rs"]
+mod swipes;
 #[cfg_attr(target_os = "linux", path = "linux/tasks.rs")]
 mod tasks;
 #[cfg(target_os = "linux")]
@@ -364,6 +373,7 @@ fn dispatch() -> Result<(), String> {
         None | Some("--current" | "--live") => Mode::Current,
         Some("--manage-windows") => return session::manage_windows(),
         Some("--sign-in") => return session::sign_in(&arguments[1..]),
+        Some(session::SIGNED_OUT) => return session::signed_out(),
         Some("--session") => {
             session::join();
             Mode::Current
@@ -539,6 +549,12 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 wiz_ui::theme::apply(&cc.egui_ctx, Product::ShellWiz, Some(palette));
             }
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+            cc.egui_ctx.add_plugin(access::Names);
+            // Only the taskbar's own window has a tree for screen readers, so
+            // the test box draws Settings inside it to read the pages.
+            if cfg!(debug_assertions) && env::var_os("SHELLWIZ_ONE_WINDOW").is_some() {
+                cc.egui_ctx.set_embed_viewports(true);
+            }
             #[cfg(target_os = "linux")]
             native::wake_with(&cc.egui_ctx);
             #[cfg(target_os = "linux")]
@@ -644,6 +660,8 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 win_key,
                 bars,
                 return_focus: None,
+                opener: None,
+                enter_panel: false,
                 bindings,
                 current: Default::default(),
                 tiled: None,

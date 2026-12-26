@@ -89,6 +89,8 @@ struct Options {
     /// The size of the window to test in. Without it, the real screens are used.
     window: Option<(f64, f64)>,
     scale: Option<f64>,
+    /// The shell is started once more with this argument at the very end.
+    after: Option<OsString>,
     /// Started as soon as the window manager is ready.
     program: Vec<OsString>,
 }
@@ -97,6 +99,7 @@ fn options(args: Vec<OsString>) -> Result<Options, String> {
     let mut options = Options {
         window: None,
         scale: None,
+        after: None,
         program: Vec::new(),
     };
     let mut args = args.into_iter();
@@ -120,6 +123,7 @@ fn options(args: Vec<OsString>) -> Result<Options, String> {
                     .filter(|scale| (0.5..=4.0).contains(scale));
                 options.scale = Some(scale.ok_or("--scale needs a value from 0.5 to 4")?);
             }
+            Some("--after") => options.after = Some(value()?.into()),
             Some("--") => {
                 options.program = args.collect();
                 break;
@@ -201,6 +205,9 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
             state.confirm_lock();
         }
         display.flush_clients()?;
+    }
+    if let Some(argument) = &options.after {
+        state.after_all(argument);
     }
     match state.desktop.broken.take() {
         Some(why) => Err(why.into()),
@@ -726,7 +733,7 @@ mod tests {
     #[test]
     fn options_are_read() {
         let options = read(&[
-            "--window", "800x600", "--scale", "1.5", "--", "foot", "--scale",
+            "--window", "800x600", "--scale", "1.5", "--after", "--done", "--", "foot", "--scale",
         ])
         .ok()
         .unwrap();
@@ -735,6 +742,7 @@ mod tests {
             (Some((800.0, 600.0)), Some(1.5))
         );
         assert_eq!(options.program, ["foot", "--scale"]);
+        assert_eq!(options.after.as_deref(), Some("--done".as_ref()));
         for wrong in [
             &["--window"][..],
             &["--window", "8"],

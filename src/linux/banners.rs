@@ -130,7 +130,8 @@ impl Card<'_> {
                 small(ui, picture);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("×").on_hover_text("Dismiss").clicked() {
+                let cross = crate::access::button(ui.button("×"), "Dismiss");
+                if cross.on_hover_text("Dismiss").clicked() {
                     *hit = Some(Hit::Dismiss);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {

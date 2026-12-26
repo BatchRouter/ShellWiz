@@ -14,9 +14,11 @@ use x11rb::{
     protocol::{
         Event,
         xproto::{
-            AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, ImageFormat, PropMode,
+            AtomEnum, BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ConnectionExt as _,
+            CreateWindowAux, EventMask, ImageFormat, MOTION_NOTIFY_EVENT, PropMode,
             SELECTION_NOTIFY_EVENT, SelectionNotifyEvent, SelectionRequestEvent, WindowClass,
         },
+        xtest::ConnectionExt as _,
     },
     wrapper::ConnectionExt as _,
 };
@@ -26,7 +28,7 @@ use zbus::blocking::{Connection as Bus, Proxy};
 pub const KEPT: &str = "wiz-kept-picture";
 pub const IMAGE: &str = "image/png";
 pub const TEXT: &str = "UTF8_STRING";
-const LOCKED: &str = "No pictures are taken while the screen is locked.";
+pub const LOCKED: &str = "No pictures are taken while the screen is locked.";
 const NO_PICTURE: &str = "No picture of the screen could be taken.";
 
 /// The screen as it stood, and what was where.
@@ -49,6 +51,16 @@ pub struct Scene {
 impl Scene {
     pub fn here(&self) -> Option<Area> {
         self.screens.get(self.here).copied()
+    }
+
+    /// The window in the middle of a part of the desktop, given in its units.
+    pub fn window_at(&self, units: Area) -> Option<isize> {
+        let whole = f64::from((self.units[2] - self.units[0]).max(1));
+        let scale = self.picture.size[0] as f64 / whole;
+        let part = in_pixels(units, self.units, scale);
+        let middle = [(part[0] + part[2]) / 2, (part[1] + part[3]) / 2];
+        let at = super::choose::at(&self.windows, middle)?;
+        self.ids.get(at).copied()
     }
 }
 
@@ -105,6 +117,130 @@ pub fn capture() -> Result<Scene, String> {
         return Err(LOCKED.into());
     }
     scene
+}
+
+/// Shows this window in front of the others.
+pub fn bring(window: isize) {
+    if let Err(error) = wm::get().apply(Op::Activate, window) {
+        crate::log(&error);
+    }
+}
+
+/// What this part of the desktop looks like now.
+pub fn area(units: Area) -> Result<Picture, String> {
+    if locked() {
+        return Err(LOCKED.into());
+    }
+    if let Some(ours) = ours::get() {
+        let (size, pixels) = ours.picture(units, false)?;
+        return Picture::new(size, pixels);
+    }
+    let server = x11::server().ok_or(NO_PICTURE)?;
+    let [left, top, right, bottom] = units;
+    let side = |from: i32, to: i32| u16::try_from(to - from).map_err(|_| NO_PICTURE);
+    let size = [side(left, right)?, side(top, bottom)?];
+    let place = [left, top].map(|at| at as i16);
+    let format = ImageFormat::Z_PIXMAP;
+    let image = server.connection.get_image(
+        format,
+        server.root,
+        place[0],
+        place[1],
+        size[0],
+        size[1],
+        !0,
+    );
+    let reply = image.ok().and_then(|cookie| cookie.reply().ok());
+    let mut pixels = reply.ok_or(NO_PICTURE)?.data;
+    to_rgba(&mut pixels);
+    Picture::new(size.map(usize::from), pixels)
+}
+
+/// Turns the wheel over a place, and gives the pointer back at the end.
+pub struct Scroller {
+    at: [i32; 2],
+    /// Where the pointer was, when the X server knows.
+    before: Option<[i32; 2]>,
+}
+
+/// The wheel button that goes down.
+const DOWN: u8 = 5;
+
+impl Scroller {
+    pub fn start(at: [i32; 2]) -> Result<Self, String> {
+        let scroller = Self {
+            at,
+            before: pointer(),
+        };
+        match ours::get() {
+            Some(ours) => ours.ask(&ours::Ask::Scroll { at, clicks: 0 })?,
+            None => point(at)?,
+        }
+        // What is under the pointer may change its look.
+        thread::sleep(Duration::from_millis(150));
+        Ok(scroller)
+    }
+
+    pub fn down(&self, clicks: u32) -> Result<(), String> {
+        if let Some(ours) = ours::get() {
+            return ours.ask(&ours::Ask::Scroll {
+                at: self.at,
+                clicks,
+            });
+        }
+        // It must not go to another place that the hand just moved to.
+        if self.disturbed() {
+            return Ok(());
+        }
+        for _ in 0..clicks {
+            fake(BUTTON_PRESS_EVENT, DOWN, [0, 0])?;
+            fake(BUTTON_RELEASE_EVENT, DOWN, [0, 0])?;
+        }
+        Ok(())
+    }
+
+    /// Whether somebody moved the mouse meanwhile.
+    pub fn disturbed(&self) -> bool {
+        self.before.is_some()
+            && pointer().is_some_and(|now| {
+                let far = |side: usize| (now[side] - self.at[side]).abs() > 3;
+                far(0) || far(1)
+            })
+    }
+}
+
+impl Drop for Scroller {
+    fn drop(&mut self) {
+        if let Some(before) = self.before.filter(|_| !self.disturbed()) {
+            let _ = point(before);
+        }
+    }
+}
+
+fn pointer() -> Option<[i32; 2]> {
+    if ours::get().is_some() {
+        return None;
+    }
+    let server = x11::server()?;
+    let reply = server.connection.query_pointer(server.root).ok()?;
+    let reply = reply.reply().ok()?;
+    Some([reply.root_x.into(), reply.root_y.into()])
+}
+
+fn point(at: [i32; 2]) -> Result<(), String> {
+    fake(MOTION_NOTIFY_EVENT, 0, at)
+}
+
+fn fake(kind: u8, button: u8, [x, y]: [i32; 2]) -> Result<(), String> {
+    let failed = "The page could not be scrolled.";
+    let server = x11::server().ok_or(failed)?;
+    let (x, y) = (x as i16, y as i16);
+    let connection = &server.connection;
+    connection
+        .xtest_fake_input(kind, button, CURRENT_TIME, server.root, x, y, 0)
+        .ok()
+        .and_then(|cookie| cookie.check().ok())
+        .ok_or_else(|| failed.into())
 }
 
 fn put_aside(windows: &dyn WindowManager) -> Vec<isize> {
@@ -200,6 +336,14 @@ fn in_pixels(area: Area, units: Area, scale: f64) -> Area {
     [0, 1, 2, 3].map(|side| (f64::from(area[side] - units[side % 2]) * scale).round() as i32)
 }
 
+/// Blue comes first on the X server, and the fourth byte means nothing.
+fn to_rgba(pixels: &mut [u8]) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+        pixel[3] = 255;
+    }
+}
+
 type Taken = (Picture, Picture, Option<[i32; 2]>);
 
 fn from_x11() -> Result<Taken, String> {
@@ -219,11 +363,7 @@ fn from_x11() -> Result<Taken, String> {
         .reply()
         .map_err(|_| NO_PICTURE)?
         .data;
-    // Blue comes first there, and the fourth byte means nothing.
-    for pixel in pixels.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
-        pixel[3] = 255;
-    }
+    to_rgba(&mut pixels);
     let picture = Picture::new([width.into(), height.into()], pixels)?;
     let mut pointed = picture.clone();
     let pointer = server

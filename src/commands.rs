@@ -1,8 +1,9 @@
 //! Everything the program does when it is asked by name.
 //!
-//! Shortcuts, the command line and the search in Start choose from this list,
-//! and gestures and screen corners will too. A new command is one entry here.
+//! Shortcuts, the command line, screen corners, swipes and the search in Start
+//! choose from this list. A new command is one entry here.
 use crate::{Action, layouts::Command as Layout};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
 use shellwiz::keywiz::Action as Key;
 use wiz_ui::Icon;
 
@@ -17,6 +18,21 @@ pub struct Command {
     pub action: Action,
     /// The shortcut of KeyWiz that does the same.
     key: Option<Key>,
+}
+
+/// The name says which one it is.
+impl PartialEq for Command {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Command {}
+
+impl std::fmt::Debug for Command {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        to.write_str(self.id)
+    }
 }
 
 impl Command {
@@ -84,6 +100,13 @@ pub static ALL: &[Command] = &[
     )
     .found_by("messages history")
     .key(Key::Notifications),
+    Command::new(
+        "taskbar",
+        "Keyboard to the taskbar",
+        Icon::List,
+        Action::Taskbar,
+    )
+    .found_by("focus bar keys keyboard"),
     Command::new("quick", "Quick settings", Icon::Filter, Action::Quick)
         .found_by("volume brightness battery panel"),
     Command::new(
@@ -115,6 +138,9 @@ pub static ALL: &[Command] = &[
         Action::Shortcuts,
     )
     .found_by("keyboard keys hotkeys help"),
+    #[cfg(target_os = "linux")]
+    Command::new("overview", "All open windows", Icon::Grid, Action::Overview)
+        .found_by("overview expose workspaces switch task view"),
     Command::new(
         "show-desktop",
         "Show the desktop",
@@ -280,6 +306,14 @@ pub static ALL: &[Command] = &[
     .found_by("picture capture print"),
     #[cfg(target_os = "linux")]
     keys::command(
+        "screenshot-page",
+        "Screenshot of a whole page",
+        Icon::Document,
+        keys::Deed::Shot(keys::Take::Page),
+    )
+    .found_by("picture capture long scroll scrolling full window"),
+    #[cfg(target_os = "linux")]
+    keys::command(
         "screenshot-screen",
         "Screenshot of the screen",
         Icon::Display,
@@ -365,6 +399,42 @@ pub fn of_key(key: Key) -> Option<&'static Command> {
     ALL.iter().find(|command| command.key == Some(key))
 }
 
+/// What a corner of the screen or a swipe may start. Nobody wants to shut down
+/// the computer by accident.
+pub fn harmless() -> impl Iterator<Item = &'static Command> {
+    ALL.iter().filter(|command| !command.ends_session())
+}
+
+/// The command that somebody chose for a corner or a swipe. A file has its name.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Starts(pub Option<&'static Command>);
+
+impl Starts {
+    pub const NOTHING: Self = Self(None);
+
+    /// Nothing, where this system does not have the command.
+    pub fn named(id: &str) -> Self {
+        Self(harmless().find(|command| command.id == id))
+    }
+}
+
+impl Serialize for Starts {
+    fn serialize<S: Serializer>(&self, target: S) -> Result<S::Ok, S::Error> {
+        target.serialize_str(self.0.map_or("", |command| command.id))
+    }
+}
+
+impl<'de> Deserialize<'de> for Starts {
+    fn deserialize<D: Deserializer<'de>>(source: D) -> Result<Self, D::Error> {
+        let id = String::deserialize(source)?;
+        let starts = Self::named(&id);
+        if starts.0.is_none() && !id.is_empty() {
+            return Err(D::Error::custom("no such command"));
+        }
+        Ok(starts)
+    }
+}
+
 /// Messages between our processes that ask for a command.
 #[cfg(target_os = "linux")]
 const CODES: usize = 2000;
@@ -394,6 +464,22 @@ mod tests {
             id.chars()
                 .all(|letter| letter.is_ascii_lowercase() || letter == '-')
         }));
+    }
+
+    #[test]
+    fn a_choice_is_kept_by_its_name() {
+        for command in harmless() {
+            let text = serde_json::to_string(&Starts(Some(command))).unwrap();
+            assert_eq!(text, format!("\"{}\"", command.id));
+            let read: Starts = serde_json::from_str(&text).unwrap();
+            assert_eq!(read, Starts(Some(command)));
+        }
+        let nothing: Starts = serde_json::from_str("\"\"").unwrap();
+        assert_eq!(nothing, Starts::NOTHING);
+        // From a newer version, or one that ends the session.
+        for wrong in ["\"something-new\"", "\"shut-down\"", "7"] {
+            assert!(serde_json::from_str::<Starts>(wrong).is_err(), "{wrong}");
+        }
     }
 
     #[test]

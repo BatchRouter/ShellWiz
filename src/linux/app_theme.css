@@ -30,8 +30,9 @@ window headerbar:last-child, window headerbar:last-child:backdrop,
 headerbar .title, .titlebar .title { font-weight: 700; color: @wiz_text; }
 headerbar:backdrop .title, .titlebar:backdrop .title,
 headerbar .subtitle { color: @wiz_muted; }
-/* Apps and the window manager put 6 pixels between the buttons, wiz-ui 2. */
-button.titlebutton, button.titlebutton:backdrop,
+/* Apps and the window manager put 6 pixels between the buttons, wiz-ui 2. The
+   built-in theme says `:not(.appmenu)`, which counts more than one class. */
+button.titlebutton, button.titlebutton:not(.appmenu), button.titlebutton:backdrop,
 headerbar.default-decoration button.titlebutton,
 .default-decoration.titlebar:not(headerbar) button.titlebutton,
 windowcontrols > button:not(.titlebutton),
@@ -43,7 +44,7 @@ headerbar.default-decoration windowcontrols > button {
   margin: 0 -2px;
   padding: 0;
 }
-button.titlebutton, button.titlebutton:backdrop,
+button.titlebutton, button.titlebutton:not(.appmenu), button.titlebutton:backdrop,
 windowcontrols > button:not(.titlebutton),
 windowcontrols > button:not(.titlebutton):backdrop {
   border: none;

@@ -61,6 +61,7 @@ impl App {
                 }
                 crate::deeds::ask(deed);
             }
+            Action::Taskbar => self.enter_taskbar(ctx),
             Action::Quick => self.toggle_panel(Panel::Quick),
             Action::Network => self.toggle_panel(Panel::Network),
             Action::Mixer => self.toggle_panel(Panel::Mixer),
@@ -284,6 +285,8 @@ impl App {
                 }
                 self.windows_wish(ctx, wish);
             }
+            #[cfg(target_os = "linux")]
+            Action::Overview => self.show_overview(ctx),
             Action::TileUndo => {
                 self.panel(Panel::Closed);
                 if let Some(tiled) = self.tiled.take() {

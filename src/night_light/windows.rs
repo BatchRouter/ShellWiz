@@ -78,6 +78,7 @@ pub fn place() -> Option<(f64, f64)> {
 
 /// The system keeps this in a form that is not documented: byte 18 says
 /// whether its night light is on. Anything else counts as off.
+// Known from: memory of tools that others wrote for this value; no Microsoft page, not tried on Windows.
 fn system_night_light() -> bool {
     let key = wide(concat!(
         r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\",
@@ -154,6 +155,7 @@ fn displays() -> Vec<(String, bool)> {
 type Ramp = [[u16; 256]; 3];
 
 /// What Windows takes without a word.
+// Known from: memory of what night light tools say about `GdiIcmGammaRange`; no Microsoft page, not tried.
 fn allowed(table: &Table) -> Ramp {
     std::array::from_fn(|channel| {
         std::array::from_fn(|step| {

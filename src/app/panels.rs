@@ -5,6 +5,30 @@ use crate::bar_edge::Dock;
 #[path = "panel_motion.rs"]
 pub(super) mod panel_motion;
 
+/// What the panel is called when it opens.
+pub(super) fn panel_name(panel: Panel) -> Option<&'static str> {
+    Some(match panel {
+        Panel::Closed => return None,
+        Panel::Start => "Start",
+        Panel::Previews => "Windows of this app",
+        Panel::TaskMenu => "App menu",
+        Panel::Windows => "Open windows",
+        Panel::TrayApps => "Tray apps",
+        Panel::Shortcuts => "Desktop shortcuts",
+        Panel::Notifications => "Notifications",
+        Panel::Quick => "Quick settings",
+        Panel::Network => "Network",
+        Panel::Mixer => "Audio mixer",
+        #[cfg(target_os = "linux")]
+        Panel::Signs => "Devices in use",
+        Panel::Calendar => "Calendar",
+        Panel::Clipboard => "Clipboard history",
+        #[cfg(target_os = "linux")]
+        Panel::Emoji => "Emoji and symbols",
+        _ => "Options",
+    })
+}
+
 impl App {
     /// The part of the window that the bar and its panels are placed in.
     pub(super) fn bar_bounds(&self, mut window: Rect) -> Rect {

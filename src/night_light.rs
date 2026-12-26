@@ -16,6 +16,7 @@ use crate::night::{self, Night, Turn};
 mod native;
 
 /// The warmest the slider goes. Windows refuses stronger tints: `windows.rs`.
+// 3400 K is worked out from the 32768 rule, which `windows.rs` knows only from memory of other tools.
 pub const WARMEST: u16 = if cfg!(windows) { 3400 } else { 1700 };
 
 /// What the page and the tile show.

@@ -4,7 +4,8 @@ exec >"$OUT/out.txt" 2>&1
 unset LD_LIBRARY_PATH
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME"
 # Without -noreset, the screen starts over whenever its last program closes.
-Xwayland ":$SCREEN" -geometry "$SIZE" -ac -noreset >"$OUT/screen.log" 2>&1 &
+# Without a graphics card it must not look for one.
+Xwayland ":$SCREEN" -geometry "$SIZE" -ac -noreset ${SOFTWARE:+-shm} >"$OUT/screen.log" 2>&1 &
 screen=$!
 export DISPLAY=:$SCREEN XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb
 unset WAYLAND_DISPLAY

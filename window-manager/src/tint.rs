@@ -56,6 +56,16 @@ impl<Tool: PartialEq> Ramp<Tool> {
         }
     }
 
+    /// For the table that was found on a display. Where it holds a tint of
+    /// ours, day has to write too.
+    pub fn found(read: Table) -> Self {
+        let base = base_of(&read);
+        Self {
+            written: (base != read).then_some(read),
+            ..Self::new(base)
+        }
+    }
+
     pub fn size(&self) -> usize {
         self.base[0].len()
     }
@@ -115,6 +125,35 @@ impl<Tool: PartialEq> Ramp<Tool> {
     }
 }
 
+/// The profile under what was read. A window manager that was killed leaves its
+/// tint on the card, and over a straight line, as a display starts with, that
+/// can be told from a color profile.
+fn base_of(read: &Table) -> Table {
+    let steps = read[0].len() as u32;
+    // The line of the kernel, and the one that fills the whole range.
+    let lines: [fn(u32, u32) -> u32; 2] = [
+        |step, steps| step * 65_536 / steps,
+        |step, steps| step * 65_535 / (steps - 1),
+    ];
+    // Only the last step at first: whole tables for every temperature are slow.
+    let top = |table: &Table| -> Table {
+        std::array::from_fn(|channel| table[channel].last().copied().into_iter().collect())
+    };
+    let seen = top(read);
+    for line in lines {
+        let values = (0..steps).map(|step| line(step, steps) as u16);
+        let values: Vec<u16> = values.collect();
+        let straight: Table = std::array::from_fn(|_| values.clone());
+        let end = top(&straight);
+        let left =
+            |kelvin| night::tint(&end, kelvin) == seen && night::tint(&straight, kelvin) == *read;
+        if (1000..night::DAY).any(left) {
+            return straight;
+        }
+    }
+    read.clone()
+}
+
 /// The table of one screen output of the graphics card.
 struct Crtc {
     card: DrmDeviceFd,
@@ -153,10 +192,10 @@ impl Gamma {
     /// `None` when this display has no table.
     pub fn new(card: DrmDeviceFd, crtc: crtc::Handle) -> Option<Self> {
         let lut = Crtc { card, crtc };
-        let base = lut.read()?;
+        let ramp = Ramp::found(lut.read()?);
         Some(Self {
             lut,
-            ramp: Ramp::new(base),
+            ramp,
             stale: true,
             failed: false,
         })
@@ -359,6 +398,21 @@ mod tests {
         assert_eq!(display.last(), profile());
         ramp.restore(&display);
         assert_eq!(display.written(), 3, "only once");
+    }
+
+    #[test]
+    fn a_tint_that_was_left_behind_is_not_taken_for_the_profile() {
+        let line: Table = std::array::from_fn(|_| (0..256).map(|step| step << 8).collect());
+        let display = StandIn::default();
+        let mut ramp = Ramp::<u8>::found(night::tint(&line, 3000));
+        ramp.apply(&display, night::DAY, false).unwrap();
+        assert_eq!(display.last(), line);
+        // A table that is no straight line is a profile, and stays.
+        let mut curve = line;
+        curve[1][100] += 40;
+        let mut ramp = Ramp::<u8>::found(curve);
+        ramp.apply(&display, night::DAY, false).unwrap();
+        assert_eq!(display.written(), 1);
     }
 
     #[test]

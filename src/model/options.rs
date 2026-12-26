@@ -3,6 +3,7 @@
 //! A new option is one line in `options!`, with its type and what it is until
 //! somebody changes it.
 use crate::clock::{DateStyle, Word};
+use crate::commands::Starts;
 use crate::surfaces::wheel::MiddleClick;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -95,6 +96,23 @@ options! {
         /// So close to another window, a dragged one sticks to it.
         stick_within: u8 = 10,
         new_windows: NewWindows = NewWindows::Middle,
+        /// The command that the pointer starts in a corner of the screen.
+        corner_top_left: Starts = Starts::NOTHING,
+        corner_top_right: Starts = Starts::NOTHING,
+        corner_bottom_left: Starts = Starts::NOTHING,
+        corner_bottom_right: Starts = Starts::NOTHING,
+        corner_wait: CornerWait = CornerWait::Short,
+        /// Also while an app fills the screen.
+        corners_full_screen: bool = false,
+        /// Fingers that go sideways over the touchpad change the workspace.
+        swipe_workspaces: bool = true,
+        /// What the other swipes with three and four fingers start.
+        swipe_3_up: Starts = Starts::named("overview"),
+        swipe_3_down: Starts = Starts::named("show-desktop"),
+        swipe_4_up: Starts = Starts::NOTHING,
+        swipe_4_down: Starts = Starts::NOTHING,
+        swipe_4_left: Starts = Starts::NOTHING,
+        swipe_4_right: Starts = Starts::NOTHING,
         /// A small bar says what a key changed, such as the volume.
         key_bar: bool = true,
         /// Locks with our own lock screen, where our window manager runs.
@@ -274,6 +292,15 @@ pub enum BarShape {
     Full,
     /// Only as long as what is on it.
     Floating,
+}
+
+/// How long the pointer rests in a corner before it does something.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum CornerWait {
+    None,
+    #[default]
+    Short,
+    Long,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]

@@ -32,8 +32,13 @@ start=$(mktemp -d)
 trap 'rm -rf "$start"' EXIT
 mkdir -p "$start"/{bin,proc,sys,dev,host,ram,new,modules}
 cp "$(command -v busybox)" "$start/bin/busybox"
+# A case that begins with "# screen: <module>" gets the card of that module
+# instead of the virtual screen, and no pictures can be taken of it.
+screen=$(sed -n '1s/^# screen: //p' "$here/case_$name.sh")
+video=(-vga none)
+[ -n "$screen" ] || video=(-device "virtio-vga,xres=${WIDTH:-1280},yres=${HEIGHT:-800}")
 # What a module needs comes before it.
-order=$(for module in 9p 9pnet_virtio overlay virtio-gpu virtio_input psmouse; do
+order=$(for module in 9p 9pnet_virtio overlay "${screen:-virtio-gpu}" virtio_input psmouse; do
     modprobe -D -S "${kernel#*vmlinuz-}" "$module" 2>/dev/null
 done | sed -n 's/^insmod \([^ ]*\).*/\1/p' | awk '!seen[$0]++')
 number=100
@@ -58,7 +63,7 @@ timeout "$limit" nice qemu-system-x86_64 $speed -m "${MEMORY:-1400}" -smp 2 \
     -append "console=ttyS0 quiet panic=-1 wiz.case=$name wiz.root=$root wiz.libraries=${LIBRARIES:-}" \
     -virtfs "local,path=/,mount_tag=host,security_model=none,readonly=on,multidevs=remap" \
     -virtfs "local,path=$out,mount_tag=out,security_model=none" \
-    -device "virtio-vga,xres=${WIDTH:-1280},yres=${HEIGHT:-800}" \
+    "${video[@]}" \
     -device virtio-keyboard-pci -device virtio-mouse-pci -nic none -display none \
     -serial "file:$out/kernel.txt" -no-reboot \
     -qmp "unix:$out/control,server=on,wait=off" &
