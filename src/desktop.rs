@@ -116,7 +116,7 @@ pub(crate) fn switch_row(ui: &mut Ui, label: &str, value: &mut bool) {
 }
 
 /// The edge of a card on the desktop. The picture shines through it a little.
-pub(crate) fn edge(lit: bool) -> Color32 {
+pub(crate) fn edge(lit: bool) -> egui::Color32 {
     colors().text.gamma_multiply(if lit { 0.32 } else { 0.12 })
 }
 
