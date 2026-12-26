@@ -2,6 +2,7 @@
 //! swiped away.
 use super::super::server::{self, Banner, Inbox};
 use super::{Card, Hit, act, card};
+use crate::depth;
 use eframe::egui::{self, Context, Id, Order, Rect, Response, Ui, pos2, vec2};
 use std::time::{Duration, Instant};
 use wiz_ui::motion::{self, Speed};
@@ -192,7 +193,11 @@ fn draw(ctx: &Context, area: Rect, inbox: &mut Inbox, shown: &[u32]) -> Drawn {
             width,
             |ui| {
                 ui.multiply_opacity(faded);
-                view.show(ui, width, p.panel)
+                let under = ui.painter().add(egui::Shape::Noop);
+                let shown = view.show(ui, width, egui::Color32::TRANSPARENT);
+                let back = depth::background(ctx, shown.1.rect, 12, p.panel);
+                ui.painter().set(under, back);
+                shown
             },
         );
         let (hit, response) = result;
@@ -219,11 +224,15 @@ fn draw(ctx: &Context, area: Rect, inbox: &mut Inbox, shown: &[u32]) -> Drawn {
             pos2(area.right() - 12. - width, bottom - MORE_HEIGHT),
             width,
             |ui| {
+                let under = ui.painter().add(egui::Shape::Noop);
                 let button = egui::Button::new(format!("+{waiting} more"))
-                    .fill(p.panel)
+                    .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::new(1.0_f32, p.line))
                     .corner_radius(12);
-                ui.add_sized(vec2(width, MORE_HEIGHT), button).clicked()
+                let button = ui.add_sized(vec2(width, MORE_HEIGHT), button);
+                let back = depth::background(ctx, button.rect, 12, p.panel);
+                ui.painter().set(under, back);
+                button.clicked()
             },
         );
         drawn.take(ctx, rect);

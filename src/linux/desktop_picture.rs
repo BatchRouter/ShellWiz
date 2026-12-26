@@ -162,6 +162,11 @@ impl Picture {
                 if let Some((_, picture)) = pictures.first() {
                     crate::looks::keep_picture(&picture.pixels);
                 }
+                crate::depth::soft::keep(pictures.iter().map(|(screen, picture)| {
+                    let Screen(left, top, width, height) = *screen;
+                    let (right, bottom) = (left + width as i32, top + height as i32);
+                    ([left, top, right, bottom], picture)
+                }));
                 let first = pictures.first().filter(|_| for_lock);
                 ground::keep(first.map(|(_, picture)| picture));
                 lock = Some(for_lock);

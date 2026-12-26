@@ -155,6 +155,8 @@ options! {
         light_until: u8 = 19,
         /// The accent color comes from the picture on the desktop.
         accent_from_picture: bool = false,
+        /// The picture on the desktop shines through the taskbar and panels.
+        see_through: bool = true,
     }
 }
 

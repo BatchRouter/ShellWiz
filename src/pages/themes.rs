@@ -21,11 +21,13 @@ mod saved;
 pub const PAGE: super::Page = super::Page {
     id: "themes",
     title: "Themes",
-    words: "looks saved save share dark light mode bright night day sunrise sunset high contrast colors colours palette appearance own accent hue animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold",
+    words: "looks saved save share dark light mode bright night day sunrise sunset high contrast colors colours palette appearance own accent hue animations movement motion effects smooth apps default blue sky mint teal moss amber coral rose gold transparency transparent blur glass depth shine through",
     rows: &[
         "Saved looks",
         "Brightness",
         "Contrast",
+        #[cfg(any(windows, target_os = "linux"))]
+        "See-through panels",
         "Your own color",
         #[cfg(any(windows, target_os = "linux"))]
         "Color from the desktop picture",
@@ -44,6 +46,8 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     }
     brightness(ui, m);
     contrast(ui, m);
+    #[cfg(any(windows, target_os = "linux"))]
+    see_through(ui, m);
     themes(ui, m);
     movement(ui, m);
     #[cfg(target_os = "linux")]
@@ -148,6 +152,27 @@ pub(super) fn contrast(ui: &mut Ui, m: &mut Model) {
         let contrast = high;
         m.choose_look(ui.ctx(), Look { contrast, ..now });
     }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn see_through(ui: &mut Ui, m: &mut Model) {
+    let label = "See-through panels";
+    settings_card(ui, "Transparency", None, |ui| {
+        let options = &mut m.appearance;
+        let hint = if theme::look(ui.ctx()).contrast {
+            "Has no effect while the contrast is high."
+        } else {
+            "The picture on the desktop shines softly through the taskbar and panels."
+        };
+        crate::center::row(ui, label, hint, |ui| {
+            crate::center::switch(ui, &mut options.see_through, label);
+        });
+        #[cfg(target_os = "linux")]
+        if options.see_through && !options.own_desktop {
+            let text = "Another program draws the desktop now, so panels stay plain. You can change that on the Desktop page.";
+            ui.label(egui::RichText::new(text).color(colors().muted));
+        }
+    });
 }
 
 fn movement(ui: &mut Ui, m: &mut Model) {

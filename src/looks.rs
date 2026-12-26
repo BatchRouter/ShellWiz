@@ -55,9 +55,11 @@ pub struct Follow {
 
 impl Follow {
     pub fn run(&mut self, ctx: &Context, options: &Appearance) {
-        let picture = if options.accent_from_picture {
-            #[cfg(windows)]
+        #[cfg(windows)]
+        if options.accent_from_picture || options.see_through {
             system_picture::follow(ctx);
+        }
+        let picture = if options.accent_from_picture {
             self.picture(ctx)
         } else {
             self.picture = None;
@@ -133,18 +135,20 @@ pub fn keep_picture(pixels: &[Color32]) {
     if fs::read_to_string(&path).is_ok_and(|before| before == text) {
         return;
     }
-    let save = || -> io::Result<()> {
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        // Another program reads it at any time.
-        let draft = path.with_extension(format!("{}.new", std::process::id()));
-        fs::write(&draft, &text)?;
-        fs::rename(draft, &path)
-    };
-    if let Err(error) = save() {
+    if let Err(error) = save(&path, text.as_bytes()) {
         crate::log(&format!("The color of the picture was not saved: {error}"));
     }
+}
+
+/// Replaces the whole file at once, because another program can read it at any
+/// time.
+pub fn save(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let draft = path.with_extension(format!("{}.new", std::process::id()));
+    fs::write(&draft, bytes)?;
+    fs::rename(draft, path)
 }
 
 /// How many pixels are looked at. More do not change the answer.
@@ -216,6 +220,7 @@ fn system_is_light() -> bool {
 #[cfg(windows)]
 mod system_picture {
     use super::*;
+    use eframe::egui::ColorImage;
     use std::{cell::RefCell, thread};
 
     thread_local! {
@@ -244,8 +249,14 @@ mod system_picture {
         match decoded {
             Ok(picture) => {
                 let small = picture.thumbnail(200, 200).to_rgb8();
-                let pixels = small.pixels().map(|p| Color32::from_rgb(p[0], p[1], p[2]));
-                keep_picture(&pixels.collect::<Vec<_>>());
+                let size = [small.width() as usize, small.height() as usize];
+                let small = ColorImage::from_rgb(size, small.as_raw());
+                keep_picture(&small.pixels);
+                let displays = crate::displays::all().unwrap_or_default();
+                crate::depth::soft::keep(displays.iter().map(|display| {
+                    let area = &display.bounds;
+                    ([area.left, area.top, area.right, area.bottom], &small)
+                }));
             }
             Err(error) => crate::log(&format!("The desktop picture was not read: {error}")),
         }
