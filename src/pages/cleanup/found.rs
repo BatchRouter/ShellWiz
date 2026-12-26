@@ -50,13 +50,12 @@ struct Chosen {
 fn chosen<'a>(groups: impl Iterator<Item = &'a Group>) -> Chosen {
     let mut sum = Chosen::default();
     for group in groups {
-        let count: u64 = group.items.iter().map(|item| item.files).sum();
         if group.kind == Kind::Trash {
-            sum.trash += count;
-            sum.trash_bytes += group.size();
+            sum.trash += group.files;
+            sum.trash_bytes += group.bytes;
         } else {
-            sum.files += count;
-            sum.bytes += group.size();
+            sum.files += group.files;
+            sum.bytes += group.bytes;
         }
     }
     sum
@@ -275,11 +274,10 @@ fn draw(ui: &mut Ui, shelf: &mut Shelf, asking: &mut bool) {
         .map(|app| format!("Close {app} first."))
         .collect::<Vec<_>>()
         .join(" ");
-    let count: u64 = group.items.iter().map(|item| item.files).sum();
-    let mut detail = if count == 0 {
+    let mut detail = if group.files == 0 {
         String::new()
     } else {
-        format!("{} · {}", files(count), size_text(group.size()))
+        format!("{} · {}", files(group.files), size_text(group.bytes))
     };
     if !close.is_empty() {
         detail = format!("{close} {detail}").trim().to_owned();

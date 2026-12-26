@@ -9,6 +9,8 @@ use wiz_ui::{palette, settings::settings_card};
 
 #[derive(Default)]
 struct State {
+    /// Looked up once, not while every frame is drawn.
+    places: Option<Option<cleanup::Places>>,
     found: found::Found,
     done: done::Done,
 }
@@ -67,7 +69,8 @@ fn entry(ui: &mut Ui, path: &std::path::Path, end: &str, button: impl FnOnce(&mu
 pub fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     let state = shown.state::<State>();
     ui.add_space(8.);
-    let Some(places) = cleanup::Places::system() else {
+    let places = state.places.get_or_insert_with(cleanup::Places::system);
+    let Some(places) = places.clone() else {
         settings_card(ui, "Clean up", None, |ui| {
             center::muted(ui, "Temporary files cannot be cleaned up for this account.");
         });

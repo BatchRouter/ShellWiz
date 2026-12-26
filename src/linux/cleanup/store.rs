@@ -36,13 +36,11 @@ pub struct Row {
     pub made: i64,
     /// What can still be brought back, in the order of the list.
     pub files: Vec<Entry>,
+    /// Their size, added up once.
+    pub bytes: u64,
 }
 
 impl Row {
-    pub fn size(&self) -> u64 {
-        self.files.iter().map(|file| file.size).sum()
-    }
-
     pub fn goes(&self) -> i64 {
         self.made.saturating_add(KEPT_DAYS * DAY)
     }
@@ -174,6 +172,7 @@ fn row(cleaned: &Folder, name: &OsStr) -> io::Result<Option<Row>> {
     Ok(Some(Row {
         folder: name.to_owned(),
         made,
+        bytes: files.iter().map(|file| file.size).sum(),
         files,
     }))
 }

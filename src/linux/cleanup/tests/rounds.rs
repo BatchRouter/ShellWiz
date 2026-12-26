@@ -11,7 +11,7 @@ fn there_and_back_again_with_names_that_are_no_text() {
     assert_eq!((result.moved, result.stayed), (2, 0));
     assert!(!home.0.join(&odd).exists());
     let rows = store::rows(&home.places()).unwrap().rows;
-    assert_eq!((rows.len(), rows[0].files.len(), rows[0].size()), (1, 2, 8));
+    assert_eq!((rows.len(), rows[0].files.len(), rows[0].bytes), (1, 2, 8));
     // The app removed its folder meanwhile.
     fs::remove_dir_all(home.0.join(".cache/fontconfig")).unwrap();
     let back = store::bring_back(&home.places(), &rows[0].folder, None).unwrap();

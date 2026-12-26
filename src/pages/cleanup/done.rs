@@ -14,10 +14,13 @@ enum Change {
     Free(OsString),
 }
 
+/// The rows, and how many lists could not be read.
+type Shown = Result<(Vec<Arc<Row>>, usize), String>;
+
 #[derive(Default)]
 pub struct Done {
     read: Job<Result<Rows, String>>,
-    rows: Option<Result<(Vec<Arc<Row>>, usize), String>>,
+    rows: Option<Shown>,
     change: Job<(OsString, Result<String, String>)>,
     /// What the last change said, at the row it was made on.
     said: Option<(OsString, Result<String, String>)>,
@@ -132,7 +135,7 @@ impl Done {
         let detail = format!(
             "{} · {} · Goes for good on {}.",
             files(row.files.len() as u64),
-            size_text(row.size()),
+            size_text(row.bytes),
             cleanup::day_text(row.goes())
         );
         ui.push_id(&row.folder, |ui| {

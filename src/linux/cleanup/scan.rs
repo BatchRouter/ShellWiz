@@ -59,12 +59,9 @@ pub struct Group {
     pub items: Vec<Item>,
     /// The apps to close before their files are offered.
     pub close: Vec<&'static str>,
-}
-
-impl Group {
-    pub fn size(&self) -> u64 {
-        self.items.iter().map(|item| item.size).sum()
-    }
+    /// Added up once, because a list can be very long.
+    pub files: u64,
+    pub bytes: u64,
 }
 
 pub struct Browser {
@@ -289,7 +286,13 @@ fn copies(home: &Folder, places: &Places, browser: &Browser) -> Vec<PathBuf> {
 
 fn group(kind: Kind, mut items: Vec<Item>, close: Vec<&'static str>) -> Option<Group> {
     items.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.shown.cmp(&b.shown)));
-    (!items.is_empty() || !close.is_empty()).then_some(Group { kind, items, close })
+    (!items.is_empty() || !close.is_empty()).then(|| Group {
+        files: items.iter().map(|item| item.files).sum(),
+        bytes: items.iter().map(|item| item.size).sum(),
+        kind,
+        items,
+        close,
+    })
 }
 
 /// Looks for what may go. The order is the order on the page.
