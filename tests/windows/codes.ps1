@@ -10,6 +10,12 @@ $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'This types into whatever is open. It is only for a machine of GitHub.' }
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+# SendKeys keeps the input of all other programs out while it types, also the
+# text of a code. A keyboard does not.
+Add-Type -Namespace Wiz -Name Keys -MemberDefinition @'
+[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern short VkKeyScanW(char letter);
+'@
 New-Item -ItemType Directory -Force $Folder | Out-Null
 $Folder = (Resolve-Path $Folder).Path
 $settings = Join-Path $env:LOCALAPPDATA 'ShellWiz'
@@ -56,16 +62,33 @@ $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 & $compiler /nologo /target:winexe "/out:$app" /reference:System.Windows.Forms.dll $source
 if ($LASTEXITCODE) { throw 'The small app could not be built.' }
 
+function Send-Press([byte[]] $Keys) {
+    # 1 is for the keys that a keyboard has twice, such as the arrows. 2 lets go.
+    $flags = @{}
+    foreach ($key in $Keys) { $flags[$key] = if ($key -ge 0x23 -and $key -le 0x27) { 1 } else { 0 } }
+    foreach ($key in $Keys) { [Wiz.Keys]::keybd_event($key, 0, $flags[$key], [UIntPtr]::Zero) }
+    [array]::Reverse($Keys)
+    foreach ($key in $Keys) { [Wiz.Keys]::keybd_event($key, 0, $flags[$key] -bor 2, [UIntPtr]::Zero) }
+}
 function Send-Text([string] $Text) {
     foreach ($letter in $Text.ToCharArray()) {
-        [System.Windows.Forms.SendKeys]::SendWait($letter)
+        $found = [Wiz.Keys]::VkKeyScanW($letter)
+        if ($found -lt 0 -or $found -gt 0xFF) { throw "'$letter' needs more than one key here." }
+        Send-Press $found
         Start-Sleep -Milliseconds 40
     }
     Start-Sleep -Milliseconds 1500
 }
-function Send-Key([string] $Key) {
-    [System.Windows.Forms.SendKeys]::SendWait($Key)
+$tab, $back, $left, $right = 0x09, 0x08, 0x25, 0x27
+function Send-Key([byte[]] $Keys) {
+    Send-Press $Keys
     Start-Sleep -Milliseconds 400
+}
+function Clear-Field {
+    $shift, $control, $end, $start = 0x10, 0x11, 0x23, 0x24
+    Send-Key $control, $start
+    Send-Key $control, $shift, $end
+    Send-Key $back
 }
 $script:failed = 0
 function Test-Field([string] $Name, [string] $Wanted, [string] $What) {
@@ -93,15 +116,18 @@ Start-Sleep -Seconds 1
 try {
     Send-Text 'to ;mail'
     Test-Field plain 'to someone@example.org' 'a code becomes its text'
-    Send-Key '^{HOME}'; Send-Key '^+{END}'; Send-Key '{BACKSPACE}'
-    Send-Text ';mai'; Send-Key '{LEFT}'; Send-Key '{RIGHT}'; Send-Text 'l'
+    Clear-Field
+    Send-Text ';mai'; Send-Key $left; Send-Key $right; Send-Text 'l'
     Test-Field plain ';mail' 'not after the arrows'
-    Send-Key '{TAB}'; Send-Text ';mail'
+    Clear-Field
+    Send-Text ';mail'
+    Test-Field plain 'someone@example.org' 'and once more'
+    Send-Key $tab; Send-Text ';mail'
     Test-Field secret ';mail' 'not in a password field'
-    Send-Key '{TAB}'; Send-Text ';hi'; Send-Text 'you'
+    Send-Key $tab; Send-Text ';hi'; Send-Text 'you'
     Test-Field lines "Hello you,`r`nBest regards" 'two lines and the cursor'
     Save-Screen 'codes'
-    Send-Key '^{HOME}'; Send-Key '^+{END}'; Send-Key '{BACKSPACE}'
+    Clear-Field
     Set-Clipboard -Value 'copied words'
     Send-Text ';clip'
     Test-Field lines '[copied words]' 'the clipboard'

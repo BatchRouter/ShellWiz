@@ -468,13 +468,17 @@ fn send(keys: &[(u16, u16, u32)]) {
         })
         .collect();
     // SAFETY: the number and the size of the events are right.
-    unsafe {
+    let sent = unsafe {
         SendInput(
             events.len() as u32,
             events.as_ptr(),
             size_of::<INPUT>() as i32,
         )
     };
+    // Another program can keep all input out for a moment.
+    if (sent as usize) < events.len() {
+        crate::log("Windows did not take the whole text of a short code.");
+    }
 }
 
 #[cfg(test)]
