@@ -172,11 +172,12 @@ impl Scroller {
             at,
             before: pointer(),
         };
-        if ours::get().is_none() {
-            point(at)?;
-            // Showing where the pointer is may change what is under it.
-            thread::sleep(Duration::from_millis(150));
+        match ours::get() {
+            Some(ours) => ours.ask(&ours::Ask::Scroll { at, clicks: 0 })?,
+            None => point(at)?,
         }
+        // What is under the pointer may change its look.
+        thread::sleep(Duration::from_millis(150));
         Ok(scroller)
     }
 

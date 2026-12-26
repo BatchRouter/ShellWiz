@@ -61,6 +61,7 @@ scrolled.get_vadjustment().connect("value-changed", moved)
 moved(scrolled.get_vadjustment())
 for part, grows in ((head, False), (scrolled, True), (foot, False)):
     box.pack_start(part, grows, grows, 0)
+scrolled.connect("scroll-event", lambda _, event: print(event.direction, event.get_scroll_deltas(), flush=True))
 window.add(box)
 window.show_all()
 Gtk.main()

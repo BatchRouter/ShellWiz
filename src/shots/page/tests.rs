@@ -29,6 +29,20 @@ fn window(page: &[[u8; 4]], from: usize, line: u8) -> Picture {
     let mut pixels = vec![[90, 90, 120, 255]; HEAD * WIDTH];
     pixels.extend_from_slice(&page[from * WIDTH..(from + seen) * WIDTH]);
     pixels.extend(vec![[line, line, 60, 255]; FOOT * WIDTH]);
+    // A line at the edges, as GTK draws it where there is more.
+    for row in [HEAD, HEIGHT - FOOT - 1] {
+        let more = if row == HEAD {
+            from > 0
+        } else {
+            (from + seen) * WIDTH < page.len()
+        };
+        if more {
+            pixels[row * WIDTH..(row + 1) * WIDTH]
+                .iter_mut()
+                .step_by(9)
+                .for_each(|pixel| *pixel = [150, 150, 150, 255]);
+        }
+    }
     // The scroll bar goes down while the page goes up.
     for row in 0..30 {
         let at = (HEAD + (from / 8).min(150) + row) * WIDTH + WIDTH - 4;
@@ -95,7 +109,8 @@ fn a_line_at_the_bottom_that_changes_is_shown_once() {
     let joined = joiner.finish();
     let seen = HEIGHT - HEAD - FOOT;
     assert_eq!(joined.size[1], HEAD + 190 + seen + FOOT);
-    assert!(is_page(&joined, &page, 190 + seen));
+    // Its last row has the line at the edge, because the page goes on.
+    assert!(is_page(&joined, &page, 190 + seen - 1));
 }
 
 #[test]

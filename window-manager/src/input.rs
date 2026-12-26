@@ -539,7 +539,17 @@ impl State {
             return;
         }
         let time = Clock::<Monotonic>::new().now().as_millis();
-        self.pointer_to(Point::from((at[0], at[1])).to_f64(), time);
+        let at = Point::from((at[0], at[1])).to_f64();
+        if clicks == 0 {
+            self.pointer_to(at, time);
+            self.dirty = true;
+        }
+        // Some apps ignore the first turn after a movement, so it is not moved
+        // each time. Somebody else who moved it wants to stop this.
+        let away = self.pointer - at;
+        if away.x.hypot(away.y) > 3.0 {
+            return;
+        }
         let Some(pointer) = self.seat.get_pointer() else {
             return;
         };
@@ -551,7 +561,6 @@ impl State {
             pointer.axis(self, frame);
             pointer.frame(self);
         }
-        self.dirty = true;
     }
 
     /// Whether an app has the pointer for itself, as it does with a button held.

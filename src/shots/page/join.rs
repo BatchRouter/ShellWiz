@@ -70,6 +70,8 @@ fn alike(a: &Row, b: &Row) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Seam {
     by: usize,
+    /// So many rows at the top stay where they are.
+    head: usize,
     /// What is below this row stays where it is.
     foot: usize,
 }
@@ -82,7 +84,11 @@ fn seam(old: &[Row], new: &[Row], expected: Option<usize>) -> Option<Seam> {
     };
     let top = same(&mut old.iter().zip(new));
     if top == old.len() {
-        return Some(Seam { by: 0, foot: top });
+        return Some(Seam {
+            by: 0,
+            head: top,
+            foot: top,
+        });
     }
     let foot = old.len() - same(&mut old.iter().zip(new).rev());
     let telling: Vec<bool> = (0..old.len())
@@ -118,6 +124,7 @@ fn seam(old: &[Row], new: &[Row], expected: Option<usize>) -> Option<Seam> {
         let place = (far, wrong);
         let seam = Seam {
             by,
+            head: top,
             foot: foot - tail,
         };
         let known = best.map(|(far, wrong, _)| (far, wrong));
@@ -174,12 +181,17 @@ impl Joiner {
                 found.foot
             }
         };
-        if found.by > foot {
+        if found.head + found.by >= foot {
             return Step::Lost;
         }
         self.last = next.clone();
         self.rows = new;
-        let new = self.cut(foot - found.by, foot).to_vec();
+        // Some apps draw a line or a shade at the edges of what scrolls. So the
+        // seam is in the middle of what both pictures show, away from them.
+        let again = (foot - found.head - found.by) / 2;
+        let new = self.cut(foot - found.by - again, foot).to_vec();
+        let kept = self.pixels.len() - again * self.width * 4;
+        self.pixels.truncate(kept);
         self.pixels.extend_from_slice(&new);
         if self.pixels.len() / (self.width * 4) + self.height - foot >= LONGEST {
             return Step::Full;

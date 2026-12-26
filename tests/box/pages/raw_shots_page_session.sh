@@ -17,7 +17,7 @@ inner() {
 shots=$HOME/Pictures/Screenshots
 sleep 5
 "$XT" focus
-for kind in wayland x11; do
+for kind in x11 wayland; do
     inner env GDK_BACKEND=$kind python3 -I "$S/pages/long_page.py" "$T" 3000 >>"$T/page.log" 2>&1 &
     sleep 3
     inner "$BIN" --do screenshot-page
