@@ -5,7 +5,7 @@ use std::{
     io::{ErrorKind, Read, Write},
     os::unix::net::{UnixListener, UnixStream},
     path::PathBuf,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use smithay::{
@@ -16,6 +16,7 @@ use smithay::{
 use crate::{
     clipboard::Listed,
     devices::{Switch, held_with, read_switch},
+    gestures::Swipes,
     handlers::Focus,
     layout::Area,
     messages::{Ask, Bounds, Desk, Key, Keyboard, News, Role, Step, Written},
@@ -265,7 +266,7 @@ impl State {
         }
     }
 
-    fn tell_shell(&mut self, news: &News) {
+    pub fn tell_shell(&mut self, news: &News) {
         let partners = self.link.partners.iter_mut();
         for partner in partners.filter(|partner| !partner.keys.is_empty()) {
             partner.add(news);
@@ -392,6 +393,8 @@ impl State {
                 self.moving = Moving { snap, stick };
             }
             Ask::Opening { at } => self.chosen.opening = at,
+            Ask::Swipes { workspaces, on } => self.swipes = Swipes { workspaces, on },
+            Ask::Corners { on, rest } => self.corners.choose(on, Duration::from_millis(rest)),
             Ask::Habits(habits) => self.chosen.habits = habits,
             Ask::Manners { apps } => self.manners.apps = apps,
             Ask::Expect { app, manner } => {

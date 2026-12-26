@@ -1,9 +1,14 @@
 //! Whether an app covers the whole screen right now.
-use crate::wm::x11;
+use crate::wm::{ours, x11};
 use x11rb::protocol::xproto::ConnectionExt as _;
 
 /// Asks the display server, so never call this while drawing.
 pub fn filled() -> bool {
+    if let Some(ours) = ours::get() {
+        let desk = ours.desk();
+        let mut windows = desk.windows.iter();
+        return windows.any(|window| window.fullscreen && Some(window.id) == desk.active);
+    }
     let Some(server) = x11::server() else {
         return false;
     };

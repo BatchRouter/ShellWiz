@@ -19,6 +19,21 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `SIZE` | Size of the screen. Default: `1440x900` |
 | `LOOK` | `light`, `contrast` or both, to see a case in these colors |
 
+A graphics card is not needed. Without one, the processor draws everything, which is how GitHub's computers run it. `WLR_RENDERER=pixman` does the same on a computer that has one.
+
+## On every change
+
+`tests/box/screens.sh` runs in the job "Screens" of the CI. It compares nothing with stored pictures, because fonts and drawing differ between computers.
+
+| Check | What fails it |
+| --- | --- |
+| Bars | A window of ours or of a made-up app with another bar height, bar color or button places than Settings |
+| Settings pages | A page that does not open, has no title or is empty, in the dark or the light look, or a panic in the log |
+| Panels | Start, quick settings, the calendar or the notifications do not open or close, or the taskbar has other pixels afterwards |
+| Motion | Something still moves when nobody touches anything |
+
+The job keeps the pictures for three days. `pages.png` shows every page at once. Run it here with `tests/box/screens.sh 41`, which uses two display numbers.
+
 ## Files
 
 | File | What it does |
@@ -75,6 +90,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_pictures.sh` | Our own pictures: the card and a click on it, three as the desktop, two displays of different size, and light by day while it changes, with and without animations. Run with `LIMIT=150`, and with `LOOK=light` for the card in the light look |
 | `pages/raw_window_sets.sh` | Saves two open windows as a set, moves one and closes the other, and opens the set again. Then an app that always opens in its own place, going from one header menu to the next, and a question over the window that asks it |
 | `pages/raw_window_sets_x11.sh` | The same sets and rules on a desktop with a window manager of its own |
+| `pages/raw_corners*.sh` | The corners of the screen on X11 and in our own session: a rest, a quick visit, a held button and a full-screen app. They print `WRONG` when a corner starts something it should not. Run with `LIMIT=150` |
 | `pages/raw_peek.sh` | Rests on previews in our own session and films the other windows fading, also for a minimized window and without animations |
 | `pages/raw_displays.sh` | A taskbar on each of two displays made with RandR, the windows each one shows, and a display that goes and comes back. Run with `SIZE=1920x1080` |
 | `pages/raw_find_files.sh` | Search with a made-up `srw`: the row that offers an index, turning it down, and what a click lists and starts |
@@ -103,6 +119,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/case_fingerprints.sh` | Fingerprints with a made-up reader: password, adding, testing, removing and leaving the page in the middle. Run with `SIZE=1920x1440 LIMIT=120` |
 | `pages/raw_uninstall.sh` | Uninstalling a made-up app from search, up to the question and its answer, and Ctrl+Shift+Esc |
 | `pages/raw_task_key_session.sh` | Ctrl+Shift+Esc in our own window manager |
+| `screens.sh`, `screens.py` | The checks of every change, described above |
+| `pages/raw_ci_*.sh` | The three cases of `screens.sh`: bars, settings pages and panels |
 | `compare.sh` | Runs cases with an old and a new program and fails when a picture differs |
 | `compare.py` | Compares two pictures, two folders, or areas of one picture |
 | `ignore.txt` | Areas that may differ, such as the clock |

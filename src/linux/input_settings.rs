@@ -170,9 +170,8 @@ fn common(values: &Values) -> Pointing {
 }
 
 fn touchpad(values: &Values, mouse: &Pointing) -> Pad {
-    let standard = Pad::default();
     if values.0.is_empty() {
-        return standard;
+        return Pad::default();
     }
     Pad {
         pointing: Pointing {
@@ -203,7 +202,6 @@ fn touchpad(values: &Values, mouse: &Pointing) -> Pad {
             "fingers" => Some(PadClick::TwoFingers),
             _ => None,
         },
-        ..standard
     }
 }
 

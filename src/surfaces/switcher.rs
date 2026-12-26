@@ -172,10 +172,12 @@ impl Switcher {
     }
 
     /// Ends the offer for the free side when the person goes on with something
-    /// else, which takes the keyboard away.
-    pub fn watch_focus(&mut self, focused: bool) {
+    /// else, which takes the keyboard away. Returns since when it waits for the
+    /// keyboard.
+    pub fn watch_focus(&mut self, focused: bool) -> Option<Instant> {
         self.done |= matches!(self.kind, Kind::Beside(_)) && self.focused && !focused;
         self.focused |= focused;
+        (self.takes_keys() && !self.focused).then_some(self.since)
     }
 
     pub fn finished(&self) -> bool {
