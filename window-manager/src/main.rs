@@ -9,6 +9,8 @@ mod alive;
 mod arrange;
 #[cfg(target_os = "linux")]
 mod capture;
+#[cfg(target_os = "linux")]
+mod clipboard;
 mod closing;
 #[cfg(target_os = "linux")]
 mod devices;
