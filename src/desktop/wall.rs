@@ -13,6 +13,11 @@ pub struct Desktop {
     picture: Option<Option<crate::desktop_picture::Picture>>,
     #[cfg(target_os = "linux")]
     board: crate::widgets::Board,
+    #[cfg(target_os = "linux")]
+    video: crate::video_wall::Wall,
+    /// The processor does the drawing, as far as we know.
+    #[cfg(target_os = "linux")]
+    pub slow: bool,
     /// Tells when something was chosen on a desktop without settings of its own.
     #[cfg(target_os = "linux")]
     chosen: Option<wiz_ui::watch::Files>,
@@ -43,6 +48,10 @@ impl Desktop {
             picture: None,
             #[cfg(target_os = "linux")]
             board: Default::default(),
+            #[cfg(target_os = "linux")]
+            video: Default::default(),
+            #[cfg(target_os = "linux")]
+            slow: false,
             #[cfg(target_os = "linux")]
             chosen: None,
             #[cfg(not(target_os = "linux"))]
@@ -78,6 +87,7 @@ impl Desktop {
             .get_or_insert_with(|| crate::desktop_picture::Picture::follow(ctx))
         {
             picture.prepare(ctx);
+            self.video.prepare(ctx, self.slow);
             // The large Wiz wallpaper is not needed now.
             self.wallpaper = None;
             return;
@@ -139,7 +149,9 @@ impl Desktop {
     pub fn paint_picture(&mut self, ui: &Ui, area: Rect, origin: (i32, i32)) -> bool {
         #[cfg(target_os = "linux")]
         if let Some(Some(picture)) = &mut self.picture {
-            picture.paint(ui.painter(), area, origin);
+            if !self.video.paint(ui.painter(), area.min, origin) {
+                picture.paint(ui.painter(), area, origin);
+            }
             return true;
         }
         #[cfg(not(target_os = "linux"))]
