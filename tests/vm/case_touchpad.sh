@@ -13,7 +13,7 @@ fingers() {
 number() { desk list | awk -v name="$1" 'tolower($0) ~ name {print $1; exit}'; }
 at() { if desk workspace "$2"; then echo "OK: $1"; else echo "NOT OK: $1"; fi; }
 active() { if desk is "$1" active | grep -q ^OK; then echo "OK: $2"; else echo "NOT OK: $2"; fi; }
-pad() { desk ask "{\"do\":\"touchpad\",\"pointing\":{\"speed\":0.0,\"even\":null,\"left_handed\":false,\"natural\":true,\"middle\":false},\"on\":\"always\",\"tap\":$1,\"drag\":true,\"rest\":true,\"scroll\":\"two_fingers\",\"click\":null,\"swipe\":$2}"; }
+pad() { desk ask "{\"do\":\"touchpad\",\"pointing\":{\"speed\":0.0,\"even\":null,\"left_handed\":false,\"natural\":true,\"middle\":false},\"on\":\"always\",\"tap\":$1,\"drag\":true,\"rest\":true,\"scroll\":\"two_fingers\",\"click\":null}"; }
 wait_for() { for _ in $(seq 200); do [ -e "$T/$1" ] && return; sleep .2; done; }
 begin
 # Every step of the mouse is one pixel, so the other side knows where it is.
@@ -29,10 +29,10 @@ desk list
 ready windows
 wait_for typed-there
 active xclock "the last window has the keyboard"
-pad false true
+pad false
 fingers tap
 active xclock "a tap does nothing when that is turned off"
-pad true true
+pad true
 fingers tap
 active xeyes "a tap is a click"
 desk ask '{"do":"workspaces","count":3}'
@@ -54,7 +54,7 @@ fingers rest 3 -14 0 .6
 ready halfway
 wait_for typed-seen
 fingers lift
-pad true false
+desk ask '{"do":"swipes","workspaces":false,"on":[false,false,false,false,false,false]}'
 desk ask '{"do":"workspace","number":0}'
 fingers swipe 3 -45 0 .4
 at "nothing moves when that is turned off" 0
