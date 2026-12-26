@@ -61,13 +61,7 @@ pub fn show(ui: &mut Ui, model: &mut Model) -> Option<Action> {
     let on = model.appearance.clipboard_history;
     let palette = wiz_ui::palette(ui.ctx());
     let surface = ui.max_rect();
-    ui.painter().rect(
-        surface,
-        11.0,
-        palette.panel,
-        egui::Stroke::new(1.0_f32, palette.line),
-        egui::StrokeKind::Inside,
-    );
+    crate::depth::panel(ui.painter(), surface, 11.0, palette.panel, palette.line);
     let mut view = VIEW.lock().unwrap_or_else(PoisonError::into_inner);
     let view = view.get_or_insert_default();
     let inner = surface.shrink(INSET);

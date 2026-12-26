@@ -1,0 +1,273 @@
+//! Text that the desktop types into an app, such as an emoji: the part of the
+//! text input protocol that this needs. The one of Smithay only talks to apps
+//! while an input method runs.
+
+use std::time::{Duration, Instant};
+
+use smithay::{
+    reexports::{
+        wayland_protocols::wp::text_input::zv3::server::{
+            zwp_text_input_manager_v3::{self, ZwpTextInputManagerV3},
+            zwp_text_input_v3::{self, ZwpTextInputV3},
+        },
+        wayland_server::{
+            Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
+            backend::{ClientId, ObjectId},
+            protocol::wl_surface::WlSurface,
+        },
+    },
+    utils::IsAlive,
+    wayland::seat::WaylandFocus,
+};
+
+use crate::{state::State, windows::Managed};
+
+/// How long the app gets to say that it takes text again.
+const PATIENCE: Duration = Duration::from_secs(2);
+
+/// Where one text field of an app takes text.
+#[derive(Debug, PartialEq, Eq)]
+struct Field<Id> {
+    /// What was asked and not committed yet.
+    wish: Option<bool>,
+    /// The surface it last took text on. It stays while another one has the
+    /// keyboard.
+    on: Option<Id>,
+    commits: u32,
+}
+
+impl<Id> Default for Field<Id> {
+    fn default() -> Self {
+        Self {
+            wish: None,
+            on: None,
+            commits: 0,
+        }
+    }
+}
+
+impl<Id: Clone + PartialEq> Field<Id> {
+    /// `focused` is the surface of the app that has the keyboard, if any.
+    fn commit(&mut self, focused: Option<&Id>) {
+        self.commits = self.commits.wrapping_add(1);
+        let wish = self.wish.take();
+        if let (Some(on), Some(focused)) = (wish, focused) {
+            self.on = on.then(|| focused.clone());
+        }
+    }
+}
+
+struct Instance {
+    object: ZwpTextInputV3,
+    field: Field<ObjectId>,
+}
+
+struct Waiting {
+    window: u64,
+    text: String,
+    until: Instant,
+}
+
+#[derive(Default)]
+pub struct Text {
+    instances: Vec<Instance>,
+    focus: Option<WlSurface>,
+    waiting: Option<Waiting>,
+}
+
+impl Text {
+    pub fn offer(display: &DisplayHandle) -> Self {
+        display.create_global::<State, ZwpTextInputManagerV3, ()>(1, ());
+        Self::default()
+    }
+
+    /// Another surface got the keyboard.
+    pub fn focus(&mut self, surface: Option<WlSurface>) {
+        if self.focus == surface {
+            return;
+        }
+        if let Some(old) = self.focus.take().filter(IsAlive::alive) {
+            for instance in self.of_client(&old) {
+                instance.object.leave(&old);
+            }
+        }
+        if let Some(new) = &surface {
+            for instance in self.of_client(new) {
+                instance.object.enter(new);
+            }
+        }
+        self.focus = surface;
+    }
+
+    fn of_client<'a>(&'a self, surface: &'a WlSurface) -> impl Iterator<Item = &'a Instance> {
+        let id = surface.id();
+        let all = self.instances.iter();
+        all.filter(move |instance| instance.object.id().same_client_as(&id))
+    }
+
+    fn takes(&self, surface: &ObjectId) -> bool {
+        let mut all = self.instances.iter();
+        all.any(|instance| instance.field.on.as_ref() == Some(surface))
+    }
+}
+
+impl State {
+    pub fn takes_text(&self, managed: &Managed) -> bool {
+        let surface = managed.window.wl_surface();
+        surface.is_some_and(|surface| self.protocols.text.takes(&surface.id()))
+    }
+
+    /// The window gets the keyboard, and the text once its app takes it.
+    pub fn type_into(&mut self, window: u64, text: String) {
+        if self.locked.is_some() {
+            return;
+        }
+        self.protocols.text.waiting = Some(Waiting {
+            window,
+            text,
+            until: Instant::now() + PATIENCE,
+        });
+        let Some(index) = self.windows.iter().position(|managed| managed.id == window) else {
+            return;
+        };
+        let had = self.windows[index].window.wl_surface();
+        let had = had.is_some_and(|own| self.protocols.text.focus.as_ref() == Some(&*own));
+        self.choose(index);
+        // An app that just got the keyboard says again that it takes text, and
+        // only then listens.
+        if had {
+            self.send_text();
+        }
+    }
+
+    /// Sends what waits, when its window has the keyboard and takes text.
+    fn send_text(&mut self) {
+        let Some(waiting) = &self.protocols.text.waiting else {
+            return;
+        };
+        if waiting.until < Instant::now() || self.locked.is_some() {
+            self.protocols.text.waiting = None;
+            return;
+        }
+        let window = self
+            .windows
+            .iter()
+            .find(|managed| managed.id == waiting.window);
+        let surface = window.and_then(|managed| managed.window.wl_surface());
+        let text = &self.protocols.text;
+        let Some(surface) = surface.filter(|surface| text.focus.as_ref() == Some(&**surface))
+        else {
+            return;
+        };
+        let surface = surface.id();
+        let mut all = text.instances.iter();
+        let Some(instance) = all.find(|instance| instance.field.on.as_ref() == Some(&surface))
+        else {
+            return;
+        };
+        instance.object.commit_string(Some(waiting.text.clone()));
+        instance.object.done(instance.field.commits);
+        self.protocols.text.waiting = None;
+    }
+}
+
+impl GlobalDispatch<ZwpTextInputManagerV3, ()> for State {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<ZwpTextInputManagerV3>,
+        (): &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        init.init(resource, ());
+    }
+}
+
+impl Dispatch<ZwpTextInputManagerV3, ()> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        _: &ZwpTextInputManagerV3,
+        request: zwp_text_input_manager_v3::Request,
+        (): &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        if let zwp_text_input_manager_v3::Request::GetTextInput { id, .. } = request {
+            let object = init.init(id, ());
+            let text = &mut state.protocols.text;
+            if let Some(focus) = &text.focus
+                && focus.id().same_client_as(&object.id())
+            {
+                object.enter(focus);
+            }
+            text.instances.push(Instance {
+                object,
+                field: Field::default(),
+            });
+        }
+    }
+}
+
+impl Dispatch<ZwpTextInputV3, ()> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        object: &ZwpTextInputV3,
+        request: zwp_text_input_v3::Request,
+        (): &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        let text = &mut state.protocols.text;
+        let focused = text.focus.as_ref().map(Resource::id);
+        let focused = focused.filter(|focus| focus.same_client_as(&object.id()));
+        let mut all = text.instances.iter_mut();
+        let Some(instance) = all.find(|instance| instance.object == *object) else {
+            return;
+        };
+        match request {
+            zwp_text_input_v3::Request::Enable => instance.field.wish = Some(true),
+            zwp_text_input_v3::Request::Disable => instance.field.wish = Some(false),
+            zwp_text_input_v3::Request::Commit => {
+                let before = instance.field.on.clone();
+                instance.field.commit(focused.as_ref());
+                state.dirty |= before != instance.field.on;
+                // Not while it has no keyboard: then it did not say anything new.
+                if focused.is_some() {
+                    state.send_text();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn destroyed(state: &mut Self, _: ClientId, object: &ZwpTextInputV3, (): &()) {
+        let text = &mut state.protocols.text;
+        text.instances.retain(|instance| instance.object != *object);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_field_keeps_its_place_while_another_app_has_the_keyboard() {
+        let mut field = Field::<u8> {
+            wish: Some(true),
+            ..Field::default()
+        };
+        field.commit(Some(&1));
+        assert_eq!(field.on, Some(1));
+        // The app hears that it lost the keyboard and says so.
+        field.wish = Some(false);
+        field.commit(None);
+        assert_eq!((field.on, field.commits), (Some(1), 2));
+        // A button got the keyboard inside the app.
+        field.wish = Some(false);
+        field.commit(Some(&1));
+        assert_eq!(field.on, None);
+    }
+}

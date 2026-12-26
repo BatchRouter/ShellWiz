@@ -203,6 +203,22 @@ Left out are passwords that the app marks as secret, files copied in a file mana
 
 In the session with our own window manager, the window manager shows the clipboard to the taskbar alone, through `ext-data-control`. Other programs are not offered it: only a program on the private link between the two gets it. It hands an X11 copy on without the marks of a password, and with stray bytes ahead of anything large, so the taskbar asks an X11 program itself. A Wayland app that pastes something large straight from an X11 program still gets it broken. Choosing it in the list first pastes it whole.
 
+## Emoji and symbols
+
+`emoji` is an action. It opens a panel with emoji and a short list of signs: arrows, currency, math, quotes and dashes, Greek letters, fractions and letters with accents. In the session with our own window manager **Super+.** or **Super+;** opens it, unless you gave those keys to something else. Elsewhere, set a shortcut under **Settings → Shortcuts → Add a shortcut**.
+
+Type to search. The arrows move in the grid, Enter chooses, Tab goes to the groups and Escape clears the search and then closes. Shift+Enter or Shift+click keeps the panel open. A right click or a long press on a person or a hand shows the skin tones, and the chosen one is used for all of them. The last 32 signs and the tone are kept in `emoji.json` in the settings folder. **Clear used last** empties the list, in the panel and under **Settings → Keyboard**.
+
+The pictures come from the color emoji font that fontconfig names (`fc-match emoji:color=true`), read from its `CBDT` or `sbix` tables. An emoji that the font has no picture of is left out. Fonts with only `COLR` are not supported: then the panel shows the plain signs that the panel's own fonts have, and says so.
+
+How the sign gets into the app:
+
+- On X11 the panel gives the keyboard back to the window that had it. A key without any symbol gets the sign for a moment, is pressed through XTEST and is emptied again, also when something fails.
+- In our own window manager an app that takes text (`text-input-v3`) is handed it as text. For other apps, X11 apps among them, the sign is put on the clipboard and the panel says so.
+- On other Wayland desktops it is put on the clipboard.
+
+Nothing is typed while the screen is locked, and never into a window of the shell itself, which may show a password field: the sign is copied instead. Windows and macOS have panels of their own (Windows key and period, or Control, Command and Space), so ours is not offered there.
+
 ## The same header everywhere
 
 Settings, FileWiz and KeyWiz draw their own header from `wiz-ui`, so it is the same on Windows, Linux and macOS.

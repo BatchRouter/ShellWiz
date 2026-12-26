@@ -41,10 +41,12 @@ windows-sys = { version = "0.61.2", features = [
 
 [target.'cfg(target_os = "linux")'.dependencies]
 base64 = "0.22"
+emojis = "0.9"
 eframe = { version = "0.34.3", default-features = false, features = ["x11", "wayland"] }
 flate2 = "1"
 libc = "0.2"
 resvg = { version = "0.47", default-features = false }
+skrifa = { version = "0.40", default-features = false, features = ["std"] }
 x11rb = { version = "0.13", features = ["composite", "damage", "randr", "res", "shape", "xfixes", "xinput", "xtest"] }
 zbus = "5"
 xkeysym = "0.2"

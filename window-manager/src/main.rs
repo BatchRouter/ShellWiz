@@ -13,6 +13,8 @@ mod capture;
 mod clipboard;
 mod closing;
 #[cfg(target_os = "linux")]
+mod desk;
+#[cfg(target_os = "linux")]
 mod devices;
 mod displays;
 #[cfg(target_os = "linux")]
@@ -65,6 +67,8 @@ mod session;
 mod snap;
 #[cfg(target_os = "linux")]
 mod state;
+#[cfg(target_os = "linux")]
+mod text;
 #[cfg(target_os = "linux")]
 mod together;
 #[cfg(target_os = "linux")]

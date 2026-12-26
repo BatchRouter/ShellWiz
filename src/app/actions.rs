@@ -84,6 +84,20 @@ impl App {
                 self.toggle_panel(Panel::Clipboard);
             }
             #[cfg(target_os = "linux")]
+            Action::Emoji => {
+                crate::emoji::opened();
+                self.toggle_panel(Panel::Emoji);
+            }
+            #[cfg(not(target_os = "linux"))]
+            Action::Emoji => {
+                self.model.message(if cfg!(windows) {
+                    "Press the Windows key and the period key for emoji and symbols."
+                } else {
+                    "Press Control, Command and Space for emoji and symbols."
+                });
+                self.panel(Panel::Start);
+            }
+            #[cfg(target_os = "linux")]
             Action::Signs => self.toggle_panel(Panel::Signs),
             Action::Toggle => self.toggle_panel(Panel::Start),
             Action::TaskMenu(key, center_x, target) => {
