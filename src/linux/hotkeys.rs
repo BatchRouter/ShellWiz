@@ -467,6 +467,7 @@ fn find_keycode(first: Keycode, width: usize, symbols: &[u32], symbol: u32) -> O
 fn keysym(key: u16) -> Option<u32> {
     Some(match key {
         0x0d => 0xff0d,
+        0x1b => 0xff1b,
         0x20 => 0x20,
         0x21 => 0xff55,
         0x22 => 0xff56,

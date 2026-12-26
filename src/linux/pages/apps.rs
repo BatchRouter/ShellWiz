@@ -20,7 +20,8 @@ mod installed;
 #[path = "apps/startup.rs"]
 mod startup;
 pub use installed::{
-    Installed, Plan, Source, installed, plan, remove_flatpak, remove_launcher, remove_package,
+    Installed, Plan, Source, can_remove, installed, plan, remove_flatpak, remove_launcher,
+    remove_package,
 };
 pub use startup::{
     Startup, add_command, add_startup, remove_startup, set_delay, set_startup, startable, startup,

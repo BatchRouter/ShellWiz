@@ -186,6 +186,11 @@ pub(super) fn other(name: &str, action: &Action, rules: &Rules) -> Vec<Extra> {
 pub(super) fn actions(entry: &Entry, pinned: bool, rules: &Rules) -> Vec<Extra> {
     let open = Do::Open(entry.clone());
     let mut rows = vec![Extra::new(Icon::Forward, "Open", entry.label.clone(), open)];
+    #[cfg(windows)]
+    if crate::catalog::can_open_as_admin(entry) {
+        let does = Do::Action(Action::OpenAsAdmin(entry.clone()));
+        rows.push(Extra::new(Icon::Lock, "Open as administrator", "", does));
+    }
     rows.extend(show_in_folder(entry));
     let name = match entry.kind {
         Kind::App => entry.label.clone(),
@@ -212,7 +217,23 @@ pub(super) fn actions(entry: &Entry, pinned: bool, rules: &Rules) -> Vec<Extra> 
     let path = entry.path.display().to_string();
     let copy = Do::Action(Action::Copy(path.clone()));
     rows.push(Extra::new(Icon::Document, "Copy the path", path, copy));
+    #[cfg(any(windows, target_os = "linux"))]
+    if can_uninstall(entry) {
+        let does = Do::Action(Action::Uninstall(entry.clone()));
+        rows.push(Extra::new(Icon::Trash, "Uninstall", "Asks first", does));
+    }
     rows
+}
+
+#[cfg(target_os = "linux")]
+fn can_uninstall(entry: &Entry) -> bool {
+    entry.kind == Kind::App && crate::pages::apps::can_remove(&entry.path)
+}
+
+/// Its own list says which of them can go.
+#[cfg(windows)]
+fn can_uninstall(entry: &Entry) -> bool {
+    entry.kind == Kind::App
 }
 
 #[cfg(test)]
@@ -277,6 +298,30 @@ mod tests {
             titles(Kind::File),
             ["Open", "Show in folder", "Remove from this list"]
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_an_app_that_can_go_is_offered_for_uninstalling() {
+        let offered = |path: &str, kind| {
+            let entry = Entry {
+                label: "Notes".into(),
+                path: path.into(),
+                kind,
+            };
+            let rows = actions(&entry, false, &Rules::default());
+            rows.iter().any(|row| row.title == "Uninstall")
+        };
+        assert!(offered("/usr/share/applications/notes.desktop", Kind::App));
+        assert!(!offered(
+            "/usr/share/applications/notes.desktop",
+            Kind::File
+        ));
+        // From something that this program knows nothing about.
+        assert!(!offered("/opt/notes/notes.desktop", Kind::App));
+        // This launcher opens one of our own pages.
+        let ours = "/usr/share/applications/timeshift-gtk.desktop";
+        assert!(!offered(ours, Kind::App));
     }
 
     #[test]

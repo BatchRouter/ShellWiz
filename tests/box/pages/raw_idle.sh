@@ -1,7 +1,9 @@
 # What the taskbar and the desktop do while nobody touches anything: processor
-# time and wake-ups of each thread during 20 seconds. LIMIT=70. A development
-# build also counts its pictures, and more than two in a second are too many.
+# time and wake-ups of each thread during 20 seconds. LIMIT=70. It also counts
+# the pictures, and more than two in a second are too many.
 export SHELLWIZ_FRAMES=8
+# A finished build opens the guide at its first start, which costs more.
+mkdir -p "$XDG_CONFIG_HOME/ShellWiz" && touch "$XDG_CONFIG_HOME/ShellWiz/welcomed"
 window_manager
 desktop
 "$XT" move 700 300 sleep 25 still

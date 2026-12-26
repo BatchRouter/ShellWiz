@@ -78,6 +78,12 @@ pub enum Action {
     #[cfg(target_os = "linux")]
     AppTask(Entry, String),
     Copy(String),
+    /// Goes to where this app can be removed, which asks first.
+    #[cfg(any(windows, target_os = "linux"))]
+    Uninstall(Entry),
+    /// On other systems an app asks for the rights itself.
+    #[cfg(windows)]
+    OpenAsAdmin(Entry),
     Pin(Entry),
     MovePin(usize, usize),
     WindowGroup(String, f32),

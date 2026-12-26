@@ -11,6 +11,8 @@ pub(super) use extra::{Extra, extra_button};
 mod native;
 mod pinned;
 mod programs;
+#[cfg(target_os = "linux")]
+pub(crate) use programs::part_of_the_system;
 mod quick;
 mod recent;
 pub(super) use recent::Recent;

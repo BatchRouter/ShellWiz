@@ -10,6 +10,14 @@ mod hotkeys;
 use hotkeys::Hotkeys;
 const BASE: usize = 0x2a20;
 static PENDING: AtomicUsize = AtomicUsize::new(0);
+/// Ctrl+Shift+Esc. Windows keeps it for its own task manager.
+#[cfg(target_os = "linux")]
+const TASKS: Shortcut = Shortcut {
+    ctrl: true,
+    alt: false,
+    shift: true,
+    key: 0x1b,
+};
 
 pub fn accept(id: usize) -> bool {
     if !(BASE..BASE + Action::ALL.len()).contains(&id) {
@@ -52,6 +60,17 @@ impl Runtime {
             report_value: String::new(),
             start: String::new(),
             failed: false,
+        }
+    }
+    /// The keys people know from elsewhere, unless they belong to something.
+    #[cfg(target_os = "linux")]
+    fn register_usual(&mut self, chosen: &Settings) {
+        let place = Action::ALL.iter().position(|a| *a == Action::TaskManager);
+        if let Some(place) = place
+            && chosen.bindings().all(|(_, other)| other != TASKS)
+        {
+            // Another program may have them, which is as good.
+            let _ = self.hotkeys.register((BASE + place) as i32, TASKS);
         }
     }
     fn clear(&mut self) {
@@ -116,6 +135,8 @@ impl Runtime {
             };
             lines.push(format!("{}    {label}    {status}", a.label()));
         }
+        #[cfg(target_os = "linux")]
+        self.register_usual(&s);
         self.settings = Some(s);
         if let Some(path) = &self.report {
             self.report_value = lines.join("\n");

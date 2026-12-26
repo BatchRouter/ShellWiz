@@ -93,6 +93,10 @@ Pages that need administrator rights ask through the system's own password windo
 
 Signing out, restarting and shutting down have to be picked in the search results. Typing and Enter alone never do it.
 
+The arrow to the right on an app in search shows what else can be done with it. **Uninstall** opens the Apps page at that app with its question. There is no way to open an app as administrator there: on Linux an app asks for the password itself when it needs to.
+
+Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless a shortcut in KeyWiz or another program has these keys.
+
 ## Screenshots
 
 `screenshot`, `screenshot-area`, `screenshot-window`, `screenshot-screen` and `pick-color` are actions. In our own session Print opens the picker, Shift+Print chooses an area and Alt+Print takes the window in use, and the shortcuts under **Settings → Shortcuts → Screenshots** are followed. Other desktops keep these keys.
