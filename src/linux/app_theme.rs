@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock, mpsc},
 };
-use wiz_ui::{Look, Palette, Product};
+use wiz_ui::{Frame, Look, Palette, Product};
 
 pub const NAME: &str = "ShellWiz";
 /// GTK reads its theme name from this variable first.
@@ -55,7 +55,12 @@ pub fn title_bars() -> io::Result<PathBuf> {
 /// Saves the theme in the colors chosen in ShellWiz. Apps read it when they
 /// start.
 pub fn save() -> io::Result<()> {
-    write(&data()?.join("themes").join(NAME), &palette())
+    write(&data()?.join("themes").join(NAME), &palette(), frame())
+}
+
+/// The corners and the line that the person chose for windows.
+fn frame() -> Frame {
+    wiz_ui::theme::read_look().unwrap_or_default().frame
 }
 
 pub fn palette() -> Palette {
@@ -64,13 +69,13 @@ pub fn palette() -> Palette {
     look.palette(product.unwrap_or(Product::ShellWiz))
 }
 
-fn write(theme: &Path, palette: &Palette) -> io::Result<()> {
+fn write(theme: &Path, palette: &Palette, frame: Frame) -> io::Result<()> {
     for (folder, base) in bases(palette) {
         let folder = theme.join(folder);
         fs::create_dir_all(&folder)?;
         // Another session of the same user may be reading the old file.
         let draft = folder.join(format!(".gtk-{}.css", std::process::id()));
-        fs::write(&draft, css(base, palette))?;
+        fs::write(&draft, css(base, palette, frame))?;
         for (name, picture) in marks(palette) {
             fs::write(folder.join(name), picture)?;
         }
@@ -206,7 +211,7 @@ pub fn set_matching(on: bool) -> Result<(), String> {
     }
     let mut colors = DefaultHasher::new();
     bases(&palette)
-        .map(|(_, base)| css(base, &palette))
+        .map(|(_, base)| css(base, &palette, frame()))
         .hash(&mut colors);
     let name = format!("{SHARED}{:08x}", colors.finish() as u32);
     if name == chosen {
@@ -214,7 +219,7 @@ pub fn set_matching(on: bool) -> Result<(), String> {
     }
     let themes = data().map_err(save)?.join("themes");
     remove_old(&themes, [&chosen, &name]);
-    write(&themes.join(&name), &palette).map_err(save)?;
+    write(&themes.join(&name), &palette, frame()).map_err(save)?;
     control::set(schema, KEY, &control::text(&name))
 }
 
@@ -339,7 +344,7 @@ fn bases(palette: &Palette) -> [(&'static str, &'static str); 2] {
     [(FOLDERS[0], bases[0]), (FOLDERS[1], bases[1])]
 }
 
-fn css(base: &str, palette: &Palette) -> String {
+fn css(base: &str, palette: &Palette, frame: Frame) -> String {
     let mut css = format!("@import url(\"resource:///org/gtk/libgtk/theme/{base}\");\n");
     for (names, color) in [
         ("wiz_bg theme_base_color content_view_bg", palette.bg),
@@ -352,12 +357,41 @@ fn css(base: &str, palette: &Palette) -> String {
         ("wiz_ink theme_selected_fg_color", palette.ink),
         ("wiz_hover", palette.hover),
         ("wiz_active", palette.active),
+        ("wiz_edge", wiz_ui::window::outline(palette, true)),
     ] {
         for name in names.split(' ') {
             let _ = writeln!(css, "@define-color {name} {};", hex(color));
         }
     }
-    css + include_str!("app_theme.css") + &mark_rules()
+    css + include_str!("app_theme.css") + &edge_rules(frame) + &mark_rules()
+}
+
+/// The corners of windows and the line around them. The built-in theme has
+/// longer rules for some of it, so these name the same things.
+fn edge_rules(frame: Frame) -> String {
+    let (radius, line) = (frame.corners.radius(), frame.line.width());
+    format!(
+        "decoration {{ border-radius: {radius}px; \
+         box-shadow: 0 0 0 {line}px @wiz_edge, 0 8px 24px rgba(0, 0, 0, 0.45); }}\n\
+         decoration:backdrop {{ \
+         box-shadow: 0 0 0 {line}px @wiz_line, 0 8px 24px rgba(0, 0, 0, 0.45); }}\n\
+         window.csd {{ border-radius: {radius}px; }}\n\
+         headerbar, .titlebar, .titlebar:backdrop, headerbar:backdrop, \
+         headerbar.default-decoration, .default-decoration.titlebar:not(headerbar), \
+         window headerbar, window headerbar:backdrop, \
+         .background .titlebar, .background .titlebar:backdrop {{ \
+         border-radius: {radius}px {radius}px 0 0; }}\n\
+         window headerbar:first-child:not(:last-child), \
+         window headerbar:first-child:not(:last-child):backdrop {{ \
+         border-radius: {radius}px 0 0 0; }}\n\
+         window headerbar:last-child:not(:first-child), \
+         window headerbar:last-child:not(:first-child):backdrop {{ \
+         border-radius: 0 {radius}px 0 0; }}\n\
+         .maximized decoration, .fullscreen decoration, \
+         window.maximized, window.fullscreen, .maximized headerbar, .maximized .titlebar, \
+         .fullscreen headerbar, .maximized headerbar:first-child:not(:last-child), \
+         .maximized headerbar:last-child:not(:first-child) {{ border-radius: 0; }}\n"
+    )
 }
 
 #[cfg(test)]
@@ -375,7 +409,7 @@ mod tests {
             "Wiz-mine",
             "Mint",
         ] {
-            write(&themes.join(name), &palette).unwrap();
+            write(&themes.join(name), &palette, Frame::default()).unwrap();
         }
         fs::write(themes.join("Wiz-00000003/notes"), "mine").unwrap();
         remove_old(&themes, ["Mint-Y", "Wiz-00000002"]);
@@ -390,8 +424,24 @@ mod tests {
     }
 
     #[test]
+    fn windows_of_other_apps_have_the_corners_and_the_line_of_ours() {
+        use wiz_ui::{Corners, Line};
+        for (corners, line) in [
+            (Corners::Square, Line::Thin),
+            (Corners::Small, Line::Thick),
+            (Corners::Round, Line::Thin),
+        ] {
+            let css = css("x", &Product::ShellWiz.palette(), Frame { corners, line });
+            let (radius, line) = (corners.radius(), line.width());
+            assert!(css.contains(&format!("decoration {{ border-radius: {radius}px;")));
+            assert!(css.contains(&format!("0 0 0 {line}px @wiz_edge")));
+            assert!(css.contains(&format!("border-radius: {radius}px {radius}px 0 0;")));
+        }
+    }
+
+    #[test]
     fn every_color_the_rules_use_is_defined() {
-        let css = css("base.css", &Product::ShellWiz.palette());
+        let css = css("base.css", &Product::ShellWiz.palette(), Frame::default());
         let end = |c: char| !c.is_ascii_alphanumeric() && c != '_';
         let mut used = 0;
         for name in css.split('@').skip(1).map(|rest| rest.split(end).next()) {

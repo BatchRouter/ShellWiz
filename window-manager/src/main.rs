@@ -24,6 +24,8 @@ mod devices;
 mod digits;
 mod displays;
 #[cfg(target_os = "linux")]
+mod edge;
+#[cfg(target_os = "linux")]
 mod frame;
 #[cfg(target_os = "linux")]
 mod gamma_control;
@@ -91,6 +93,8 @@ mod together;
 #[cfg(target_os = "linux")]
 #[path = "../../src/corners/watch.rs"]
 mod watch;
+#[cfg(target_os = "linux")]
+mod whole;
 #[cfg(target_os = "linux")]
 mod windows;
 #[cfg(target_os = "linux")]

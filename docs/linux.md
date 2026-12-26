@@ -151,6 +151,8 @@ All Wiz apps follow within a second. They read `look.txt`, beside `theme.txt` in
 
 **Settings → Themes** has **Text size** (small, normal, large, very large: 0.9, 1, 1.15 and 1.3) and **Room between things** (compact, normal, roomy). Both work at once. The text is scaled where the fonts are, so every text follows, also where its size is written out. The room changes the gaps and buttons, the rows of Settings, the apps on the taskbar and the desktop icons. Rows and cards of the shared controls have fixed heights and stay as they are, and so do the file window and the other Wiz apps.
 
+**Window corners** (0, 4 or 8 points) and **Line around windows** (1 or 2 points) are values of DesignWiz, and all Wiz apps read the choice from `look.txt`. Our windows are see-through and draw their own corners, line and shadow. Under another window manager that needs X11 and a compositor; without one the corners are square and the line stays. The GTK theme gets the same values, which also round the title bars that the window manager of Mint draws. Our own window manager cuts the corners of every window it puts a header on, on the graphics card. Apps that draw their own bar keep their own corners.
+
 The system has a size for the text of all apps too, on **Fonts** and **Accessibility**. On X11 it is already part of the scale of the screen, so asking for larger text in both places gives the larger of the two, not one on top of the other. In our own window manager the system's size does not reach our windows, and only ours counts.
 
 ## Sharp screens

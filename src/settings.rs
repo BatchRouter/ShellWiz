@@ -142,7 +142,7 @@ impl Center {
                     (area.y - 96.).clamp(450., 724.),
                 );
                 let offset = (area - size) * 0.5;
-                wiz_ui::frameless(egui::ViewportBuilder::default())
+                let window = wiz_ui::frameless(egui::ViewportBuilder::default())
                     .with_title(TITLE)
                     .with_taskbar(true)
                     .with_resizable(true)
@@ -153,7 +153,8 @@ impl Center {
                         work.top as f32 / scale + offset.y - 12.,
                     ))
                     .with_icon(art::icon())
-                    .with_active(true)
+                    .with_active(true);
+                wiz_ui::start::fit(window)
             })
             .clone();
         let mut closed = false;
