@@ -91,4 +91,12 @@ pub(in crate::pages) fn cards(ui: &mut Ui) {
         "Stop keeping",
         kept.collect(),
     );
+    // Only after somebody said "Not now" in Start.
+    if known.no_offer {
+        let offer = (
+            "You chose not to be asked again.".into(),
+            Change::OfferAgain,
+        );
+        list(ui, "Faster file search", "", "Ask me again", vec![offer]);
+    }
 }
