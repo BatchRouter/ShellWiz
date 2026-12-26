@@ -84,7 +84,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-04 | Done on Linux. New means the menu file changed in the last seven days, so an updated app can show as New too. Windows and macOS show no list |
 | S-05 | Done on Linux. Windows and macOS build the same code and have not been looked at |
 | S-06 | Done. Uninstall leads to the question on the Apps page, and to the list of apps on Windows. Opening as administrator is there on Windows, not tried yet. On Linux an app asks for the rights itself |
-| S-07 | Partly. Names come from SearchWiz once it has an index, and Start offers to make one. With a million made-up names the name was on screen 128 ms after the key (median, debug build, animations off), 242 ms with them: the goal of 100 ms is missed. Two letters take SearchWiz alone about half a second |
+| S-07 | Partly. Names come from SearchWiz once it has an index, and Start offers to make one. With a million made-up names a finished build had the name on screen 102 ms after the key (median, worst 136, animations off) and 244 ms with animations: the goal of 100 ms is just missed. Two letters take SearchWiz alone about half a second |
 | S-12 | Partly. Done on Linux with GrepWiz for plain text, Word, Excel and OpenDocument files, and PDF where `pdftotext` is installed. Windows and macOS do not search inside files yet |
 | A-11 | Done on Linux. Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless something else has these keys. Windows keeps them for its own |
 | S-08 | Done on Linux. Windows has lock, sleep and mute. Emptying the Trash and ending the session have to be picked |

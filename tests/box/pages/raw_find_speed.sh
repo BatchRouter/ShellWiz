@@ -22,6 +22,9 @@ print(f"srw {sys.argv[1]}: {sorted(times)[2]:.0f} ms median")
 PY
 done
 desktop
+# A finished build greets a new person with a window.
+"$XT" sleep 4
+xwininfo -name Settings >/dev/null 2>&1 && "$XT" click 1192 102 sleep 1.5
 "$XT" click 514 875 sleep .5 type xylophone sleep 2 move 1100 200 still shot "$T/find_speed-shown.png"
 echo "with animations"; python3 -I "$T/find_speed.py" measure 480 380 220 34 8
 gsettings set org.cinnamon.desktop.interface enable-animations false; "$XT" sleep 1.5 still
