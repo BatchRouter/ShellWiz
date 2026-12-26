@@ -241,7 +241,7 @@ impl Fingers {
             }
             if !info.saved.is_empty() {
                 test = ui
-                    .add(Button::secondary(Icon::Test, "Test a finger"))
+                    .add(Button::secondary(Icon::Fingerprint, "Test a finger"))
                     .clicked();
             }
         });
@@ -255,7 +255,9 @@ impl Fingers {
             self.want = None;
             self.start(ui, info, Task::Test);
         }
-        self.ask(ui);
+        // It is below the hands, so the page has to go there.
+        let asked = self.want.is_some();
+        center::question(ui, "finger", asked, |ui| self.ask(ui));
     }
 
     fn ask(&mut self, ui: &mut Ui) {
