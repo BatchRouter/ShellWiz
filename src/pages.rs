@@ -7,6 +7,9 @@ mod about;
 mod accessibility;
 #[cfg(target_os = "linux")]
 mod accounts;
+#[cfg(windows)]
+#[path = "pages/accounts/reading.rs"]
+mod accounts;
 #[cfg(any(target_os = "linux", windows))]
 pub(crate) mod apps;
 #[cfg(target_os = "linux")]
@@ -94,7 +97,7 @@ pub use welcome::first::take as first_start;
 // Parts that only some systems have inside a page.
 #[cfg(target_os = "linux")]
 mod background;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod batteries;
 #[cfg(target_os = "linux")]
 mod cleanup;
@@ -475,7 +478,7 @@ pages! {
         shortcuts,
     ],
     "Personal": [
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         accounts,
         #[cfg(target_os = "linux")]
         online,

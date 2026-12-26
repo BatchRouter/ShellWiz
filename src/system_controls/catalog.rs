@@ -1,6 +1,6 @@
 use super::{
     Section,
-    power::{Source, Timeout},
+    power::{self, Source, Timeout},
     preferences::Preference,
 };
 
@@ -52,6 +52,14 @@ const TIMEOUTS: &[(u32, &str)] = &[
     (18_000, "5 hours"),
     (0, "Never"),
 ];
+/// The numbers are those of `POWERBUTTON_ACTION_INDEX` in the headers.
+const ACTIONS: &[(u32, &str)] = &[
+    (0, "Do nothing"),
+    (1, "Sleep"),
+    (2, "Hibernate"),
+    (3, "Shut down"),
+    (4, "Turn off the screen"),
+];
 const POWER_MODES: &[(u32, &str)] = &[
     (0, "Best power efficiency"),
     (1, "Balanced"),
@@ -87,6 +95,9 @@ impl Spec {
 
     fn custom_label(self, value: u32) -> String {
         match self.backend {
+            Backend::Timeout(_, Timeout::Lid | Timeout::Button) => {
+                format!("Windows value {value}")
+            }
             Backend::Timeout(..) if value.is_multiple_of(60) => format!("{} minutes", value / 60),
             Backend::Timeout(..) => format!("{value} seconds"),
             Backend::Mode(..) => "Custom power mode".into(),
@@ -103,30 +114,46 @@ impl Group {
         }
     }
 
-    fn power(title: &'static str, source: Source) -> Self {
-        Self::new(
+    fn power(title: &'static str, source: Source, lid: bool) -> Self {
+        let action = |title, detail, value| Spec {
             title,
-            [
-                Spec {
-                    title: "Turn off the screen after",
-                    detail: "Time before the display turns off when the computer is idle.",
-                    editor: Editor::Choices(TIMEOUTS),
-                    backend: Backend::Timeout(source, Timeout::Screen),
-                },
-                Spec {
-                    title: "Put the computer to sleep after",
-                    detail: "Time before Windows sleeps when the computer is idle.",
-                    editor: Editor::Choices(TIMEOUTS),
-                    backend: Backend::Timeout(source, Timeout::Sleep),
-                },
-                Spec {
-                    title: "Power mode",
-                    detail: "Adjust the balance between responsiveness and energy use.",
-                    editor: Editor::Choices(POWER_MODES),
-                    backend: Backend::Mode(source),
-                },
-            ],
-        )
+            detail,
+            editor: Editor::Choices(ACTIONS),
+            backend: Backend::Timeout(source, value),
+        };
+        let mut rows = vec![
+            Spec {
+                title: "Turn off the screen after",
+                detail: "Time before the display turns off when the computer is idle.",
+                editor: Editor::Choices(TIMEOUTS),
+                backend: Backend::Timeout(source, Timeout::Screen),
+            },
+            Spec {
+                title: "Put the computer to sleep after",
+                detail: "Time before Windows sleeps when the computer is idle.",
+                editor: Editor::Choices(TIMEOUTS),
+                backend: Backend::Timeout(source, Timeout::Sleep),
+            },
+            Spec {
+                title: "Power mode",
+                detail: "Adjust the balance between responsiveness and energy use.",
+                editor: Editor::Choices(POWER_MODES),
+                backend: Backend::Mode(source),
+            },
+        ];
+        rows.push(action(
+            "When the power button is pressed",
+            "What the computer does then.",
+            Timeout::Button,
+        ));
+        if lid {
+            rows.push(action(
+                "When the lid is closed",
+                "What the computer does then.",
+                Timeout::Lid,
+            ));
+        }
+        Self::new(title, rows)
     }
 }
 
@@ -246,9 +273,10 @@ pub(super) fn settings(section: Section, has_battery: bool) -> Vec<Group> {
             ),
         ],
         Section::Power => {
-            let mut cards = vec![Group::power("Plugged in", Source::PluggedIn)];
+            let lid = power::has_lid();
+            let mut cards = vec![Group::power("Plugged in", Source::PluggedIn, lid)];
             if has_battery {
-                cards.push(Group::power("On battery", Source::Battery));
+                cards.push(Group::power("On battery", Source::Battery, lid));
             }
             cards
         }

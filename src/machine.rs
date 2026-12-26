@@ -65,6 +65,12 @@ const TILES: &[(&str, &str, &str, &str)] = &[
     ("printers", "Printers", "Printers and print jobs", "printer"),
     ("apps", "Apps", "Installed, startup and default", "app"),
     (
+        "accounts",
+        "Accounts",
+        "Name, picture and other accounts",
+        "user-accounts",
+    ),
+    (
         "language",
         "Language & region",
         "Display language and formats",
