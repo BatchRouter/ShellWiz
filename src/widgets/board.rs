@@ -333,6 +333,7 @@ impl Board {
                     shellwiz::catalog::task_manager(&model.apps).filter(|_| !self.editing);
                 let id = ui.id().with("open");
                 let hit = manager.map(|_| ui.interact(rect, id, eframe::egui::Sense::click()));
+                let hit = hit.map(|hit| crate::access::button(hit, "Processor and memory use"));
                 let lit = hit.as_ref().is_some_and(|hit| hit.hovered());
                 load::show(&painter, rect, size, &self.sampler, lit);
                 if hit.is_some_and(|hit| hit.clicked()) {

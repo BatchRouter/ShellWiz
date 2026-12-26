@@ -117,7 +117,9 @@ impl History {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if ui.button("×").on_hover_text("Dismiss").clicked() {
+                                            let cross = ui.button("×");
+                                            let cross = crate::access::button(cross, "Dismiss");
+                                            if cross.on_hover_text("Dismiss").clicked() {
                                                 remove = Some(i);
                                             }
                                         },

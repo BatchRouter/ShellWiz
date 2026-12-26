@@ -220,7 +220,17 @@ fn badge(ui: &mut Ui, batteries: &mut Batteries, own: Option<Battery>, right: f3
     let rect = at(right - 66.0, top + 11.0, 66.0, 24.0);
     let sense = if more { Sense::click() } else { Sense::hover() };
     let response = ui.interact(rect, ui.make_persistent_id("tray_battery"), sense);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, more, "Battery"));
+    let name = own.and_then(|battery| battery.percent).map_or_else(
+        || "Battery".to_owned(),
+        |percent| format!("Battery, {percent}%"),
+    );
+    // With nothing more to see it is only read, and not a button.
+    let kind = if more {
+        WidgetType::Button
+    } else {
+        WidgetType::Label
+    };
+    response.widget_info(|| WidgetInfo::labeled(kind, true, &name));
     let lit = more && (response.hovered() || response.has_focus());
     let fill = if lit {
         colors().active

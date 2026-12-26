@@ -26,6 +26,10 @@ pub(crate) struct App {
     pub(crate) win_key: Option<win_key::Listener>,
     pub(crate) bars: Option<bars::Bars>,
     pub(crate) return_focus: Option<(isize, u32)>,
+    /// The control of the taskbar that had the keyboard before a panel opened.
+    pub(crate) opener: Option<egui::Id>,
+    /// The panel that was opened with a key takes the keyboard.
+    pub(crate) enter_panel: bool,
     pub(crate) bindings: Option<bindings::Runtime>,
     pub(crate) current: current::Desktop,
     pub(crate) snap: snap::Snap,

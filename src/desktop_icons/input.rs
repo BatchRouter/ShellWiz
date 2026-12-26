@@ -41,9 +41,15 @@ impl Icons {
                 self.band = None;
             }
         }
-        ground.context_menu(|ui| {
+        let menu = egui::Popup::context_menu(ground).sense(Sense::CLICK);
+        menu.show(|ui| {
+            let mut keyboard = crate::access::menu_by_key(ui.ctx());
             let mut pick = |ui: &mut Ui, label: &str, act: Act| {
-                if ui.button(label).clicked() {
+                let button = ui.button(label);
+                if std::mem::take(&mut keyboard) {
+                    button.request_focus();
+                }
+                if button.clicked() {
                     acts.push(act);
                     ui.close();
                 }
@@ -194,10 +200,57 @@ impl Icons {
         }
     }
 
+    /// Where Shift+F10 opens a menu when no control has the keyboard: on the
+    /// chosen icon, or in the middle of the desktop.
+    pub(super) fn menu_point(&self, desk: &Desk, places: &[Spot], whole: Rect) -> Pos2 {
+        let chosen = self.items.iter().zip(places);
+        let chosen = chosen
+            .filter(|(item, _)| self.selected.contains(&item.key()))
+            .map(|(_, place)| desk.rect(*place).center())
+            .next();
+        chosen.unwrap_or_else(|| whole.center())
+    }
+
+    /// Ctrl and an arrow move the chosen icons one place, as dragging does.
+    fn move_chosen(&mut self, ui: &Ui, desk: &Desk, places: &[Spot], step: Vec2) {
+        if view::kept(&self.look) {
+            return;
+        }
+        let chosen = |item: &Item| self.selected.contains(&item.key());
+        let moved: Vec<_> = self
+            .items
+            .iter()
+            .zip(places)
+            .filter(|(item, _)| chosen(item))
+            .map(|(item, place)| (item.key(), *place))
+            .collect();
+        let Some((_, first)) = moved.first() else {
+            return;
+        };
+        let size = desk.rect(*first).size();
+        let still = self
+            .items
+            .iter()
+            .zip(places)
+            .filter(|(item, _)| !chosen(item))
+            .map(|(_, place)| *place)
+            .collect();
+        let offset = vec2(step.x * size.x, step.y * size.y);
+        self.cells.extend(shift(&moved, still, offset, desk));
+        self.save();
+        ui.ctx().request_repaint();
+    }
+
     pub(super) fn keys(&mut self, ui: &Ui, desk: &Desk, places: &[Spot], acts: &mut Vec<Act>) {
         let clipboard = clipboard_key(ui.ctx());
+        // An icon that Tab came to is not in the way of its own keys.
+        let held = ui.memory(|memory| memory.focused());
+        let on_icon = self
+            .items
+            .iter()
+            .any(|item| held == Some(ui.id().with(("icon", &item.key()))));
         let free = ui.input(|input| input.focused)
-            && ui.memory(|memory| memory.focused().is_none())
+            && (held.is_none() || on_icon)
             && self.question.is_none()
             && self.properties.is_none()
             && !egui::Popup::is_any_open(ui.ctx());
@@ -222,7 +275,7 @@ impl Icons {
         if pressed(Key::Delete) {
             acts.push(Act::Trash);
         }
-        if pressed(Key::Enter) {
+        if !on_icon && pressed(Key::Enter) {
             acts.extend(single.clone().map(Act::Open));
         }
         if pressed(Key::F2) {
@@ -234,15 +287,24 @@ impl Icons {
             Some(ClipboardKey::Paste) => acts.extend(native::folder().map(Act::Paste)),
             None => {}
         }
-        let step = [
+        let arrows = [
             (Key::ArrowUp, vec2(0., -1.)),
             (Key::ArrowDown, vec2(0., 1.)),
             (Key::ArrowLeft, vec2(-1., 0.)),
             (Key::ArrowRight, vec2(1., 0.)),
-        ]
-        .into_iter()
-        .find(|(key, _)| pressed(*key))
-        .map(|(_, step)| step);
+        ];
+        let moving = arrows
+            .into_iter()
+            .find(|(key, _)| ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, *key)));
+        if let Some((_, step)) = moving {
+            self.move_chosen(ui, desk, places, step);
+        }
+        // With an icon focused the arrows move the focus, and the choice goes
+        // with it.
+        let step = arrows
+            .into_iter()
+            .find(|(key, _)| !on_icon && pressed(*key))
+            .map(|(_, step)| step);
         if let Some(step) = step {
             let from = self
                 .items

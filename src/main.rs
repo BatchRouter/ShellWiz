@@ -7,6 +7,7 @@
 //! system has one file per system with the same functions, so a missing
 //! piece is a compile error. Windows keeps its files in place and Linux has
 //! its versions in `src/linux`.
+mod access;
 mod app;
 #[cfg(target_os = "linux")]
 #[path = "linux/app_theme.rs"]
@@ -535,6 +536,12 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 wiz_ui::theme::apply(&cc.egui_ctx, Product::ShellWiz, Some(palette));
             }
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+            cc.egui_ctx.add_plugin(access::Names);
+            // Only the taskbar's own window has a tree for screen readers, so
+            // the test box draws Settings inside it to read the pages.
+            if cfg!(debug_assertions) && env::var_os("SHELLWIZ_ONE_WINDOW").is_some() {
+                cc.egui_ctx.set_embed_viewports(true);
+            }
             #[cfg(target_os = "linux")]
             native::wake_with(&cc.egui_ctx);
             #[cfg(target_os = "linux")]
@@ -640,6 +647,8 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 win_key,
                 bars,
                 return_focus: None,
+                opener: None,
+                enter_panel: false,
                 bindings,
                 current: Default::default(),
                 tiled: None,
