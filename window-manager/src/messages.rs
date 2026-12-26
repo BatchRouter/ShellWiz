@@ -130,6 +130,13 @@ pub enum News {
     /// The keyboard layout in use and the locks that are on. The first one says
     /// how it is, and the others that something changed.
     Keyboard(Keyboard),
+    /// Each key with its symbols: plain, with Shift, with AltGr and with both.
+    /// 0 is nothing.
+    Keymap {
+        keys: Vec<(u8, [u32; 4])>,
+    },
+    /// A finger touched a place where text is written.
+    TextTouched,
     /// The picture is in this file, which the shell deletes. It starts with
     /// the width and the height, and then has four bytes for every pixel.
     Captured {
@@ -425,6 +432,9 @@ pub enum Role {
     /// In front of everything for a moment. It never gets the keyboard, and
     /// clicks go to what is behind it.
     Glance,
+    /// Keys on the screen: in front of everything, takes clicks and touch, and
+    /// never the keyboard.
+    Keys,
 }
 
 /// Swipes that can start something.
@@ -438,6 +448,14 @@ pub enum Ask {
     /// is gone. Nothing about the windows themselves changes.
     Peek {
         id: Option<u64>,
+    },
+    /// What is on the keys now. The answer is `News::Keymap`.
+    Keymap,
+    /// Presses these keys in this order and lets them go in the other, as if
+    /// they were typed. The numbers are those Linux has for keys. Only our own
+    /// shell is heard, and not while the screen is locked.
+    Stroke {
+        codes: Vec<u8>,
     },
     Activate {
         id: u64,

@@ -259,19 +259,30 @@ pub fn dress_panel(title: &'static str, place: egui::Rect) {
     dress(title, Role::Panel, place);
 }
 
+/// The same for the keys on the screen. A docked one keeps the other windows
+/// above it.
+pub fn dress_keys(title: &'static str, place: egui::Rect, floating: bool) {
+    let reserve = if floating { 0 } else { place.height() as i32 };
+    dress_with(title, Role::Keys, place, reserve);
+}
+
 /// The same for one that is only looked at.
 pub fn dress_glance(title: &'static str, place: egui::Rect) {
     dress(title, Role::Glance, place);
 }
 
 fn dress(title: &'static str, role: Role, place: egui::Rect) {
+    dress_with(title, role, place, 0);
+}
+
+fn dress_with(title: &'static str, role: Role, place: egui::Rect, reserve: i32) {
     let Some(ours) = ours::get() else { return };
     let area = [place.min.x, place.min.y, place.max.x, place.max.y].map(|side| side.round() as i32);
     let dress = Ask::Dress {
         title: title.to_owned(),
         role,
         area: Some(area),
-        reserve: 0,
+        reserve,
         edge: Side::default(),
     };
     if let Err(error) = ours.ask(&dress) {

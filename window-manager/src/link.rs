@@ -81,6 +81,13 @@ impl Link {
     }
 }
 
+/// The socket is open to every program of the person, but keys are only
+/// pressed for the shell.
+fn our_shell(pid: u32) -> bool {
+    let program = std::fs::read_link(format!("/proc/{pid}/exe"));
+    program.is_ok_and(|path| path.file_name().is_some_and(|name| name == "shellwiz"))
+}
+
 pub fn bounds(area: Area) -> Bounds {
     [
         area.loc.x,
@@ -361,6 +368,16 @@ impl State {
             Ask::SignOut => self.leave(),
             Ask::Type { id, text } => self.type_into(id, text),
             Ask::Scroll { at, clicks } => self.scroll_down(at, clicks),
+            Ask::Stroke { codes } if our_shell(pid) => self.stroke(&codes),
+            Ask::Stroke { .. } => eprintln!("Only the shell may press keys."),
+            Ask::Keymap => {
+                let news = self.keymap();
+                let mut partners = self.link.partners.iter_mut();
+                if let Some(partner) = partners.rfind(|partner| partner.pid == pid) {
+                    partner.add(&news);
+                    partner.send();
+                }
+            }
             Ask::Lock => self.lock_screen(),
             Ask::Idle { dark, lock } => self.set_idle(dark, lock),
             Ask::Locking { on, sleep } => self.set_locking(on, sleep),

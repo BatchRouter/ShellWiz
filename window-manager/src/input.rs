@@ -103,7 +103,10 @@ impl State {
             }
         }
         match event {
-            InputEvent::Keyboard { event } => self.key::<B>(&event),
+            InputEvent::Keyboard { event } => {
+                let (code, time) = (event.key_code(), Event::time_msec(&event));
+                self.key_at(code, event.state(), time);
+            }
             InputEvent::PointerMotion { event } => {
                 let at = layout::within(&self.areas(), self.pointer + event.delta());
                 self.pointer_to(at, Event::time_msec(&event));
@@ -137,16 +140,16 @@ impl State {
         }
     }
 
-    fn key<B: InputBackend>(&mut self, event: &B::KeyboardKeyEvent) {
+    pub fn key_at(&mut self, code: Keycode, state: KeyState, time: u32) {
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
-        let (serial, time) = (SERIAL_COUNTER.next_serial(), Event::time_msec(event));
-        let pressed = event.state() == KeyState::Pressed;
+        let serial = SERIAL_COUNTER.next_serial();
+        let pressed = state == KeyState::Pressed;
         let own = keyboard.input(
             self,
-            event.key_code(),
-            event.state(),
+            code,
+            state,
             serial,
             time,
             |state, held, key| {
@@ -192,7 +195,6 @@ impl State {
             self.switching = false;
             self.tell_step(Step::Done);
         }
-        let code = event.key_code();
         if self
             .repeating
             .is_some_and(|(held, _)| pressed || held == code)

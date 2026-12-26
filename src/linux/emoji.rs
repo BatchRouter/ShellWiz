@@ -3,7 +3,7 @@
 #[path = "emoji/font.rs"]
 mod font;
 #[path = "emoji/keys.rs"]
-mod keys;
+pub(crate) mod keys;
 
 pub use font::{Pictures, Reply};
 

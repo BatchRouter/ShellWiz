@@ -167,6 +167,14 @@ options! {
         bar_own_windows: bool = false,
         /// Keeps what was copied lately. Off, nothing of it is read.
         clipboard_history: bool = false,
+        /// Targets large enough for a finger.
+        touch: TouchTargets = TouchTargets::Automatic,
+        /// The keys on the screen open when a finger touches a text field.
+        keys_on_touch: bool = false,
+        /// A button for them on the taskbar.
+        keys_button: bool = false,
+        /// They are small and can be moved, instead of along the lower edge.
+        keys_floating: bool = false,
         brightness: Brightness = Brightness::Dark,
         /// The hours between which it is light, for `Brightness::Day`.
         light_from: u8 = 7,
@@ -197,6 +205,15 @@ pub enum Room {
     #[default]
     Normal,
     Roomy,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum TouchTargets {
+    /// While the last input came from a finger.
+    #[default]
+    Automatic,
+    Always,
+    Never,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]

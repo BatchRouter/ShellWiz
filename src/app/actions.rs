@@ -84,6 +84,36 @@ impl App {
                 crate::clips::opened();
                 self.toggle_panel(Panel::Clipboard);
             }
+            // Only the first taskbar has the keys.
+            #[cfg(target_os = "linux")]
+            Action::ScreenKeys if self.mode == Mode::Secondary => {
+                self.panel(Panel::Closed);
+                let ask = ["--do".to_owned(), "on-screen-keyboard".to_owned()];
+                std::thread::spawn(move || {
+                    if let Err(error) = current::remote(&ask) {
+                        crate::log(&error);
+                    }
+                });
+            }
+            #[cfg(target_os = "linux")]
+            Action::ScreenKeys => {
+                self.panel(Panel::Closed);
+                self.toggle_screen_keys();
+            }
+            #[cfg(windows)]
+            Action::ScreenKeys => {
+                self.panel(Panel::Closed);
+                if let Err(sentence) = crate::screen_keys::open_of_windows() {
+                    self.model.message(sentence.into());
+                    self.panel(Panel::Notifications);
+                }
+            }
+            #[cfg(not(any(windows, target_os = "linux")))]
+            Action::ScreenKeys => {
+                self.model
+                    .message("There is no on-screen keyboard here on a Mac.".into());
+                self.panel(Panel::Start);
+            }
             #[cfg(target_os = "linux")]
             Action::Emoji => {
                 crate::emoji::opened();

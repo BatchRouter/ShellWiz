@@ -14,6 +14,8 @@ mod launch;
 pub(super) use launch::file_browser_command;
 pub(super) use launch::{launch_files, open_entry};
 mod panels;
+#[cfg(target_os = "linux")]
+mod screen_keys;
 mod sets;
 #[cfg(target_os = "linux")]
 mod switch;
@@ -56,6 +58,8 @@ pub(crate) struct App {
     /// Where the small bar is that says what a key changed.
     #[cfg(target_os = "linux")]
     pub(crate) glance_at: Option<Rect>,
+    #[cfg(target_os = "linux")]
+    pub(crate) keys: screen_keys::KeysWindow,
     pub(crate) app_menu: Option<surfaces::AppMenu>,
     /// Whether notifications popped up in the last frame.
     #[cfg(target_os = "linux")]

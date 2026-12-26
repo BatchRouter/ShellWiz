@@ -40,6 +40,7 @@ mod input;
 #[cfg(target_os = "linux")]
 mod keeper;
 #[cfg(target_os = "linux")]
+mod keys;
 mod label;
 #[cfg(target_os = "linux")]
 mod layout;

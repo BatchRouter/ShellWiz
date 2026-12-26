@@ -156,6 +156,8 @@ pub enum Panel {
     Shortcuts,
     Calendar,
     Clipboard,
+    /// Shows or hides the keys on the screen.
+    ScreenKeys,
     #[cfg(target_os = "linux")]
     Emoji,
     #[cfg(target_os = "linux")]

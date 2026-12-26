@@ -15,4 +15,5 @@ mod symbols;
 mod used;
 
 pub use native::busy;
+pub(crate) use native::keys as typing;
 pub use panel::{back, clear_used, opened, show as panel};
