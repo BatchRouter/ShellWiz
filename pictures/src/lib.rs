@@ -2,6 +2,7 @@
 //! development can draw them at full speed too.
 mod land;
 mod paint;
+pub mod pointer;
 mod scene;
 mod shapes;
 mod silk;

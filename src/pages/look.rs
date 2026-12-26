@@ -7,7 +7,7 @@ use crate::{
     desktop::switch_row,
 };
 use eframe::egui::{ComboBox, Ui};
-use native::{Change, Choice, Status};
+use native::{Change, Status};
 use wiz_ui::settings::settings_card;
 
 #[derive(Default)]
@@ -54,15 +54,12 @@ impl Look {
                 );
             }
             if !status.matching
-                && let Some(name) = pick(ui, "App theme", &status.apps)
+                && let Some(name) = pick(ui, "App theme", &status.apps.current, &status.apps.names)
             {
                 change = Some(Change::Apps(name));
             }
-            if let Some(name) = pick(ui, "Icons", &status.icons) {
+            if let Some(name) = pick(ui, "Icons", &status.icons.current, &status.icons.names) {
                 change = Some(Change::Icons(name));
-            }
-            if let Some(name) = pick(ui, "Pointer", &status.pointer) {
-                change = Some(Change::Pointer(name));
             }
             if let Some(scheme) = &status.scheme {
                 center::row(ui, "Websites and apps", "", |ui| {
@@ -88,16 +85,19 @@ impl Look {
 }
 
 /// The name that was chosen just now.
-fn pick(ui: &mut Ui, label: &'static str, choice: &Choice) -> Option<String> {
+pub(super) fn pick(
+    ui: &mut Ui,
+    label: &'static str,
+    current: &str,
+    names: &[String],
+) -> Option<String> {
     let mut chosen = None;
     center::row(ui, label, "", |ui| {
         ComboBox::from_id_salt(label)
-            .selected_text(&choice.current)
+            .selected_text(current)
             .show_ui(ui, |ui| {
-                for name in &choice.names {
-                    if ui.selectable_label(*name == choice.current, name).clicked()
-                        && *name != choice.current
-                    {
+                for name in names {
+                    if ui.selectable_label(name == current, name).clicked() && name != current {
                         chosen = Some(name.clone());
                     }
                 }

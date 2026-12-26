@@ -19,6 +19,8 @@ if [ -n "$login" ]; then
     install -Dm644 "$login/packaging/linux/wiz-lock.pam" "$root/etc/pam.d/wiz-lock"
 fi
 install -Dm644 "$here/shellwiz.session" "$share/cinnamon-session/sessions/shellwiz.session"
+# Older desktop portals find a file window only here, not in the home folder.
+install -Dm644 "$here/wiz.portal" "$share/xdg-desktop-portal/portals/wiz.portal"
 for icon in shellwiz shellwiz-files; do
     install -Dm644 "$here/$icon.png" "$share/icons/hicolor/256x256/apps/$icon.png"
 done

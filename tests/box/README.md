@@ -43,6 +43,7 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/mock_<name>.py` | Made-up system services on a private bus. `log()` records each call |
 | `pages/bin*` | Made-up commands. They write what they were asked to `$CALLS` |
 | `pages/raw_<name>.sh` | A case that starts everything itself, such as `headers`, `start`, `search`, `panels` and `windows`. `desktop` starts the program and waits until it is drawn |
+| `help.sh` | Makes the pictures of `docs/help` anew, from `pages/raw_help.sh` and `pages/raw_help_session.sh` with `pages/help_shared.sh`. Build the program and the window manager first. Takes a display number: `tests/box/help.sh 42` |
 | `pages/case_design.sh` | The pictures of `docs/design.md`: a page, and a question inside a page. Run it once more with `LOOK=light` |
 | `pages/raw_crash.sh` | Kills the taskbar, the desktop and the taskbar with Settings open, and prints how long each takes to be back and what the pretend Cinnamon was asked to do with its panels. `pages/keeper.sh` and `pages/mock_panel.py` are shared with the next one |
 | `pages/raw_crash_loop.sh` | A taskbar that always crashes: safe mode, then the end. Then the way out of a session of our own. Run with `LIMIT=90` |
@@ -54,6 +55,7 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/raw_drag.sh` | Drags a pinned app, lets go, starts again, and gives a drag up |
 | `pages/raw_results.sh` | Search results while a letter is typed, with and without animations, and the options of the taskbar |
 | `pages/raw_window_motion.sh` | Films windows of our own window manager that close, and the way between two workspaces |
+| `pages/raw_night.sh` | Night light on the page Display and on its tile in our own session. Needs `window-manager` built |
 | `pages/raw_typing.sh` | Types with a Swedish and an American layout in our own window manager |
 | `pages/raw_page_motion.sh` | Films settings pages that slide in, also several in a row and without animations |
 | `pages/case_sources.sh` | App sources with made-up sources: off, undo, faster servers, adding with a key and an error, removing and a refused password |
@@ -66,6 +68,7 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/raw_edges*.sh` | The taskbar on every edge, full width and floating, with its panels and large windows, hidden at a side, and in our own session. They print `WRONG` when the room that is kept is not right |
 | `pages/raw_alerts_*.sh` | Pop-ups that slide, stack and are swiped away, the signs for drives and things in use, and the calendar with week numbers and cities |
 | `pages/raw_shots_x11.sh` | Takes, draws on, saves, copies and keeps screenshots on X11, and picks a color |
+| `pages/raw_shots_words.sh` | Reads a dark and a light letter in Swedish and English, installs the reader from a pretend package service first, and copies, joins and changes the words. Needs Tesseract with both languages in `LABWC_ROOT`. Run with `LIMIT=120` |
 | `pages/raw_shots_page.sh` | Screenshots of a whole page: a window, a part of it, the window in use and one that is ended with the mouse. Compares every row with the page. Run with `LIMIT=170` |
 | `pages/raw_shots_page_session.sh` | The same in our own session, with a Wayland window. Run with `LIMIT=100` |
 | `pages/raw_shots_session.sh` | The same with the Print keys in our own session, and nothing while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
@@ -92,6 +95,8 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/raw_window_sets_x11.sh` | The same sets and rules on a desktop with a window manager of its own |
 | `pages/raw_corners*.sh` | The corners of the screen on X11 and in our own session: a rest, a quick visit, a held button and a full-screen app. They print `WRONG` when a corner starts something it should not. Run with `LIMIT=150` |
 | `pages/raw_previews_x11.sh` | Live pictures of windows on X11, in the overview and over the taskbar, also of a minimized one, and what they cost. They have to change with the window. Run with `LIMIT=150` |
+| `pages/raw_pointer.sh` | Our own mouse pointer: chosen, read as apps read it, in another accent, and the one from before given back. Prints `OK` or `WRONG`. Run with `LIMIT=120` |
+| `pages/raw_sounds.sh` | Our own sounds: heard before the choice, chosen, played for notifications, and the ones from before given back. A stand-in writes down what would be played. Run with `LIMIT=60` |
 | `pages/raw_peek.sh` | Rests on previews in our own session and films the other windows fading, also for a minimized window and without animations |
 | `pages/raw_displays.sh` | A taskbar on each of two displays made with RandR, the windows each one shows, and a display that goes and comes back. Run with `SIZE=1920x1080` |
 | `pages/raw_find_files.sh` | Search with a made-up `srw`: the row that offers an index, turning it down, and what a click lists and starts |
@@ -113,6 +118,8 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/raw_busy.sh` | The battery view with a made-up app that keeps the processor busy, and after it has ended |
 | `pages/case_themes.sh` | Light, light by day, high contrast, an own color by strip and by typing, and the color from a made-up desktop picture. Prints what the other Wiz apps read |
 | `pages/raw_online.sh` | Online accounts with a made-up service: turning a use off, one that is refused, a removal that is cancelled, signing in and removing. Run with `SIZE=1920x1440 LIMIT=110` |
+| `pages/raw_choose.sh` | Other apps open and save through the real desktop portal, with our window: the switch on and off, two apps at once, a taskbar that ends, `zenity`, a drawing app, a text editor and Firefox. Run with `LIMIT=480` |
+| `pages/choose_ask.py` | Asks the portal for a file window as another app does and prints the answer |
 | `pages/raw_old_links.sh` | What our own session puts in front of `PATH`, then links to old settings programs, and searching for the old windows. Run with `LIMIT=110` |
 | `pages/case_saved_looks.sh` | Saves two looks, goes from one to the other and back, renames, removes, sends one as a file and loads it, also a broken one. Run with `LIMIT=110` |
 | `pages/raw_depth.sh` | Start, the notifications and quick settings with a colorful, a white and a black desktop picture, in the dark and the light look, and with see-through panels turned off. Run with `LIMIT=170` |
@@ -137,7 +144,7 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 
 `panel_motion` films panels and previews as they open, change and close, with and without animations.
 
-`start_time` prints the time from the Super key until Start is first seen.
+`start_time` prints the time from the Super key until Start is first seen, and fails when our own part of it takes more than 50 ms. Use a finished build for it (`SHELLWIZ=<path>`).
 
 `headers` fails with "WRONG HEIGHT" or "THE BARS DIFFER" when the bar of another app is not the same as ours. For everything else, compare with the version before, or look at the pictures.
 

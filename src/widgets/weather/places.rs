@@ -1,5 +1,6 @@
 //! The cities of the time zone table, with where they are. The world clock
 //! knows the same ones.
+use crate::zone_table::position;
 use std::sync::OnceLock;
 
 const TABLES: [&str; 4] = [
@@ -31,37 +32,17 @@ pub fn load() {
     });
 }
 
-/// `+5920` or `-0740023`: degrees, minutes and maybe seconds.
-fn angle(text: &str, degrees: usize) -> Option<f64> {
-    let sign = match text.get(..1)? {
-        "+" => 1.,
-        "-" => -1.,
-        _ => return None,
-    };
-    let digits = &text[1..];
-    if !matches!(digits.len() - degrees.min(digits.len()), 2 | 4)
-        || !digits.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return None;
-    }
-    let number = |from: usize, to: usize| digits.get(from..to)?.parse::<f64>().ok();
-    let seconds = number(degrees + 2, degrees + 4).unwrap_or(0.);
-    let whole = number(0, degrees)? + number(degrees, degrees + 2)? / 60. + seconds / 3600.;
-    Some(sign * whole)
-}
-
 fn parse(table: &str) -> Vec<City> {
     let city = |line: &str| {
         let mut fields = line.split('\t').skip(1);
         let place = fields.next()?;
         let zone = fields.next()?;
-        let split = place.get(1..)?.find(['+', '-'])? + 1;
-        let (lat, lon) = place.split_at(split);
+        let (lat, lon) = position(place)?;
         Some(City {
             name: zone.rsplit('/').next()?.replace('_', " "),
             zone: zone.to_owned(),
-            lat: angle(lat, 2)?,
-            lon: angle(lon, 3)?,
+            lat,
+            lon,
         })
     };
     let lines = table.lines().filter(|line| !line.starts_with('#'));

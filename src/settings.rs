@@ -109,6 +109,12 @@ impl Center {
         self.views.pages.get::<crate::pages::apps::Apps>().ask(app);
     }
 
+    /// Brings the window to the front with the next picture.
+    #[cfg(windows)]
+    pub fn raise(&mut self) {
+        self.focus = true;
+    }
+
     pub fn dismiss_flyout(&mut self) {
         self.flyout.retain("");
     }

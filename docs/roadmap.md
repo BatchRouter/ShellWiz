@@ -37,7 +37,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | H-10 | Done for the bars of Settings, the file window and three made-up apps on X11: every run of the checks measures them in front of the other windows |
 | H-11 | Partly. Colors and bar height match GTK apps in the test box, with Qt 5 and Qt 6.4 without Qt's own GTK part. With that part, as on Mint and Ubuntu, Qt 5 and Qt 6 up to 6.4 keep their own colors. Not tried: Qt 6.5 and newer, a real session, Wayland, KDE apps, GNOME |
 | H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
-| M-01 | Partly. Start rises, fades in and leaves faster. A finished build needs about 90 ms from the key to the first picture on a laptop that was busy with other work, and the goal is 50 |
+| M-01 | Done on Linux. Start rises, fades in and leaves faster. A finished build has drawn it 9 ms after the key on a laptop, and 25 ms the first time. In the test box it was seen after about 75 ms, because two window managers there draw with the processor. The case `start_time` fails above 50 ms for our own part. Not measured on a real screen, on Windows or on macOS |
 | M-02 | Done. The case `panel_motion` films it |
 | M-03 | Done |
 | M-04 | Done. A settings page comes in from the side it is on in the list. The case `page_motion` films it |
@@ -127,7 +127,9 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-15 | Done on Linux. The power mode, the colors and the switch for animations are not listed yet |
 | C-16 | Done on Linux. Own commands and sound files are left out |
 | C-17 | Done on Linux. It opens by itself when the settings folder is empty and there is no log. On Windows and macOS it only opens from About |
+| C-20 | Partly. Apps, Printers, Updates, Bluetooth, Language & region, Accounts and Power & sleep are on Windows and were looked at on a test machine of GitHub. No change was tried on a real computer, and Bluetooth has not been tried with an adapter. A battery and a lid have not been tried. See [windows.md](windows.md) |
 | C-24 | Partly. Per network and day on Linux, tested with made-up counters, not yet compared over a real day. Nothing gives numbers per app without administrator rights, so that part is left out |
+| C-23 | Partly. Built for our own window manager and for Windows; Cinnamon and GNOME keep their own. The calculations and what is written to a display are unit tested. Writing and restoring is tried on the virtual display of the kernel. Never tried on a real display, and Windows never on a real computer. macOS has its own |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
 | L-02 | Done in our own window manager with a made-up player and made-up apps. The text of a message is hidden until it is allowed |
 | L-08 | Done on Linux with a made-up keyring of GNOME Keyring. KWallet, the question for a keyring with its own password, and Windows are not tried |
@@ -143,6 +145,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | G-09 | Partly, on Linux. Text size and room between things are on the Themes page. A case in the test box lists every text that does not fit, on every page at very large text. Still cut: some names in the list of pages, one radio button, long addresses and file kinds. The file window does not follow, and the shared rows and cards keep their height |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-10 | Done for notifications, desktop icons, widgets and apps on the taskbar, and for workspaces in our own window manager. They keep the speed of the hand and go too far at most once |
+| G-12 | Done on Linux, tested in the box with made-up players and through libXcursor. Built for Windows and not used there yet. In our own session, plugging in a device has no sound yet. macOS has no official way |
 | G-11 | Done on Linux: ten pictures in light and dark, drawn at the size of each display. One for 2560 x 1440 took between 0.13 and 0.6 s on a laptop, also in a build for development. Two displays were only tried as two parts of one X11 screen. On Windows the separate desktop has them, which compiles and has not been tried |
 | G-13 | Done: [How a page is made](design.md). Its pictures come from the case `design` in the test box |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
@@ -150,12 +153,13 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | A-02 | Partly. The Trash is a folder in FileWiz on Linux, with put back, delete forever and empty. Network places, phones and cloud folders are missing |
 | A-03 | Done in FileWiz on Linux when ZipWiz is installed. Tried with ZIP archives in the window. Windows compiles and has not been tried |
 | A-04 | Done in FileWiz. PDF pages, videos and the length of sounds only on Linux. Only PNG and JPEG show as pictures. The window on Windows was not looked at |
+| A-05 | Done on Linux, on X11, in the test box. Portals before 1.21 need the installed package. Wayland apps get a window that does not belong to theirs. Only apps that use the desktop portal show it |
 | A-06 | Done on Linux, on X11 and in our own window manager. Not tried with two displays or a scaled screen. Windows and macOS keep their own |
 | A-07 | Done on Linux, on X11 and in our own window manager, in the test box with test tones instead of sound. Not tried with a real sound service, a microphone, two real displays, a scaled screen, real sleep or a real sign-out. No sound or video outside WebM, and no pause. Windows and macOS keep their own |
 | A-08 | Done on Linux on X11 and in our own window manager, tested with made-up programs. In our own window manager a Wayland app cannot paste large things straight from an X11 program. Built for Windows, text and PNG pictures only, not tried there. It does not paste by itself |
 | A-09 | Done on Linux. Typed into a GTK field on X11 in the test box. In our own window manager only apps with `text-input-v3` are typed into, others get it on the clipboard. It opens where the clipboard history does, not at the text cursor. Windows and macOS keep their own panels |
 | A-16 | Done in FileWiz on Linux: "Used by…" in the menu, and by itself when the system says that something is in use. Tried with made-up programs. Windows compiles and has not been tried |
-| A-10 | Partly. The color picker works on Linux. Text from a picture is missing |
+| A-10 | Done on Linux. The color picker, and "Copy text from the screen" with Tesseract, in the language of the person with help from English. Tested in the box with a made-up letter in English and Swedish, not with photos or other alphabets. Windows and macOS have their own |
 | A-14 | Done on X11 desktops and in our own session. A page of 3,000 rows comes out with every row once, also with a header, a footer and a line at the edge that GTK draws. Tried with a GTK 3 window only, not with a browser. Not on Windows and not on other Wayland desktops |
 | A-15 | Done on Linux |
 | A-17 | Done on Linux, tested with a made-up home folder only. Nobody has run it on a real one. Windows and macOS do not show it |
@@ -171,10 +175,12 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | X-12 | Done on Linux: the Problems page, tested with made-up logs. A name in the middle of a sentence cannot always be recognized |
 | X-14 | Done on Linux with a program that always crashes, in `raw_crash_loop` with a pretend Cinnamon. On Windows only the decision is tested, and nobody has run it |
 | R-01 | Partly. Every pull request is built and tested for Linux and Windows, the window manager is tested, and on Linux the screens are looked at (`tests/box/screens.sh`). Mac builds are off, and no picture test runs on Windows or macOS. Which checks a merge requires is a setting of the repository |
+| R-06 | Done: [every item on each system](systems.md). A test fails when an item is missing from it. What is in the table comes from the code and this table, and nothing was tried on Windows or a Mac for it |
+| R-09 | Done for Linux: [help pages](help/README.md), with pictures that `tests/box/help.sh` makes anew. The pictures are not remade on every change, and there are none of Windows |
 
 ## Already there
 
-On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 41 pages, three of them only when the device is there. Changes from Settings go straight to the system. All of this is a preview and waits for review.
+On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 49 pages, three of them only when the device is there. Changes from Settings go straight to the system. All of this is a preview and waits for review.
 
 ## One header everywhere, without hacks
 

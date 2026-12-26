@@ -7,11 +7,14 @@ mod about;
 mod accessibility;
 #[cfg(target_os = "linux")]
 mod accounts;
-#[cfg(target_os = "linux")]
+#[cfg(windows)]
+#[path = "pages/accounts/reading.rs"]
+mod accounts;
+#[cfg(any(target_os = "linux", windows))]
 pub(crate) mod apps;
 #[cfg(target_os = "linux")]
 mod backup;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod bluetooth;
 #[cfg(target_os = "linux")]
 mod boot;
@@ -45,7 +48,7 @@ mod icons;
 #[cfg(target_os = "linux")]
 pub(crate) mod keep;
 mod keyboard;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod language;
 #[cfg(target_os = "linux")]
 pub(crate) mod lock_screen;
@@ -62,8 +65,10 @@ mod our_pictures;
 mod passwords;
 #[cfg(target_os = "linux")]
 pub(crate) mod permissions;
+#[cfg(any(windows, target_os = "linux"))]
+mod pointer;
 mod power;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod printers;
 #[cfg(target_os = "linux")]
 mod privacy;
@@ -73,6 +78,7 @@ mod scanners;
 mod shell;
 mod shortcuts;
 mod sound;
+mod sounds;
 #[cfg(target_os = "linux")]
 mod sources;
 mod storage;
@@ -80,7 +86,7 @@ mod storage;
 mod tablet;
 mod taskbar;
 mod themes;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod updates;
 #[cfg(target_os = "linux")]
 mod vpn;
@@ -91,7 +97,7 @@ pub use welcome::first::take as first_start;
 // Parts that only some systems have inside a page.
 #[cfg(target_os = "linux")]
 mod background;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod batteries;
 #[cfg(target_os = "linux")]
 mod cleanup;
@@ -107,6 +113,7 @@ pub(crate) mod layouts;
 mod look;
 #[cfg(target_os = "linux")]
 pub(crate) mod monitors;
+mod night;
 #[cfg(target_os = "linux")]
 mod options;
 #[cfg(target_os = "linux")]
@@ -147,6 +154,16 @@ pub struct Choice {
     pub place: Place,
     /// Tells it from others with the same name.
     pub near: &'static str,
+}
+
+/// The one change this program was started for with administrator rights.
+#[cfg(windows)]
+pub(crate) fn as_administrator(arguments: &[String]) -> Result<(), String> {
+    match arguments.split_first() {
+        Some((what, rest)) if what == "startup" => apps::approve_elevated(rest),
+        Some((what, rest)) if what == "printer" => printers::change_elevated(rest),
+        _ => Err("This change is not known.".into()),
+    }
 }
 
 /// The options this computer has. On Linux the first call only starts to look,
@@ -417,7 +434,7 @@ pages! {
     "": [home,],
     "Connections": [
         network,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         bluetooth,
         #[cfg(target_os = "linux")]
         vpn,
@@ -431,7 +448,7 @@ pages! {
         #[cfg(target_os = "linux")]
         gestures,
         keyboard,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         printers,
         #[cfg(target_os = "linux")]
         scanners,
@@ -451,7 +468,7 @@ pages! {
         icons,
     ],
     "Apps": [
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         apps,
         #[cfg(target_os = "linux")]
         file_kinds,
@@ -461,7 +478,7 @@ pages! {
         shortcuts,
     ],
     "Personal": [
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         accounts,
         #[cfg(target_os = "linux")]
         online,
@@ -475,7 +492,7 @@ pages! {
         privacy,
         #[cfg(target_os = "linux")]
         permissions,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         language,
         date,
         accessibility,
@@ -484,7 +501,7 @@ pages! {
         power,
         #[cfg(target_os = "linux")]
         boot,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         updates,
         #[cfg(target_os = "linux")]
         sources,

@@ -16,6 +16,7 @@ pub use markup::plain;
 pub use quiet::{Quiet, problem, save};
 pub use screen::filled;
 
+use crate::sounds::{self, Event};
 use eframe::egui;
 use inbox::CLOSED;
 use quiet::Moment;
@@ -297,6 +298,9 @@ impl Service {
         expire_timeout: i32,
         #[zbus(header)] header: Header<'_>,
     ) -> u32 {
+        let silent = hints
+            .get("suppress-sound")
+            .is_some_and(|value| value.downcast_ref::<bool>().unwrap_or_default());
         let mut note = note(
             app_name,
             app_icon,
@@ -320,8 +324,18 @@ impl Service {
             minute: time.hour * 60 + time.minute,
             fills_screen: ask_screen && screen::filled(),
         };
+        let heard = !silent && quiet::shows_banner(now, &inbox().quiet, note.urgency, &note.app);
+        let event = if note.urgency < 2 {
+            Event::Message
+        } else {
+            Event::Warning
+        };
         let (id, signals) = inbox().push(note, replaces_id, now);
         send(signals);
+        // Whoever shows notifications plays their sound as well.
+        if heard {
+            sounds::play(event);
+        }
         self.0.request_repaint_of(egui::ViewportId::ROOT);
         id
     }

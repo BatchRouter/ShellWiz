@@ -37,7 +37,7 @@ Section: x11
 Priority: optional
 Homepage: https://github.com/BatchRouter/ShellWiz
 Depends: libc6 (>= 2.39), libgl1, libegl1, libx11-6, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, xdg-utils$needs
-Recommends: muffin, cinnamon-session, cinnamon-settings-daemon, cinnamon-screensaver, policykit-1-gnome, network-manager, pulseaudio-utils, upower$wants
+Recommends: muffin, cinnamon-session, cinnamon-settings-daemon, cinnamon-screensaver, policykit-1-gnome, network-manager, pulseaudio-utils, tesseract-ocr, upower$wants
 Description: Taskbar, Start and desktop session from the Wiz family
  ShellWiz adds a taskbar with Start, search, snap layouts, sound, network and
  power controls. Run it next to an X11 desktop, or choose ShellWiz on the

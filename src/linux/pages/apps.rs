@@ -20,14 +20,49 @@ mod installed;
 #[path = "apps/startup.rs"]
 mod startup;
 pub use installed::{
-    Installed, Plan, Source, can_remove, installed, plan, remove_flatpak, remove_launcher,
-    remove_package,
+    Installed, Plan, Source, can_remove, installed, needs_plan, note, others, plan, removable,
+    remove,
 };
 pub use startup::{
     Startup, add_command, add_startup, remove_startup, set_delay, set_startup, startable, startup,
 };
 
+/// Whether other apps can show our open and save window, and whether they do.
+pub fn file_window() -> (bool, bool) {
+    crate::portal_setup::places().map_or((false, false), |places| {
+        let on = crate::portal_setup::is_on(&places);
+        (on || crate::portal_setup::can(&places), on)
+    })
+}
+
+pub fn use_file_window(on: bool) -> Result<(), String> {
+    const FAILED: &str = "The choice could not be saved.";
+    let places = crate::portal_setup::places().ok_or(FAILED)?;
+    let program = std::env::current_exe().map_err(|_| FAILED)?;
+    let done = if on {
+        crate::portal_setup::on(&places, &program)
+    } else {
+        crate::portal_setup::off(&places)
+    };
+    done.map_err(|error| {
+        crate::log(&format!("The open and save window for other apps: {error}"));
+        FAILED
+    })?;
+    crate::file_chooser::reload();
+    Ok(())
+}
+
 const QUICK: Duration = Duration::from_secs(10);
+/// The desktop lets the page choose the app for a kind of file.
+pub const CHOOSES: bool = true;
+/// Seconds that a startup app can wait.
+pub const DELAYS: &[u32] = &[0, 5, 10, 20, 30, 60];
+pub const REMOVING: &str = "Removing the app. It may ask for your password.";
+
+/// Only a system without `CHOOSES` has a page of its own for this.
+pub fn open_choices() -> Result<(), String> {
+    Ok(())
+}
 
 /// The files each job covers. The first type decides which app is shown, and
 /// a name that ends in `/` or `-` stands for every type that starts with it.

@@ -72,7 +72,8 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
     } else {
         state
     };
-    let button_width = ((footer.width() - 16.) / 3.).min(184.);
+    let widest = 184. * crate::sizes::text(&ctx).max(1.);
+    let button_width = ((footer.width() - 16.) / 3.).min(widest);
     let reset_rect = Rect::from_min_size(footer.min, vec2(button_width, 36.));
     let reset_pins = reset_rect.translate(vec2(button_width + 8., 0.));
     let leave = Rect::from_min_size(

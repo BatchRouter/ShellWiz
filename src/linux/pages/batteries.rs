@@ -57,10 +57,13 @@ pub struct Status {
     pub batteries: Vec<Battery>,
     /// Where charging stops, on computers that can stop it.
     pub limit: Option<u8>,
+    /// The taskbar panel names the busy apps here.
+    pub busy: Vec<(String, u8)>,
 }
 
 pub fn read() -> Status {
     Status {
+        busy: Vec::new(),
         batteries: devices().map(|all| named(&all)).unwrap_or_default(),
         limit: limit(Path::new(SUPPLIES)),
     }

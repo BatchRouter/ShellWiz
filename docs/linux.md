@@ -76,12 +76,13 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 
 | Group | Pages |
 | --- | --- |
+| At the top | Home |
 | Connections | Network, Bluetooth, VPN & proxy, Firewall |
 | Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers. Scanners once one was found, or through search. With the device connected also Color profiles, Drawing tablet, Thunderbolt & docks |
 | Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
 | Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
-| Personal | Accounts, Lock screen, Sign-in screen, Saved passwords, Privacy, Language & region, Date & time, Accessibility |
-| System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, About this PC |
+| Personal | Accounts, Online accounts, Lock screen, Sign-in screen, Saved passwords, Privacy, App permissions, Language & region, Date & time, Accessibility |
+| System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, Desktop shell, More tools, Welcome, Problems, About this PC |
 
 Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon and Mint that a page replaces, and a pinned one opens our page. In our own session, an app that starts `cinnamon-settings`, `gnome-control-center` or `systemsettings` gets our page as well. On another desktop those programs stay as they are. Those for applets, desklets and extensions stay in Start.
 
@@ -156,6 +157,26 @@ The system has a size for the text of all apps too, on **Fonts** and **Accessibi
 
 The bar, Start, the panels, menus, a dragged icon and Settings are tried at 100, 125, 150 and 200 % in the test box. X11 has one scale for all displays, so two displays cannot differ there. Two displays of different scale in our own window manager have not been tried.
 
+## Night light
+
+Under Cinnamon and GNOME the service of the desktop does it, and **Settings → Display** changes its settings. Two services never fight, so ours stays out of the way there.
+
+In our own session and on Windows, **Settings → Display** and the tile in the quick settings do it: from sunset to sunrise or between two times, with a warmth in kelvin. The change takes 30 minutes by the schedule and one second after a switch. **Off until tomorrow** leaves one night out. Sunset follows from the city of the time zone, so no location is asked for. A zone without a city there uses 18:00 to 06:00.
+
+The tint goes on top of the gamma table the display had, so its color profile stays. The window manager puts it on the graphics card, not into the picture, so screenshots and recordings stay as they were. A window manager that was killed leaves its tint behind. The next start takes it off where the display had a straight table; under a color profile it cannot tell. It also offers `wlr-gamma-control-unstable-v1`: a tool such as `wlsunset` wins for a display while it holds it. A display without a gamma table, such as the one of many virtual computers, says that it cannot.
+
+On Windows the gamma ramp of each display is used, which Microsoft calls limited. The warmest choice there is 3400 K. A display that shows HDR is left alone, and so is everything while the night light of Windows is on. Whether that is on is read from a registry value that is not documented. None of this has been tried on a real Windows computer. macOS has its own night light and nothing is done there.
+
+## Mouse pointer and sounds
+
+Both are made by code (`pictures/src/pointer.rs` and `src/sounds/make.rs`), both are off until chosen, and turning them off brings back what was there before.
+
+**Settings → Themes → Mouse pointer** has a dark and a light one in 22 forms. The ring that turns while something works has the accent color, and the pointer is written again when the accent changes. On Linux it is a theme in `~/.icons`, with every size up to 96 pixels. The older apps in our own session read it at the start of the session, so they change after the next sign-in. On Windows it is a set of `.cur` and `.ani` files that the registry names.
+
+**Settings → Sound → Soft sounds** has twelve short sounds, and eight of them can be heard before choosing. On Linux they are a sound theme in `~/.local/share/sounds/Wiz`, which apps ask by name. Cinnamon names a file for each of its own events, so those are changed as well; which events make a sound stays as it was. Where the taskbar shows the notifications of apps, it plays their sound too, and keeps quiet in quiet mode or when the app asks for no sound. In our own session the volume keys and signing in have a sound. On Windows the registry names a file for each event.
+
+The pointer and the sounds of Windows were built and the files loaded on a Windows machine, but nobody has used them there yet.
+
 ## Our own pictures
 
 **Settings → Desktop → Our pictures** has ten pictures that are drawn by code: Silk, Dunes, Aurora, Paper, Lake, Contours, Glass, Orbit, Folds and Rain. One click puts one on every display. Each is drawn at the size and shape of its display, on a thread, and has a dark and a light version, so **Light by day** changes it with the colors. The colors come from the palette and accent in use. High contrast draws the same picture, only calmer. With **accent color from the picture** on, these pictures leave the accent as it was, because they take their own colors from it.
@@ -183,11 +204,36 @@ The arrow to the right on an app in search shows what else can be done with it. 
 
 Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless a shortcut in KeyWiz or another program has these keys.
 
+## Open and save windows of other apps
+
+FileWiz can be the window in which other apps open and save files. It is off until **Use our open and save window in other apps** is turned on under **Settings → Apps → Default apps**. In our own session it is on. It takes effect after the next sign-in, because the desktop portal reads its settings when it starts.
+
+The window can open one file, several or a folder, save one file and save several into a folder. It shows the kinds of files and the extra choices that the app asked for, asks before a file is replaced and refuses a name that cannot be saved. It starts in the folder the app asked for, else the one used last for that app, else Documents. The taskbar answers `org.freedesktop.impl.portal.FileChooser` as `org.freedesktop.impl.portal.desktop.wiz` and starts each window as a process of its own (`--open-save`). Text from the app is only shown, without control characters and with limited length, and a filter is only matched against names.
+
+The switch writes into your own folders:
+
+- one line in `~/.config/xdg-desktop-portal/<desktop>-portals.conf`, keeping every other choice. A file that did not exist starts as a copy of the one that was in force.
+- `~/.local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wiz.service`, so that apps still get the window they had before when no taskbar runs
+- `~/.local/share/xdg-desktop-portal/portals/wiz.portal`, which only `xdg-desktop-portal` 1.21 and later reads
+
+Turning it off takes these away again and puts back the line that was there. The second file goes at the next start of the taskbar, because the portal that runs still asks for this window until you sign out.
+
+Older portals, as in Linux Mint 22, read `.portal` files only from the system folder. There the installed package brings `/usr/share/xdg-desktop-portal/portals/wiz.portal`, and a copy built from source shows a sentence in place of the switch.
+
+What does not work yet:
+
+- Only apps that ask the portal show the window. Flatpak and Snap apps do. A GTK app outside of them does when it is started with `GTK_USE_PORTAL=1` and uses the native file dialog, and Firefox with `widget.use-xdg-desktop-portal.file-picker` set to 1. Apps with a dialog of their own, such as the text editor of Linux Mint, keep it.
+- On X11 the window belongs to the window of the app. For a Wayland app (`wayland:` handles) it is a window on its own, because the window library offers no `xdg-foreign`.
+
+Windows and macOS apps use the window of the system.
+
 ## Screenshots
 
-`screenshot`, `screenshot-area`, `screenshot-window`, `screenshot-page`, `screenshot-screen` and `pick-color` are actions. In our own session Print opens the picker, Shift+Print chooses an area and Alt+Print takes the window in use, and the shortcuts under **Settings → Shortcuts → Screenshots** are followed. Other desktops keep these keys.
+`screenshot`, `screenshot-area`, `screenshot-window`, `screenshot-page`, `screenshot-screen`, `copy-text` and `pick-color` are actions. In our own session Print opens the picker, Shift+Print chooses an area and Alt+Print takes the window in use, and the shortcuts under **Settings → Shortcuts → Screenshots** are followed. Other desktops keep these keys.
 
 In the picker A, W and S choose area, window or screen, arrows move the area and Shift+arrows resize it, Ctrl makes the steps small, P adds the pointer, L takes the whole page, D sets a delay, Enter takes it and Escape leaves. Saved pictures go to `Screenshots` in the folder for pictures and never replace a file.
+
+`copy-text` opens the picker and then a window with the words it found, already copied. The editor has the same as **Read words** (R), and leaves out what is covered there. It uses [Tesseract](https://github.com/tesseract-ocr/tesseract), which runs on the computer and gets the picture through a pipe. When it is missing, the window offers to install it through PackageKit, with the language of the person and English. The list in the window reads again in another language. Look the words over, because signs and small letters can be mixed up.
 
 For a whole page, the window is scrolled to its end with the mouse wheel and the pictures are joined where they show the same rows. It starts where the page stands, so go to its top first. Moving the mouse ends it early and keeps what is there. A header or a footer of the window that stays in its place is in the picture once. It ends at 16,000 rows, and where a page changes so much that two pictures have nothing in common. Pages that move sideways or that follow the pointer do not fit together. On Wayland desktops other than our own session it does not work, because no program may turn the wheel there.
 
@@ -239,7 +285,7 @@ Every file can be seen first. Cleaned up files are renamed into `~/.local/share/
 
 ## Look at pictures and PDF
 
-`shellwiz --view <file>` opens a picture or a PDF in a window of its own. The arrow keys go to the others in the folder, the plus and minus keys zoom, R turns, F fills the screen, and Page Down goes to the next page of a PDF. In the file window, Ctrl+Enter opens the chosen file this way. To use it for every picture, choose **Viewer** under **Settings → Default apps**.
+`shellwiz --view <file>` opens a picture or a PDF in a window of its own. The arrow keys go to the others in the folder, the plus and minus keys zoom, R turns, F fills the screen, and Page Down goes to the next page of a PDF. In the file window, Ctrl+Enter opens the chosen file this way. To use it for every picture, choose **Viewer** under **Settings → Apps → Default apps**.
 
 ## The same header everywhere
 
@@ -289,7 +335,6 @@ Nobody has listened to any of this with a screen reader yet. How it sounds, the 
 
 ## What is missing on Linux
 
-- The network icon shows neither the signal strength nor a cable
 - Dragging files out of the desktop into other apps on Wayland. On X11 they are copied, and nothing leaves the desktop
 - Keeping KeyWiz shortcuts after ShellWiz is closed
 
@@ -346,9 +391,9 @@ How the parts fit:
 - A question or a dialog opens over the window it belongs to.
 - Shortcuts come from **Settings → Shortcuts**. The shell reads them and tells the window manager, which hands every press back. Special keys for volume, brightness and music work without being chosen, and a small bar shows what they changed. While the screen is locked, only those keys and the power button work. The power button asks first, unless **Settings → Power & sleep** says otherwise.
 - `wiz-windows --window 1280x800` runs it in a window, for trying a change.
-- Other shells and tools can use the usual protocols for window lists and screenshots.
+- Other shells and tools can use the usual protocols for window lists, screenshots and gamma tables.
 
-`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, `tests/vm/run.sh lock` locks that computer, and `tests/vm/run.sh sign_in` signs in there through the login service greetd. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
+`tests/vm/run.sh screen` starts it on a small virtual computer with its own screen, keyboard and mouse, `tests/vm/run.sh lock` locks that computer, `tests/vm/run.sh night` reads the gamma table back from the virtual display of the kernel (`night_none` tries a display without one), and `tests/vm/run.sh sign_in` signs in there through the login service greetd. GitHub does this for every change and keeps the pictures for three days. It has not run on a real graphics card as a session yet, so the X11 session stays the default.
 
 The shell hands over what is chosen about the keyboard, the mouse, the touchpad and animations (`src/linux/input_settings.rs`), at the start and after every change. Until then, and on the sign-in screen, the keyboard layout of the system counts. Super+Space goes to the next layout. Three or four fingers on a touchpad go to the next workspace, and pinching belongs to the app.
 
