@@ -137,6 +137,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | G-07 | Done on Linux, with a color of one's own beside it. Not tried on Windows |
 | G-08 | Mostly done. The shared set has the bell, alarm, calendar, printer, pin and other icons that were missing. A few signs in the tray are still drawn by the taskbar itself |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
+| G-13 | Done: [How a page is made](design.md). Its pictures come from the case `design` in the test box |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
 | A-02 | Partly. The Trash is a folder in FileWiz on Linux, with put back, delete forever and empty. Network places, phones and cloud folders are missing |

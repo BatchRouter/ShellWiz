@@ -28,6 +28,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/mock_<name>.py` | Made-up system services on a private bus. `log()` records each call |
 | `pages/bin*` | Made-up commands. They write what they were asked to `$CALLS` |
 | `pages/raw_<name>.sh` | A case that starts everything itself, such as `headers`, `start`, `search`, `panels` and `windows`. `desktop` starts the program and waits until it is drawn |
+| `pages/case_design.sh` | The pictures of `docs/design.md`: a page, and a question inside a page. Run it once more with `LOOK=light` |
 | `pages/raw_crash.sh` | Kills the taskbar, the desktop and the taskbar with Settings open, and prints how long each takes to be back and what the pretend Cinnamon was asked to do with its panels. `pages/keeper.sh` and `pages/mock_panel.py` are shared with the next one |
 | `pages/raw_crash_loop.sh` | A taskbar that always crashes: safe mode, then the end. Then the way out of a session of our own. Run with `LIMIT=90` |
 | `pages/raw_crash_session.sh` | The same in our own window manager. The apps of the sign-in must not start twice |
