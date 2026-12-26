@@ -45,7 +45,8 @@ for how in max full; do
     inner env GDK_BACKEND=wayland "$T/video_window.py" $how >>"$T/app.log" 2>&1 & window=$!
     sleep 3
     rests "2-$how"
-    kill $window
+    # The app itself is started by the shell that was put in the background.
+    kill $(pgrep -P $window) $window
     sleep 2
     plays "3-after-$how"
 done
