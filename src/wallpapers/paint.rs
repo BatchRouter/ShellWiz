@@ -178,7 +178,7 @@ pub fn fill(width: usize, height: usize, shade: impl Fn(usize, usize) -> Rgb + S
             let Ok(Some((at, rows))) = next else { break };
             for (row, pixels) in rows.chunks_mut(width * 3).enumerate() {
                 let j = at * band + row;
-                for (i, pixel) in pixels.chunks_exact_mut(3).enumerate() {
+                for (i, pixel) in pixels.as_chunks_mut::<3>().0.iter_mut().enumerate() {
                     let color = shade(i, j);
                     let grain = grain(i, j) * 2.8;
                     for (to, from) in pixel.iter_mut().zip(color) {

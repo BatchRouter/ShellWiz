@@ -55,8 +55,8 @@ mod network;
 mod notifications;
 #[cfg(target_os = "linux")]
 mod online;
-#[cfg(target_os = "linux")]
 mod our_pictures;
+#[cfg(target_os = "linux")]
 mod passwords;
 #[cfg(target_os = "linux")]
 pub(crate) mod permissions;

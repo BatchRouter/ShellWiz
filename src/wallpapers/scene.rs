@@ -99,7 +99,7 @@ fn finish(pixels: &mut [u8], width: usize, tint: Tint) {
     let under = tones.tone(if tint.light { 0.64 } else { 0.30 }, 0.085, 0.);
     let below = luma(under);
     for row in pixels.chunks_exact_mut(width * 3) {
-        for (pixel, hold) in row.chunks_exact_mut(3).zip(&holds) {
+        for (pixel, hold) in row.as_chunks_mut::<3>().0.iter_mut().zip(&holds) {
             let mut c: Rgb = std::array::from_fn(|k| f32::from(pixel[k]));
             if tint.contrast {
                 c = mix(c, ground, 0.45);

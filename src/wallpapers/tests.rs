@@ -16,7 +16,7 @@ fn tint(light: bool) -> Tint {
 fn left_brightness(pixels: &[u8], width: usize) -> f32 {
     let mut all: Vec<f32> = pixels
         .chunks_exact(width * 3)
-        .flat_map(|row| row[..width / 5 * 3].chunks_exact(3))
+        .flat_map(|row| row[..width / 5 * 3].as_chunks::<3>().0.iter())
         .map(|p| luma([p[0].into(), p[1].into(), p[2].into()]))
         .collect();
     all.sort_unstable_by(f32::total_cmp);
@@ -81,7 +81,9 @@ fn the_same_is_drawn_again() {
 fn colors_follow_the_accent_and_high_contrast_is_calmer() {
     let spread = |pixels: &[u8]| {
         let all: Vec<f32> = pixels
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|p| luma([p[0].into(), p[1].into(), p[2].into()]))
             .collect();
         let mean = all.iter().sum::<f32>() / all.len() as f32;
@@ -112,7 +114,7 @@ fn circles_stay_round() {
         let moon = |p: &[u8]| {
             let mut columns = (usize::MAX, 0);
             let mut rows = (usize::MAX, 0);
-            for (at, c) in p.chunks_exact(3).enumerate() {
+            for (at, c) in p.as_chunks::<3>().0.iter().enumerate() {
                 if c[1] > 170 {
                     let (x, y) = (at % width, at / width);
                     columns = (columns.0.min(x), columns.1.max(x));

@@ -59,6 +59,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_widgets_weather.sh` | The question before the weather, choosing a city and no network. A made-up `curl` answers. Run with `LIMIT=100` |
 | `pages/raw_widgets_weather_old.sh` | Weather from hours ago, the edit mode, Fahrenheit and the switch on the Privacy page. Run with `LIMIT=100` |
 | `pages/raw_widgets_photos.sh` | The photo widget with no, an empty and a missing folder, the fade with and without animations, and opening a picture |
+| `pages/raw_pictures.sh` | Our own pictures: the card and a click on it, three as the desktop, two displays of different size, and light by day while it changes, with and without animations. Run with `LIMIT=150`, and with `LOOK=light` for the card in the light look |
 | `pages/raw_window_sets.sh` | Saves two open windows as a set, moves one and closes the other, and opens the set again. Then an app that always opens in its own place, going from one header menu to the next, and a question over the window that asks it |
 | `pages/raw_window_sets_x11.sh` | The same sets and rules on a desktop with a window manager of its own |
 | `pages/raw_peek.sh` | Rests on previews in our own session and films the other windows fading, also for a minimized window and without animations |

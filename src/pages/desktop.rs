@@ -50,12 +50,13 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         shown.model.appearance.own_picture = true;
     }
     #[cfg(target_os = "linux")]
-    if desktop_choices(ui, shown.model) {
+    if behind_icons(ui, shown.model) {
         let in_use = shown.model.appearance.own_picture;
         let cards = shown.state::<super::our_pictures::Pictures>();
         if cards.show(ui, in_use).is_some() {
             shown.model.appearance.own_picture = true;
         }
+        icons_and_widgets(ui, &mut shown.model.appearance);
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -97,7 +98,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
 
 /// False where the desktop that draws is not ours.
 #[cfg(target_os = "linux")]
-fn desktop_choices(ui: &mut Ui, m: &mut Model) -> bool {
+fn behind_icons(ui: &mut Ui, m: &mut Model) -> bool {
     let look = &mut m.appearance;
     if !own_session() && can_replace() {
         settings_card(ui, "Icons and widgets", None, |ui| {
@@ -124,6 +125,11 @@ fn desktop_choices(ui: &mut Ui, m: &mut Model) -> bool {
             }
         });
     });
+    true
+}
+
+#[cfg(target_os = "linux")]
+fn icons_and_widgets(ui: &mut Ui, look: &mut Appearance) {
     settings_card(ui, "Icons", None, |ui| {
         sketch::switch_row(ui, "Files, drives and Trash", look, Part::Files, |look| {
             &mut look.desktop_files
@@ -153,7 +159,6 @@ fn desktop_choices(ui: &mut Ui, m: &mut Model) -> bool {
             crate::widgets::ask_to_edit();
         }
     });
-    true
 }
 
 #[cfg(target_os = "linux")]

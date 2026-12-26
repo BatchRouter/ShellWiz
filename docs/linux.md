@@ -132,6 +132,14 @@ All Wiz apps follow within a second. They read `look.txt`, beside `theme.txt` in
 
 **Saved looks**, on the same page, keep the colors, the taskbar, Start and what is behind the icons together, and one click changes all of it. They are in `looks.json` in the settings folder. **Save to a file** writes one look with its picture into a `.look` file for somebody else. The picture is packed anew, so nothing goes along that a camera noted in it, such as where a photo was taken. A folder of pictures, or one picture for each display, stays on this computer. Loading such a file puts its picture into your pictures folder.
 
+## Our own pictures
+
+**Settings → Desktop → Our pictures** has ten pictures that are drawn by code: Silk, Dunes, Aurora, Paper, Lake, Contours, Glass, Orbit, Folds and Rain. One click puts one on every display. Each is drawn at the size and shape of its display, on a thread, and has a dark and a light version, so **Light by day** changes it with the colors. The colors come from the palette and accent in use. High contrast draws the same picture, only calmer. With **accent color from the picture** on, these pictures leave the accent as it was, because they take their own colors from it.
+
+A saved look and `wallpaper.json` hold only the name. A name that is not known is Silk. With nothing chosen the desktop is as before. The card is there where the desktop is ours to draw. On Windows it is under **Wallpaper** and belongs to the separate desktop. That part compiles and has not been tried.
+
+`cargo test --release -- --ignored contact_sheet` writes all twenty into `target/our-pictures.png`.
+
 ## Desktop widgets
 
 Right-click the desktop and choose the widgets to edit, or use **Settings → Desktop → Edit widgets**. There are clock, storage space, system load, calendar, notes, world clock, network, player, tasks, photos and weather, in three sizes. Their places are saved in `widgets.json` in the settings folder.
