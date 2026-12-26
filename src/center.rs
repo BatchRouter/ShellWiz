@@ -78,7 +78,8 @@ pub fn row<R>(ui: &mut Ui, name: &str, detail: &str, controls: impl FnOnce(&mut 
 /// A switch for the end of a `row`, which already says what it is for.
 pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(56., CONTROL_HEIGHT), Sense::hover());
-    wiz_ui::switch_at(ui, rect, value, label);
+    // It is drawn 4 points inside, and other controls end at the edge.
+    wiz_ui::switch_at(ui, rect.translate(vec2(4., 0.)), value, label);
 }
 
 pub fn muted(ui: &mut Ui, text: &str) {

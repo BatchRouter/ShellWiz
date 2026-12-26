@@ -11,7 +11,8 @@ fn path() -> Option<PathBuf> {
 
 /// Keeps this picture for the lock screen, or takes the last one away.
 pub fn keep(picture: Option<&ColorImage>) {
-    let Some(path) = path() else {
+    // The lock screen keeps what it has while somebody only tries this out.
+    let Some(path) = path().filter(|_| shellwiz::native::trial().is_none()) else {
         return;
     };
     let done = match picture.and_then(crate::depth::soft::soft) {

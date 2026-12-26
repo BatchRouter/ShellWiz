@@ -464,7 +464,9 @@ fn start(mut command: Command, label: &str) -> Result<Receiver<Option<i32>>, Str
         .stderr(Stdio::null())
         // A stale token would let the new app take focus from the wrong click.
         .env_remove("DESKTOP_STARTUP_ID")
-        .env_remove("XDG_ACTIVATION_TOKEN");
+        .env_remove("XDG_ACTIVATION_TOKEN")
+        // The folder of a trial is gone before this app may be.
+        .env_remove(crate::native::TRIAL);
     // Its own session: signals for ShellWiz's terminal or group miss it.
     unsafe {
         command.pre_exec(|| {

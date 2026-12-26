@@ -25,7 +25,7 @@ mod record;
 #[path = "shots/save.rs"]
 pub mod save;
 #[path = "shots/window.rs"]
-mod window;
+pub mod window;
 
 pub use native::locked;
 pub use record::recorded;
