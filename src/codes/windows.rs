@@ -352,12 +352,13 @@ fn password(thread: u32, automation: Option<&IUIAutomation>) -> bool {
         }
     };
     old_field
-        || automation.is_some_and(|automation| {
+        // Without an answer it may be a password field, so it counts as one.
+        || automation.is_none_or(|automation| {
             // SAFETY: the interface is alive, on the thread that made it.
             let focused = unsafe { automation.GetFocusedElement() };
             focused
                 .and_then(|element| unsafe { element.CurrentIsPassword() })
-                .is_ok_and(|yes| yes.as_bool())
+                .map_or(true, |yes| yes.as_bool())
         })
 }
 
