@@ -1,23 +1,17 @@
 //! Files and folders that match what was typed.
 use super::*;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-enum Search {
-    Wiz(PathBuf),
-    Locate(PathBuf),
+fn tool(name: &str) -> Option<PathBuf> {
+    find_program(name, &Environment::current().path)
 }
 
-fn search_tool() -> Option<Search> {
-    let path = Environment::current().path;
-    find_program("srw", &path).map(Search::Wiz).or_else(|| {
-        ["plocate", "locate"]
-            .iter()
-            .find_map(|name| find_program(name, &path))
-            .map(Search::Locate)
-    })
+fn locate_tool() -> Option<PathBuf> {
+    tool("plocate").or_else(|| tool("locate"))
 }
 
 pub fn file_search_available() -> bool {
-    search_tool().is_some()
+    tool("srw").is_some() || locate_tool().is_some()
 }
 
 pub fn search_files(query: &str, superseded: impl Fn() -> bool) -> Result<Vec<Entry>, String> {
@@ -35,36 +29,172 @@ pub fn search_files_outside(
     if query.is_empty() {
         return Ok(Vec::new());
     }
-    match search_tool().ok_or("Neither SearchWiz nor locate is installed.")? {
-        Search::Wiz(program) => {
-            let limit = if left_out.is_empty() {
-                SEARCH_LIMIT
-            } else {
-                SEARCH_LIMIT * 16
-            };
-            let limit = limit.to_string();
-            let mut command = Command::new(program);
-            command.args(["--json", "search", "--limit", &limit, "--", query]);
-            let output = run(command, SEARCH_TIMEOUT, MAX_SEARCH_OUTPUT, superseded)?;
-            if output.code != Some(0) {
-                return Err("SearchWiz could not search its index.".into());
-            }
-            parse_search_results(&output.stdout, left_out)
-        }
-        Search::Locate(program) => {
-            let mut command = Command::new(program);
-            command
-                .args(["-i", "-b", "-0", "-l", LOCATE_LIMIT, "--"])
-                .arg(locate_pattern(query));
-            let output = run(command, SEARCH_TIMEOUT, MAX_SEARCH_OUTPUT, superseded)?;
-            // It also exits with 1 when nothing matches, but then says nothing.
-            let empty = output.code == Some(1) && output.stderr.is_empty();
-            if output.code != Some(0) && !empty {
-                return Err("The file index could not be searched.".into());
-            }
-            Ok(locate_results(&output.stdout, home().as_deref(), left_out))
+    let locate = locate_tool();
+    if let Some(program) = tool("srw") {
+        let found = wiz_search(&program, query, left_out, &superseded);
+        // Without an index it finds nothing, and the other one still does.
+        let enough = match &found {
+            Ok(hits) => !hits.is_empty() || indexed(&program, &superseded),
+            Err(_) => superseded(),
+        };
+        if enough || locate.is_none() {
+            return found;
         }
     }
+    let program = locate.ok_or("Neither SearchWiz nor locate is installed.")?;
+    let mut command = Command::new(program);
+    command
+        .args(["-i", "-b", "-0", "-l", LOCATE_LIMIT, "--"])
+        .arg(locate_pattern(query));
+    let output = run(command, SEARCH_TIMEOUT, MAX_SEARCH_OUTPUT, superseded)?;
+    // It also exits with 1 when nothing matches, but then says nothing.
+    let empty = output.code == Some(1) && output.stderr.is_empty();
+    if output.code != Some(0) && !empty {
+        return Err("The file index could not be searched.".into());
+    }
+    Ok(locate_results(&output.stdout, home().as_deref(), left_out))
+}
+
+fn wiz_search(
+    program: &Path,
+    query: &str,
+    left_out: &[PathBuf],
+    superseded: impl Fn() -> bool,
+) -> Result<Vec<Entry>, String> {
+    let limit = if left_out.is_empty() {
+        SEARCH_LIMIT
+    } else {
+        SEARCH_LIMIT * 16
+    };
+    let limit = limit.to_string();
+    let mut command = Command::new(program);
+    command.args(["--json", "search", "--limit", &limit, "--", query]);
+    let output = run(command, SEARCH_TIMEOUT, MAX_SEARCH_OUTPUT, superseded)?;
+    if output.code != Some(0) {
+        return Err("SearchWiz could not search its index.".into());
+    }
+    let mut hits = parse_search_results(&output.stdout, left_out)?;
+    // The index can be older than the files.
+    hits.retain(|hit| hit.path.exists());
+    Ok(hits)
+}
+
+/// How many folders were chosen, and how many of them have been listed.
+#[derive(Debug, Default, PartialEq, Deserialize)]
+pub(super) struct Status {
+    pub roots: u64,
+    pub indexed_roots: u64,
+    #[serde(default)]
+    pub background_running: bool,
+}
+
+pub(super) fn parse_status(output: &[u8]) -> Option<Status> {
+    serde_json::from_slice(output).ok()
+}
+
+fn ask(program: &Path, args: &[&str], superseded: impl Fn() -> bool) -> Option<Vec<u8>> {
+    let mut command = Command::new(program);
+    command.args(args);
+    let output = run(command, SEARCH_TIMEOUT, MAX_SEARCH_OUTPUT, superseded).ok()?;
+    (output.code == Some(0)).then_some(output.stdout)
+}
+
+fn status(program: &Path, superseded: impl Fn() -> bool) -> Option<Status> {
+    parse_status(&ask(program, &["--json", "status"], superseded)?)
+}
+
+fn indexed(program: &Path, superseded: impl Fn() -> bool) -> bool {
+    status(program, superseded).is_some_and(|status| status.indexed_roots > 0)
+}
+
+/// Folders inside another one in the list are listed with it.
+pub(super) fn outermost(roots: Vec<PathBuf>) -> Vec<PathBuf> {
+    let inside = |root: &PathBuf| {
+        roots
+            .iter()
+            .any(|other| other != root && root.starts_with(other))
+    };
+    roots.iter().filter(|root| !inside(root)).cloned().collect()
+}
+
+fn roots(output: &[u8]) -> Vec<PathBuf> {
+    #[derive(Deserialize)]
+    struct Roots {
+        roots: Vec<Root>,
+    }
+    #[derive(Deserialize)]
+    struct Root {
+        path: PathBuf,
+    }
+    let roots = serde_json::from_slice::<Roots>(output).ok();
+    roots.map_or_else(Vec::new, |found| {
+        found.roots.into_iter().map(|root| root.path).collect()
+    })
+}
+
+/// When there is no index yet: the folders that would be listed, and whether
+/// they were chosen before.
+pub fn index_offer() -> Option<(Vec<PathBuf>, bool)> {
+    let program = tool("srw")?;
+    let status = status(&program, || false)?;
+    if status.indexed_roots > 0 {
+        return None;
+    }
+    let chosen = status.roots > 0;
+    let args: &[&str] = if chosen {
+        &["--json", "roots"]
+    } else {
+        &["--json", "roots", "suggested"]
+    };
+    let found = outermost(roots(&ask(&program, args, || false)?));
+    (!found.is_empty()).then_some((found, chosen))
+}
+
+static LISTS_MADE: AtomicU64 = AtomicU64::new(0);
+
+/// Grows when an index is made, so that what was asked before is asked again.
+pub fn lists_made() -> u64 {
+    LISTS_MADE.load(Ordering::Acquire)
+}
+
+/// Lists the files, and then sees to it that the list follows later changes.
+/// This takes as long as it takes. None when nothing was listed, otherwise
+/// whether it will be kept up to date. Only for a choice somebody made.
+pub fn make_index(roots: &[PathBuf], rebuild: bool) -> Option<bool> {
+    let program = tool("srw")?;
+    let mut command = Command::new(&program);
+    if rebuild {
+        command.arg("rebuild");
+    } else {
+        command.args(["index", "--"]).args(roots);
+    }
+    let made = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    if made {
+        LISTS_MADE.fetch_add(1, Ordering::Release);
+    }
+    made.then(|| keep_up(&program))
+}
+
+/// Has the indexer start at sign-in, and starts it now unless it runs.
+fn keep_up(program: &Path) -> bool {
+    let at_sign_in = ask(program, &["--json", "startup", "enable"], || false).is_some();
+    if status(program, || false).is_some_and(|status| status.background_running) {
+        return at_sign_in;
+    }
+    let mut command = Command::new(program);
+    command.arg("background");
+    let Ok(ended) = start(command, "SearchWiz") else {
+        return false;
+    };
+    // It runs on. Ending at once with an error is the way it says that it cannot.
+    let failed =
+        matches!(ended.recv_timeout(Duration::from_millis(500)), Ok(code) if code != Some(0));
+    at_sign_in && !failed
 }
 
 /// Glob characters are part of the name being searched for.

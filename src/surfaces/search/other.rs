@@ -1,4 +1,5 @@
 //! What the search can do on systems without the Linux parts.
+use super::content::{Ask, Listed, Offer, Shared};
 use super::programs::Program;
 use crate::{Action, tasks::Task, tasks::ops};
 
@@ -31,6 +32,28 @@ pub fn programs(windows: Windows) -> Vec<Program> {
         programs[at].tasks.push(task);
     }
     programs
+}
+
+/// The text inside files is not searched here yet.
+pub fn content_tool() -> bool {
+    false
+}
+
+pub fn inside(
+    _: Ask,
+    _: Vec<std::path::PathBuf>,
+    _: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    _: Shared,
+    _: impl Fn() + Send + 'static,
+) {
+}
+
+pub fn index_offer() -> Option<Offer> {
+    None
+}
+
+pub fn make_index(_: &Offer) -> Listed {
+    Listed::Failed
 }
 
 /// Asks the windows to close, which the caller does with the action, or ends

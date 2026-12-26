@@ -65,6 +65,9 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_window_sets_x11.sh` | The same sets and rules on a desktop with a window manager of its own |
 | `pages/raw_peek.sh` | Rests on previews in our own session and films the other windows fading, also for a minimized window and without animations |
 | `pages/raw_displays.sh` | A taskbar on each of two displays made with RandR, the windows each one shows, and a display that goes and comes back. Run with `SIZE=1920x1080` |
+| `pages/raw_find_files.sh` | Search with a made-up `srw`: the row that offers an index, turning it down, and what a click lists and starts |
+| `pages/raw_find_text.sh` | The text inside made-up text, Word and PDF files, and that closing the panel ends the search. Needs `gwz` and `pdftotext`. Run with `LIMIT=150` |
+| `pages/raw_find_speed.sh` | Time from a key to the name with a million names in the index. Prints numbers. Needs `srw`. Run with `LIMIT=170` |
 | `pages/raw_old_tray.sh` | Tray icons of older apps on X11: a GTK 3 icon and a bare X11 window that show, hear clicks, open their menu and leave |
 | `pages/raw_old_tray_session.sh` | The same icons in our own session, where the menu has to open at the pointer |
 | `pages/raw_idle.sh` | Processor time and wake-ups of the taskbar and the desktop while nobody touches anything. Prints numbers. Run with `LIMIT=70` |

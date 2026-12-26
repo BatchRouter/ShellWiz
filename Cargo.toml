@@ -16,7 +16,7 @@ wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "012f2
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
 wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "4a80e3d38a34eeee9510dc6acce190ee5472d2af" }
 keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "a6638a7f7c715de057473b9d94cd1b55798107cf" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "8d0268d9c761e6aa4bd31fd4b94dc639c2489f93" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "87291d7213816a129d57ec516a8be12a3abb91b4" }
 raw-window-handle = "0.6"
 serde = {version = "1", features = ["derive"]}
 serde_json = "1"

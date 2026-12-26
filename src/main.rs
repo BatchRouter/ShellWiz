@@ -244,11 +244,17 @@ fn main() {
 }
 /// The included file browser, in the given folder or the home folder.
 fn browse() -> Result<(), String> {
-    let folder = env::args_os()
+    let folder: std::path::PathBuf = env::args_os()
         .nth(2)
         .map(Into::into)
         .or_else(env::home_dir)
         .ok_or("Missing folder")?;
+    // Other programs may pass an address, or the file to show in its folder.
+    #[cfg(target_os = "linux")]
+    let folder = match files::addressed(folder) {
+        file if file.is_file() => file.parent().map_or(file.clone(), Into::into),
+        folder => folder,
+    };
     native::init_dpi();
     files::run(folder)
 }

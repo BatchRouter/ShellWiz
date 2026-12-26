@@ -64,10 +64,11 @@ pub(in crate::surfaces) fn results<'a>(
             items: rows.iter().map(MenuItem::Extra).collect(),
         };
         // Quick actions stand with the other actions.
-        let place = if *label == "Quick actions" {
-            before + at
-        } else {
-            at
+        let place = match *label {
+            "Quick actions" => before + at,
+            // These come after everything that was found.
+            super::content::FASTER | super::content::INSIDE => groups.len(),
+            _ => at,
         };
         groups.insert(place.min(groups.len()), group);
     }
@@ -236,6 +237,7 @@ mod tests {
             name: key.into(),
         };
         let rules = Rules {
+            no_offer: false,
             left_out: vec!["/a/foo".into()],
             // One of them is not found this time, and one is left out.
             kept: ["/a/z", "/gone", "/a/foo/x", "/made-up/Text Editor"]

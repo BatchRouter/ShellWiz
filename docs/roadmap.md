@@ -88,6 +88,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-04 | Done on Linux. New means the menu file changed in the last seven days, so an updated app can show as New too. Windows and macOS show no list |
 | S-05 | Done on Linux. Windows and macOS build the same code and have not been looked at |
 | S-06 | Done. Uninstall leads to the question on the Apps page, and to the list of apps on Windows. Opening as administrator is there on Windows, not tried yet. On Linux an app asks for the rights itself |
+| S-07 | Partly. Names come from SearchWiz once it has an index, and Start offers to make one. With a million made-up names a finished build had the name on screen 102 ms after the key (median, worst 136, animations off) and 244 ms with animations: the goal of 100 ms is just missed. Two letters take SearchWiz alone about half a second |
+| S-12 | Partly. Done on Linux with GrepWiz for plain text, Word, Excel and OpenDocument files, and PDF where `pdftotext` is installed. Windows and macOS do not search inside files yet |
 | A-11 | Done on Linux. Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless something else has these keys. Windows keeps them for its own |
 | S-08 | Done on Linux. Windows has lock, sleep and mute. Emptying the Trash and ending the session have to be picked |
 | S-09 | Done on Linux, with a switch under Privacy. Off on Windows, which has no Privacy page yet |
@@ -136,6 +138,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
+| A-02 | Partly. The Trash is a folder in FileWiz on Linux, with put back, delete forever and empty. Network places, phones and cloud folders are missing |
+| A-04 | Done in FileWiz. PDF pages, videos and the length of sounds only on Linux. Only PNG and JPEG show as pictures. The window on Windows was not looked at |
 | A-06 | Done on Linux, on X11 and in our own window manager. Not tried with two displays or a scaled screen. Windows and macOS keep their own |
 | A-07 | Done on Linux, on X11 and in our own window manager, in the test box with test tones instead of sound. Not tried with a real sound service, a microphone, two real displays, a scaled screen, real sleep or a real sign-out. No sound or video outside WebM, and no pause. Windows and macOS keep their own |
 | A-08 | Done on Linux on X11 and in our own window manager, tested with made-up programs. In our own window manager a Wayland app cannot paste large things straight from an X11 program. Built for Windows, text and PNG pictures only, not tried there. It does not paste by itself |

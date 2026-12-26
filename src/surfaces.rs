@@ -149,7 +149,7 @@ impl Surfaces {
     }
 
     pub fn file_query(&self) -> &str {
-        if self.scope.includes(Scope::Files) {
+        if self.scope.includes(Scope::Files) && !search::searches_inside(&self.query) {
             &self.query
         } else {
             ""
