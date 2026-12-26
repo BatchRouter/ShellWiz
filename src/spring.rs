@@ -3,7 +3,7 @@
 //! at most it goes a little too far and comes back once.
 
 /// How strong the pull is. After a quarter of a second about 1 % is left.
-const PULL: f64 = 26.0;
+pub const PULL: f64 = 26.0;
 
 /// `away` is how far it is from its place, and `speed` how much that grows in a
 /// second. Returns both for `seconds` later. Exact for a step of any length, so
@@ -15,15 +15,6 @@ pub fn after(away: f64, speed: f64, seconds: f64) -> (f64, f64) {
         (away + gain * seconds) * left,
         (speed - PULL * gain * seconds) * left,
     )
-}
-
-/// The speed that something may have on its way without going too far at all.
-pub fn no_further(away: f64, speed: f64) -> f64 {
-    if away > 0.0 {
-        speed.max(-PULL * away)
-    } else {
-        speed.min(-PULL * away)
-    }
 }
 
 /// Close enough that nobody sees a difference.
@@ -73,14 +64,5 @@ mod tests {
         for (index, place) in slow.iter().enumerate().take(8) {
             assert!((place - fast[index * 4]).abs() < 0.001);
         }
-    }
-
-    #[test]
-    fn a_held_back_speed_never_goes_past_the_place() {
-        for (away, speed) in [(200.0, -30000.0), (-200.0, 30000.0), (-50.0, 100.0)] {
-            let way = way(away, no_further(away, speed), 60.0);
-            assert!(way.iter().all(|place| place * away >= 0.0));
-        }
-        assert_eq!(no_further(200.0, 500.0), 500.0);
     }
 }

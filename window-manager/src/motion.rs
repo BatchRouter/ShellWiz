@@ -198,7 +198,7 @@ impl Motion {
             // Neither further away nor past its place, where nothing is.
             let onward = speed * away < 0.0;
             let speed = if onward { speed } else { 0.0 };
-            let speed = spring::no_further(away, speed);
+            let speed = no_further(away, speed);
             let (away, speed) = spring::after(away, speed, passed);
             shown.area.loc.x += away;
             return (on() && !spring::rests(away, speed)).then_some(shown);
@@ -211,9 +211,30 @@ impl Motion {
     }
 }
 
+/// The speed that something may have on its way without going too far at all.
+fn no_further(away: f64, speed: f64) -> f64 {
+    if away > 0.0 {
+        speed.max(-spring::PULL * away)
+    } else {
+        speed.min(-spring::PULL * away)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_held_back_speed_never_goes_past_the_place() {
+        for (away, speed) in [(200.0, -30000.0), (-200.0, 30000.0), (-50.0, 100.0)] {
+            let mut now = (away, no_further(away, speed));
+            for _ in 0..60 {
+                now = spring::after(now.0, now.1, 1.0 / 60.0);
+                assert!(now.0 * away >= 0.0, "{away} {speed}: {now:?}");
+            }
+        }
+        assert_eq!(no_further(200.0, 500.0), 500.0);
+    }
 
     fn area(x: i32, y: i32, w: i32, h: i32) -> Area {
         Area::new((x, y).into(), (w, h).into())

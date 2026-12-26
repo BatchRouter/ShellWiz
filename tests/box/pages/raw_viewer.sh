@@ -15,9 +15,10 @@ desktop
 picture() { "$XT" still shot "$T/viewer-$1.png"; }
 "$BIN" --view "$HOME/Pictures/Trip/"b-* & "$XT" sleep 4
 picture 1-odd-name
-"$XT" key Left sleep 1.5; picture 2-other
-"$XT" key Escape sleep 1
-wait $! && echo "OK closed with Escape"
+# The window manager gives the keyboard only to what was clicked.
+"$XT" click 700 136 sleep .5 key Left sleep 1.5; picture 2-other
+"$XT" key Escape sleep 2
+kill -0 $! 2>/dev/null && echo "WRONG still open" || echo "OK closed with Escape"
 "$BIN" --view & "$XT" sleep 4
 picture 3-without-a-file
 kill $!
