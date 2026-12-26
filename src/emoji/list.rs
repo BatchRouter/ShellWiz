@@ -28,6 +28,9 @@ const EMOJI_GROUPS: [(Group, &str, &str); 9] = [
     (Group::Flags, "Flags", "🏁"),
 ];
 
+/// The first group of plain signs.
+pub const PLAIN: usize = EMOJI_GROUPS.len();
+
 /// The name of each group and the sign on its tab.
 pub fn groups() -> impl Iterator<Item = (&'static str, &'static str)> {
     let emoji = EMOJI_GROUPS.iter().map(|(_, name, sign)| (*name, *sign));
@@ -59,7 +62,7 @@ pub static ALL: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                 sign,
                 name,
                 words: format!("{name} {}", group.to_lowercase()),
-                group: EMOJI_GROUPS.len() + place,
+                group: PLAIN + place,
                 emoji: false,
             });
         }
@@ -67,8 +70,8 @@ pub static ALL: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     all
 });
 
-/// Every word of the query has to be there. Whole names come first, then what
-/// has a word that starts like that.
+/// Every word of the query has to be there. Whole names come first, then names
+/// that start like that, then what has a word that does.
 pub fn search(query: &str) -> Vec<&'static Entry> {
     let query = query.trim().to_lowercase();
     let wanted: Vec<&str> = query.split_whitespace().collect();
@@ -82,10 +85,12 @@ pub fn search(query: &str) -> Vec<&'static Entry> {
         .map(|entry| {
             let rank = if entry.name.eq_ignore_ascii_case(&query) {
                 0
-            } else if wanted.iter().all(|word| starts(entry, word)) {
+            } else if entry.words.starts_with(&query) {
                 1
-            } else {
+            } else if wanted.iter().all(|word| starts(entry, word)) {
                 2
+            } else {
+                3
             };
             (rank, entry)
         })
@@ -133,6 +138,7 @@ mod tests {
     fn signs_are_found_by_their_names() {
         assert_eq!(first("euro"), "€");
         assert_eq!(first("arrow left"), "←");
+        assert_eq!(first("arrow"), "←");
         assert_eq!(first("Grinning Face"), "😀");
         assert!(search("sweden").iter().any(|entry| entry.sign == "🇸🇪"));
         assert!(search("no such sign at all").is_empty());

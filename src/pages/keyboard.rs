@@ -28,7 +28,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
 #[cfg(target_os = "linux")]
 fn emoji(ui: &mut Ui) {
     wiz_ui::settings::settings_card(ui, "Emoji and symbols", None, |ui| {
-        ui.label("In our own session, the Super key and the period key open them.");
+        ui.label("The Super key and the period key open them in our own session. Elsewhere, search for \"emoji\".");
         let clear = wiz_ui::Button::secondary(wiz_ui::Icon::Trash, "Clear used last");
         if ui.add(clear).clicked() {
             crate::emoji::clear_used();

@@ -259,13 +259,7 @@ struct Choice {
 pub fn show(ui: &mut Ui, origin: Option<(isize, u32)>, window: isize) -> Option<Action> {
     let palette = wiz_ui::palette(ui.ctx());
     let surface = ui.max_rect();
-    ui.painter().rect(
-        surface,
-        11.0,
-        palette.panel,
-        egui::Stroke::new(1.0_f32, palette.line),
-        egui::StrokeKind::Inside,
-    );
+    crate::depth::panel(ui.painter(), surface, 11.0, palette.panel, palette.line);
     let mut kept = kept();
     let kept = kept.get_or_insert_default();
     kept.picture.take(ui.ctx());
@@ -275,11 +269,18 @@ pub fn show(ui: &mut Ui, origin: Option<(isize, u32)>, window: isize) -> Option<
     let ui = &mut ui;
     ui.set_width(inner.width());
     let view = &mut kept.view;
+    let recent = !kept.used.signs.is_empty();
+    let tab = match view.tab {
+        Some(RECENT) | None if recent => RECENT,
+        Some(RECENT) | None => 0,
+        Some(tab) => tab,
+    };
     ui.horizontal(|ui| {
+        ui.set_min_height(32.0);
         ui.heading("Emoji and symbols");
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let clear = Button::secondary(Icon::Trash, "Clear used last");
-            if ui.add_enabled(!kept.used.signs.is_empty(), clear).clicked() {
+            if tab == RECENT && view.query.is_empty() && ui.add(clear).clicked() {
                 kept.used.signs.clear();
                 save(&kept.used);
                 view.selected = 0;
@@ -315,12 +316,6 @@ pub fn show(ui: &mut Ui, origin: Option<(isize, u32)>, window: isize) -> Option<
         view.tones = None;
     }
     ui.add_space(6.0);
-    let recent = !kept.used.signs.is_empty();
-    let tab = match view.tab {
-        Some(RECENT) | None if recent => RECENT,
-        Some(RECENT) | None => 0,
-        Some(tab) => tab,
-    };
     tabs(ui, &mut kept.picture, view, tab);
     ui.add_space(6.0);
     let found: Vec<&'static Entry> = if !view.query.trim().is_empty() {
@@ -478,6 +473,9 @@ fn tabs(ui: &mut Ui, picture: &mut Picture, view: &mut View, chosen: usize) {
             .enumerate()
             .map(|(place, (name, sign))| (place, name, sign));
         for (tab, name, sign) in recent.chain(groups) {
+            if tab == list::PLAIN {
+                ui.end_row();
+            }
             let (rect, response) = ui.allocate_exact_size(vec2(TAB, TAB), Sense::click());
             response.widget_info(|| {
                 WidgetInfo::selected(WidgetType::Button, true, tab == chosen, name)
