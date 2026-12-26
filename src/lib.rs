@@ -46,16 +46,39 @@ pub fn configure_ui(context: &eframe::egui::Context, isolated: bool) {
 /// The operating system's name in shared text.
 pub const OS: &str = if cfg!(windows) { "Windows" } else { "Linux" };
 
+/// Where `log` writes. One older file sits beside it, named `.old.log`.
+pub fn log_path() -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "linux")]
+    return native::log_folder().map(|folder| folder.join("ShellWiz.log"));
+    #[cfg(not(target_os = "linux"))]
+    Some(std::env::temp_dir().join("ShellWiz-prototype.log"))
+}
+
+const MAX_LOG: u64 = 1024 * 1024;
+
+/// Puts a long log aside as the one older file.
+fn keep_log_short(path: &std::path::Path) {
+    if std::fs::metadata(path).is_ok_and(|file| file.len() > MAX_LOG)
+        && let Err(error) = std::fs::rename(path, path.with_extension("old.log"))
+    {
+        // The log is what could not be kept short, so it cannot say so.
+        eprintln!("ShellWiz: the log stays long: {error}");
+    }
+}
+
 pub fn log(message: &str) {
     use std::io::Write;
     #[cfg(target_os = "linux")]
     let file = native::log_file();
     #[cfg(not(target_os = "linux"))]
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(std::env::temp_dir().join("ShellWiz-prototype.log"))
-        .ok();
+    let file = log_path().and_then(|path| {
+        keep_log_short(&path);
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .ok()
+    });
     if let Some(mut f) = file {
         let time = native::local_time();
         let line = format!(

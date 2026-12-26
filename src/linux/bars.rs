@@ -3,11 +3,13 @@
 use crate::{
     current,
     displays::{self, Display},
+    keeper::{self, Next},
     native, session,
 };
 use std::{
     os::unix::process::CommandExt,
     process::{Child, Command},
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 
@@ -22,6 +24,10 @@ pub const SHOW_DESKTOP: usize = 8;
 pub const STANDALONE_FLAG: &str = "--standalone-bar";
 pub const OVERLAY_FLAG: &str = "--overlay";
 const BACKDROP: &str = "--backdrop";
+/// Somebody asked to try again with everything.
+static AGAIN: AtomicBool = AtomicBool::new(false);
+/// A part ended, so the next look must not wait for its turn.
+static ENDED: AtomicBool = AtomicBool::new(false);
 
 /// A taskbar on another screen, or the wallpaper.
 struct Helper {
@@ -35,6 +41,10 @@ pub struct Bars {
     children: Vec<Helper>,
     retry: Vec<(Vec<String>, Instant)>,
     next: Instant,
+    /// Parts that crashed again and again: these start with less, and these
+    /// not at all.
+    safe: Vec<Vec<String>>,
+    off: Vec<Vec<String>>,
     /// Draw the desktop as well, on systems that have one of their own.
     pub desktop: bool,
 }
@@ -70,6 +80,8 @@ impl Bars {
             children: Vec::new(),
             retry: Vec::new(),
             next: Instant::now(),
+            safe: Vec::new(),
+            off: Vec::new(),
             desktop: false,
         };
         let display = displays::all()
@@ -111,7 +123,7 @@ impl Bars {
     /// Follows display changes. False ends this taskbar.
     pub fn poll(&mut self, host: &mut native::Host) -> bool {
         let now = Instant::now();
-        if now < self.next {
+        if now < self.next && !ENDED.swap(false, Ordering::AcqRel) {
             return true;
         }
         self.next = now + REFRESH;
@@ -127,18 +139,35 @@ impl Bars {
             return true;
         }
         self.retry.retain(|(_, until)| *until > now);
+        let mut broken = Vec::new();
         self.children.retain_mut(|helper| {
             let Ok(Some(status)) = helper.process.try_wait() else {
                 return true;
             };
-            // A bar leaves by itself when its screen is unplugged. Only a
-            // failure has to wait before the next attempt.
+            // A bar leaves by itself when its screen is unplugged.
             if !status.success() {
-                self.retry.push((helper.arguments.clone(), now + RETRY));
+                broken.push(helper.arguments.clone());
             }
             false
         });
-        let wanted = helpers(&displays, session::own() || self.desktop);
+        for arguments in broken {
+            self.broke(arguments);
+        }
+        if AGAIN.swap(false, Ordering::AcqRel) {
+            for arguments in self.safe.drain(..).chain(self.off.drain(..)) {
+                keeper::forget(&arguments.join(" "));
+                self.children
+                    .extract_if(.., |helper| helper.arguments == arguments)
+                    .for_each(Helper::stop);
+            }
+        }
+        // On a desktop of its own, leaving ours out brings that one back.
+        let desktop = session::own() || (self.desktop && !keeper::safe());
+        let mut wanted = helpers(&displays, desktop);
+        wanted.retain(|arguments| {
+            let less = arguments[0] == BACKDROP && self.safe.contains(arguments);
+            !self.off.contains(arguments) && (session::own() || !less)
+        });
         self.stop_unwanted(&wanted);
         for arguments in wanted {
             if self
@@ -149,7 +178,7 @@ impl Bars {
             {
                 continue;
             }
-            match start(&arguments) {
+            match start(&arguments, keeper::safe() || self.safe.contains(&arguments)) {
                 Ok(process) => self.children.push(Helper { arguments, process }),
                 Err(error) => {
                     crate::log(&format!("Starting {}: {error}", arguments.join(" ")));
@@ -158,6 +187,28 @@ impl Bars {
             }
         }
         true
+    }
+}
+
+impl Bars {
+    /// A part ended by itself. It comes back with the next look, unless it
+    /// does so again and again.
+    fn broke(&mut self, arguments: Vec<String>) {
+        let part = arguments.join(" ");
+        let next = keeper::note(&part);
+        crate::log(&format!("{part} ended by itself. {next:?}"));
+        match next {
+            Next::Restart => {}
+            Next::Safe => {
+                self.safe.push(arguments);
+                keeper::notice::tell(|| {
+                    AGAIN.store(true, Ordering::Release);
+                    ENDED.store(true, Ordering::Release);
+                    native::wake();
+                });
+            }
+            Next::GiveUp => self.off.push(arguments),
+        }
     }
 }
 
@@ -171,9 +222,12 @@ fn helpers(displays: &[Display], desktop: bool) -> Vec<Vec<String>> {
         .collect()
 }
 
-fn start(arguments: &[String]) -> std::io::Result<Child> {
+fn start(arguments: &[String], safe: bool) -> std::io::Result<Child> {
     let mut command = Command::new(std::env::current_exe()?);
     command.args(arguments);
+    if safe {
+        keeper::make_safe(&mut command);
+    }
     let parent = std::process::id();
     // The kernel closes the extra bars if this process crashes.
     unsafe {
@@ -187,7 +241,25 @@ fn start(arguments: &[String]) -> std::io::Result<Child> {
             Ok(())
         });
     }
-    command.spawn()
+    let child = command.spawn()?;
+    wake_at_the_end(child.id());
+    Ok(child)
+}
+
+/// Nothing is drawn while nothing changes, so the end of a part has to say so.
+/// It is left for `try_wait`, which reads how it ended.
+fn wake_at_the_end(process: u32) {
+    std::thread::spawn(move || {
+        // SAFETY: an empty record that the call fills in.
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        let flags = libc::WEXITED | libc::WNOWAIT;
+        // SAFETY: the pointer is valid for the call.
+        while unsafe { libc::waitid(libc::P_PID, process, &mut info, flags) } != 0
+            && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted
+        {}
+        ENDED.store(true, Ordering::Release);
+        native::wake();
+    });
 }
 
 impl Drop for Bars {
@@ -226,6 +298,8 @@ mod tests {
             children: vec![helper(BACKDROP, "desktop"), helper("--display-bar", "bar")],
             retry: Vec::new(),
             next: Instant::now(),
+            safe: Vec::new(),
+            off: Vec::new(),
             desktop: true,
         };
         drop(bars);
@@ -249,6 +323,8 @@ mod tests {
             children: vec![helper("HDMI-1"), helper("DP-1")],
             retry: Vec::new(),
             next: Instant::now(),
+            safe: Vec::new(),
+            off: Vec::new(),
             desktop: false,
         };
         let gone = bars.children[1].process.id() as i32;
@@ -273,6 +349,8 @@ mod tests {
             children: Vec::new(),
             retry: Vec::new(),
             next: Instant::now(),
+            safe: Vec::new(),
+            off: Vec::new(),
             desktop: false,
         };
         let screens = [display("HDMI-1", false), display("eDP-1", true)];

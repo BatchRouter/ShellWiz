@@ -6,8 +6,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAX_LOG: u64 = 1024 * 1024;
-
 /// The X11 window ID, or 0 when the window lives on Wayland.
 pub fn hwnd(frame: &impl HasWindowHandle) -> isize {
     match frame.window_handle().map(|handle| handle.as_raw()) {
@@ -65,25 +63,27 @@ pub fn settings_base() -> Option<PathBuf> {
 }
 
 /// The log stays in the person's own state folder, not in the shared /tmp.
-pub fn log_file() -> Option<File> {
+pub fn log_folder() -> Option<PathBuf> {
     let state = absolute("XDG_STATE_HOME")
         .or_else(|| absolute("HOME").map(|home| home.join(".local/state")))?;
-    open_log(&state.join("ShellWiz")).ok()
+    Some(state.join("ShellWiz"))
+}
+
+pub fn log_file() -> Option<File> {
+    open_log(&log_folder()?).ok()
 }
 
 /// Only the person can read it, because it can contain names of files.
 fn open_log(folder: &Path) -> std::io::Result<File> {
     std::fs::create_dir_all(folder)?;
+    // Nothing empties this folder, so a long log is put aside.
+    crate::keep_log_short(&folder.join("ShellWiz.log"));
     let file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .mode(0o600)
         .open(folder.join("ShellWiz.log"))?;
     file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    // Nothing empties this folder, so a long log starts over.
-    if file.metadata()?.len() > MAX_LOG {
-        file.set_len(0)?;
-    }
     Ok(file)
 }
 
@@ -140,8 +140,11 @@ mod tests {
         writeln!(open_log(&folder).unwrap(), "two").unwrap();
         assert_eq!(mode(), 0o600);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "one\ntwo\n");
-        open_log(&folder).unwrap().set_len(MAX_LOG + 1).unwrap();
+        let long = crate::MAX_LOG + 1;
+        open_log(&folder).unwrap().set_len(long).unwrap();
         assert_eq!(open_log(&folder).unwrap().metadata().unwrap().len(), 0);
+        let old = folder.join("ShellWiz.old.log");
+        assert_eq!(old.metadata().unwrap().len(), long);
         std::fs::remove_dir_all(folder).unwrap();
     }
 

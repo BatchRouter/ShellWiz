@@ -16,7 +16,7 @@ On Cinnamon the panel and its menu key come back when you exit, also after a cra
 
 Your usual desktop stays on the login screen, so you can always go back to it.
 
-The X11 session uses parts of the Cinnamon project that Mint, Ubuntu and Debian already carry: Muffin for windows, `cinnamon-session` for sign-in and sign-out, its settings services and its lock screen. If the taskbar stops, the session starts it again and open apps keep running.
+The X11 session uses parts of the Cinnamon project that Mint, Ubuntu and Debian already carry: Muffin for windows, `cinnamon-session` for sign-in and sign-out, its settings services and its lock screen. If the taskbar stops, it starts again and open apps keep running, as described below.
 
 ## Build and install
 
@@ -30,9 +30,21 @@ sudo apt install ./package/shellwiz_*.deb
 
 Other Linux apps may be using the ShellWiz theme. Turn it off under **Settings → Themes** first, so the theme from before returns. Then remove ShellWiz with `sudo apt remove shellwiz`.
 
-ShellWiz writes its log to `~/.local/state/ShellWiz/ShellWiz.log`. Only your account can read it.
+ShellWiz writes its log to `~/.local/state/ShellWiz/ShellWiz.log`. Only your account can read it. Past 1 MB it becomes `ShellWiz.old.log` and a new one starts.
 
 To try only the taskbar without installing, run `packaging/linux/ewz.sh target/release/shellwiz package` with [ExeWiz](https://batchrouter.github.io/ExeWiz/) installed and open the file it makes.
+
+## When something crashes
+
+`shellwiz` only starts a second copy of itself and waits for it, without using the processor. That copy shows the taskbar. If it ends without being asked to, it is back within a moment, with the settings page that was open. Open apps are not touched, and on Cinnamon the panel stays hidden meanwhile. The taskbars of other displays and the desktop are started again by the taskbar. Exit taskbar, `shellwiz --exit`, signing out and ending the first process do not start anything again. Live mode has its own restart and does not use this.
+
+Three ends within a minute start safe mode: the default colors, no tray icons of apps and no desktop with icons, widgets and picture. A message says so and offers to try again with everything or to open Settings. The saved settings are not changed. The size of the taskbar and what it shows stay as saved.
+
+A fourth end within that minute is the last. On Cinnamon the panel comes back. In the ShellWiz session a plain window offers to sign out; it needs `zenity` or `xmessage`, and without them the session signs out by itself. The count is kept in the runtime folder, so restarting the computer starts fresh.
+
+**Settings → Problems** shows the last 200 lines of the log. **Copy for a report** copies exactly what is shown: the version, the system, the kind of session, the graphics card, the scale and the lines. Names of people, the computer, networks and open windows, paths, addresses and anything quoted are taken out first. Read it before you send it, because a name in the middle of a sentence cannot always be recognized.
+
+On Windows the taskbar next to Explorer's starts again in the same way. The desktop that replaces Explorer's also does, and Explorer comes back after the fourth end. Nobody has run either on Windows. The `--session` desktop does not start again; it returns to the usual desktop, as before.
 
 ## Change the code while you use it
 
