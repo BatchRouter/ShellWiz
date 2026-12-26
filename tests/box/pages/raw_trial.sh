@@ -1,0 +1,76 @@
+# Tries the desktop out for a short time and looks at what is left afterwards.
+# Uses a development build, which can make a trial shorter than 15 minutes.
+window_manager
+source "$T/keeper.sh"
+export SHELLWIZ_TRY_SECONDS=${TRY:-45}
+colors=$XDG_CONFIG_HOME/shellwiz
+mkdir -p "$colors"
+echo shellwiz >"$colors/theme.txt"
+gsettings set org.cinnamon.desktop.interface gtk-theme Mint-Y
+picture() { "$XT" move 500 300 still shot "$T/trial-$1.png"; }
+# Everything a trial could leave behind, with what is in it.
+left() {
+    find "$HOME" "$XDG_RUNTIME_DIR/shellwiz" -type f ! -path '*/dconf/*' ! -name '*.lock' \
+        ! -path '*/mesa_shader_cache*' ! -path '*/fontconfig/*' 2>/dev/null |
+        sort | xargs -r -d '\n' md5sum
+    gsettings get org.cinnamon.desktop.interface gtk-theme
+}
+running() { pgrep -fxc "$BIN( .*)?"; }
+wait_for() { for _ in $(seq "$1"); do "${@:2}" && return; sleep .2; done; echo "NOT OK waited for ${*:2}"; }
+over() { xwininfo -name "Trying it out" 2>/dev/null | grep -q IsViewable; }
+bar() { xwininfo -name "ShellWiz Taskbar" 2>/dev/null | grep -q IsViewable; }
+no_bar() { ! bar; }
+
+left >"$T/before.txt"
+"$BIN" --try >"$T/shell.log" 2>&1 &
+trial=$!
+wait_for 100 bar
+"$XT" sleep 5
+picture 1-running
+panel
+"$BIN" --try; echo "a second one ended with $?"
+# A setting, and the theme of other apps.
+"$BIN" --settings themes
+sleep 1.5
+picture 2-settings
+echo "kept in the trial: $(ls "$XDG_RUNTIME_DIR"/shellwiz/*.trial | tr '\n' ' ')"
+echo "in the own folder: $(ls "$XDG_CONFIG_HOME/ShellWiz" 2>/dev/null | tr '\n' ' ')"
+echo wiz-files >"$colors/theme.txt"
+"$BIN" --exit 2>/dev/null
+wait_for 50 no_bar
+wait_for 50 over
+picture 3-closed-by-hand
+left >"$T/after.txt"
+cmp -s "$T/before.txt" "$T/after.txt" && echo "OK nothing is left" ||
+    { echo "NOT OK something is left"; diff "$T/before.txt" "$T/after.txt"; }
+panel
+# Once more, and this time until the time is up.
+"$XT" key Tab Tab Tab key Return
+wait_for 100 bar
+"$XT" sleep 4
+"$BIN" --try-ask &
+wait_for 50 over
+"$XT" sleep 1
+picture 4-asked
+"$XT" key Escape
+start=$SECONDS
+wait_for 400 no_bar
+echo "ended by itself after $((SECONDS - start)) more seconds"
+wait_for 50 over
+picture 5-over
+left >"$T/after.txt"
+cmp -s "$T/before.txt" "$T/after.txt" && echo "OK nothing is left" ||
+    { echo "NOT OK something is left"; diff "$T/before.txt" "$T/after.txt"; }
+"$XT" key Escape
+wait "$trial"; echo "the trial ended with $?, still running: $(running)"
+# A closed terminal ends it as well, and puts everything back.
+"$BIN" --try >>"$T/shell.log" 2>&1 &
+trial=$!
+wait_for 100 bar
+kill -TERM "$trial"
+wait_for 100 no_bar
+wait_for 50 over
+left >"$T/after.txt"
+cmp -s "$T/before.txt" "$T/after.txt" && echo "OK nothing is left" || echo "NOT OK something is left"
+"$XT" key Escape
+wait "$trial"; echo "ended with $?"

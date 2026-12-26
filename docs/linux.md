@@ -18,6 +18,18 @@ Your usual desktop stays on the login screen, so you can always go back to it.
 
 The X11 session uses parts of the Cinnamon project that Mint, Ubuntu and Debian already carry: Muffin for windows, `cinnamon-session` for sign-in and sign-out, its settings services and its lock screen. If the taskbar stops, it starts again and open apps keep running, as described below.
 
+## Try it for 15 minutes
+
+```sh
+shellwiz --try
+```
+
+This starts the desktop next to the one you use now, without installing anything. The taskbar shows how many minutes are left. Click there for 15 more minutes or to end it at once. When the time is up, the panel from before comes back and a window says so. Exit taskbar, Ctrl+C and closing the terminal end the trial in the same way.
+
+Its settings, layout and log are kept in a folder in memory, which is removed at the end. Settings from before stay as they were. The shared colors of the Wiz apps and the theme of other apps are put back if you changed them. What you change in the system itself stays, for example the volume, the desktop picture or a network, and so do files you make.
+
+If the computer loses power or the trial is killed with `kill -9`, nothing is put back. Then the folder in memory is gone after the next start, but a changed theme stays.
+
 ## Build and install
 
 You need stable Rust on x64 Linux.

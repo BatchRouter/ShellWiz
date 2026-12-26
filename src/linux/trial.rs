@@ -223,8 +223,10 @@ fn look_after(place: &Path) -> Result<(), String> {
     }
     for signal in [libc::SIGTERM, libc::SIGKILL] {
         match ended.recv_timeout(CLOSING) {
-            // SAFETY: the thread still waits for it, so the number is its own.
-            Err(RecvTimeoutError::Timeout) => unsafe { drop(libc::kill(id as i32, signal)) },
+            Err(RecvTimeoutError::Timeout) => {
+                // SAFETY: the thread still waits for it, so the number is its own.
+                unsafe { libc::kill(id as i32, signal) };
+            }
             Ok(result) => return result,
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         }

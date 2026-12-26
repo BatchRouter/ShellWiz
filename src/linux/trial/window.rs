@@ -91,7 +91,7 @@ pub fn ask() -> Result<(), String> {
     let chosen = show(Words {
         text: format!("The trial ends in {}.", time(left)),
         hint: "Then your old taskbar comes back, and the settings you made here are removed.",
-        first: (Icon::Clock, "15 more minutes"),
+        first: (Icon::Stopwatch, "15 more minutes"),
         second: (Icon::Close, "End now"),
     })?;
     match chosen {
