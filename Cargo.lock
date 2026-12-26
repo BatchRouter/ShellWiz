@@ -1125,7 +1125,7 @@ dependencies = [
 [[package]]
 name = "filewiz"
 version = "0.2.0"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=87291d7213816a129d57ec516a8be12a3abb91b4#87291d7213816a129d57ec516a8be12a3abb91b4"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=3ab049cede142b40a1084fbe73588e395881e5db#3ab049cede142b40a1084fbe73588e395881e5db"
 dependencies = [
  "copywiz-core",
  "eframe",
