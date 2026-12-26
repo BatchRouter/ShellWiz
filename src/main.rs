@@ -28,6 +28,7 @@ mod civil;
 #[cfg(target_os = "linux")]
 #[path = "linux/cleanup.rs"]
 mod cleanup;
+mod codes;
 #[cfg(target_os = "linux")]
 #[path = "linux/qt_theme.rs"]
 mod qt_theme;
@@ -318,6 +319,8 @@ fn dispatch() -> Result<(), String> {
         Some("--capture-setup") => return session::companion("ShellWizSetup.exe", "--capture"),
         Some("--keys") => Mode::Keys,
         Some("--listen-win") => return win_key::run_listener(),
+        #[cfg(windows)]
+        Some("--listen-codes") => return codes::run_listener(),
         Some("--display-bar") => {
             if has("--verify-shell") {
                 session::ensure_probe_desktop()?;

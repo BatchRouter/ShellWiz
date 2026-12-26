@@ -33,6 +33,9 @@ pub trait Keyboard {
 fn symbol(letter: char) -> u32 {
     let number = u32::from(letter);
     match number {
+        // Return and Tab have numbers of their own.
+        0x0a => 0xff0d,
+        0x09 => 0xff09,
         0x20..=0x7e | 0xa0..=0xff => number,
         _ => 0x0100_0000 + number,
     }
@@ -109,6 +112,24 @@ impl X11 {
         let focus = focus.ok().and_then(|cookie| cookie.reply().ok());
         focus.is_some_and(|reply| reply.focus as isize == window && reply.focus != NONE)
     }
+}
+
+/// Takes characters back with Backspace, types the text, and goes left to
+/// where the cursor belongs.
+pub fn type_over(
+    keyboard: &mut impl Keyboard,
+    (back, times): (u8, usize),
+    text: &str,
+    (left, after): (u8, usize),
+) -> Result<(), Failed> {
+    for _ in 0..times {
+        keyboard.press(back)?;
+    }
+    type_text(keyboard, text)?;
+    for _ in 0..after {
+        keyboard.press(left)?;
+    }
+    Ok(())
 }
 
 fn text(error: impl std::fmt::Display) -> Failed {
@@ -222,6 +243,16 @@ mod tests {
         let mut server = server(&[], false);
         assert!(type_text(&mut server, "a").is_err());
         assert!(server.on.is_empty());
+    }
+
+    #[test]
+    fn a_code_is_taken_back_before_its_text_and_the_cursor_goes_left() {
+        let mut server = server(&[200, 201, 202], false);
+        server.on.insert(22, 0xff08);
+        server.on.insert(113, 0xff51);
+        type_over(&mut server, (22, 2), "a\nb", (113, 1)).unwrap();
+        let wanted = [0xff08, 0xff08, 0x61, 0xff0d, 0x62, 0xff51];
+        assert_eq!(server.typed, wanted);
     }
 
     #[test]

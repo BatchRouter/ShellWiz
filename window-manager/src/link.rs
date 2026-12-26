@@ -169,6 +169,7 @@ impl State {
         if !open {
             self.link.partners.remove(index);
             self.link.list();
+            self.codes.forget(pid);
         }
         for ask in asked {
             self.answer(ask, pid);
@@ -360,6 +361,7 @@ impl State {
             Ask::ShowDesktop { on } => self.show_desktop(on),
             Ask::SignOut => self.leave(),
             Ask::Type { id, text } => self.type_into(id, text),
+            Ask::Codes { codes, off, offset } => self.codes.set(pid, codes, off, offset),
             Ask::Scroll { at, clicks } => self.scroll_down(at, clicks),
             Ask::Lock => self.lock_screen(),
             Ask::Idle { dark, lock } => self.set_idle(dark, lock),

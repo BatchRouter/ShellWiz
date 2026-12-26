@@ -159,6 +159,7 @@ impl App {
         let listens = matches!(self.mode, Mode::Current | Mode::Shell | Mode::Bar);
         if listens && !self.verify && !self.capture {
             crate::clips::follow(self.model.appearance.clipboard_history);
+            crate::codes::follow();
         }
         if self.verify
             || self.capture

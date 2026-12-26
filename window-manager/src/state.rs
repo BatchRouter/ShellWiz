@@ -118,6 +118,8 @@ pub struct State {
     pub pictures: Vec<capture::Pending>,
     pub next_file: u64,
     pub link: Link,
+    /// Short codes that the shell told of.
+    pub codes: crate::codes::Codes,
     /// The only window that shows for now.
     pub peek: Option<Peek>,
     /// The Super key that is held down with nothing else, and since when.
@@ -212,6 +214,7 @@ impl State {
             pictures: Vec::new(),
             next_file: 0,
             link,
+            codes: Default::default(),
             peek: None,
             tapped: None,
             workspace: 0,
@@ -291,6 +294,9 @@ impl State {
     }
 
     pub fn set_focus(&mut self, focus: Option<Focus>) {
+        if self.focus != focus {
+            self.codes.wipe();
+        }
         if self.locked.is_some() {
             // It is remembered for later. The lock screen keeps the keyboard.
             self.focus = focus;

@@ -14,5 +14,5 @@ mod symbols;
 #[path = "emoji/used.rs"]
 mod used;
 
-pub use native::busy;
+pub use native::{busy, type_over};
 pub use panel::{back, clear_used, opened, show as panel};

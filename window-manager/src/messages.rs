@@ -434,6 +434,14 @@ pub const SWIPES: usize = 6;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "do")]
 pub enum Ask {
+    /// The short codes with the text that each becomes, the apps where they
+    /// are off, and the seconds that the clock of this place is ahead of
+    /// Greenwich. Without any code, nothing that is typed is looked at.
+    Codes {
+        codes: Vec<(String, String)>,
+        off: Vec<String>,
+        offset: i64,
+    },
     /// Shows only this window until it is asked to stop, or the one who asks
     /// is gone. Nothing about the windows themselves changes.
     Peek {

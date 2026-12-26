@@ -8,10 +8,10 @@ use smithay::{
     reexports::{
         wayland_protocols::wp::text_input::zv3::server::{
             zwp_text_input_manager_v3::{self, ZwpTextInputManagerV3},
-            zwp_text_input_v3::{self, ZwpTextInputV3},
+            zwp_text_input_v3::{self, ContentHint, ContentPurpose, ZwpTextInputV3},
         },
         wayland_server::{
-            Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
+            Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
             backend::{ClientId, ObjectId},
             protocol::wl_surface::WlSurface,
         },
@@ -34,6 +34,10 @@ struct Field<Id> {
     /// keyboard.
     on: Option<Id>,
     commits: u32,
+    /// The field holds a password or something else that is not to be seen,
+    /// and what was said about that without being committed.
+    secret: bool,
+    secret_wish: Option<bool>,
 }
 
 impl<Id> Default for Field<Id> {
@@ -42,6 +46,8 @@ impl<Id> Default for Field<Id> {
             wish: None,
             on: None,
             commits: 0,
+            secret: false,
+            secret_wish: None,
         }
     }
 }
@@ -51,6 +57,12 @@ impl<Id: Clone + PartialEq> Field<Id> {
     fn commit(&mut self, focused: Option<&Id>) {
         self.commits = self.commits.wrapping_add(1);
         let wish = self.wish.take();
+        let secret = self.secret_wish.take();
+        // Turning it on forgets what was said about the field before.
+        if wish == Some(true) {
+            self.secret = false;
+        }
+        self.secret = secret.unwrap_or(self.secret);
         if let (Some(on), Some(focused)) = (wish, focused) {
             self.on = on.then(|| focused.clone());
         }
@@ -108,6 +120,27 @@ impl Text {
     fn takes(&self, surface: &ObjectId) -> bool {
         let mut all = self.instances.iter();
         all.any(|instance| instance.field.on.as_ref() == Some(surface))
+    }
+}
+
+impl Text {
+    /// Whether what has the keyboard on this surface is secret. `None` when
+    /// nothing there takes text.
+    pub fn secret(&self, surface: &WlSurface) -> Option<bool> {
+        let id = surface.id();
+        let mut all = self.instances.iter();
+        let found = all.find(|instance| instance.field.on.as_ref() == Some(&id));
+        found.map(|instance| instance.field.secret)
+    }
+
+    /// Writes into the field of this surface that takes text.
+    pub fn write(&self, surface: &WlSurface, text: String) {
+        let id = surface.id();
+        let mut all = self.instances.iter();
+        if let Some(instance) = all.find(|instance| instance.field.on.as_ref() == Some(&id)) {
+            instance.object.commit_string(Some(text));
+            instance.object.done(instance.field.commits);
+        }
     }
 }
 
@@ -230,6 +263,9 @@ impl Dispatch<ZwpTextInputV3, ()> for State {
         match request {
             zwp_text_input_v3::Request::Enable => instance.field.wish = Some(true),
             zwp_text_input_v3::Request::Disable => instance.field.wish = Some(false),
+            zwp_text_input_v3::Request::SetContentType { hint, purpose } => {
+                instance.field.secret_wish = Some(secret(hint, purpose));
+            }
             zwp_text_input_v3::Request::Commit => {
                 let before = instance.field.on.clone();
                 instance.field.commit(focused.as_ref());
@@ -247,6 +283,16 @@ impl Dispatch<ZwpTextInputV3, ()> for State {
         let text = &mut state.protocols.text;
         text.instances.retain(|instance| instance.object != *object);
     }
+}
+
+fn secret(hint: WEnum<ContentHint>, purpose: WEnum<ContentPurpose>) -> bool {
+    let hidden = ContentHint::HiddenText | ContentHint::SensitiveData;
+    let hinted = hint.into_result().is_ok_and(|hint| hint.intersects(hidden));
+    let meant = matches!(
+        purpose.into_result(),
+        Ok(ContentPurpose::Password | ContentPurpose::Pin | ContentPurpose::Terminal)
+    );
+    hinted || meant
 }
 
 #[cfg(test)]
@@ -269,5 +315,24 @@ mod tests {
         field.wish = Some(false);
         field.commit(Some(&1));
         assert_eq!(field.on, None);
+    }
+
+    #[test]
+    fn password_fields_and_terminals_are_secret() {
+        let of = |hint, purpose| secret(WEnum::Value(hint), WEnum::Value(purpose));
+        assert!(of(ContentHint::None, ContentPurpose::Password));
+        assert!(of(ContentHint::SensitiveData, ContentPurpose::Normal));
+        assert!(of(ContentHint::None, ContentPurpose::Terminal));
+        assert!(!of(ContentHint::Spellcheck, ContentPurpose::Email));
+        let mut field = Field::<u8> {
+            wish: Some(true),
+            secret_wish: Some(true),
+            ..Field::default()
+        };
+        field.commit(Some(&1));
+        assert!(field.secret);
+        field.wish = Some(true);
+        field.commit(Some(&1));
+        assert!(!field.secret, "the next field says again what it is");
     }
 }

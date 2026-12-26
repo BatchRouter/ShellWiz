@@ -102,6 +102,10 @@ impl State {
                 return;
             }
         }
+        // Another place may be written in after this.
+        if matches!(event, E::PointerButton { .. } | E::TouchDown { .. }) {
+            self.codes.wipe();
+        }
         match event {
             InputEvent::Keyboard { event } => self.key::<B>(&event),
             InputEvent::PointerMotion { event } => {
@@ -143,6 +147,7 @@ impl State {
         };
         let (serial, time) = (SERIAL_COUNTER.next_serial(), Event::time_msec(event));
         let pressed = event.state() == KeyState::Pressed;
+        let mut typed = None;
         let own = keyboard.input(
             self,
             event.key_code(),
@@ -151,6 +156,8 @@ impl State {
             time,
             |state, held, key| {
                 let locked = state.locked.is_some();
+                let chord = held.ctrl || held.alt || held.logo;
+                typed = Some((key.modified_sym().raw(), chord));
                 let plain = key.raw_latin_sym_or_raw_current_sym().map(|key| key.raw());
                 state.tap(key.raw_code().raw(), plain, pressed && !locked, time);
                 let key = key.modified_sym().raw();
@@ -187,6 +194,7 @@ impl State {
                 FilterResult::Intercept(own)
             },
         );
+        self.codes_key(typed, own.is_some(), pressed);
         // Letting go of Alt ends the choice. The app must hear of it too.
         if self.switching && !pressed && !keyboard.modifier_state().alt {
             self.switching = false;

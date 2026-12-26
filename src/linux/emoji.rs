@@ -86,6 +86,13 @@ fn type_into(job: &Job) -> Result<(), String> {
     keys::type_text(&mut keyboard, job.sign)
 }
 
+/// Takes back `times` characters with Backspace, types the text and goes
+/// `after` characters to the left. The two keys are Backspace and Left.
+pub fn type_over(back: u8, times: usize, text: &str, left: u8, after: usize) -> Result<(), String> {
+    let mut keyboard = keys::X11::connect()?;
+    keys::type_over(&mut keyboard, (back, times), text, (left, after))
+}
+
 /// A window of this program, which may have a password field.
 fn ours_itself(pid: u32) -> bool {
     let exe = |pid: &str| std::fs::read_link(format!("/proc/{pid}/exe")).ok();

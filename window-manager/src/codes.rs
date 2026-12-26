@@ -1,0 +1,288 @@
+//! Short codes in our own session. The keys pass through here, so the codes are
+//! matched and replaced here, and the shell never hears what was typed.
+
+#[path = "../../src/codes/fill.rs"]
+pub mod fill;
+#[path = "../../src/codes/keeper.rs"]
+pub mod keeper;
+#[path = "../../src/codes/rules.rs"]
+#[allow(dead_code)] // The shell uses the rest.
+pub mod rules;
+
+use std::{
+    io::Read,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
+
+use keeper::{Keeper, Stroke, stroke};
+use smithay::{
+    backend::input::KeyState,
+    input::keyboard::{FilterResult, Keycode, xkb},
+    reexports::{
+        calloop::{
+            RegistrationToken,
+            channel::{self, Sender},
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
+    utils::{Clock, Monotonic, SERIAL_COUNTER},
+    wayland::{seat::WaylandFocus, selection::data_device::request_data_device_client_selection},
+};
+
+use crate::{handlers::Focus, state::State};
+
+/// Backspace and Left, as keys are numbered here.
+const BACKSPACE: u32 = 22;
+const LEFT: u32 = 113;
+const TEXT: &str = "text/plain;charset=utf-8";
+
+#[derive(Default)]
+pub struct Codes {
+    keeper: Keeper,
+    codes: Vec<(String, String)>,
+    off: Vec<String>,
+    offset: i64,
+    /// The program that told of them.
+    owner: u32,
+    /// Forgets what was typed when nothing follows.
+    timer: Option<RegistrationToken>,
+    pending: Option<Pending>,
+    /// Which pending code the clipboard is read for.
+    asked: u64,
+    clipboard: Option<Sender<(u64, String)>>,
+}
+
+/// A code that is complete and waits for what it needs.
+struct Pending {
+    code: usize,
+    surface: WlSurface,
+    /// `None` while it is read.
+    clipboard: Option<String>,
+}
+
+impl Codes {
+    pub fn set(&mut self, owner: u32, codes: Vec<(String, String)>, off: Vec<String>, offset: i64) {
+        self.wipe();
+        self.keeper = Keeper::new(codes.iter().map(|(code, _)| code.as_str()));
+        (self.owner, self.codes, self.off, self.offset) = (owner, codes, off, offset);
+    }
+
+    /// The program is gone, and its codes with it.
+    pub fn forget(&mut self, owner: u32) {
+        if self.owner == owner {
+            self.set(0, Vec::new(), Vec::new(), 0);
+        }
+    }
+
+    pub fn wipe(&mut self) {
+        self.keeper.wipe();
+        self.pending = None;
+    }
+}
+
+impl State {
+    /// Looks at a key after it has gone to the app. `typed` is its symbol and
+    /// whether Ctrl, Alt or Super was held, and `taken` that no app got it.
+    pub fn codes_key(&mut self, typed: Option<(u32, bool)>, taken: bool, pressed: bool) {
+        if self.codes.codes.is_empty() {
+            return;
+        }
+        if self.locked.is_some() || (taken && pressed) {
+            self.codes.wipe();
+            return;
+        }
+        let Some((symbol, chord)) = typed.filter(|_| pressed) else {
+            // Shift may have been let go.
+            self.type_code();
+            return;
+        };
+        let letter = char::from_u32(xkb::keysym_to_utf32(symbol.into()));
+        let stroke = stroke(symbol, letter.filter(|one| *one != '\0'), chord);
+        if stroke != Stroke::Nothing {
+            // Something else was typed before the last code was replaced.
+            self.codes.pending = None;
+        }
+        if let Some(found) = self.codes.keeper.press(stroke, Instant::now()) {
+            self.complete_code(found);
+        }
+        self.watch_codes();
+    }
+
+    fn watch_codes(&mut self) {
+        if self.codes.timer.is_some() {
+            return;
+        }
+        let Some(end) = self.codes.keeper.expires() else {
+            return;
+        };
+        let timer = Timer::from_deadline(end);
+        let added = self.handle.insert_source(timer, |_, _, state| {
+            state.codes.keeper.tick(Instant::now());
+            match state.codes.keeper.expires() {
+                Some(end) => TimeoutAction::ToInstant(end),
+                None => {
+                    state.codes.timer = None;
+                    TimeoutAction::Drop
+                }
+            }
+        });
+        self.codes.timer = added.ok();
+        if self.codes.timer.is_none() {
+            // Better nothing kept than kept for ever.
+            self.codes.keeper.wipe();
+        }
+    }
+
+    /// The surface with the keyboard, when codes may be replaced there: an app
+    /// that is not on the list, with a field that takes text and is not secret.
+    fn code_field(&self) -> Option<WlSurface> {
+        let Some(Focus::Window(window)) = &self.focus else {
+            return None;
+        };
+        let managed = &self.windows[self.find(window)?];
+        if managed.pid == self.codes.owner || rules::is_off(&managed.names().1, &self.codes.off) {
+            return None;
+        }
+        let surface = window.wl_surface()?.into_owned();
+        (self.protocols.text.secret(&surface) == Some(false)).then_some(surface)
+    }
+
+    fn complete_code(&mut self, found: usize) {
+        let Some((_, text)) = self.codes.codes.get(found) else {
+            return;
+        };
+        let needs = fill::needs_clipboard(text);
+        let Some(surface) = self.code_field() else {
+            return;
+        };
+        self.codes.pending = Some(Pending {
+            code: found,
+            surface,
+            clipboard: (!needs).then(String::new),
+        });
+        if needs {
+            self.ask_clipboard();
+        }
+        self.type_code();
+    }
+
+    fn ask_clipboard(&mut self) {
+        self.codes.asked += 1;
+        let asked = self.codes.asked;
+        let sent = self.clipboard_sender().and_then(|sender| {
+            let (reader, writer) = std::io::pipe().ok()?;
+            let writer = writer.into();
+            request_data_device_client_selection::<State>(&self.seat, TEXT.into(), writer).ok()?;
+            std::thread::Builder::new()
+                .name("codes-clipboard".into())
+                .spawn(move || {
+                    let mut text = Vec::new();
+                    let most = 4 * fill::LONGEST as u64;
+                    // What cannot be read is left empty.
+                    let _ = reader.take(most).read_to_end(&mut text);
+                    let _ = sender.send((asked, String::from_utf8_lossy(&text).into_owned()));
+                })
+                .ok()
+        });
+        if sent.is_none()
+            && let Some(pending) = &mut self.codes.pending
+        {
+            pending.clipboard = Some(String::new());
+        }
+    }
+
+    fn clipboard_sender(&mut self) -> Option<Sender<(u64, String)>> {
+        if self.codes.clipboard.is_none() {
+            let (sender, heard) = channel::channel();
+            let added = self.handle.insert_source(heard, |event, _, state| {
+                if let channel::Event::Msg((asked, text)) = event
+                    && asked == state.codes.asked
+                    && let Some(pending) = &mut state.codes.pending
+                {
+                    pending.clipboard = Some(text);
+                    state.type_code();
+                }
+            });
+            self.codes.clipboard = added.ok().map(|_| sender);
+        }
+        self.codes.clipboard.clone()
+    }
+
+    /// Takes the code back and writes its text, once nothing is missing.
+    fn type_code(&mut self) {
+        let ready = self.codes.pending.as_ref();
+        if ready.is_none_or(|pending| pending.clipboard.is_none()) || self.held().shift {
+            return;
+        }
+        let Some(pending) = self.codes.pending.take() else {
+            return;
+        };
+        if self.locked.is_some() || self.code_field().as_ref() != Some(&pending.surface) {
+            return;
+        }
+        let Some((code, text)) = self.codes.codes.get(pending.code) else {
+            return;
+        };
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let with = fill::With {
+            now: now.map_or(0, |since| since.as_secs() as i64) + self.codes.offset,
+            clipboard: pending.clipboard.as_deref().unwrap_or_default(),
+        };
+        let back = code.chars().count();
+        let (text, after) = fill::fill(text, &with);
+        self.press(BACKSPACE, back);
+        self.protocols.text.write(&pending.surface, text);
+        self.press(LEFT, after);
+    }
+
+    /// Presses a key for the app that has the keyboard.
+    fn press(&mut self, code: u32, times: usize) {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return;
+        };
+        let time = Clock::<Monotonic>::new().now().as_millis();
+        for _ in 0..times {
+            for state in [KeyState::Pressed, KeyState::Released] {
+                let serial = SERIAL_COUNTER.next_serial();
+                keyboard.input::<(), _>(
+                    self,
+                    Keycode::new(code),
+                    state,
+                    serial,
+                    time,
+                    |_, _, _| FilterResult::Forward,
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn codes() -> Codes {
+        let mut codes = Codes::default();
+        codes.set(7, vec![(";a".into(), "text".into())], Vec::new(), 3600);
+        codes
+    }
+
+    #[test]
+    fn the_codes_go_with_the_program_that_told_of_them() {
+        let mut one = codes();
+        one.forget(8);
+        assert_eq!(one.codes.len(), 1);
+        one.forget(7);
+        assert!(one.codes.is_empty() && one.owner == 0);
+    }
+
+    #[test]
+    fn wiping_drops_what_was_typed() {
+        let mut one = codes();
+        one.keeper.press(Stroke::Char(';'), Instant::now());
+        one.wipe();
+        assert!(one.keeper.empty());
+        assert_eq!(one.keeper.press(Stroke::Char('a'), Instant::now()), None);
+    }
+}
