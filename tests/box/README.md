@@ -43,6 +43,7 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/mock_<name>.py` | Made-up system services on a private bus. `log()` records each call |
 | `pages/bin*` | Made-up commands. They write what they were asked to `$CALLS` |
 | `pages/raw_<name>.sh` | A case that starts everything itself, such as `headers`, `start`, `search`, `panels` and `windows`. `desktop` starts the program and waits until it is drawn |
+| `help.sh` | Makes the pictures of `docs/help` anew, from `pages/raw_help.sh` and `pages/raw_help_session.sh` with `pages/help_shared.sh`. Build the program and the window manager first. Takes a display number: `tests/box/help.sh 42` |
 | `pages/case_design.sh` | The pictures of `docs/design.md`: a page, and a question inside a page. Run it once more with `LOOK=light` |
 | `pages/raw_crash.sh` | Kills the taskbar, the desktop and the taskbar with Settings open, and prints how long each takes to be back and what the pretend Cinnamon was asked to do with its panels. `pages/keeper.sh` and `pages/mock_panel.py` are shared with the next one |
 | `pages/raw_crash_loop.sh` | A taskbar that always crashes: safe mode, then the end. Then the way out of a session of our own. Run with `LIMIT=90` |
@@ -115,6 +116,8 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/raw_busy.sh` | The battery view with a made-up app that keeps the processor busy, and after it has ended |
 | `pages/case_themes.sh` | Light, light by day, high contrast, an own color by strip and by typing, and the color from a made-up desktop picture. Prints what the other Wiz apps read |
 | `pages/raw_online.sh` | Online accounts with a made-up service: turning a use off, one that is refused, a removal that is cancelled, signing in and removing. Run with `SIZE=1920x1440 LIMIT=110` |
+| `pages/raw_choose.sh` | Other apps open and save through the real desktop portal, with our window: the switch on and off, two apps at once, a taskbar that ends, `zenity`, a drawing app, a text editor and Firefox. Run with `LIMIT=480` |
+| `pages/choose_ask.py` | Asks the portal for a file window as another app does and prints the answer |
 | `pages/raw_old_links.sh` | What our own session puts in front of `PATH`, then links to old settings programs, and searching for the old windows. Run with `LIMIT=110` |
 | `pages/case_saved_looks.sh` | Saves two looks, goes from one to the other and back, renames, removes, sends one as a file and loads it, also a broken one. Run with `LIMIT=110` |
 | `pages/raw_depth.sh` | Start, the notifications and quick settings with a colorful, a white and a black desktop picture, in the dark and the light look, and with see-through panels turned off. Run with `LIMIT=170` |

@@ -34,3 +34,7 @@ pub fn view() -> Result<(), String> {
     native::init_dpi();
     files::view(file)
 }
+
+/// The open and save window that another app asked for.
+#[cfg(target_os = "linux")]
+pub use files::choose;

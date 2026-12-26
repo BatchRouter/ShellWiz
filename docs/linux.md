@@ -76,12 +76,13 @@ Settings covers the system, so nobody needs the settings of the desktop undernea
 
 | Group | Pages |
 | --- | --- |
+| At the top | Home |
 | Connections | Network, Bluetooth, VPN & proxy, Firewall |
 | Devices | Display, Sound, Mouse & touchpad, Gestures, Keyboard, Printers. Scanners once one was found, or through search. With the device connected also Color profiles, Drawing tablet, Thunderbolt & docks |
 | Appearance | Themes, Fonts, Desktop, Taskbar, Icons |
 | Apps | Apps, Open files with, Notifications, Windows & workspaces, Shortcuts |
-| Personal | Accounts, Lock screen, Sign-in screen, Saved passwords, Privacy, Language & region, Date & time, Accessibility |
-| System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, About this PC |
+| Personal | Accounts, Online accounts, Lock screen, Sign-in screen, Saved passwords, Privacy, App permissions, Language & region, Date & time, Accessibility |
+| System | Power & sleep, Computer start, Updates, App sources, Storage, Disks, Hardware, Backup, What I changed, Desktop shell, More tools, Welcome, Problems, About this PC |
 
 Start and the search inside Settings find pages and single options, such as "night light", and show where they are. Start leaves out the settings windows of Cinnamon and Mint that a page replaces, and a pinned one opens our page. In our own session, an app that starts `cinnamon-settings`, `gnome-control-center` or `systemsettings` gets our page as well. On another desktop those programs stay as they are. Those for applets, desklets and extensions stay in Start.
 
@@ -193,6 +194,29 @@ The arrow to the right on an app in search shows what else can be done with it. 
 
 Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless a shortcut in KeyWiz or another program has these keys.
 
+## Open and save windows of other apps
+
+FileWiz can be the window in which other apps open and save files. It is off until **Use our open and save window in other apps** is turned on under **Settings → Apps → Default apps**. In our own session it is on. It takes effect after the next sign-in, because the desktop portal reads its settings when it starts.
+
+The window can open one file, several or a folder, save one file and save several into a folder. It shows the kinds of files and the extra choices that the app asked for, asks before a file is replaced and refuses a name that cannot be saved. It starts in the folder the app asked for, else the one used last for that app, else Documents. The taskbar answers `org.freedesktop.impl.portal.FileChooser` as `org.freedesktop.impl.portal.desktop.wiz` and starts each window as a process of its own (`--open-save`). Text from the app is only shown, without control characters and with limited length, and a filter is only matched against names.
+
+The switch writes into your own folders:
+
+- one line in `~/.config/xdg-desktop-portal/<desktop>-portals.conf`, keeping every other choice. A file that did not exist starts as a copy of the one that was in force.
+- `~/.local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wiz.service`, so that apps still get the window they had before when no taskbar runs
+- `~/.local/share/xdg-desktop-portal/portals/wiz.portal`, which only `xdg-desktop-portal` 1.21 and later reads
+
+Turning it off takes these away again and puts back the line that was there. The second file goes at the next start of the taskbar, because the portal that runs still asks for this window until you sign out.
+
+Older portals, as in Linux Mint 22, read `.portal` files only from the system folder. There the installed package brings `/usr/share/xdg-desktop-portal/portals/wiz.portal`, and a copy built from source shows a sentence in place of the switch.
+
+What does not work yet:
+
+- Only apps that ask the portal show the window. Flatpak and Snap apps do. A GTK app outside of them does when it is started with `GTK_USE_PORTAL=1` and uses the native file dialog, and Firefox with `widget.use-xdg-desktop-portal.file-picker` set to 1. Apps with a dialog of their own, such as the text editor of Linux Mint, keep it.
+- On X11 the window belongs to the window of the app. For a Wayland app (`wayland:` handles) it is a window on its own, because the window library offers no `xdg-foreign`.
+
+Windows and macOS apps use the window of the system.
+
 ## Screenshots
 
 `screenshot`, `screenshot-area`, `screenshot-window`, `screenshot-page`, `screenshot-screen`, `copy-text` and `pick-color` are actions. In our own session Print opens the picker, Shift+Print chooses an area and Alt+Print takes the window in use, and the shortcuts under **Settings → Shortcuts → Screenshots** are followed. Other desktops keep these keys.
@@ -251,7 +275,7 @@ Every file can be seen first. Cleaned up files are renamed into `~/.local/share/
 
 ## Look at pictures and PDF
 
-`shellwiz --view <file>` opens a picture or a PDF in a window of its own. The arrow keys go to the others in the folder, the plus and minus keys zoom, R turns, F fills the screen, and Page Down goes to the next page of a PDF. In the file window, Ctrl+Enter opens the chosen file this way. To use it for every picture, choose **Viewer** under **Settings → Default apps**.
+`shellwiz --view <file>` opens a picture or a PDF in a window of its own. The arrow keys go to the others in the folder, the plus and minus keys zoom, R turns, F fills the screen, and Page Down goes to the next page of a PDF. In the file window, Ctrl+Enter opens the chosen file this way. To use it for every picture, choose **Viewer** under **Settings → Apps → Default apps**.
 
 ## The same header everywhere
 
@@ -301,7 +325,6 @@ Nobody has listened to any of this with a screen reader yet. How it sounds, the 
 
 ## What is missing on Linux
 
-- The network icon shows neither the signal strength nor a cable
 - Dragging files out of the desktop into other apps on Wayland. On X11 they are copied, and nothing leaves the desktop
 - Keeping KeyWiz shortcuts after ShellWiz is closed
 

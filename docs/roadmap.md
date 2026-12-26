@@ -151,6 +151,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | A-02 | Partly. The Trash is a folder in FileWiz on Linux, with put back, delete forever and empty. Network places, phones and cloud folders are missing |
 | A-03 | Done in FileWiz on Linux when ZipWiz is installed. Tried with ZIP archives in the window. Windows compiles and has not been tried |
 | A-04 | Done in FileWiz. PDF pages, videos and the length of sounds only on Linux. Only PNG and JPEG show as pictures. The window on Windows was not looked at |
+| A-05 | Done on Linux, on X11, in the test box. Portals before 1.21 need the installed package. Wayland apps get a window that does not belong to theirs. Only apps that use the desktop portal show it |
 | A-06 | Done on Linux, on X11 and in our own window manager. Not tried with two displays or a scaled screen. Windows and macOS keep their own |
 | A-07 | Done on Linux, on X11 and in our own window manager, in the test box with test tones instead of sound. Not tried with a real sound service, a microphone, two real displays, a scaled screen, real sleep or a real sign-out. No sound or video outside WebM, and no pause. Windows and macOS keep their own |
 | A-08 | Done on Linux on X11 and in our own window manager, tested with made-up programs. In our own window manager a Wayland app cannot paste large things straight from an X11 program. Built for Windows, text and PNG pictures only, not tried there. It does not paste by itself |
@@ -171,10 +172,12 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | X-12 | Done on Linux: the Problems page, tested with made-up logs. A name in the middle of a sentence cannot always be recognized |
 | X-14 | Done on Linux with a program that always crashes, in `raw_crash_loop` with a pretend Cinnamon. On Windows only the decision is tested, and nobody has run it |
 | R-01 | Partly. Every pull request is built and tested for Linux and Windows, the window manager is tested, and on Linux the screens are looked at (`tests/box/screens.sh`). Mac builds are off, and no picture test runs on Windows or macOS. Which checks a merge requires is a setting of the repository |
+| R-06 | Done: [every item on each system](systems.md). A test fails when an item is missing from it. What is in the table comes from the code and this table, and nothing was tried on Windows or a Mac for it |
+| R-09 | Done for Linux: [help pages](help/README.md), with pictures that `tests/box/help.sh` makes anew. The pictures are not remade on every change, and there are none of Windows |
 
 ## Already there
 
-On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 41 pages, three of them only when the device is there. Changes from Settings go straight to the system. All of this is a preview and waits for review.
+On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 49 pages, three of them only when the device is there. Changes from Settings go straight to the system. All of this is a preview and waits for review.
 
 ## One header everywhere, without hacks
 
