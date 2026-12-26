@@ -30,7 +30,7 @@ use x11rb::{
         xkb::{self, ConnectionExt as _},
         xproto::{
             AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt as _,
-            CreateWindowAux, EventMask, Window, WindowClass,
+            CreateWindowAux, EventMask, GrabMode, GrabStatus, Window, WindowClass,
         },
     },
     rust_connection::RustConnection,
@@ -233,6 +233,8 @@ struct Hearing {
     /// The keys that are down and hold a modifier.
     held: Vec<(u8, u16)>,
     active: Window,
+    /// How long a key is held before it repeats.
+    repeats: Duration,
     /// A code that the last key completed.
     complete: Option<usize>,
 }
@@ -240,6 +242,7 @@ struct Hearing {
 impl Hearing {
     fn new(shared: Arc<Shared>, saved: Saved) -> Self {
         let codes = saved.codes.iter().map(|one| one.code.as_str());
+        let shared_connection = shared.clone();
         let keeper = Keeper::new(codes);
         let mut new = Self {
             shared,
@@ -248,6 +251,7 @@ impl Hearing {
             map: None,
             held: Vec::new(),
             active: NONE,
+            repeats: keymap::repeats_after(&shared_connection.connection),
             complete: None,
         };
         new.active = new.active_window();
@@ -286,6 +290,8 @@ impl Hearing {
             Event::XinputRawKeyPress(key) => return self.key(key.detail as u8),
             Event::XinputRawKeyRelease(key) => {
                 self.held.retain(|(code, _)| u32::from(*code) != key.detail);
+                self.keeper
+                    .release(key.detail, self.repeats, Instant::now());
             }
             Event::XinputRawButtonPress(_) | Event::XinputRawTouchBegin(_) => {
                 self.keeper.wipe();
@@ -298,6 +304,8 @@ impl Hearing {
                 if active != self.active {
                     self.active = active;
                     self.keeper.wipe();
+                    // The person may have changed it in the window before.
+                    self.repeats = keymap::repeats_after(&self.shared.connection);
                     return Heard::Input;
                 }
             }
@@ -354,7 +362,9 @@ impl Hearing {
         }
         let chord = held & (keymap::CONTROL | keymap::ALT | keymap::SUPER) != 0;
         let stroke = stroke(symbol, letter, chord);
-        self.complete = self.keeper.press(stroke, Instant::now());
+        self.complete = self
+            .keeper
+            .key(code.into(), stroke, self.repeats, Instant::now());
         Heard::Input
     }
 
@@ -438,9 +448,12 @@ impl Hearing {
         if self.shared.locked.load(Ordering::Acquire) || self.active != window {
             return Heard::Nothing;
         }
-        if let Err(error) = self.type_out(&code, &clipboard) {
-            // Only why it failed, never what was to be typed.
-            crate::log(&format!("A short code could not be typed: {error}"));
+        if self.keyboard_taken() {
+            return Heard::Nothing;
+        }
+        if self.type_out(&code, &clipboard).is_err() {
+            // An error of the X server can hold parts of what was to be typed.
+            crate::log("A short code could not be typed.");
         }
         let heard = self.after_typing();
         self.keeper.wipe();
@@ -448,8 +461,24 @@ impl Hearing {
         heard
     }
 
-    /// Waits until Shift is let go, so that it does not select. Anything else
-    /// that is done meanwhile gives the replacing up.
+    /// Whether another program holds the keyboard, as a lock screen, a
+    /// password window or a menu does. What is typed then goes there, and not
+    /// to the window in use. Taking it for a moment is the way to ask.
+    fn keyboard_taken(&self) -> bool {
+        let connection = &self.shared.connection;
+        let (now, mode) = (CURRENT_TIME, GrabMode::ASYNC);
+        let asked = connection.grab_keyboard(false, self.shared.root, now, mode, mode);
+        let got = asked.ok().and_then(|cookie| cookie.reply().ok());
+        if got.is_none_or(|reply| reply.status != GrabStatus::SUCCESS) {
+            return true;
+        }
+        let back = connection.ungrab_keyboard(now);
+        back.is_err() || connection.flush().is_err()
+    }
+
+    /// Waits until Shift and other such keys are let go, so that they do not
+    /// change what is typed. Anything else that is done meanwhile gives the
+    /// replacing up.
     fn settle(&mut self) -> Heard {
         let until = Instant::now() + LET_GO;
         loop {
@@ -462,8 +491,7 @@ impl Hearing {
                     }
                 },
                 Ok(None) => {
-                    let shift = self.held.iter().any(|(_, bit)| *bit == keymap::SHIFT);
-                    if !shift {
+                    if self.held.is_empty() {
                         return Heard::Nothing;
                     }
                     if Instant::now() >= until {

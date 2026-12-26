@@ -11,7 +11,7 @@ pub mod rules;
 
 use std::{
     io::Read,
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use keeper::{Keeper, Stroke, stroke};
@@ -36,6 +36,8 @@ use crate::{handlers::Focus, state::State};
 const BACKSPACE: u32 = 22;
 const LEFT: u32 = 113;
 const TEXT: &str = "text/plain;charset=utf-8";
+/// How long a complete code waits for Shift and the clipboard.
+const LET_GO: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 pub struct Codes {
@@ -59,6 +61,7 @@ struct Pending {
     surface: WlSurface,
     /// `None` while it is read.
     clipboard: Option<String>,
+    since: Instant,
 }
 
 impl Codes {
@@ -84,7 +87,7 @@ impl Codes {
 impl State {
     /// Looks at a key after it has gone to the app. `typed` is its symbol and
     /// whether Ctrl, Alt or Super was held, and `taken` that no app got it.
-    pub fn codes_key(&mut self, typed: Option<(u32, bool)>, taken: bool, pressed: bool) {
+    pub fn codes_key(&mut self, key: u32, typed: Option<(u32, bool)>, taken: bool, pressed: bool) {
         if self.codes.codes.is_empty() {
             return;
         }
@@ -93,6 +96,8 @@ impl State {
             return;
         }
         let Some((symbol, chord)) = typed.filter(|_| pressed) else {
+            let repeats = self.devices.repeats_after();
+            self.codes.keeper.release(key, repeats, Instant::now());
             // Shift may have been let go.
             self.type_code();
             return;
@@ -103,7 +108,9 @@ impl State {
             // Something else was typed before the last code was replaced.
             self.codes.pending = None;
         }
-        if let Some(found) = self.codes.keeper.press(stroke, Instant::now()) {
+        let repeats = self.devices.repeats_after();
+        let found = self.codes.keeper.key(key, stroke, repeats, Instant::now());
+        if let Some(found) = found {
             self.complete_code(found);
         }
         self.watch_codes();
@@ -141,7 +148,11 @@ impl State {
             return None;
         };
         let managed = &self.windows[self.find(window)?];
-        if managed.pid == self.codes.owner || rules::is_off(&managed.names().1, &self.codes.off) {
+        let app = managed.names().1;
+        if managed.pid == self.codes.owner
+            || app.eq_ignore_ascii_case("shellwiz")
+            || rules::is_off(&app, &self.codes.off)
+        {
             return None;
         }
         let surface = window.wl_surface()?.into_owned();
@@ -160,6 +171,7 @@ impl State {
             code: found,
             surface,
             clipboard: (!needs).then(String::new),
+            since: Instant::now(),
         });
         if needs {
             self.ask_clipboard();
@@ -212,13 +224,18 @@ impl State {
     /// Takes the code back and writes its text, once nothing is missing.
     fn type_code(&mut self) {
         let ready = self.codes.pending.as_ref();
-        if ready.is_none_or(|pending| pending.clipboard.is_none()) || self.held().shift {
+        let held = self.held();
+        let modified = held.shift || held.ctrl || held.alt || held.logo || held.iso_level3_shift;
+        if ready.is_none_or(|pending| pending.clipboard.is_none()) || modified {
             return;
         }
         let Some(pending) = self.codes.pending.take() else {
             return;
         };
-        if self.locked.is_some() || self.code_field().as_ref() != Some(&pending.surface) {
+        if pending.since.elapsed() > LET_GO
+            || self.locked.is_some()
+            || self.code_field().as_ref() != Some(&pending.surface)
+        {
             return;
         }
         let Some((code, text)) = self.codes.codes.get(pending.code) else {

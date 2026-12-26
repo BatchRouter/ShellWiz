@@ -138,10 +138,23 @@ impl Text {
         let id = surface.id();
         let mut all = self.instances.iter();
         if let Some(instance) = all.find(|instance| instance.field.on.as_ref() == Some(&id)) {
-            instance.object.commit_string(Some(text));
-            instance.object.done(instance.field.commits);
+            for piece in pieces(&text) {
+                instance.object.commit_string(Some(piece.to_owned()));
+                instance.object.done(instance.field.commits);
+            }
         }
     }
+}
+
+/// The text in parts that each fit in one message to an app.
+fn pieces(mut text: &str) -> impl Iterator<Item = &str> {
+    const MOST: usize = 4000;
+    std::iter::from_fn(move || {
+        let end = text.floor_char_boundary(MOST);
+        let (piece, rest) = text.split_at(end);
+        text = rest;
+        (!piece.is_empty()).then_some(piece)
+    })
 }
 
 impl State {
@@ -315,6 +328,18 @@ mod tests {
         field.wish = Some(false);
         field.commit(Some(&1));
         assert_eq!(field.on, None);
+    }
+
+    #[test]
+    fn a_long_text_goes_in_parts() {
+        let text = "å".repeat(4100);
+        let parts: Vec<&str> = pieces(&text).collect();
+        assert_eq!(
+            parts.iter().map(|part| part.len()).collect::<Vec<_>>(),
+            [4000, 4000, 200]
+        );
+        assert_eq!(parts.concat(), text);
+        assert_eq!(pieces("").count(), 0);
     }
 
     #[test]

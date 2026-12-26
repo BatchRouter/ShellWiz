@@ -411,9 +411,10 @@ fn replace(found: usize, saved: &Saved, parent: HANDLE, automation: Option<&IUIA
         clipboard: &text,
     };
     let (text, after) = fill::fill(&code.text, &with);
-    // Held Shift would make Left select.
+    // Held Shift would make Left select, and Control would delete words.
     let until = Instant::now() + LET_GO;
-    while held(VK_SHIFT) {
+    let modifiers = [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN];
+    while modifiers.into_iter().any(held) {
         if Instant::now() > until || pump(parent, 20) {
             return;
         }

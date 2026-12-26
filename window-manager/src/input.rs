@@ -103,7 +103,13 @@ impl State {
             }
         }
         // Another place may be written in after this.
-        if matches!(event, E::PointerButton { .. } | E::TouchDown { .. }) {
+        if matches!(
+            event,
+            E::PointerButton { .. }
+                | E::TouchDown { .. }
+                | E::TabletToolTip { .. }
+                | E::TabletToolButton { .. }
+        ) {
             self.codes.wipe();
         }
         match event {
@@ -194,7 +200,7 @@ impl State {
                 FilterResult::Intercept(own)
             },
         );
-        self.codes_key(typed, own.is_some(), pressed);
+        self.codes_key(event.key_code().raw(), typed, own.is_some(), pressed);
         // Letting go of Alt ends the choice. The app must hear of it too.
         if self.switching && !pressed && !keyboard.modifier_state().alt {
             self.switching = false;

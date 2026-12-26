@@ -94,6 +94,8 @@ pub struct Keeper {
     /// The next keys make something unknown, until a space.
     blind: bool,
     last: Option<Instant>,
+    /// The key that is down, and since when.
+    down: Option<(u32, Instant)>,
 }
 
 impl fmt::Debug for Keeper {
@@ -143,6 +145,41 @@ impl Keeper {
             Stroke::Dead(_) | Stroke::Nothing => {}
         }
         None
+    }
+
+    /// `press` for a key with a number, where `release` follows. An app repeats
+    /// a held key by itself, which is not seen here, so after `repeats` of
+    /// holding one, what is kept no longer matches what the app got.
+    #[cfg_attr(windows, allow(dead_code, reason = "Windows tells of every repeat"))]
+    pub fn key(
+        &mut self,
+        key: u32,
+        stroke: Stroke,
+        repeats: Duration,
+        now: Instant,
+    ) -> Option<usize> {
+        if stroke == Stroke::Nothing {
+            return None;
+        }
+        self.held_long(repeats, now);
+        let found = self.press(stroke, now);
+        self.down = self.expires().map(|_| (key, now));
+        found
+    }
+
+    #[cfg_attr(windows, allow(dead_code, reason = "Windows tells of every repeat"))]
+    pub fn release(&mut self, key: u32, repeats: Duration, now: Instant) {
+        if self.down.is_some_and(|(down, _)| down == key) {
+            self.held_long(repeats, now);
+            self.down = None;
+        }
+    }
+
+    fn held_long(&mut self, repeats: Duration, now: Instant) {
+        let long = |(_, since): (u32, Instant)| now.duration_since(since) >= repeats;
+        if self.down.is_some_and(long) {
+            self.wipe();
+        }
     }
 
     fn letter(&mut self, letter: char) -> Option<usize> {
@@ -231,6 +268,7 @@ impl Keeper {
         self.dead = None;
         self.blind = false;
         self.last = None;
+        self.down = None;
     }
 
     /// When to wipe, if anything is kept.
@@ -346,6 +384,25 @@ mod tests {
         keeper.press(Stroke::Char(';'), start);
         keeper.press(Stroke::Nothing, start + PATIENCE);
         assert!(keeper.empty());
+    }
+
+    #[test]
+    fn a_held_key_that_repeats_forgets_everything() {
+        let mut keeper = Keeper::new([";mail"]);
+        let start = Instant::now();
+        let after = Duration::from_millis(400);
+        typed(&mut keeper, ";ma");
+        let back = |keeper: &mut Keeper| keeper.key(22, Stroke::Back, after, start);
+        back(&mut keeper);
+        keeper.release(22, after, start + after / 2);
+        assert!(!keeper.empty(), "a short press is one press");
+        back(&mut keeper);
+        keeper.release(22, after, start + after);
+        assert!(keeper.empty());
+        // Also when the next key comes before the held one is let go.
+        keeper.key(47, Stroke::Char(';'), after, start);
+        keeper.key(58, Stroke::Char('m'), after, start + after);
+        assert_eq!(keeper.len, 1);
     }
 
     #[test]

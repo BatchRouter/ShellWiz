@@ -32,6 +32,18 @@ pub const OFF_AT_FIRST: &[&str] = &[
     "wezterm",
     "xfce4-terminal",
     "xterm",
+    "blackbox",
+    "cool-retro-term",
+    "guake",
+    "roxterm",
+    "sakura",
+    "tabby",
+    "tilda",
+    "warp",
+    "yakuake",
+    "mintty",
+    "openconsole",
+    "wezterm-gui",
     "cmd",
     "conhost",
     "powershell",
@@ -44,7 +56,22 @@ pub const OFF_AT_FIRST: &[&str] = &[
     "keepass",
     "keepass2",
     "keepassxc",
+    "keeper",
+    "nordpass",
+    "proton pass",
+    "qtpass",
     "seahorse",
+    "secrets",
+    "consent",
+    "credentialuibroker",
+    "gcr-prompter",
+    "pinentry",
+    "pinentry-gnome3",
+    "pinentry-gtk-2",
+    "pinentry-qt",
+    "polkit-gnome-authentication-agent-1",
+    "polkit-kde-authentication-agent-1",
+    "polkit-mate-authentication-agent-1",
     "anydesk",
     "connections",
     "mstsc",
@@ -57,7 +84,18 @@ pub const OFF_AT_FIRST: &[&str] = &[
     "vncviewer",
     "wlfreerdp",
     "xfreerdp",
+    "boxes",
+    "gnome-boxes",
+    "moonlight",
+    "msrdc",
+    "nxplayer",
+    "parsecd",
+    "virtualbox machine",
+    "vmconnect",
 ];
+
+/// The most codes there can be, so that they all fit in one message.
+const MOST: usize = 200;
 
 /// The name of an app without what only some systems put around it.
 pub fn name(app: &str) -> String {
@@ -104,6 +142,9 @@ pub fn refused<'a>(
             "The text has at most {} characters.",
             fill::LONGEST
         ));
+    }
+    if others.clone().count() >= MOST {
+        return Some(format!("There can be at most {MOST} codes."));
     }
     for other in others {
         if other == code {

@@ -26,7 +26,7 @@ use crate::{
 };
 
 /// One message is never longer than this.
-const LONGEST: usize = 64 * 1024;
+const LONGEST: usize = 4 << 20;
 /// A program that does not read for this long is let go.
 const WAITING: usize = 1024 * 1024;
 

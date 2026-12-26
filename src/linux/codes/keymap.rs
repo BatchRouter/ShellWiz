@@ -1,5 +1,6 @@
 //! What a key types with the modifiers that are held, by the XKB tables.
 
+use std::time::Duration;
 use x11rb::{
     protocol::xkb::{ConnectionExt as _, KeySymMap, KeyType, MapPart, VMod},
     rust_connection::RustConnection,
@@ -25,6 +26,17 @@ pub fn holds(symbol: u32) -> u16 {
         0xfe03 => THIRD,
         _ => 0,
     }
+}
+
+/// How long a key is held before apps get it again, if nothing says.
+const REPEATS: Duration = Duration::from_millis(400);
+
+/// The same from the X server.
+pub fn repeats_after(connection: &RustConnection) -> Duration {
+    let reply = connection.xkb_get_controls(CORE);
+    let reply = reply.ok().and_then(|cookie| cookie.reply().ok());
+    let delay = reply.map(|reply| Duration::from_millis(reply.repeat_delay.into()));
+    delay.filter(|delay| !delay.is_zero()).unwrap_or(REPEATS)
 }
 
 #[derive(Default)]
