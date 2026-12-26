@@ -20,8 +20,9 @@ use crate::{
     layout::Area,
     messages::Role,
     motion::{self, Motion, Shown},
-    screen::{Elements, Part, whole_window},
+    screen::{Elements, Part},
     state::State,
+    whole::whole_window,
     windows::Managed,
 };
 

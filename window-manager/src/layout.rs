@@ -27,15 +27,27 @@ pub fn outer(contents: Area) -> Area {
     )
 }
 
-/// The lines left of, right of and below the contents.
-pub fn lines(contents: Area) -> [Area; 3] {
-    let Area { loc, size } = contents;
-    let line = |x, y, w, h| Area::new((x, y).into(), (w, h).into());
+/// The lines left of, right of and below the contents, without the round
+/// corners. What a line is thicker than [`LINE`] is over the contents, so that
+/// the choice moves no window.
+pub fn lines(contents: Area, thick: i32, radius: i32) -> [Area; 3] {
+    let Area { loc, size } = outer(contents);
+    let (right, bottom) = (loc.x + size.w, loc.y + size.h);
+    let line = |x, y, w: i32, h: i32| Area::new((x, y).into(), (w.max(0), h.max(0)).into());
+    let high = bottom - radius - contents.loc.y;
+    let end = radius.max(thick);
     [
-        line(loc.x - LINE, loc.y, LINE, size.h + LINE),
-        line(loc.x + size.w, loc.y, LINE, size.h + LINE),
-        line(loc.x, loc.y + size.h, size.w, LINE),
+        line(loc.x, contents.loc.y, thick, high),
+        line(right - thick, contents.loc.y, thick, high),
+        line(loc.x + end, bottom - thick, size.w - 2 * end, thick),
     ]
+}
+
+/// The squares of the round corners at the lower left and the lower right.
+pub fn lower_corners(contents: Area, radius: i32) -> [Area; 2] {
+    let Area { loc, size } = outer(contents);
+    let y = loc.y + size.h - radius;
+    [loc.x, loc.x + size.w - radius].map(|x| Area::new((x, y).into(), (radius, radius).into()))
 }
 
 /// Takes the room of a bar off the free part of a screen, at the edge of the
@@ -392,6 +404,30 @@ mod tests {
 
     fn area(x: i32, y: i32, w: i32, h: i32) -> Area {
         Area::new((x, y).into(), (w, h).into())
+    }
+
+    #[test]
+    fn the_line_goes_around_the_window_and_leaves_the_corners_open() {
+        let contents = area(101, 152, 398, 247);
+        let whole = outer(contents);
+        for (thick, radius) in [(1, 0), (2, 0), (1, 4), (2, 8)] {
+            let [left, right, below] = lines(contents, thick, radius);
+            let end = whole.loc + whole.size;
+            assert_eq!((left.loc.x, left.loc.y), (100, 152));
+            assert_eq!(right.loc.x + right.size.w, end.x);
+            assert_eq!(left.loc.y + left.size.h, end.y - radius);
+            assert_eq!(below.loc.y + below.size.h, end.y);
+            assert_eq!([left.size.w, below.size.h], [thick; 2]);
+            assert!(!left.overlaps(below) && !right.overlaps(below));
+            for corner in lower_corners(contents, radius) {
+                assert!(whole.contains_rect(corner));
+                assert!(
+                    [left, right, below]
+                        .iter()
+                        .all(|line| !line.overlaps(corner))
+                );
+            }
+        }
     }
 
     fn edges(names: &str) -> Edges {

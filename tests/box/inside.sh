@@ -56,6 +56,19 @@ desktop() {
     done
     "$XT" sleep 1.5 still
 }
+# Around our windows is see-through room for their shadow. The cases count from
+# what people see of a window, so that room is left out here.
+xwininfo() {
+    local room=
+    case ${1-} in
+        -name | -id) room=$(xprop "$1" "$2" _GTK_FRAME_EXTENTS 2>/dev/null | sed -n 's/.*= \([0-9]*\),.*/\1/p') ;;
+    esac
+    command xwininfo "$@" | awk -v room="${room:-0}" '
+        / Absolute upper-left [XY]:/ {sub(/-?[0-9]+$/, $NF + room)}
+        / (Width|Height):/ {sub(/[0-9]+$/, $NF - 2 * room)}
+        {print}'
+    return "${PIPESTATUS[0]}"
+}
 # at X Y [seconds]: clicks inside the settings window, which is 1000x724.
 at() { "$XT" click $((WX + $1)) $((WY + $2)) sleep "${3:-.4}"; }
 # shot NAME: saves the screen as <case>-NAME.png.
