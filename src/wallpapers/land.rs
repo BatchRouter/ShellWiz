@@ -54,7 +54,8 @@ pub fn dunes(width: usize, height: usize, tint: Tint) -> Vec<u8> {
     fill(width, height, |i, j| {
         let (x, y) = ((i as f32 + 0.5 - width as f32) / h, (j as f32 + 0.5) / h);
         let mut c = mix(sky_top, sky_low, smooth(y / 0.56));
-        let dx = x + 0.34;
+        // Far to the right, also on an upright display.
+        let dx = x + (0.2 * width as f32 / h).min(0.34);
         let far = (dx * dx + (y - 0.2) * (y - 0.2)).sqrt();
         c = mix(c, sun, inside((far - 0.05) * h) * pick(0.9, 1.));
         c = screen(c, sun, pick(0.20, 0.3) * glow(far * 9.));

@@ -73,7 +73,11 @@ pub fn render(kind: Kind, tint: Tint, width: usize, height: usize) -> Vec<u8> {
         Kind::Rain => sky::rain,
     };
     let mut pixels = draw(width, height, tint);
-    finish(&mut pixels, width, tint);
+    // The painting from the start stays as it was, to the last pixel.
+    let first = !tint.light && !tint.contrast && tint.accent == FIRST_ACCENT;
+    if !(first && kind == Kind::Silk) {
+        finish(&mut pixels, width, tint);
+    }
     pixels
 }
 

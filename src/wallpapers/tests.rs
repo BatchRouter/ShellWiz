@@ -160,6 +160,12 @@ fn the_colors_are_those_of_the_look() {
 }
 
 #[test]
+fn the_dark_silk_is_the_painting_from_the_start() {
+    let silk = draw(Kind::Silk, tint(false), 400, 250);
+    assert_eq!(silk.pixels, painting(400, 250, |color| color).pixels);
+}
+
+#[test]
 fn equal_displays_share_one_drawing() {
     let screens = [
         Screen(0, 0, 64, 36),

@@ -16,8 +16,9 @@ sleep 3
 "$XT" move 720 500 sleep .3 wheel 5 sleep 1
 "$XT" sleep 6 shot "$T/pictures-1-card.png"
 # The second one in the first row.
-"$XT" click ${TILE_X:-600} ${TILE_Y:-500} sleep 3 shot "$T/pictures-2-clicked.png"
+"$XT" click 678 625 sleep 3 shot "$T/pictures-2-clicked.png"
 echo "saved: $(tr -d ' \n' <"$own")"
+"$XT" move 720 500 sleep .3 wheel 3 sleep 2 shot "$T/pictures-2-second-row.png"
 "$XT" key Alt_L+F4 sleep 1.5
 picture 3-chosen
 [ -n "$LOOK" ] && return 0
