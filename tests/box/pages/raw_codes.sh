@@ -81,7 +81,7 @@ sleep .5
 sleep 1.5
 gnome-terminal --wait -- bash -c "read -r line; printf %s \"\$line\" >$T/term; sleep 20" >"$T/term.log" 2>&1 &
 sleep 3
-"$XT" focus type ";mail" sleep 1.5 key Return sleep 1
+"$XT" click 700 400 sleep .5 type ";mail" sleep 1.5 key Return sleep 1
 "$XT" shot "$T/codes-terminal.png"
 check "$(read_of term)" ";mail" "not in a terminal"
 

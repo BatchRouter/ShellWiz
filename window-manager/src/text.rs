@@ -38,6 +38,9 @@ struct Field<Id> {
     /// and what was said about that without being committed.
     secret: bool,
     secret_wish: Option<bool>,
+    /// Whether a short code that waits is right before the cursor. The text
+    /// itself is not kept.
+    code_wish: Option<bool>,
 }
 
 impl<Id> Default for Field<Id> {
@@ -48,6 +51,7 @@ impl<Id> Default for Field<Id> {
             commits: 0,
             secret: false,
             secret_wish: None,
+            code_wish: None,
         }
     }
 }
@@ -133,17 +137,30 @@ impl Text {
         found.map(|instance| instance.field.secret)
     }
 
-    /// Writes into the field of this surface that takes text.
-    pub fn write(&self, surface: &WlSurface, text: String) {
+    /// Takes away so many bytes before the cursor in the field of this surface
+    /// and writes the text there, which the app does in one step.
+    pub fn replace(&self, surface: &WlSurface, back: usize, text: &str) {
         let id = surface.id();
         let mut all = self.instances.iter();
         if let Some(instance) = all.find(|instance| instance.field.on.as_ref() == Some(&id)) {
-            for piece in pieces(&text) {
+            let mut pieces = pieces(text);
+            instance.object.delete_surrounding_text(back as u32, 0);
+            instance
+                .object
+                .commit_string(pieces.next().map(str::to_owned));
+            instance.object.done(instance.field.commits);
+            for piece in pieces {
                 instance.object.commit_string(Some(piece.to_owned()));
                 instance.object.done(instance.field.commits);
             }
         }
     }
+}
+
+/// Whether the code is right before the cursor, with nothing selected.
+fn after_code(text: &str, cursor: i32, anchor: i32, code: &str) -> bool {
+    let before = usize::try_from(cursor).ok().and_then(|at| text.get(..at));
+    cursor == anchor && before.is_some_and(|before| before.ends_with(code))
 }
 
 /// The text in parts that each fit in one message to an app.
@@ -279,13 +296,25 @@ impl Dispatch<ZwpTextInputV3, ()> for State {
             zwp_text_input_v3::Request::SetContentType { hint, purpose } => {
                 instance.field.secret_wish = Some(secret(hint, purpose));
             }
+            zwp_text_input_v3::Request::SetSurroundingText {
+                text,
+                cursor,
+                anchor,
+            } => {
+                let code = state.codes.waits_for();
+                instance.field.code_wish = code.map(|code| after_code(&text, cursor, anchor, code));
+            }
             zwp_text_input_v3::Request::Commit => {
                 let before = instance.field.on.clone();
+                let there = instance.field.code_wish.take();
                 instance.field.commit(focused.as_ref());
                 state.dirty |= before != instance.field.on;
                 // Not while it has no keyboard: then it did not say anything new.
                 if focused.is_some() {
                     state.send_text();
+                    if let Some(there) = there {
+                        state.code_there(there);
+                    }
                 }
             }
             _ => {}
@@ -328,6 +357,19 @@ mod tests {
         field.wish = Some(false);
         field.commit(Some(&1));
         assert_eq!(field.on, None);
+    }
+
+    #[test]
+    fn a_code_counts_only_right_before_the_cursor() {
+        assert!(after_code("å ;hi", 6, 6, ";hi"));
+        assert!(after_code("å ;hi there", 6, 6, ";hi"));
+        // The last key is not there yet.
+        assert!(!after_code("å ;h", 5, 5, ";hi"));
+        // Something is selected, or the numbers make no sense.
+        assert!(!after_code("å ;hi", 6, 3, ";hi"));
+        assert!(!after_code("å ;hi", 1, 1, ";hi"));
+        assert!(!after_code("å ;hi", 99, 99, ";hi"));
+        assert!(!after_code("å ;hi", -1, -1, ";hi"));
     }
 
     #[test]

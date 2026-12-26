@@ -36,11 +36,10 @@ use smithay::{
 
 use crate::{handlers::Focus, state::State};
 
-/// Backspace and Left, as keys are numbered here.
-const BACKSPACE: u32 = 22;
+/// Left, as keys are numbered here.
 const LEFT: u32 = 113;
 const TEXT: &str = "text/plain;charset=utf-8";
-/// How long a complete code waits for Shift and the clipboard.
+/// How long a complete code waits for the app, Shift and the clipboard.
 const LET_GO: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
@@ -63,6 +62,9 @@ pub struct Codes {
 struct Pending {
     code: usize,
     surface: WlSurface,
+    /// The app says that the code is right before the cursor. Its last key may
+    /// still be on its way there, and text would go past it.
+    there: bool,
     /// `None` while it is read.
     clipboard: Option<String>,
     since: Instant,
@@ -85,6 +87,12 @@ impl Codes {
     pub fn wipe(&mut self) {
         self.keeper.wipe();
         self.pending = None;
+    }
+
+    /// The code that waits until the app has it.
+    pub fn waits_for(&self) -> Option<&str> {
+        let pending = self.pending.as_ref()?;
+        self.codes.get(pending.code).map(|(code, _)| code.as_str())
     }
 }
 
@@ -174,6 +182,7 @@ impl State {
         self.codes.pending = Some(Pending {
             code: found,
             surface,
+            there: false,
             clipboard: (!needs).then(String::new),
             since: Instant::now(),
         });
@@ -222,12 +231,20 @@ impl State {
         self.codes.clipboard.clone()
     }
 
-    /// Takes the code back and writes its text, once nothing is missing.
+    /// The app told whether the code is before the cursor.
+    pub fn code_there(&mut self, there: bool) {
+        if let Some(pending) = &mut self.codes.pending {
+            pending.there = there;
+            self.type_code();
+        }
+    }
+
+    /// Puts the text in the place of the code, once nothing is missing.
     fn type_code(&mut self) {
         let ready = self.codes.pending.as_ref();
         let held = self.held();
         let modified = held.shift || held.ctrl || held.alt || held.logo || held.iso_level3_shift;
-        if ready.is_none_or(|pending| pending.clipboard.is_none()) || modified {
+        if ready.is_none_or(|pending| !pending.there || pending.clipboard.is_none()) || modified {
             return;
         }
         let Some(pending) = self.codes.pending.take() else {
@@ -247,10 +264,9 @@ impl State {
             now: now.map_or(0, |since| since.as_secs() as i64) + self.codes.offset,
             clipboard: pending.clipboard.as_deref().unwrap_or_default(),
         };
-        let back = code.chars().count();
+        let back = code.len();
         let (text, after) = fill::fill(text, &with);
-        self.press(BACKSPACE, back);
-        self.protocols.text.write(&pending.surface, text);
+        self.protocols.text.replace(&pending.surface, back, &text);
         self.press(LEFT, after);
     }
 
