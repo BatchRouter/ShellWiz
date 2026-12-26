@@ -47,6 +47,12 @@ impl Look {
                 ui,
                 "Changes title bars and apps that follow the system. Browsers and some other apps draw their own.",
             );
+            if cfg!(target_os = "linux") {
+                center::muted(
+                    ui,
+                    "Turn this on here, then sign out and in, for apps made with Qt too. Some of them keep their own colors.",
+                );
+            }
             if !status.matching
                 && let Some(name) = pick(ui, "App theme", &status.apps)
             {

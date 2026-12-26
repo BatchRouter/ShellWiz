@@ -24,6 +24,9 @@ mod bars;
 mod bindings;
 mod calculator;
 mod civil;
+#[cfg(target_os = "linux")]
+#[path = "linux/qt_theme.rs"]
+mod qt_theme;
 // Other systems have only a few of the pages that use it.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod center;
