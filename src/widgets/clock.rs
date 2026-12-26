@@ -18,7 +18,7 @@ fn fonts_of(ctx: &Context, factor: f32) -> [FontId; 2] {
 /// Where the date starts, below the top of the time.
 fn date_at(ctx: &Context, factor: f32) -> f32 {
     let [time, _] = fonts_of(ctx, factor);
-    ctx.fonts_mut(|fonts| fonts.row_height(&time)) - 2.
+    ctx.fonts_mut(|fonts| fonts.row_height(&time))
 }
 
 pub fn measure(painter: &Painter, size: Size, display: f32, time: &str, date: &str) -> Vec2 {

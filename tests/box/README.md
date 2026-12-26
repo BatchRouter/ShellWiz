@@ -108,7 +108,7 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/a11y.sh` | Starts the accessibility bus of the box. Source it before the program |
 | `access.py` | Reads the accessibility tree and checks it. It only works inside the box |
 | `pages/raw_all_texts.sh` | Every settings page, the panels, Start and the desktop with large text. The program writes down each text that ends in "…", is wider than its place or lies on another one. `LOOK="Largest 150"` is the text size and the scale. Run with `SIZE=1920x1440 LIMIT=420` |
-| `pages/raw_sharp.sh` | The desktop, Start, the calendar, a menu, a dragged icon and Settings at 100, 125, 150 and 200 %, and two displays at 150 %. Run with `SIZE=1920x1080 LIMIT=200` |
+| `pages/raw_sharp.sh` | The desktop, Start, the notifications, a menu, a dragged icon and Settings at 100, 125, 150 and 200 %, and two displays at 150 %. Run with `SIZE=1920x1080 LIMIT=200` |
 | `pages/raw_idle.sh` | Processor time and wake-ups of the taskbar and the desktop while nobody touches anything. Prints numbers. Run with `LIMIT=70` |
 | `pages/raw_busy.sh` | The battery view with a made-up app that keeps the processor busy, and after it has ended |
 | `pages/case_themes.sh` | Light, light by day, high contrast, an own color by strip and by typing, and the color from a made-up desktop picture. Prints what the other Wiz apps read |

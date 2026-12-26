@@ -146,6 +146,16 @@ All Wiz apps follow within a second. They read `look.txt`, beside `theme.txt` in
 
 **Saved looks**, on the same page, keep the colors, the taskbar, Start and what is behind the icons together, and one click changes all of it. They are in `looks.json` in the settings folder. **Save to a file** writes one look with its picture into a `.look` file for somebody else. The picture is packed anew, so nothing goes along that a camera noted in it, such as where a photo was taken. A folder of pictures, or one picture for each display, stays on this computer. Loading such a file puts its picture into your pictures folder.
 
+## Text size and room
+
+**Settings → Themes** has **Text size** (small, normal, large, very large: 0.9, 1, 1.15 and 1.3) and **Room between things** (compact, normal, roomy). Both work at once. The text is scaled where the fonts are, so every text follows, also where its size is written out. The room changes the gaps and buttons, the rows of Settings, the apps on the taskbar and the desktop icons. Rows and cards of the shared controls have fixed heights and stay as they are, and so do the file window and the other Wiz apps.
+
+The system has a size for the text of all apps too, on **Fonts** and **Accessibility**. On X11 it is already part of the scale of the screen, so asking for larger text in both places gives the larger of the two, not one on top of the other. In our own window manager the system's size does not reach our windows, and only ours counts.
+
+## Sharp screens
+
+The bar, Start, the panels, menus, a dragged icon and Settings are tried at 100, 125, 150 and 200 % in the test box. X11 has one scale for all displays, so two displays cannot differ there. Two displays of different scale in our own window manager have not been tried.
+
 ## Our own pictures
 
 **Settings → Desktop → Our pictures** has ten pictures that are drawn by code: Silk, Dunes, Aurora, Paper, Lake, Contours, Glass, Orbit, Folds and Rain. One click puts one on every display. Each is drawn at the size and shape of its display, on a thread, and has a dark and a light version, so **Light by day** changes it with the colors. The colors come from the palette and accent in use. High contrast draws the same picture, only calmer. With **accent color from the picture** on, these pictures leave the accent as it was, because they take their own colors from it.

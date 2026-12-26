@@ -1,5 +1,5 @@
 # The same places at 100, 125, 150 and 200 %: the desktop with its bar, Start,
-# the calendar from a click on the clock, a menu, a dragged icon and Settings.
+# the notifications from a click on the bell, a menu, a dragged icon and Settings.
 # Then two displays at 150 %. X11 has one scale for all displays, so they cannot
 # differ here. Run with SIZE=1920x1080 LIMIT=200.
 window_manager
@@ -41,7 +41,7 @@ for percent in 100 125 150 200; do
     "$BIN" --toggle; sleep 1.2; picture "$percent-2-start"
     "$XT" key Escape sleep .6
     "$XT" click $((wide - $(points 40))) $((high - $(points 24))) sleep 1
-    picture "$percent-3-calendar"
+    picture "$percent-3-notifications"
     "$XT" key Escape sleep .6
     "$XT" rclick $((wide / 2)) $((high / 3)) sleep .8; picture "$percent-4-menu"
     "$XT" key Escape sleep .5
@@ -63,7 +63,7 @@ start 150
 picture two-1-desktop
 "$BIN" --toggle; sleep 1.2; picture two-2-start
 "$XT" key Escape sleep .6
-"$XT" click $((half - $(points 40))) $((high - $(points 24))) sleep 1; picture two-3-calendar
+"$XT" click $((half - $(points 40))) $((high - $(points 24))) sleep 1; picture two-3-notifications
 "$XT" key Escape sleep .6
 "$BIN" --settings themes; sleep 1.8; picture two-4-settings
 stop
