@@ -14,10 +14,10 @@ check() { [ "$1" = "$2" ] && echo "OK: $3" || echo "NOT OK: $3: got '$1'"; }
 picture() { "$XT" still 3 shot "$T/onscreen-$1.png"; }
 field() { cat "$T/typed" 2>/dev/null; }
 python3 -I "$S/pages/entry_app.py" "$T/typed" & app=$!
- "$XT" focus
-"$BIN" --do on-screen-keyboard; .5; picture 01-docked
+sleep 1.5; "$XT" focus sleep .3
+"$BIN" --do on-screen-keyboard; sleep 1.5; picture 01-docked
 if [ "${scale:-100}" != 100 ] || [ "$text" != Normal ]; then
-    "$XT" click $((${SIZE%x*} - 25 * ${scale:-100} / 100)) $((${SIZE#*x} - 370 * ${scale:-100} / 100)) .5
+    "$XT" click $((${SIZE%x*} - 25 * ${scale:-100} / 100)) $((${SIZE#*x} - 370 * ${scale:-100} / 100)) sleep .5
     picture 02-after-button
     kill $app; return 0 2>/dev/null || exit 0
 fi
@@ -31,7 +31,7 @@ tap $shift_at; tap 254 600
 check "$(field)" "Hi there!" "a sentence with Shift"
 tap $back
 check "$(field)" "Hi there" "Backspace"
-"$XT" move $back press  release sleep .5
+"$XT" move $back press sleep 1.2 release sleep .5
 all=$(field); [ ${#all} -lt 5 ] && echo "OK: a held key repeats" || echo "NOT OK: repeat: '$all'"
 "$XT" move 434 654 press sleep .9; picture 03-accents
 "$XT" move 238 600 release sleep .8
@@ -42,12 +42,12 @@ case $(field) in *AAa) echo "OK: Shift stays until pressed again" ;; *) echo "NO
 # Ctrl+A and one letter in its place.
 tap 74 818; tap 211 709; tap 507 764
 check "$(field)" "c" "Ctrl stays for one key"
-setxkbmap se; .2; picture 05-swedish
+setxkbmap se; sleep 1.2; picture 05-swedish
 tap $back; tap 1170 654
 check "$(field)" "p" "still types after another layout"
-tap 1415 553;  picture 06-floating
-"$XT" drag 700 573 400 263  picture 07-dragged
+tap 1415 553; sleep .8; picture 06-floating
+"$XT" drag 700 573 400 263 sleep .5; picture 07-dragged
 kill $app
 "$XT" key Escape
-"$BIN" --do on-screen-keyboard;  picture 08-closed
+"$BIN" --do on-screen-keyboard; sleep .8; picture 08-closed
 grep -i -E "panic|keyboard|key " "$T/shell.log" | head
