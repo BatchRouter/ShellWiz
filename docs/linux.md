@@ -103,6 +103,8 @@ Pages that need administrator rights ask through the system's own password windo
 
 All Wiz apps follow within a second. They read `look.txt`, beside `theme.txt` in `shellwiz` in the configuration folder. With **Use these colors in other apps** on, apps that use GTK get the same colors, and a change between light and dark also tells the desktop, so that websites can follow.
 
+**Saved looks**, on the same page, keep the colors, the taskbar, Start and what is behind the icons together, and one click changes all of it. They are in `looks.json` in the settings folder. **Save to a file** writes one look with its picture into a `.look` file for somebody else. The picture is packed anew, so nothing goes along that a camera noted in it, such as where a photo was taken. A folder of pictures, or one picture for each display, stays on this computer. Loading such a file puts its picture into your pictures folder.
+
 ## Desktop widgets
 
 Right-click the desktop and choose the widgets to edit, or use **Settings → Desktop → Edit widgets**. There are clock, storage space, system load, calendar, notes, world clock, network, player, tasks, photos and weather, in three sizes. Their places are saved in `widgets.json` in the settings folder.

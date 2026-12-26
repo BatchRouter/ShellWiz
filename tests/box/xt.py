@@ -12,6 +12,16 @@ X.XDestroyImage.argtypes=[C.c_void_p]; X.XDefaultRootWindow.restype=C.c_ulong; X
 def grab():
     r=X.XDefaultRootWindow(d); g=[C.c_ulong()]+[C.c_int() for _ in range(6)]; X.XGetGeometry(d,C.c_ulong(r),*[C.byref(v) for v in g]); w,h=g[3].value,g[4].value
     p=X.XGetImage(d,r,0,0,w,h,0xffffffff,2); im=p.contents; raw=C.string_at(im.data,im.bpl*h); found=(w,h,im.bpp//8,im.bpl,raw); im.data=None; X.XDestroyImage(p); return found
+def moved(one,other):
+    """Whether more than a blinking text cursor has changed."""
+    if one==other: return False
+    (w,h,bpp,bpl),a,b=one[:4],one[4],other[4]
+    if one[:4]!=other[:4]: return True
+    rows=[y*bpl for y in range(h) if a[y*bpl:y*bpl+w*bpp]!=b[y*bpl:y*bpl+w*bpp]]
+    if not rows: return False
+    if rows[-1]-rows[0]>40*bpl: return True
+    columns=[at//bpp for y in rows for at in range(w*bpp) if a[y+at]!=b[y+at]]
+    return max(columns)-min(columns)>4
 def key(n):
     mods=n.split('+'); cs=[X.XKeysymToKeycode(d,X.XStringToKeysym(k.encode())) for k in mods]
     for c in cs: T.XTestFakeKeyEvent(d,c,1,0)
@@ -59,7 +69,7 @@ while a:
         longest=float(a.pop(0)) if a and a[0].replace('.','',1).isdigit() else 5; start=since=time.time(); last=grab()
         while time.time()-since<.6 and time.time()-start<longest:
             time.sleep(.1); now=grab()
-            if now!=last: last,since=now,time.time()
+            if moved(last,now): last,since=now,time.time()
     elif c=='shot':
         import struct,zlib; p=a.pop(0); w,hh,bpp,bpl,raw=grab()
         def row(y):
