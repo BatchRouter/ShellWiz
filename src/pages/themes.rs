@@ -26,11 +26,11 @@ pub const PAGE: super::Page = super::Page {
         "Saved looks",
         "Brightness",
         "Contrast",
-        #[cfg(any(windows, target_os = "linux"))]
-        "See-through panels",
         "Your own color",
         #[cfg(any(windows, target_os = "linux"))]
         "Color from the desktop picture",
+        #[cfg(any(windows, target_os = "linux"))]
+        "See-through panels",
         "Smooth animations",
         #[cfg(target_os = "linux")]
         "Use these colors in other apps",
@@ -46,9 +46,9 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     }
     brightness(ui, m);
     contrast(ui, m);
+    themes(ui, m);
     #[cfg(any(windows, target_os = "linux"))]
     see_through(ui, m);
-    themes(ui, m);
     movement(ui, m);
     #[cfg(target_os = "linux")]
     {
