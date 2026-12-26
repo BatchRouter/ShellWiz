@@ -295,7 +295,7 @@ pub fn pick_folder() -> Result<Option<PathBuf>, String> {
 }
 
 fn choice_file() -> Option<PathBuf> {
-    Some(shellwiz::native::settings_base()?.join("ShellWiz/scan-folder"))
+    Some(shellwiz::settings_dir()?.join("scan-folder"))
 }
 
 /// The folder that was chosen, or `Scans` in the pictures.

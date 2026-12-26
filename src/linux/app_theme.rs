@@ -24,6 +24,8 @@ pub const VARIABLE: &str = "GTK_THEME";
 /// Apps keep a theme they have read, so each set of colors gets its own name.
 pub const SHARED: &str = "Wiz-";
 const KEY: &str = "gtk-theme";
+/// The theme from before ours, in the settings folder.
+const BEFORE: &str = "app-theme-before";
 
 fn data() -> io::Result<PathBuf> {
     shellwiz::native::absolute("XDG_DATA_HOME")
@@ -171,7 +173,7 @@ fn schema() -> Option<&'static str> {
 
 /// The theme from before, which also tells that the look was turned on once.
 fn before() -> Option<PathBuf> {
-    shellwiz::settings_dir().map(|folder| folder.join("app-theme-before"))
+    shellwiz::settings_dir().map(|folder| folder.join(BEFORE))
 }
 
 /// Whether other apps use the look now. `None` when this desktop keeps its
@@ -281,7 +283,9 @@ pub fn follow(colors: Option<Product>, look: Look) {
                     }
                     continue;
                 }
-                let first = before().is_some_and(|before| !before.exists());
+                // A trial leaves other apps alone until somebody asks for it.
+                let trial = shellwiz::native::trial().is_some();
+                let first = !trial && before().is_some_and(|before| !before.exists());
                 if (first || matching() == Some(true))
                     && schema().is_some()
                     && let Err(error) = set_matching(true)
@@ -300,6 +304,21 @@ pub fn follow(colors: Option<Product>, look: Look) {
         sender
     });
     let _ = worker.send(turned);
+}
+
+/// Gives other apps their theme back when it was changed during a trial, which
+/// kept its settings in this folder.
+pub fn end_trial(settings: &Path) -> Result<(), String> {
+    let (Ok(before), Some(schema)) = (fs::read_to_string(settings.join(BEFORE)), schema()) else {
+        return Ok(());
+    };
+    let chosen = control::get(schema, KEY)?;
+    if chosen.starts_with(SHARED) {
+        control::set(schema, KEY, &control::text(&before))?;
+        let themes = data().map_err(|error| error.to_string())?.join("themes");
+        remove_old(&themes, ["", &before]);
+    }
+    Ok(())
 }
 
 const FOLDERS: [&str; 2] = ["gtk-3.0", "gtk-4.0"];

@@ -26,6 +26,10 @@ pub struct LocalTime {
 
 /// Where ShellWiz keeps its own preferences.
 pub fn settings_dir() -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "linux")]
+    if let Some(trial) = native::trial() {
+        return Some(trial.join("settings"));
+    }
     native::settings_base().map(|base| base.join("ShellWiz"))
 }
 
