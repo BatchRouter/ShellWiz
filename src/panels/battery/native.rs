@@ -2,7 +2,7 @@
 use super::{Busy, Read};
 
 #[derive(Default)]
-pub struct Watch;
+pub struct Watch(());
 
 impl Watch {
     pub fn look(&mut self) -> Option<Vec<Busy>> {
