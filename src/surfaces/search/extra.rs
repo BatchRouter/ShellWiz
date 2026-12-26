@@ -1,5 +1,6 @@
 //! A row that is no app, page or window, and how it looks.
 use super::super::*;
+use super::content::Offer;
 use super::programs::Program;
 use super::state::Shows;
 
@@ -21,6 +22,10 @@ pub(in crate::surfaces) enum Do {
         terminal: bool,
     },
     Dark(bool),
+    /// Searches inside files for these words.
+    Inside(String),
+    /// Lists file names, which nothing does without this choice.
+    Index(Offer),
     EmptyTrash,
     End {
         program: Program,
@@ -36,6 +41,8 @@ pub(in crate::surfaces) struct Extra {
     pub does: Do,
     /// Typing and Enter are not enough.
     pub needs_pick: bool,
+    /// Bytes of `detail` that are marked.
+    pub marks: Vec<std::ops::Range<usize>>,
 }
 
 impl Extra {
@@ -46,6 +53,7 @@ impl Extra {
             detail: detail.into(),
             does,
             needs_pick: false,
+            marks: Vec::new(),
         }
     }
 
@@ -93,7 +101,10 @@ pub(in crate::surfaces) fn extra_button(
         colors().text,
         Align::Min,
     );
-    if !one {
+    if !extra.marks.is_empty() {
+        let place = at(rect.left() + 43.0, rect.top() + 24.0, width, 14.0);
+        marked_text(painter, place, &extra.detail, &extra.marks);
+    } else if !one {
         clipped_text(
             painter,
             at(rect.left() + 43.0, rect.top() + 24.0, width, 14.0),
@@ -106,4 +117,35 @@ pub(in crate::surfaces) fn extra_button(
     }
     let text = format!("{}\n{}", extra.title, extra.detail);
     response.on_hover_text(text.trim_end()).clicked()
+}
+
+/// One row of text with the found words on a ground of the accent color.
+fn marked_text(painter: &Painter, rect: Rect, text: &str, marks: &[std::ops::Range<usize>]) {
+    let font = fonts::font(painter.ctx(), 10.5, fonts::REGULAR);
+    let plain = egui::TextFormat::simple(font.clone(), colors().muted);
+    let mut found = egui::TextFormat::simple(font, colors().text);
+    found.background = colors().accent.gamma_multiply(0.35);
+    let mut job = egui::text::LayoutJob::default();
+    let mut shown = 0;
+    for mark in marks {
+        if mark.start < shown {
+            continue;
+        }
+        let (Some(before), Some(word)) = (text.get(shown..mark.start), text.get(mark.clone()))
+        else {
+            continue;
+        };
+        job.append(before, 0.0, plain.clone());
+        job.append(word, 0.0, found.clone());
+        shown = mark.end;
+    }
+    job.append(text.get(shown..).unwrap_or_default(), 0.0, plain);
+    job.wrap.max_width = rect.width();
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    let galley = painter.layout_job(job);
+    let origin = pos2(rect.left(), rect.center().y - galley.size().y * 0.5);
+    painter
+        .with_clip_rect(rect)
+        .galley(origin, galley, colors().muted);
 }

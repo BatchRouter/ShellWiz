@@ -4,7 +4,7 @@ use super::super::*;
 use super::extra::{Do, Extra};
 use super::programs::{self, Program};
 use super::recent::{self, Recent};
-use super::{command_line, native, pinned, quick};
+use super::{command_line, content, native, pinned, quick};
 use crate::learned::rules::{self, Rules};
 use crate::model::folders::{self, Cell};
 use eframe::egui::Context;
@@ -105,6 +105,9 @@ pub(in crate::surfaces) struct State {
     trash: Fetch<Option<usize>>,
     programs: Fetch<Vec<Program>>,
     recent: Fetch<Vec<Recent>>,
+    offer: Fetch<Option<content::Offer>>,
+    /// The search inside files. It ends when it is dropped, with the menu.
+    inside: Option<content::Run>,
 }
 
 impl State {
@@ -185,6 +188,10 @@ impl Surfaces {
             state.said = None;
             state.doing = None;
         }
+        let ask = content::asked(&query).filter(|_| native::content_tool());
+        if ask.is_none() {
+            state.inside = None;
+        }
         let mut found = Found {
             rules: rules::shown(),
             ..Found::default()
@@ -217,6 +224,16 @@ impl Surfaces {
         };
         if let Some(view) = view {
             found.extras.push(view);
+            found.only = true;
+        } else if let Some(ask) = ask {
+            if state.inside.as_ref().is_none_or(|run| run.query != query) {
+                let left_out = found.rules.left_out.clone();
+                state.inside = Some(content::Run::start(ctx, query, ask.clone(), left_out));
+            }
+            let rows = state.inside.as_ref().map(|run| run.rows(&ask));
+            found
+                .extras
+                .push((content::INSIDE, rows.unwrap_or_default()));
             found.only = true;
         } else if let Some(line) = query.strip_prefix('>') {
             found
@@ -276,6 +293,20 @@ impl Surfaces {
                     found.extras.push(("Quick actions", rows));
                 }
             }
+            if query.chars().count() >= 2 && self.scope.includes(Scope::Files) {
+                if data.file_search {
+                    let offer = content::may_offer()
+                        .then(|| state.offer.get(ctx, native::index_offer))
+                        .flatten();
+                    if let Some(row) = content::faster_row(offer.and_then(Option::as_ref)) {
+                        found.extras.push((content::FASTER, vec![row]));
+                    }
+                }
+                if native::content_tool() {
+                    let row = content::offer_inside(&query);
+                    found.extras.push((content::INSIDE, vec![row]));
+                }
+            }
         }
         found
     }
@@ -324,6 +355,17 @@ impl Surfaces {
             Do::Action(action) => {
                 self.show_view(ctx, Shows::Results);
                 return Some(action);
+            }
+            Do::Inside(words) => {
+                self.query = format!("in: {words}");
+                self.show_view(ctx, Shows::Results);
+                return None;
+            }
+            Do::Index(offer) => {
+                content::index(ctx, offer);
+                self.focus_search = true;
+                ctx.request_repaint();
+                return None;
             }
             Do::Forget(path) => {
                 if let Some(shown) = &mut self.work.recent.value {
@@ -377,5 +419,25 @@ fn done(result: Result<(), String>) -> Outcome {
     match result {
         Ok(()) => Outcome::Done,
         Err(said) => Outcome::Failed(said),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn closing_the_panel_stops_the_search_inside_files() {
+        let mut surfaces = Surfaces::default();
+        // One letter starts nothing, so only the stop is looked at.
+        let ask = content::asked("in: x").expect("asked");
+        let run = content::Run::start(&Context::default(), "in: x".into(), ask, Vec::new());
+        let stopped = run.stopped();
+        surfaces.work.inside = Some(run);
+        assert!(!stopped.load(Ordering::Acquire));
+        // What the app does when the panel closes.
+        surfaces.reset();
+        assert!(stopped.load(Ordering::Acquire));
     }
 }

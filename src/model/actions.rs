@@ -221,9 +221,15 @@ impl Model {
         } else {
             ""
         };
-        if target == self.last_query {
+        // A new index can answer what was just asked with more.
+        #[cfg(target_os = "linux")]
+        let lists = catalog::lists_made();
+        #[cfg(not(target_os = "linux"))]
+        let lists = 0;
+        if target == self.last_query && lists == self.lists_made {
             return;
         }
+        self.lists_made = lists;
         self.query_id += 1;
         self.latest.store(self.query_id, Ordering::Release);
         self.last_query = target.into();

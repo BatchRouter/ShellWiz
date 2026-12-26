@@ -9,9 +9,11 @@ pub use open_files::open_files;
 use open_files::{launch_line, run_entry};
 #[path = "catalog/file_search.rs"]
 mod file_search;
-pub use file_search::{file_search_available, search_files, search_files_outside};
+pub use file_search::{
+    file_search_available, index_offer, lists_made, make_index, search_files, search_files_outside,
+};
 #[cfg(test)]
-use file_search::{is_noise, locate_pattern, parse_search_results};
+use file_search::{is_noise, locate_pattern, outermost, parse_search_results, parse_status};
 
 #[path = "catalog/recent.rs"]
 mod recent;

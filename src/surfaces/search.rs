@@ -3,6 +3,7 @@ use super::*;
 use eframe::egui::Context;
 
 mod command_line;
+mod content;
 mod extra;
 pub(super) use extra::{Extra, extra_button};
 #[cfg_attr(target_os = "linux", path = "../linux/search.rs")]
@@ -27,6 +28,11 @@ pub(super) use rank::{MatchRank, SearchQuery};
 mod sources;
 use sources::group;
 pub(super) use sources::{matching, settings_and_actions};
+
+/// Such a query is not searched among the file names.
+pub(super) fn searches_inside(query: &str) -> bool {
+    content::asked(query).is_some()
+}
 
 /// The heading over the body while something is searched for.
 pub(super) const RESULTS: &str = "Search results";

@@ -185,6 +185,8 @@ pub struct Model {
     query_id: u64,
     latest: Arc<AtomicU64>,
     last_query: String,
+    /// How many indexes had been made when it was asked.
+    lists_made: u64,
     prefs_bytes: Option<Vec<u8>>,
     saved_settings: DesktopSettings,
     prefs_file: Option<wiz_ui::watch::Files>,

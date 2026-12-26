@@ -84,6 +84,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-04 | Done on Linux. New means the menu file changed in the last seven days, so an updated app can show as New too. Windows and macOS show no list |
 | S-05 | Done on Linux. Windows and macOS build the same code and have not been looked at |
 | S-06 | Partly. Opening as administrator and uninstalling are missing |
+| S-07 | Partly. Names come from SearchWiz once it has an index, and Start offers to make one. With a million made-up names the name was on screen 128 ms after the key (median, debug build, animations off), 242 ms with them: the goal of 100 ms is missed. Two letters take SearchWiz alone about half a second |
+| S-12 | Partly. Done on Linux with GrepWiz for plain text, Word, Excel and OpenDocument files, and PDF where `pdftotext` is installed. Windows and macOS do not search inside files yet |
 | S-08 | Done on Linux. Windows has lock, sleep and mute. Emptying the Trash and ending the session have to be picked |
 | S-09 | Done on Linux, with a switch under Privacy. Off on Windows, which has no Privacy page yet |
 | S-10 | Done on Linux. Touch was not tried. Windows and macOS have not been looked at |

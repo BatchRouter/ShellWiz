@@ -63,6 +63,10 @@ Start and the search inside Settings find pages and single options, such as "nig
 
 With nothing typed, Start shows the pinned apps and, below them, apps of the last seven days and the files used last. This can be switched off, and the list stays without files when the system keeps none. Dropping one pinned app on the middle of another makes a folder, and the right-click menu does the same with the keyboard. A right click on a result can keep it at the top or leave its folder out; both are listed with a way back under **Settings → Privacy**. Start can be compact, normal or cover the screen, chosen on the **Taskbar** page.
 
+Names of files and folders come from SearchWiz (`srw`) once it has an index, and from `plocate` or `locate` until then. Without an index Start offers **Make file search faster**, which names the folders and lists them only after a click. Keeping that index up to date is SearchWiz's own background watcher, which Start does not turn on.
+
+The text inside files is searched only when asked, with the last row of the results or with `in:` in front of the words. It looks in Documents, Desktop and Downloads, or in the folder of `in Projects: words`, through GrepWiz (`gwz`). Word, Excel and OpenDocument files are read too, and PDF files where `pdftotext` is installed. Hidden folders, `node_modules`, links and files above 20 MB are left out, and so are the folders left out of search. It stops after 200 lines, when the words change and when the panel closes.
+
 Each display has its own taskbar, which shows all windows or only those of its display. In the session with its own window manager, resting the pointer on a window's preview shows only that window. Both are chosen on the **Taskbar** page. There it can also be moved to the top, the left or the right, and made to float as a short dock instead of filling the edge.
 
 Tray icons of older apps, which hand over a small X11 window, are shown as well. Only one program can keep them, so another tray that is already there, such as the one of Cinnamon, keeps its icons.
