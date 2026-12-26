@@ -240,7 +240,7 @@ On Windows and macOS, other apps keep the header their system gives them.
 | Ctrl+arrows | Move a pinned app on the taskbar or in Start, an icon on the desktop, or a widget while editing |
 | Escape | Closes what is on top. A panel that was opened from the taskbar gives the keyboard back to its button |
 
-The menu key does not do this yet, because the library that reads the keys does not pass it on.
+The menu key does not do this yet, because the library that reads the keys does not pass it on. No key brings the keyboard to the desktop itself: it needs one click first. Tab does not yet jump from group to group, it goes through every control. In Settings, Tab first passes the edges of the window, which show nothing, and the list of pages does not scroll along with the keyboard.
 
 Controls have names for a screen reader, and a panel says its title, search says how many results there are, and a pop-up is read once. **Only the windows of the taskbar and the desktop can be read.** Settings, the window switcher and the menu of a window header are windows of their own, and the drawing library gives only the first window of a program to the screen reader. The pages of Settings are named and checked in the test box, but no screen reader reads them until the library is changed.
 

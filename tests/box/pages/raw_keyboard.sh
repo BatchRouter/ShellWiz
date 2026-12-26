@@ -1,4 +1,4 @@
-# Only keys, no pointer. Each place is gone through with Tab and Shift+Tab into
+# Keys, and one click where no key leads yet. Each place is gone through with Tab and Shift+Tab into
 # a .walk file, and the lines of keys.txt say OK or NOT OK. Run with LIMIT=560,
 # and once more with LOOK=contrast.
 window_manager
@@ -72,10 +72,12 @@ now=$(apps)
 [ "$first" != "$now" ] && echo "OK: Ctrl and an arrow move a pinned app" >>"$T/keys.txt" ||
     echo "NOT OK: Ctrl and an arrow did not move: $now" >>"$T/keys.txt"
 "$XT" key Control_L+Left sleep 1 key Escape sleep .5
-# The desktop's menu.
-"$XT" key Escape key Shift_L+F10 sleep 1.2
+# The desktop's menu. No key brings the keyboard to the desktop yet, so one
+# click stands in for that.
+"$XT" key Escape click 700 300 sleep 1 key Shift_L+F10 sleep 1.5
 picture 07-desktop-menu
-check "New folder" "$(focus)" "Shift+F10 opens the menu of the desktop on its first entry"
+check "push button	Arrange the icons	focused" "$(focus)" \
+    "Shift+F10 opens the menu of the desktop on its first entry"
 "$XT" key Escape sleep .8
 
 # Settings in its own window, which has no tree: the pictures show the focus.
