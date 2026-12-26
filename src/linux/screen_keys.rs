@@ -168,7 +168,7 @@ fn watch() {
 
 fn read(connection: &RustConnection) -> Result<Vec<(u8, [u32; 4])>, Box<dyn std::error::Error>> {
     connection.xkb_use_extension(1, 0)?.reply()?;
-    let keyboard = u16::from(u8::try_from(u32::from(xkb::ID::USE_CORE_KBD))?);
+    let keyboard = u16::from(xkb::ID::USE_CORE_KBD);
     let group = u8::from(connection.xkb_get_state(keyboard)?.reply()?.group);
     let none = xkb::MapPart::from(0_u16);
     let map = connection

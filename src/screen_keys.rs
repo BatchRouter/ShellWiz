@@ -21,6 +21,7 @@ pub fn is_open() -> bool {
 
 pub fn show(on: bool) {
     OPEN.store(on, Ordering::Release);
+    #[cfg(target_os = "linux")]
     crate::native::wake();
 }
 

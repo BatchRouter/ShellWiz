@@ -65,6 +65,8 @@ pub struct View<'a> {
 }
 #[derive(Clone, Debug)]
 pub enum Action {
+    /// Shows or hides the keys on the screen.
+    ScreenKeys,
     Notifications,
     WindowsTray,
     KeyWiz,
@@ -156,8 +158,6 @@ pub enum Panel {
     Shortcuts,
     Calendar,
     Clipboard,
-    /// Shows or hides the keys on the screen.
-    ScreenKeys,
     #[cfg(target_os = "linux")]
     Emoji,
     #[cfg(target_os = "linux")]

@@ -100,7 +100,7 @@ impl App {
             .place
             .get_or_insert_with(|| place(free(scale), floating, room, moved));
         if self.keys.dressed.replace(area) != Some(area) {
-            native::dress_keys(TITLE, area * scale, floating);
+            crate::native::dress_keys(TITLE, area * scale, floating);
         }
         let ours = wm::ours::get().is_some();
         let builder = egui::ViewportBuilder::default()

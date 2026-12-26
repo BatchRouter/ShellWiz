@@ -463,6 +463,7 @@ impl State {
             pointer,
             pointers,
             hint,
+            fingers,
             drag,
             locked,
             closing,
@@ -530,6 +531,16 @@ impl State {
                 }
             }
         };
+        if let Some(handle) = fingers.handle(index) {
+            let at = (handle.area.loc - here.loc).to_physical_precise_round(scale);
+            all.push(line(SolidColorRenderElement::from_buffer(
+                &handle.color,
+                at,
+                scale,
+                1.0,
+                Kind::Unspecified,
+            )));
+        }
         on_layer(Layer::Overlay, renderer, &mut all);
         if !full {
             on_layer(Layer::Top, renderer, &mut all);

@@ -165,10 +165,9 @@ impl State {
             return whole;
         }
         zone.loc += whole.loc;
-        let bars = self
-            .windows
-            .iter()
-            .filter(|managed| managed.reserve > 0 && managed.placed && matches!(managed.role, Role::Bar | Role::Keys));
+        let bars = self.windows.iter().filter(|managed| {
+            managed.reserve > 0 && managed.placed && matches!(managed.role, Role::Bar | Role::Keys)
+        });
         let bars = bars.map(|managed| (managed.area, managed.reserve, managed.edge));
         bars.fold(zone, |free, (bar, reserve, edge)| {
             layout::without(whole, free, bar, reserve, edge)

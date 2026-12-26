@@ -134,6 +134,7 @@ pub struct State {
 
     /// Where the dragged window goes when it is let go.
     pub hint: Option<Hint>,
+    pub fingers: crate::touch::Fingers,
     /// The windows that made room for the desktop.
     put_aside: Vec<u64>,
     pub focus: Option<Focus>,
@@ -161,6 +162,7 @@ impl State {
         let mut seat = seats.new_wl_seat(&display, "seat0");
         seat.add_keyboard(XkbConfig::default(), 400, 30)?;
         seat.add_pointer();
+        seat.add_touch();
         capture::offer(&display);
         gamma_control::offer(&display);
         let primary = PrimarySelectionState::new::<Self>(&display);
@@ -223,6 +225,7 @@ impl State {
             manners: Manners::default(),
 
             hint: None,
+            fingers: Default::default(),
             put_aside: Vec::new(),
             focus: None,
             drag: None,

@@ -135,7 +135,7 @@ pub fn rows(layout: &Layout) -> Vec<Vec<Key>> {
         between(
             named("Esc", 1, 1.3),
             signs(&mut std::iter::once(41).chain(2..=13)),
-            &[named("⌫", 14, 1.8)],
+            &[named("Back", 14, 1.8)],
         ),
         between(named("Tab", 15, 1.6), signs(&mut (16..=27)), &[]),
         between(
