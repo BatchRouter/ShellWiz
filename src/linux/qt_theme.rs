@@ -7,8 +7,8 @@
 //! from Qt 6.5 it takes over the GTK colors, so our GTK theme covers those apps,
 //! and older ones keep colors of their own. Nothing from outside can change that.
 use crate::{app_theme, control};
+use eframe::egui::Color32;
 use std::{
-    env,
     ffi::OsString,
     fmt::Write as _,
     fs, io,
@@ -71,12 +71,12 @@ fn colors(palette: &Palette, font: &str, fixed: &str, icons: &str) -> String {
     }
     for (group, back, front) in [
         ("Window", p.panel, p.text),
-        ("Button", p.surface, p.text),
+        ("Button", under_the_shine(p.surface, p.light), p.text),
         ("View", p.bg, p.text),
         ("Selection", p.accent, p.ink),
         ("Tooltip", p.surface, p.text),
     ] {
-        let rgb = |c: eframe::egui::Color32| format!("{},{},{}", c.r(), c.g(), c.b());
+        let rgb = |c: Color32| format!("{},{},{}", c.r(), c.g(), c.b());
         let _ = write!(
             text,
             "\n[Colors:{group}]\nBackgroundNormal={}\nForegroundNormal={}\n",
@@ -94,6 +94,29 @@ fn colors(palette: &Palette, font: &str, fixed: &str, icons: &str) -> String {
         }
     }
     text
+}
+
+/// The style that draws these apps makes a dark button lighter and grayer than
+/// the color it is given, so it gets one that comes out as ours in the middle.
+fn under_the_shine(color: Color32, light: bool) -> Color32 {
+    if light {
+        return color;
+    }
+    let channels = [color.r(), color.g(), color.b()].map(f32::from);
+    let top = channels.into_iter().fold(0., f32::max);
+    // It keeps about three quarters of the saturation.
+    let strong = channels.map(|c| (top - (top - c) / 0.74).max(0.));
+    let mut under = strong;
+    // How much lighter depends on the color that is given, so a few rounds.
+    for _ in 0..3 {
+        let [r, g, b] = under;
+        let gray = (r * 11. + g * 16. + b * 5.) / 32.;
+        // Over the whole button lies a shine that adds 8 percent in its middle.
+        let lighter = (1. + ((180. - gray) / 6.).max(1.) / 100.) * 1.08;
+        under = strong.map(|c| c / lighter);
+    }
+    let [r, g, b] = under.map(|c| c.round() as u8);
+    Color32::from_rgb(r, g, b)
 }
 
 /// The family and size in a name such as "Noto Sans 10".

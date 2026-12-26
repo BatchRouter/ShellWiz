@@ -1,5 +1,5 @@
 use super::*;
-use std::{collections::HashMap, process::Command};
+use std::{collections::HashMap, env, process::Command};
 use wiz_ui::Product;
 
 fn made_up(name: &str) -> PathBuf {
@@ -146,4 +146,12 @@ fn a_trial_leaves_nothing_behind() {
     assert_eq!(fs::read_to_string(folder.join(FILE)).unwrap(), "mine");
     assert_eq!(fs::read_to_string(&file).unwrap(), before);
     fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn a_dark_button_starts_darker_than_ours() {
+    let ours = Color32::from_rgb(34, 49, 63);
+    assert_eq!(under_the_shine(ours, true), ours);
+    // Measured with the style itself: this comes out as `ours` in the middle.
+    assert_eq!(under_the_shine(ours, false), Color32::from_rgb(17, 32, 47));
 }

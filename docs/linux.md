@@ -225,6 +225,8 @@ Settings, FileWiz and KeyWiz draw their own header from `wiz-ui`, so it is the s
 
 Other Linux apps get an ordinary GTK theme with the same height, colors and buttons. It follows the chosen Wiz theme. Turn it off under **Settings → Themes**, and the theme from before returns. The theme cannot place the app icon and the name on the left. That needs a window manager of our own, which is in the roadmap. Browsers and other apps with their own bar keep it.
 
+Our own session also asks Qt apps to read our colors from a `kdeglobals` in a folder of its own, and on Cinnamon and GNOME the same switch does it through a few lines in `~/.xprofile`, from the next X11 sign-in on; what you set yourself (`QT_QPA_PLATFORMTHEME`, your own `kdeglobals`) wins. Where Qt's own GTK part is installed, as on Mint and Ubuntu, it goes first: from Qt 6.5 it follows our GTK theme, while Qt 5 and Qt 6 up to 6.4 keep their own colors there. Qt apps read a change of colors when they start again. Their title bar is the one every other app gets.
+
 On Windows and macOS, other apps keep the header their system gives them.
 
 ## Test without touching your desktop
