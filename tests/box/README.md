@@ -142,7 +142,7 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 
 `panel_motion` films panels and previews as they open, change and close, with and without animations.
 
-`start_time` prints the time from the Super key until Start is first seen.
+`start_time` prints the time from the Super key until Start is first seen, and fails when our own part of it takes more than 50 ms. Use a finished build for it (`SHELLWIZ=<path>`).
 
 `headers` fails with "WRONG HEIGHT" or "THE BARS DIFFER" when the bar of another app is not the same as ours. For everything else, compare with the version before, or look at the pictures.
 
