@@ -119,6 +119,7 @@ impl State {
             InputEvent::PointerAxis { event } => self.wheel::<B>(&event),
             other => self.gesture(other),
         }
+        self.look_at_corner();
     }
 
     /// Remembers that a key is held, and tells nobody.

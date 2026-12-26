@@ -172,6 +172,9 @@ pub fn read(id: &str) -> Page {
                 .collect::<Vec<_>>()
         };
         let (rows, more) = (shown(card.rows), shown(card.more));
+        if page.idle(&rows) {
+            continue;
+        }
         // A button alone says nothing.
         if rows.iter().chain(&more).any(|row| !row.schema.is_empty()) {
             page.cards.push(Shown { card, rows, more });
@@ -281,6 +284,19 @@ impl Page {
     pub fn corner(&self, row: &Row, index: usize) -> Corner {
         let list = control::strings(self.printed(row, row.key).unwrap_or_default());
         Corner::parse(list.get(index).map_or("", String::as_str))
+    }
+
+    /// Whether these are corners of the screen that all do nothing. Then our
+    /// own ones are enough.
+    fn idle(&self, rows: &[Row]) -> bool {
+        let mut corners = rows
+            .iter()
+            .filter_map(|row| match row.kind {
+                Kind::Corner(index) => Some(self.corner(row, index).on),
+                _ => None,
+            })
+            .peekable();
+        corners.peek().is_some() && !corners.any(|on| on)
     }
 
     pub fn has_all(&self, row: &Row, names: &[&str]) -> bool {

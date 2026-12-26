@@ -1,4 +1,7 @@
 //! How windows and workspaces behave.
+#[cfg(any(target_os = "linux", windows))]
+mod corners;
+
 use super::Shown;
 use crate::{
     Action, center,
@@ -27,6 +30,8 @@ pub const PAGE: super::Page = super::Page {
         STICK,
         #[cfg(target_os = "linux")]
         OPEN,
+        #[cfg(any(target_os = "linux", windows))]
+        CORNERS,
         "Sets of windows",
         "Apps that open in their own place",
     ],
@@ -42,6 +47,9 @@ const STICK: &str = "Windows stick to each other";
 #[cfg(target_os = "linux")]
 const OPEN: &str = "New windows open";
 
+#[cfg(any(target_os = "linux", windows))]
+const CORNERS: &str = "Screen corners";
+
 fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     #[cfg(target_os = "linux")]
     {
@@ -55,6 +63,10 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
             });
         }
     }
+    #[cfg(any(target_os = "linux", windows))]
+    marked(ui, CORNERS, |ui| {
+        corners::show(ui, &mut shown.model.appearance);
+    });
     let saved = window_sets::saved();
     let mut wish = None;
     marked(ui, "Sets of windows", |ui| wish = sets(ui, &saved));

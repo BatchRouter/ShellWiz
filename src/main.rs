@@ -40,6 +40,8 @@ mod commands;
 #[cfg(target_os = "linux")]
 #[path = "linux/control.rs"]
 mod control;
+#[cfg(any(target_os = "linux", windows))]
+mod corners;
 #[cfg_attr(target_os = "linux", path = "linux/current.rs")]
 mod current;
 #[cfg(target_os = "linux")]
@@ -132,6 +134,9 @@ mod sketch;
 mod snap_picker;
 mod sunset;
 mod surfaces;
+#[cfg(target_os = "linux")]
+#[path = "linux/swipes.rs"]
+mod swipes;
 #[cfg_attr(target_os = "linux", path = "linux/tasks.rs")]
 mod tasks;
 #[cfg(target_os = "linux")]

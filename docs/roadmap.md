@@ -26,7 +26,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | F-04 | Done. The gallery in `wiz-ui` shows every movement |
 | F-05 | Done. `tests/box/run.sh` |
 | F-06 | Done. `tests/box/compare.sh` |
-| F-07 | Partly. Shortcuts, the command line and search use the list in `src/commands.rs`, now also with volume, brightness, music and workspaces. Screen corners do not exist yet |
+| F-07 | Done. Shortcuts, the command line, search, the corners of the screen and, in our own session, swipes on the touchpad use the list in `src/commands.rs`. The case `corners` shows it. Nobody has tried the swipes with a real touchpad, and the corners on Windows are only built |
 | H-01 | Done. Checked on Linux. Nobody has looked at it on a real Windows or macOS screen |
 | H-02 | Done. Every Wiz app has the same bar |
 | H-03 | Done |
@@ -34,7 +34,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | H-05 | Done. Smithay, for the reasons in [linux.md](linux.md#wayland-and-our-own-window-manager) |
 | H-06 | Works in the test box and on a small virtual computer. Not yet used as a real session |
 | H-07 | Done on Linux for five browsers and three editors. Tried in the test box with a real Firefox and with made-up settings of Chrome and Visual Studio Code. Windows and macOS have no such list yet |
-| H-10 | Partly. One command compares the bars. It does not run on every change yet |
+| H-10 | Done for the bars of Settings, the file window and three made-up apps on X11: every run of the checks measures them in front of the other windows |
 | H-11 | Partly. Colors and bar height match GTK apps in the test box, with Qt 5 and Qt 6.4 without Qt's own GTK part. With that part, as on Mint and Ubuntu, Qt 5 and Qt 6 up to 6.4 keep their own colors. Not tried: Qt 6.5 and newer, a real session, Wayland, KDE apps, GNOME |
 | H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
 | M-01 | Partly. Start rises, fades in and leaves faster. A finished build needs about 90 ms from the key to the first picture on a laptop that was busy with other work, and the goal is 50 |
@@ -167,6 +167,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | X-05 | Partly. The controls of the taskbar, the desktop, the panels and the settings pages have names, checked in the box by `raw_access`. A screen reader only reads the taskbar and the desktop: Settings, the window switcher and the window menu are further windows, which the drawing library does not hand to it. Nobody has listened with a real screen reader. Windows and macOS were not tried |
 | X-12 | Done on Linux: the Problems page, tested with made-up logs. A name in the middle of a sentence cannot always be recognized |
 | X-14 | Done on Linux with a program that always crashes, in `raw_crash_loop` with a pretend Cinnamon. On Windows only the decision is tested, and nobody has run it |
+| R-01 | Partly. Every pull request is built and tested for Linux and Windows, the window manager is tested, and on Linux the screens are looked at (`tests/box/screens.sh`). Mac builds are off, and no picture test runs on Windows or macOS. Which checks a merge requires is a setting of the repository |
 
 ## Already there
 

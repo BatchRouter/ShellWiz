@@ -35,10 +35,11 @@ use smithay::{
 use crate::{
     capture, clipboard,
     closing::Closing,
+    corners::Corners,
     devices::Devices,
     displays::Displays,
     frame::Command,
-    gestures::Swipe,
+    gestures::{Swipe, Swipes},
     habits::Chosen,
     handlers::Focus,
     input::Drag,
@@ -124,6 +125,7 @@ pub struct State {
     dresses: HashMap<(u32, String), Dress>,
     pub moving: Moving,
     pub chosen: Chosen,
+    pub corners: Corners,
     pub manners: Manners,
 
     /// Where the dragged window goes when it is let go.
@@ -133,8 +135,9 @@ pub struct State {
     pub focus: Option<Focus>,
     pub drag: Option<Drag>,
     pub pointer: Point<f64, Logical>,
-    /// Fingers that go to another workspace.
+    /// Fingers that are on their way over the touchpad.
     pub swipe: Option<Swipe>,
+    pub swipes: Swipes,
     pub cursor: CursorImageStatus,
     pub pointers: Pointers,
     /// The scale of screens that have no other one set.
@@ -196,6 +199,7 @@ impl State {
             windows: Vec::new(),
             closing: Vec::new(),
             swipe: None,
+            swipes: Swipes::default(),
             loose: Vec::new(),
             xwm: None,
             next_id: 0,
@@ -209,6 +213,7 @@ impl State {
             dresses: HashMap::new(),
             moving: Moving::default(),
             chosen: Chosen::default(),
+            corners: Corners::default(),
             manners: Manners::default(),
 
             hint: None,

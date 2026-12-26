@@ -366,8 +366,19 @@ impl App {
                 self.model.active = 1;
             }
         }
+        #[cfg(any(target_os = "linux", windows))]
+        if matches!(self.mode, Mode::Current | Mode::Shell)
+            && !self.verify
+            && !self.capture
+            && let Some(action) = crate::corners::follow(&ctx, &self.model.appearance)
+        {
+            self.action(action, &ctx);
+        }
         #[cfg(target_os = "linux")]
         if self.mode == Mode::Current {
+            if let Some(action) = crate::swipes::follow(&self.model.appearance) {
+                self.action(action, &ctx);
+            }
             self.switch_windows(&ctx);
             self.show_window_menu(&ctx);
             self.show_glance(&ctx);

@@ -19,6 +19,8 @@ mod boot;
 mod changes;
 #[cfg(target_os = "linux")]
 mod color;
+#[cfg(any(target_os = "linux", windows))]
+mod command_list;
 mod date;
 mod desktop;
 #[cfg(target_os = "linux")]

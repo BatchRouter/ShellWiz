@@ -1,5 +1,8 @@
 //! What a screen reader and the keyboard need beyond what `widget_info` says.
-use std::cell::RefCell;
+use std::{
+    cell::RefCell,
+    time::{Duration, Instant},
+};
 
 use eframe::egui::{
     self, Event, Id, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Response, WidgetInfo,
@@ -22,6 +25,18 @@ pub fn name(response: &Response, name: &str) {
 pub fn button(response: Response, name: &str) -> Response {
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, response.enabled(), name));
     response
+}
+
+/// For each picture of a new window that nobody clicked for, such as one that a
+/// corner of the screen opened: on X11 the keyboard stays where it is until
+/// somebody asks. Returns whether it is worth to go on.
+pub fn ask_for_keys(ctx: &egui::Context, since: Instant) -> bool {
+    let asks = cfg!(target_os = "linux") && since.elapsed() < Duration::from_secs(1);
+    if asks {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        ctx.request_repaint_after(Duration::from_millis(50));
+    }
+    asks
 }
 
 /// Read once and politely when it appears or changes. It is not seen.
