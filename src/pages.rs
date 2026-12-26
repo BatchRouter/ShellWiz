@@ -7,7 +7,7 @@ mod about;
 mod accessibility;
 #[cfg(target_os = "linux")]
 mod accounts;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 pub(crate) mod apps;
 #[cfg(target_os = "linux")]
 mod backup;
@@ -451,7 +451,7 @@ pages! {
         icons,
     ],
     "Apps": [
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         apps,
         #[cfg(target_os = "linux")]
         file_kinds,
