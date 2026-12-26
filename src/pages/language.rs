@@ -1,5 +1,6 @@
 //! Display language and regional formats.
-#[path = "../linux/pages/language.rs"]
+#[cfg_attr(target_os = "linux", path = "../linux/pages/language.rs")]
+#[cfg_attr(windows, path = "../windows/pages/language.rs")]
 mod native;
 
 use crate::center::{self, Job};
@@ -50,6 +51,9 @@ impl Language {
         } else if let Some(error) = &self.error {
             center::warning(ui, error);
         }
+        if !native::CHANGES {
+            return self.shown(ui, &status);
+        }
         let mut change = None;
         ui.add_enabled_ui(!self.change.busy(), |ui| {
             self.mine(ui, &status, &mut change);
@@ -85,6 +89,31 @@ impl Language {
         ui.ctx().request_repaint_after(READ_INTERVAL);
     }
 
+    /// For a system that changes these in a page of its own.
+    fn shown(&mut self, ui: &mut Ui, status: &Status) {
+        settings_card(ui, "Your language", None, |ui| {
+            let mine = &status.mine;
+            for (label, value) in [
+                ("Display language", name(&status.locales, &mine.language)),
+                (
+                    "Dates, numbers and money",
+                    name(&status.locales, &mine.formats),
+                ),
+            ] {
+                center::row(ui, label, "", |ui| ui.label(value));
+            }
+            if let Some(region) = &status.region {
+                center::row(ui, "Region", "", |ui| ui.label(region));
+            }
+            examples(ui, status);
+            let button = Button::secondary(Icon::Open, "Change in Windows Settings");
+            if ui.add(button).clicked() {
+                self.error = None;
+                self.change.start(ui, native::open_page);
+            }
+        });
+    }
+
     fn mine(&mut self, ui: &mut Ui, status: &Status, change: &mut Option<Change>) {
         settings_card(ui, "Your language", None, |ui| {
             let mut choice = status.mine.clone();
@@ -102,15 +131,7 @@ impl Language {
                 &mut formats,
             );
             choice.set_formats(formats);
-            if let Some(preview) = &status.preview {
-                for (label, value) in [
-                    ("Date and time", &preview.date),
-                    ("Number", &preview.number),
-                    ("Money", &preview.money),
-                ] {
-                    center::row(ui, label, "", |ui| ui.label(value));
-                }
-            }
+            examples(ui, status);
             center::muted(
                 ui,
                 if self.saved {
@@ -129,6 +150,19 @@ impl Language {
                 *change = Some(Change::Mine(choice));
             }
         });
+    }
+}
+
+/// A date, a number and a sum of money as the formats write them.
+fn examples(ui: &mut Ui, status: &Status) {
+    if let Some(preview) = &status.preview {
+        for (label, value) in [
+            ("Date and time", &preview.date),
+            ("Number", &preview.number),
+            ("Money", &preview.money),
+        ] {
+            center::row(ui, label, "", |ui| ui.label(value));
+        }
     }
 }
 

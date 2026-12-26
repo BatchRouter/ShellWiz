@@ -37,7 +37,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | H-10 | Done for the bars of Settings, the file window and three made-up apps on X11: every run of the checks measures them in front of the other windows |
 | H-11 | Partly. Colors and bar height match GTK apps in the test box, with Qt 5 and Qt 6.4 without Qt's own GTK part. With that part, as on Mint and Ubuntu, Qt 5 and Qt 6 up to 6.4 keep their own colors. Not tried: Qt 6.5 and newer, a real session, Wayland, KDE apps, GNOME |
 | H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
-| M-01 | Partly. Start rises, fades in and leaves faster. A finished build needs about 90 ms from the key to the first picture on a laptop that was busy with other work, and the goal is 50 |
+| M-01 | Done on Linux. Start rises, fades in and leaves faster. A finished build has drawn it 9 ms after the key on a laptop, and 25 ms the first time. In the test box it was seen after about 75 ms, because two window managers there draw with the processor. The case `start_time` fails above 50 ms for our own part. Not measured on a real screen, on Windows or on macOS |
 | M-02 | Done. The case `panel_motion` films it |
 | M-03 | Done |
 | M-04 | Done. A settings page comes in from the side it is on in the list. The case `page_motion` films it |
@@ -127,6 +127,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | C-15 | Done on Linux. The power mode, the colors and the switch for animations are not listed yet |
 | C-16 | Done on Linux. Own commands and sound files are left out |
 | C-17 | Done on Linux. It opens by itself when the settings folder is empty and there is no log. On Windows and macOS it only opens from About |
+| C-20 | Partly. Apps, Printers, Updates, Bluetooth, Language & region, Accounts and Power & sleep are on Windows and were looked at on a test machine of GitHub. No change was tried on a real computer, and Bluetooth has not been tried with an adapter. A battery and a lid have not been tried. See [windows.md](windows.md) |
 | C-24 | Partly. Per network and day on Linux, tested with made-up counters, not yet compared over a real day. Nothing gives numbers per app without administrator rights, so that part is left out |
 | C-23 | Partly. Built for our own window manager and for Windows; Cinnamon and GNOME keep their own. The calculations and what is written to a display are unit tested. Writing and restoring is tried on the virtual display of the kernel. Never tried on a real display, and Windows never on a real computer. macOS has its own |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
@@ -141,6 +142,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | G-06 | Done on Linux. On Windows a look keeps the colors, the taskbar and Start, but not the picture, and cannot be sent as a file yet |
 | G-07 | Done on Linux, with a color of one's own beside it. Not tried on Windows |
 | G-08 | Mostly done. The shared set has the bell, alarm, calendar, printer, pin and other icons that were missing. A few signs in the tray are still drawn by the taskbar itself |
+| G-09 | Partly, on Linux. Text size and room between things are on the Themes page. A case in the test box lists every text that does not fit, on every page at very large text. Still cut: some names in the list of pages, one radio button, long addresses and file kinds. The file window does not follow, and the shared rows and cards keep their height |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-10 | Done for notifications, desktop icons, widgets and apps on the taskbar, and for workspaces in our own window manager. They keep the speed of the hand and go too far at most once |
 | G-12 | Done on Linux, tested in the box with made-up players and through libXcursor. Built for Windows and not used there yet. In our own session, plugging in a device has no sound yet. macOS has no official way |
@@ -165,6 +167,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | A-13 | Done. A window shows PNG, JPEG and PDF, and the arrow keys go through the folder. A photo of 12 million pixels took 2 s in a build for development, and nobody has measured a finished one yet. On Windows it was only built |
 | X-01 | Done on Linux. The case `raw_crash` kills the taskbar and the desktop and times their return. On Windows the same code was not run, and the `--session` desktop only returns to the usual one |
 | X-02 | Partly. Safe mode leaves out the colors, tray icons and our desktop. The size and parts of the taskbar stay as saved. `raw_crash_loop` |
+| X-08 | Partly. 100, 125, 150 and 200 % are tried on X11 in the test box. At 150 % and more on a 1080p screen the desktop menu now stays above the taskbar. X11 has one scale for all displays. Two displays of different scale in our own window manager are not tried |
 | X-13 | Done on Linux with `shellwiz --try`, tested in the box with a pretend Cinnamon. The case `raw_trial` compares every file before and after. Nothing like it on Windows yet, where `--preview` shows a window |
 | X-03 | Partly. The taskbar and the desktop wake up when something changes instead of looking about ten times a second. A development build counts its pictures and notes the reasons in the log once a minute, and so does a finished one with `SHELLWIZ_FRAMES` set to a number of seconds. The case `idle` fails above two a second. In the test box a finished build used about 0.4 % of a processor for the taskbar and 0.2 % for the desktop. Memory and the start have no limit yet |
 | X-04 | Partly. The taskbar, Start, search, quick settings and the calendar are used with keys alone in the case `raw_keyboard`, Shift+F10 opens the menus and Ctrl+arrows move things. The menu key does nothing, no key brings the keyboard to the desktop, the pages of Settings are not walked through, and dragging tray icons and grouping in Start still want a mouse or a right-click menu. Not tried on a real computer with the mouse unplugged |

@@ -14,6 +14,10 @@ Choose light, dark or light by day with your own hours. High contrast can be add
 
 Pick one of the palettes, your own color, or one taken from the desktop picture.
 
+## Larger text, more room
+
+**Text size** makes all text of the desktop smaller or larger, and **Room between things** sets how close buttons, rows, taskbar apps and desktop icons are. Both work at once. Other apps keep their own size: for those, use **Settings → Fonts** on Linux.
+
 ## Save a look
 
 **Saved looks** keeps the colors, taskbar, Start and picture together. On Linux you can save one to a file and give it to someone. On Windows a look does not include the picture.

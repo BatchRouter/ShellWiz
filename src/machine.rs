@@ -40,6 +40,7 @@ const TILES: &[(&str, &str, &str, &str)] = &[
     ("taskbar", "Taskbar", "Start, pins and search", "widgets"),
     ("themes", "Themes", "Colors, icons and animations", "paint"),
     ("network", "Network", "Wi-Fi and Ethernet", "wifi"),
+    ("bluetooth", "Bluetooth", "Devices and pairing", "bluetooth"),
     ("sound", "Sound", "Devices and app volume", "speaker"),
     (
         "display",
@@ -61,11 +62,31 @@ const TILES: &[(&str, &str, &str, &str)] = &[
     ),
     ("mouse", "Mouse", "Pointer, buttons and wheel", "mouse"),
     ("keyboard", "Keyboard", "Key repeat and delay", "keyboard"),
+    ("printers", "Printers", "Printers and print jobs", "printer"),
+    ("apps", "Apps", "Installed, startup and default", "app"),
+    (
+        "accounts",
+        "Accounts",
+        "Name, picture and other accounts",
+        "user-accounts",
+    ),
+    (
+        "language",
+        "Language & region",
+        "Display language and formats",
+        "language",
+    ),
     (
         "access",
         "Accessibility",
         "Text and visual effects",
         "accessibility",
+    ),
+    (
+        "updates",
+        "Updates",
+        "Waiting updates and history",
+        "update",
     ),
     (
         "storage",
@@ -97,9 +118,14 @@ pub fn home(ui: &mut Ui) -> Option<&'static str> {
     let cols = if ui.available_width() >= 588. { 2 } else { 1 };
     let width =
         (ui.available_width() - ui.spacing().item_spacing.x * (cols - 1) as f32) / cols as f32;
-    for row in TILES.chunks(cols) {
+    // Not every system has every page.
+    let tiles: Vec<_> = TILES
+        .iter()
+        .filter(|tile| crate::pages::known(tile.0).is_some())
+        .collect();
+    for row in tiles.chunks(cols) {
         ui.horizontal(|ui| {
-            for &(id, title, sub, icon) in row {
+            for &&(id, title, sub, icon) in row {
                 let (r, response) = ui.allocate_exact_size(vec2(width, 75.), Sense::click());
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(

@@ -1,5 +1,6 @@
 //! How full each battery is, and where charging stops.
-#[path = "../linux/pages/batteries.rs"]
+#[cfg_attr(target_os = "linux", path = "../linux/pages/batteries.rs")]
+#[cfg_attr(windows, path = "../windows/pages/batteries.rs")]
 mod native;
 
 use crate::center::{self, Job};
@@ -58,6 +59,7 @@ impl Batteries {
                 center::warning(ui, error);
             }
         });
+        busiest(ui, &status.busy);
         if limit != status.limit
             && let Some(limit) = limit
         {
@@ -82,6 +84,19 @@ impl Batteries {
         }
         ui.ctx().request_repaint_after(READ_INTERVAL);
     }
+}
+
+fn busiest(ui: &mut Ui, apps: &[(String, u8)]) {
+    if apps.is_empty() {
+        return;
+    }
+    let note = "Apps that keep the processor busy empty a battery faster.";
+    settings_card(ui, "Busiest right now", None, |ui| {
+        center::muted(ui, note);
+        for (name, percent) in apps {
+            center::row(ui, name, "", |ui| ui.label(format!("{percent} %")));
+        }
+    });
 }
 
 fn pick(ui: &mut Ui, limit: &mut u8) {

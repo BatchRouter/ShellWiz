@@ -159,7 +159,7 @@ impl Icons {
         let desk = Desk::new(
             &self.screens,
             &self.taken,
-            view::measures(self.look.icon_size).0,
+            view::cell(self.look.icon_size, ui.ctx()),
         );
         let main = self.screens.iter().find(|screen| screen.primary);
         let area = main.map_or(area, |screen| screen.area);

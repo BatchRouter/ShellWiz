@@ -20,8 +20,8 @@ mod installed;
 #[path = "apps/startup.rs"]
 mod startup;
 pub use installed::{
-    Installed, Plan, Source, can_remove, installed, plan, remove_flatpak, remove_launcher,
-    remove_package,
+    Installed, Plan, Source, can_remove, installed, needs_plan, note, others, plan, removable,
+    remove,
 };
 pub use startup::{
     Startup, add_command, add_startup, remove_startup, set_delay, set_startup, startable, startup,
@@ -53,6 +53,16 @@ pub fn use_file_window(on: bool) -> Result<(), String> {
 }
 
 const QUICK: Duration = Duration::from_secs(10);
+/// The desktop lets the page choose the app for a kind of file.
+pub const CHOOSES: bool = true;
+/// Seconds that a startup app can wait.
+pub const DELAYS: &[u32] = &[0, 5, 10, 20, 30, 60];
+pub const REMOVING: &str = "Removing the app. It may ask for your password.";
+
+/// Only a system without `CHOOSES` has a page of its own for this.
+pub fn open_choices() -> Result<(), String> {
+    Ok(())
+}
 
 /// The files each job covers. The first type decides which app is shown, and
 /// a name that ends in `/` or `-` stands for every type that starts with it.

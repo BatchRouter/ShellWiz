@@ -4,7 +4,10 @@ mod native;
 
 use super::Shown;
 use crate::center::{self, Job};
-use eframe::egui::{Align2, FontId, Rect, ScrollArea, Sense, Ui, WidgetInfo, WidgetType, pos2};
+use eframe::egui::{
+    FontId, Rect, ScrollArea, Sense, Ui, WidgetInfo, WidgetType, pos2,
+    text::{LayoutJob, TextWrapping},
+};
 use native::{App, Choices, Kind};
 use std::collections::HashMap;
 use wiz_ui::{Button, Icon, palette, settings::settings_card};
@@ -249,15 +252,12 @@ fn line(ui: &mut Ui, kind: &Kind, app: Option<&String>, chosen: bool) -> bool {
             pos2(area.left() + area.width() * from, area.top()),
             pos2(area.left() + area.width() * to - 8., area.bottom()),
         );
-        ui.painter()
-            .with_clip_rect(part.intersect(ui.clip_rect()))
-            .text(
-                part.left_center() + eframe::egui::vec2(8., 0.),
-                Align2::LEFT_CENTER,
-                text,
-                FontId::proportional(13.),
-                color,
-            );
+        let font = FontId::proportional(13.);
+        let mut job = LayoutJob::simple_singleline(text.to_owned(), font, color);
+        job.wrap = TextWrapping::truncate_at_width(part.width() - 8.);
+        let words = ui.painter().layout_job(job);
+        let at = part.left_center() + eframe::egui::vec2(8., -words.size().y / 2.);
+        ui.painter().galley(at, words, color);
     };
     column(0., 0.48, &kind.name, colors.text);
     column(0.48, 0.72, &kind.extensions, colors.muted);

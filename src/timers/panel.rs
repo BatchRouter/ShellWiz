@@ -2,7 +2,7 @@
 use super::state::{self, Alarm, State};
 use crate::civil::clock_text;
 use eframe::egui::{self, Key, RichText, Ui};
-use wiz_ui::{Button, Icon, Product};
+use wiz_ui::{Button, Icon, Product, Role};
 
 const READY: [u32; 3] = [5, 10, 25];
 const NAMES: [&str; 7] = crate::tray::WEEKDAYS;
@@ -63,11 +63,14 @@ impl Panel {
                 (Tab::Alarm, Icon::Alarm, "Alarm"),
                 (Tab::Stopwatch, Icon::Stopwatch, "Stopwatch"),
             ] {
-                let button = if self.tab == Some(tab) {
-                    Button::primary(icon, label)
+                let role = if self.tab == Some(tab) {
+                    Role::Primary
                 } else {
-                    Button::secondary(icon, label)
+                    Role::Secondary
                 };
+                // With larger text the three do not fit with their icons.
+                let icon = (crate::sizes::text(ui.ctx()) <= 1.).then_some(icon);
+                let button = Button::new(role, icon, label);
                 if ui.add(button).clicked() {
                     self.tab = (self.tab != Some(tab)).then_some(tab);
                     self.wrong = None;

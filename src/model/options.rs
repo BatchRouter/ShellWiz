@@ -175,7 +175,28 @@ options! {
         accent_from_picture: bool = false,
         /// The picture on the desktop shines through the taskbar and panels.
         see_through: bool = true,
+        /// How large the text of the desktop is.
+        text_size: TextSize = TextSize::Normal,
+        /// How much room is between things.
+        room: Room = Room::Normal,
     }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum TextSize {
+    Small,
+    #[default]
+    Normal,
+    Large,
+    Largest,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Room {
+    Compact,
+    #[default]
+    Normal,
+    Roomy,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]

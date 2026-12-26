@@ -283,7 +283,7 @@ impl Firewall {
             ui.horizontal(|ui| {
                 wiz_ui::text_edit(ui, &mut self.port)
                     .hint_text("Port number")
-                    .desired_width(120.)
+                    .desired_width(120. * crate::sizes::text(ui.ctx()))
                     .show(ui);
                 wiz_ui::radio_value(ui, &mut self.udp, false, "TCP");
                 wiz_ui::radio_value(ui, &mut self.udp, true, "UDP");

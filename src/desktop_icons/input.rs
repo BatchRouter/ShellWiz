@@ -41,7 +41,16 @@ impl Icons {
                 self.band = None;
             }
         }
-        let menu = egui::Popup::context_menu(ground).sense(Sense::CLICK);
+        let mut menu = egui::Popup::context_menu(ground).sense(Sense::CLICK);
+        // The taskbar lies over an edge of this window, where egui sees room.
+        if let Some(place) = menu.get_popup_rect()
+            && let Some(screen) = self.screens.iter().find(|s| s.area.contains(place.min))
+        {
+            let moved = above(place, screen.area);
+            if moved != place.min {
+                menu = menu.at_position(moved);
+            }
+        }
         menu.show(|ui| {
             let mut keyboard = crate::access::menu_by_key(ui.ctx());
             let mut pick = |ui: &mut Ui, label: &str, act: Act| {
@@ -361,9 +370,26 @@ pub(super) fn accepts(item: &Item) -> bool {
     item.entry.kind == Kind::Folder
 }
 
+/// Where a menu starts so that all of it is above the lower edge of `area`.
+fn above(menu: Rect, area: Rect) -> Pos2 {
+    let top = menu.top().min(area.bottom() - menu.height());
+    pos2(menu.left(), top.max(area.top()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_menu_stays_above_the_taskbar() {
+        let area = Rect::from_min_max(pos2(0., 0.), pos2(800., 500.));
+        let menu = |top| Rect::from_min_size(pos2(40., top), vec2(150., 300.));
+        assert_eq!(above(menu(100.), area), pos2(40., 100.));
+        assert_eq!(above(menu(260.), area), pos2(40., 200.));
+        // One that is taller than the screen starts at its top.
+        let tall = Rect::from_min_size(pos2(40., 90.), vec2(150., 600.));
+        assert_eq!(above(tall, area), pos2(40., 0.));
+    }
 
     #[test]
     fn a_drop_on_another_drive_copies() {

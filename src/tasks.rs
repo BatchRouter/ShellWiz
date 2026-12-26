@@ -680,7 +680,7 @@ pub(crate) fn local_icon_file(path: &Path) -> Option<Vec<u16>> {
     None
 }
 
-fn extract_icon_resource(path: &Path, index: i32) -> Option<ColorImage> {
+pub(crate) fn extract_icon_resource(path: &Path, index: i32) -> Option<ColorImage> {
     if !["exe", "dll", "ico", "icl"]
         .into_iter()
         .any(|extension| has_extension(path, extension))

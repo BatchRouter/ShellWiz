@@ -9,6 +9,23 @@ const SLOW: Duration = Duration::from_secs(60);
 const LONGEST_NAME: usize = 63;
 
 const NO_SERVICE: &str = "This system has no printing service.";
+/// The page finds and adds printers itself.
+pub const SEARCHES: bool = true;
+pub const HAS_OPTIONS: bool = true;
+
+pub fn open_add_page() -> Result<(), String> {
+    Ok(())
+}
+
+pub fn hold(_: &str, _: bool) -> Result<(), String> {
+    Err("A single document cannot be paused from here.".into())
+}
+
+/// The default printer stays as chosen.
+pub fn default_note() -> Option<&'static str> {
+    None
+}
+
 const NOT_ALLOWED: &str = "Nothing changed, because your account may not manage printers.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,6 +34,9 @@ pub enum Status {
     Printing,
     /// With what the printer or its queue says about why.
     Paused(String),
+    /// Only Windows says what is wrong with a printer that is not paused.
+    #[allow(dead_code)]
+    Trouble(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +48,8 @@ pub struct Printer {
     pub default: bool,
     /// Made by the system when it saw the printer, so it can come back.
     pub automatic: bool,
+    /// The list is for those who may manage printers, so this stays false.
+    pub needs_permission: bool,
     pub uri: String,
 }
 
@@ -39,6 +61,8 @@ pub struct Waiting {
     pub number: u32,
     pub size: String,
     pub since: String,
+    /// `None` where a single document cannot be paused from here.
+    pub paused: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,6 +188,7 @@ fn printers(text: &str) -> Vec<Printer> {
                 rejecting: false,
                 default: false,
                 automatic: false,
+                needs_permission: false,
                 uri: String::new(),
             });
         } else if line.starts_with(['\t', ' '])
@@ -219,6 +244,7 @@ fn jobs(text: &str) -> Vec<Waiting> {
                 number: number.parse().ok()?,
                 size: size(bytes),
                 since: words.collect::<Vec<_>>().join(" "),
+                paused: None,
             })
         })
         .collect()

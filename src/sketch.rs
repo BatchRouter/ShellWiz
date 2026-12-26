@@ -6,8 +6,10 @@ mod dock;
 mod icons;
 #[cfg(target_os = "linux")]
 mod scenes;
+mod sizes;
 #[cfg(target_os = "linux")]
 mod taskbar;
+pub use sizes::{letters, rows};
 
 use crate::{
     art, desktop,
@@ -433,7 +435,8 @@ impl Pen<'_> {
             } else {
                 blend(self.colors.panel, self.colors.text, 0.75)
             };
-            let font = fonts::font(self.painter.ctx(), 13.0 * self.scale(), fonts::HEADING);
+            let size = 13.0 * self.scale() / crate::sizes::text(self.painter.ctx());
+            let font = fonts::font(self.painter.ctx(), size, fonts::HEADING);
             let at = self.at(SCREEN.x - 7.0, 5.0);
             self.painter
                 .text(at, Align2::RIGHT_TOP, "10:30", font, color);

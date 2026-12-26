@@ -16,6 +16,15 @@ use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 mod pairing;
 pub use pairing::{Pairing, Prompt};
 
+/// The page connects devices and sets what others see of this computer.
+pub const CONNECTS: bool = true;
+pub const HAS_COMPUTER: bool = true;
+
+/// Nothing on this system is left to a page elsewhere.
+pub fn open_page() -> Result<(), String> {
+    Ok(())
+}
+
 const SERVICE: &str = "org.bluez";
 const ADAPTER: &str = "org.bluez.Adapter1";
 const DEVICE: &str = "org.bluez.Device1";

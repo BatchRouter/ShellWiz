@@ -16,8 +16,9 @@ fn fonts_of(ctx: &Context, factor: f32) -> [FontId; 2] {
 }
 
 /// Where the date starts, below the top of the time.
-fn date_at(factor: f32) -> f32 {
-    71. * factor + 5.
+fn date_at(ctx: &Context, factor: f32) -> f32 {
+    let [time, _] = fonts_of(ctx, factor);
+    ctx.fonts_mut(|fonts| fonts.row_height(&time))
 }
 
 pub fn measure(painter: &Painter, size: Size, display: f32, time: &str, date: &str) -> Vec2 {
@@ -30,7 +31,10 @@ pub fn measure(painter: &Painter, size: Size, display: f32, time: &str, date: &s
     };
     let time = width(time, large);
     let date = width(date, small);
-    vec2(time.x.max(date.x), time.y.max(date_at(factor) + date.y))
+    vec2(
+        time.x.max(date.x),
+        time.y.max(date_at(painter.ctx(), factor) + date.y),
+    )
 }
 
 /// The text keeps to the right edge, so it does not wander as the time changes.
@@ -39,6 +43,6 @@ pub fn show(painter: &Painter, rect: Rect, size: Size, display: f32, time: &str,
     let [large, small] = fonts_of(painter.ctx(), factor);
     let corner = rect.right_top();
     on_picture(painter, corner, Align2::RIGHT_TOP, time, large);
-    let below = corner + vec2(0., date_at(factor));
+    let below = corner + vec2(0., date_at(painter.ctx(), factor));
     on_picture(painter, below, Align2::RIGHT_TOP, date, small);
 }

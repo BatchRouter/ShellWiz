@@ -74,7 +74,7 @@ impl Pen<'_> {
                 let letter = char::from(b'A' + at as u8).to_string();
                 let font = fonts::font(
                     self.painter.ctx(),
-                    side * 0.6 * self.scale(),
+                    side * 0.6 * self.scale() / crate::sizes::text(self.painter.ctx()),
                     fonts::HEADING,
                 );
                 let middle = self.at(x + side * 0.5, y + side * 0.5);

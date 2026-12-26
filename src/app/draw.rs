@@ -105,7 +105,10 @@ impl eframe::App for App {
         };
         self.frames.count(ui.ctx(), name);
         crate::access::window(ui.ctx(), name);
+        crate::sizes::follow(ui.ctx(), &self.model.appearance);
         self.draw(ui);
+        #[cfg(debug_assertions)]
+        crate::text_check::look(ui.ctx(), name);
     }
 }
 
@@ -323,6 +326,9 @@ impl App {
             && let Some(key) = bindings::pending()
         {
             self.shortcut(key, &ctx);
+            if self.model.panel != Panel::Closed {
+                self.frames.opened_by(bindings::came());
+            }
         }
         while let Ok((serial, result)) = self.launch_rx.try_recv() {
             match result {
@@ -602,6 +608,12 @@ impl App {
             self.enter_panel = by_key && opened;
         } else if self.mode.floating() || self.mode == Mode::Preview {
             self.preview_hover(&ctx, bar, popup);
+        }
+        // Started for the settings alone, the window behind them is shown later
+        // and would lie over them.
+        #[cfg(windows)]
+        if has("--settings") && (1..3).contains(&self.started.elapsed().as_secs()) {
+            self.settings.raise();
         }
         if self.settings.open
             && let Some(a) = self.settings.window(&ctx, &mut self.model)

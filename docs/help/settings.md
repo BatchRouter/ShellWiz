@@ -10,11 +10,11 @@ Risky changes to the display, network or input ask **Keep this change?** and go 
 
 ## Connections
 
-**Network**: Wi-Fi, cable and the data you use. Linux only: **Bluetooth**, **VPN & proxy**, **Firewall**.
+**Network**: Wi-Fi, cable and the data you use. **Bluetooth**. Linux only: **VPN & proxy**, **Firewall**.
 
 ## Devices
 
-**Display** (with the night light), **Sound**, **Mouse & touchpad** (called **Mouse** on Windows), **Keyboard**. Linux only: **Gestures**, **Printers**, **Scanners** (listed once one was found), and, with the device connected, **Color profiles**, **Drawing tablet** and **Thunderbolt & docks**.
+**Display** (with the night light), **Sound**, **Mouse & touchpad** (called **Mouse** on Windows), **Keyboard**, **Printers**. Linux only: **Gestures**, **Scanners** (listed once one was found), and, with the device connected, **Color profiles**, **Drawing tablet** and **Thunderbolt & docks**.
 
 ## Appearance
 
@@ -22,15 +22,17 @@ Risky changes to the display, network or input ask **Keep this change?** and go 
 
 ## Apps
 
-**Windows & workspaces**, **Shortcuts**. Linux only: **Apps**, **Open files with**, **Notifications**.
+**Apps**, **Windows & workspaces**, **Shortcuts**. Linux only: **Open files with**, **Notifications**.
 
 ## Personal
 
-**Date & time**, **Accessibility**. Linux only: **Accounts** (with fingerprints), **Online accounts**, **Lock screen**, **Sign-in screen**, **Saved passwords**, **Privacy**, **App permissions**, **Language & region**. The lock and sign-in screens are off until you turn them on, because nobody outside the project has reviewed them.
+**Accounts** (with fingerprints on Linux), **Language & region**, **Date & time**, **Accessibility**. Linux only: **Online accounts**, **Lock screen**, **Sign-in screen**, **Saved passwords**, **Privacy**, **App permissions**. The lock and sign-in screens are off until you turn them on, because nobody outside the project has reviewed them.
 
 ## System
 
-**Power & sleep**, **Storage**, **Welcome**, **Problems**, **About this PC**, and **Desktop shell** (**Windows shell** on Windows). **More tools** (**Windows settings** on Windows) opens windows of the system that have no page here. Linux only: **Computer start**, **Updates**, **App sources**, **Disks**, **Hardware**, **Backup**, **What I changed**.
+**Power & sleep**, **Updates**, **Storage**, **Welcome**, **Problems**, **About this PC**, and **Desktop shell** (**Windows shell** on Windows). **More tools** (**Windows settings** on Windows) opens windows of the system that have no page here. Linux only: **Computer start**, **App sources**, **Disks**, **Hardware**, **Backup**, **What I changed**.
+
+On Windows a few steps still open the page of Windows, such as choosing default apps, adding a printer and installing updates. [What each page does there](../windows.md)
 
 ## Keys
 

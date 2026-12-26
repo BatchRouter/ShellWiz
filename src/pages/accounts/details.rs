@@ -1,6 +1,7 @@
 //! Changing one account: name, picture, type, password and removal.
 
 use super::*;
+use eframe::egui::{Image, vec2};
 
 impl Accounts {
     pub(super) fn own(

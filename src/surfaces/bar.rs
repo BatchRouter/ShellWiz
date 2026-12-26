@@ -64,7 +64,7 @@ impl Surfaces {
                     + face.other_width(ui.painter(), show_date)
                     + face.timer_width(ui.painter())
             },
-            column::Clock::height,
+            |column| column.height(ui.painter()),
         );
         // As long as this screen lets a bar be. A floating one is often less.
         let longest = dock.bar(band, f32::MAX).translate(out);
@@ -92,7 +92,7 @@ impl Surfaces {
             &apps,
             data.appearance.group_windows,
             dock.length(room.apps),
-            measures.pitch,
+            measures.pitch * crate::sizes::room(ui.ctx()),
             dock.vertical(),
         );
         if crate::bar_keys::shown() {

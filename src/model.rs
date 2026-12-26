@@ -32,7 +32,7 @@ mod options;
 pub use options::CornerWait;
 pub use options::{
     Appearance, BarPosition, BarShape, BarSize, BatteryText, Brightness, Grouping, HideBar,
-    Launcher, SearchStyle, StartMark, StartSize,
+    Launcher, Room, SearchStyle, StartMark, StartSize, TextSize,
 };
 #[cfg(target_os = "linux")]
 pub use options::{IconSize, IconSort};

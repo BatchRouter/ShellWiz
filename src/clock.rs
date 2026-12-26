@@ -260,8 +260,10 @@ impl Face {
             painter.text(at, Align2::RIGHT_CENTER, value, font, color);
         };
         let right = clock.right_center() - vec2(9.0, 0.0);
-        let top = right - vec2(0.0, if two_lines { 7.5 } else { 0.0 });
-        let bottom = right + vec2(0.0, 8.5);
+        // Larger text needs its two lines farther apart.
+        let text = crate::sizes::text(painter.ctx());
+        let top = right - vec2(0.0, if two_lines { 7.5 * text } else { 0.0 });
+        let bottom = right + vec2(0.0, 8.5 * text);
         put(top, &self.time, 14.0, fonts::LABEL, colors.text);
         if two_lines {
             put(bottom, &self.date, 10.5, fonts::REGULAR, colors.muted);
