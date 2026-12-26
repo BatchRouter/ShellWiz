@@ -9,7 +9,7 @@ use std::{
 
 use smithay::utils::{Logical, Rectangle};
 
-use crate::layout::Area;
+use crate::{layout::Area, spring};
 
 /// Whether windows move at all. The shell can turn it off.
 static ON: AtomicBool = AtomicBool::new(true);
@@ -88,6 +88,8 @@ pub struct Motion {
     /// Where it goes. `None` is wherever the window is.
     to: Option<Shown>,
     length: Duration,
+    /// How fast fingers threw it to the right, in points for a second.
+    thrown: Option<f64>,
 }
 
 impl Motion {
@@ -145,6 +147,7 @@ impl Motion {
             from,
             to: None,
             length: LENGTH,
+            thrown: None,
         }
     }
 
@@ -171,6 +174,11 @@ impl Motion {
         }
     }
 
+    /// Goes on with the speed of the fingers that let go.
+    pub fn throw(&mut self, speed: f64) {
+        self.thrown = Some(speed);
+    }
+
     pub fn slides(&self) -> bool {
         self.length == SLIDING || self.held_still()
     }
@@ -183,8 +191,19 @@ impl Motion {
     /// Its look now, or nothing when it has arrived. `real` is where the
     /// window is.
     pub fn at(&self, now: Instant, real: Shown) -> Option<Shown> {
-        let part = now.saturating_duration_since(self.start).as_secs_f64();
-        let part = part / self.length.as_secs_f64();
+        let passed = now.saturating_duration_since(self.start).as_secs_f64();
+        if let Some(speed) = self.thrown {
+            let mut shown = self.to.unwrap_or(real);
+            let away = self.from.area.loc.x - shown.area.loc.x;
+            // Neither further away nor past its place, where nothing is.
+            let onward = speed * away < 0.0;
+            let speed = if onward { speed } else { 0.0 };
+            let speed = spring::no_further(away, speed);
+            let (away, speed) = spring::after(away, speed, passed);
+            shown.area.loc.x += away;
+            return (on() && !spring::rests(away, speed)).then_some(shown);
+        }
+        let part = passed / self.length.as_secs_f64();
         // Fast at first and soft at the end.
         let eased = 1.0 - (1.0 - part.min(1.0)).powi(3);
         let moves = part < 1.0 && on();
@@ -205,6 +224,24 @@ mod tests {
             area: place.to_f64(),
             solid: 1.0,
         }
+    }
+
+    #[test]
+    fn a_thrown_workspace_keeps_its_speed_and_stops_at_its_place() {
+        let (start, place) = (Instant::now(), real(area(0, 0, 800, 600)));
+        let at = |speed: f64, after: u64| {
+            let mut motion = Motion::from_side(start, place, Some(place.beside(600)), 1000);
+            assert!(motion.slides());
+            motion.throw(speed);
+            motion.at(start + Duration::from_millis(after), place)
+        };
+        assert_eq!(at(0.0, 0).unwrap().area.loc.x, 600.0);
+        let (slow, fast) = (at(0.0, 60).unwrap(), at(-9000.0, 60).unwrap());
+        assert!(fast.area.loc.x < slow.area.loc.x);
+        for after in 0..400 {
+            assert!(at(-50000.0, after).is_none_or(|shown| shown.area.loc.x >= 0.0));
+        }
+        assert!(at(0.0, 400).is_none() && at(-50000.0, 400).is_none());
     }
 
     #[test]

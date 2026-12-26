@@ -1,6 +1,7 @@
 //! Drawing one icon, its name field and the message at the bottom.
 
 use super::*;
+use crate::motion;
 
 impl Icons {
     pub(super) fn icon(
@@ -58,12 +59,8 @@ impl Icons {
             pointer.is_some_and(|pointer| hit.contains(pointer))
         };
         let painter = ui.painter().clone();
-        let at = wiz_ui::motion::rect(
-            ui.ctx(),
-            ("desktop icon", &key),
-            hit,
-            wiz_ui::motion::Speed::Large,
-        );
+        let at = motion::spring(ui.ctx(), travel(&key), hit.min.to_vec2());
+        let at = Rect::from_min_size(at.to_pos2(), hit.size());
         let hover = ui
             .ctx()
             .animate_bool(id.with("hover"), response.hovered() || response.has_focus());

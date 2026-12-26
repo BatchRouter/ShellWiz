@@ -35,7 +35,6 @@ mod keeper;
 mod label;
 #[cfg(target_os = "linux")]
 mod layout;
-#[cfg(target_os = "linux")]
 #[path = "../../src/layouts.rs"]
 #[allow(dead_code)] // The shell uses the rest.
 mod layouts;
@@ -65,6 +64,9 @@ mod screen;
 mod session;
 #[cfg(target_os = "linux")]
 mod snap;
+#[cfg(target_os = "linux")]
+#[path = "../../src/spring.rs"]
+mod spring;
 #[cfg(target_os = "linux")]
 mod state;
 #[cfg(target_os = "linux")]

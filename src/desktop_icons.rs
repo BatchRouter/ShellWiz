@@ -54,6 +54,11 @@ const MARGIN: f32 = 12.;
 const DOUBLE_CLICK: Duration = Duration::from_millis(450);
 type Cell = (u16, u16);
 
+/// The way of an icon to its place.
+fn travel(key: &str) -> egui::Id {
+    egui::Id::new(("desktop icon", key))
+}
+
 fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
 }

@@ -67,6 +67,7 @@ mod snap_pref;
 #[cfg(target_os = "linux")]
 #[path = "linux/sound.rs"]
 mod sound;
+mod spring;
 #[cfg(not(target_os = "linux"))]
 mod system_controls;
 use shellwiz::{catalog, files, log};

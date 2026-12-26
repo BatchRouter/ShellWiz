@@ -1,6 +1,7 @@
 //! The pointer, the keys and files dragged in.
 
 use super::*;
+use crate::motion;
 use std::{
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
@@ -188,8 +189,7 @@ impl Icons {
             let key = item.key();
             if self.selected.contains(&key) {
                 let dropped = desk.rect(place).shrink(4.).translate(offset);
-                let at_once = wiz_ui::motion::Speed::None;
-                wiz_ui::motion::rect(ui.ctx(), ("desktop icon", &key), dropped, at_once);
+                motion::hold(ui.ctx(), travel(&key), dropped.min.to_vec2());
             }
         }
     }
