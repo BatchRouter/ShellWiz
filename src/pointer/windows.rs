@@ -33,6 +33,9 @@ const NAMES: [(&str, Form); 13] = [
 ];
 /// As pictures of 32, 48, 64, 96 and 128 pixels.
 const SIZES: [u32; 5] = [24, 36, 48, 72, 96];
+/// Windows does not load a moving pointer when one step of it is too long. It
+/// took 69 KB, which is all sizes but the largest, and refused 137 KB.
+const MOVING: usize = 4;
 /// What the registry had before ours, in the settings folder.
 const BEFORE: &str = "pointer-before.json";
 
@@ -89,7 +92,9 @@ fn write(folder: &Path, colors: Colors) -> io::Result<Vec<(&'static str, PathBuf
         let kind = if form.moves() { "ani" } else { "cur" };
         let path = folder.join(format!("{name}.{kind}"));
         if !path.is_file() {
-            crate::looks::save(&path, &files::windows(form, &SIZES, colors))?;
+            let sizes = if form.moves() { MOVING } else { SIZES.len() };
+            let file = files::windows(form, &SIZES[..sizes], colors);
+            crate::looks::save(&path, &file)?;
         }
         Ok((name, path))
     });
