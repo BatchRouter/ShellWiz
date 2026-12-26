@@ -195,6 +195,8 @@ On Windows and macOS, other apps keep the header their system gives them.
 
 ## Where a new thing goes
 
+[How a page is made](design.md) has the rules for layout, controls, words, colors and movement.
+
 | New | File |
 | --- | --- |
 | Settings page | One file in `src/pages` with a `PAGE`, and its place in the list in `src/pages.rs`. What talks to the system goes in `src/linux/pages` |
