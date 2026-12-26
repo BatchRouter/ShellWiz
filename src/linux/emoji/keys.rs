@@ -278,7 +278,7 @@ mod tests {
 
         fn set(&mut self, keys: &[(u8, u32)]) -> Result<(), Failed> {
             assert!(keys.is_sorted());
-            self.on.extend(keys);
+            self.on.extend(keys.iter().copied());
             Ok(())
         }
 
