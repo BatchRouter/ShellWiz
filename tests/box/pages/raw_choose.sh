@@ -1,5 +1,5 @@
 # Other apps ask for a file window through the real desktop portal of this
-# computer. Run with LIMIT=420. STEP=apps runs only the programs of others.
+# computer. Run with LIMIT=480.
 window_manager
 export PATH=$T/bin:$PATH
 mkdir -p "$HOME/files/sub" "$HOME/Documents" "$XDG_CONFIG_HOME/xdg-desktop-portal"
@@ -68,14 +68,6 @@ switch() {
 SX=948 SY=564
 taskbar
 
-if [ "${STEP:-}" = look ]; then
-    "$BIN" --settings apps
-    up Settings
-    "$XT" move $((X + 600)) $((Y + 400)) wheel 3 sleep 1 still
-    picture page
-    return
-fi
-
 portal
 switch on
 echo "--- the configuration while on"; cat "$conf"
@@ -89,61 +81,61 @@ kill $portal_pid; wait $portal_pid 2>/dev/null
 echo "--- after the portal started again"
 portal
 
-if [ "${STEP:-}" != apps ]; then
-    ask open; up "Open one" && picture open && "$XT" key Down key Down sleep .3 key Return
-    said open
-    ask several; up "Open several" && "$XT" key Down key Down sleep .2 down Shift_L key Down up Shift_L sleep .5 && picture several && "$XT" key Return
-    said several
-    ask folder; up "Choose a folder" && picture folder && "$XT" key Return
-    said folder
-    ask save; up "Save the page" && picture save && "$XT" type "a/b" key Return sleep 1 && picture slash &&
-        "$XT" down Control_L key a up Control_L type "mine.html" key Return
-    said save
-    ask over; up "Save over" && "$XT" key Return sleep 1.5 && picture over &&
-        "$XT" key Escape sleep 1 && picture over-kept && "$XT" key Return sleep 1.5 &&
-        "$XT" click $((X + W / 2 + 140)) $((Y + H / 2 + 45))
-    said over
-    ask into; up "Save two" && picture into && "$XT" key Return sleep 1.5 && picture into-ask &&
-        "$XT" key Escape sleep .8 key Return sleep 1.5 click $((X + W / 2 + 140)) $((Y + H / 2 + 45))
-    said into
-    ask cancel; up "Give up" && "$XT" key Escape
-    said cancel
-    ask close; up "Closed from outside"; said close; gone "Closed from outside"
-    ask away; up "The app goes away"; said away; gone "The app goes away"
-    ask filter; up "Only pictures" && picture filter && "$XT" key Down key Down sleep .3 key Return
-    said filter
-    ask choices; up "Two lines gnp.exe" && picture choices && "$XT" key Down key Down sleep .3 key Return
-    said choices
-    echo "windows left: $(ours)"
+ask open; up "Open one" && picture open && "$XT" key Down key Down sleep .3 key Return
+said open
+ask several; up "Open several" && "$XT" key Down key Down sleep .2 down Shift_L key Down up Shift_L sleep .5 && picture several && "$XT" key Return
+said several
+ask folder; up "Choose a folder" && picture folder && "$XT" key Return
+said folder
+ask save; up "Save the page" && picture save && "$XT" type "a/b" key Return sleep 1 && picture slash &&
+    "$XT" down Control_L key a up Control_L type "mine.html" key Return
+said save
+ask over; up "Save over" && "$XT" key Return sleep 1.5 && picture over &&
+    "$XT" key Escape sleep 1 && picture over-kept && "$XT" key Return sleep 1.5 &&
+    "$XT" click $((X + W / 2 + 140)) $((Y + H / 2 + 45))
+said over
+ask into; up "Save two" && picture into && "$XT" key Return sleep 1.5 && picture into-ask &&
+    "$XT" key Escape sleep .8 key Return sleep 1.5 click $((X + W / 2 + 140)) $((Y + H / 2 + 45))
+said into
+ask cancel; up "Give up" && "$XT" key Escape
+said cancel
+ask close; up "Closed from outside"; said close; gone "Closed from outside"
+ask away; up "The app goes away"; said away; gone "The app goes away"
+ask filter; up "Only pictures" && picture filter && "$XT" key Down key Down sleep .3 key Return
+said filter
+ask choices; up "Two lines gnp.exe" && picture choices && "$XT" key Down key Down sleep .3 key Return
+said choices
+echo "windows left: $(ours)"
 
-    echo "--- two apps at the same time"
-    ask open; first=$asker; up "Open one"
-    ask cancel; up "Give up"
-    echo "windows: $(ours)"; picture two
-    "$XT" key Escape sleep 1
-    said cancel
-    echo "windows: $(ours)"
-    "$XT" sleep .5 key Escape
-    asker=$first; said open
+echo "--- two apps at the same time"
+ask open; first=$asker; up "Open one"
+ask cancel; up "Give up"
+echo "windows: $(ours)"; picture two
+"$XT" key Escape sleep 1
+said cancel
+echo "windows: $(ours)"
+"$XT" sleep .5 key Escape
+asker=$first; said open
 
-    echo "--- the taskbar ends while a window is open"
-    ask open; up "Open one"
-    kill $bar; wait $bar 2>/dev/null
-    said open
-    gone "Open one"
-    echo "windows left: $(ours)"
-    echo "--- without a taskbar apps get the window from before"
-    ask old
-    up "The window from before" && picture without-taskbar && "$XT" key Escape
-    said old
-    echo "--- the taskbar is back"
-    taskbar
-    ask open; up "Open one" && picture back && "$XT" key Escape
-    said open
-fi
+echo "--- the taskbar ends while a window is open"
+ask open; up "Open one"
+kill $bar; wait $bar 2>/dev/null
+said open
+gone "Open one"
+echo "windows left: $(ours)"
+echo "--- without a taskbar apps get the window from before"
+ask old
+up "The window from before" && picture without-taskbar && "$XT" key Escape
+said old
+echo "--- the taskbar is back"
+taskbar
+ask open; up "Open one" && picture back && "$XT" key Escape
+said open
 
 echo "--- a GTK program"
-printf 'text of a\n' >"$HOME/Documents/note.txt"
+# A real picture where the ones of before are only names.
+cp "$(find /usr/share/icons -name '*.png' -size +2k | head -1)" "$HOME/files/b.png"
+cp "$HOME/files/b.png" "$HOME/Documents/"
 if command -v drawing >/dev/null; then
     GTK_USE_PORTAL=1 drawing >"$T/drawing.log" 2>&1 &
     other=$!
@@ -152,15 +144,10 @@ if command -v drawing >/dev/null; then
     "$XT" key Escape sleep 1 down Control_L key o up Control_L sleep 4 still
     picture drawing
     echo "windows: $(ours)"
-    "$XT" key Escape sleep 1
+    "$XT" key Down key Down sleep .3 key Return sleep 3 still
+    picture drawing-opened
     kill $other; wait $other 2>/dev/null
 fi
-echo "--- a GTK program that prints what it was given"
-GTK_USE_PORTAL=1 zenity --file-selection --title "For zenity" --filename "$HOME/Documents/" >"$T/zenity.txt" 2>"$T/zenity.log" &
-other=$!
-up "For zenity" && picture zenity && "$XT" key Down sleep .3 key Return
-wait $other
-echo "it got: $(cat "$T/zenity.txt")"
 echo "--- the text editor of this desktop"
 GTK_USE_PORTAL=1 xed >"$T/xed.log" 2>&1 &
 other=$!

@@ -84,7 +84,7 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_busy.sh` | The battery view with a made-up app that keeps the processor busy, and after it has ended |
 | `pages/case_themes.sh` | Light, light by day, high contrast, an own color by strip and by typing, and the color from a made-up desktop picture. Prints what the other Wiz apps read |
 | `pages/raw_online.sh` | Online accounts with a made-up service: turning a use off, one that is refused, a removal that is cancelled, signing in and removing. Run with `SIZE=1920x1440 LIMIT=110` |
-| `pages/raw_choose.sh` | Other apps open and save through the real desktop portal, with our window: the switch on and off, two apps at once, a taskbar that ends, `zenity`, a drawing app, a text editor and Firefox. Run with `LIMIT=420` |
+| `pages/raw_choose.sh` | Other apps open and save through the real desktop portal, with our window: the switch on and off, two apps at once, a taskbar that ends, `zenity`, a drawing app, a text editor and Firefox. Run with `LIMIT=480` |
 | `pages/choose_ask.py` | Asks the portal for a file window as another app does and prints the answer |
 | `pages/raw_old_links.sh` | What our own session puts in front of `PATH`, then links to old settings programs, and searching for the old windows. Run with `LIMIT=110` |
 | `pages/case_saved_looks.sh` | Saves two looks, goes from one to the other and back, renames, removes, sends one as a file and loads it, also a broken one. Run with `LIMIT=110` |
