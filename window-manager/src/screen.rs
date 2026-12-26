@@ -30,6 +30,7 @@ use smithay::{
         calloop::{
             EventLoop, Interest, LoopHandle, Mode as PollMode, PostAction,
             generic::Generic,
+            ping::make_ping,
             timer::{TimeoutAction, Timer},
         },
         wayland_server::Display,
@@ -172,6 +173,10 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
         Generic::new(apps, Interest::READ, PollMode::Level),
         |_, _, _| Ok(PostAction::Continue),
     )?;
+    // The same for a header that wants to be drawn in another look.
+    let (wake, woken) = make_ping()?;
+    handle.insert_source(woken, |(), (), _| {})?;
+    drop(crate::frame::WAKE.set(wake));
     if let Err(error) = state.open_link() {
         eprintln!("The shell cannot connect: {error}");
     }

@@ -1,13 +1,20 @@
 //! The header and the line around a window, drawn with the code of our apps.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
+    time::{Duration, Instant},
+};
 
 use egui::{
     Context, Event, PointerButton, Pos2, RawInput, Rect, TextureHandle, ViewportCommand, vec2,
 };
 use smithay::{
     backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
-    utils::{Point, Rectangle, Size, Transform},
+    reexports::calloop::ping::Ping,
+    utils::{Logical, Point, Rectangle, Size, Transform},
 };
 use wiz_ui::{Header, Product, header::HEIGHT, raster::Raster};
 
@@ -42,6 +49,8 @@ pub enum Command {
 
 /// So long the pointer rests on the maximize button before the layouts show.
 const REST: Duration = Duration::from_millis(450);
+/// Wakes the window manager when the person chose another look.
+pub static WAKE: OnceLock<Ping> = OnceLock::new();
 
 pub struct Frame {
     context: Context,
@@ -61,12 +70,21 @@ pub struct Frame {
     rested: Option<Instant>,
     /// When egui wants to draw again, for a button that changes its color.
     again: Option<Instant>,
+    /// egui wants to draw at once, also when nothing happened to the window.
+    asked: Arc<AtomicBool>,
     start: Instant,
 }
 
 impl Frame {
     pub fn new() -> Self {
         let context = Context::default();
+        let asked = Arc::<AtomicBool>::default();
+        let ask = asked.clone();
+        context.set_request_repaint_callback(move |wanted| {
+            if wanted.delay.is_zero() && !ask.swap(true, Relaxed) {
+                WAKE.get().inspect(|wake| wake.ping());
+            }
+        });
         wiz_ui::configure_product(&context, Product::ShellWiz);
         Self {
             context,
@@ -82,12 +100,18 @@ impl Frame {
             events: Vec::new(),
             rested: None,
             again: None,
+            asked,
             start: Instant::now(),
         }
     }
 
     pub fn picture(&self) -> &MemoryRenderBuffer {
         &self.picture
+    }
+
+    /// All of the picture, in its own pixels.
+    pub fn whole(&self) -> Rectangle<f64, Logical> {
+        Rectangle::from_size((self.size[0] as f64, self.size[1] as f64).into())
     }
 
     /// The line in the lower corners, left and right.
@@ -212,7 +236,9 @@ impl Frame {
             return (commands, new);
         }
         let same = self.shown.as_ref() == Some(look);
-        if same && self.events.is_empty() && self.again.is_none_or(|again| again > now) {
+        let asked = self.asked.swap(false, Relaxed);
+        let due = self.again.is_some_and(|again| again <= now);
+        if same && self.events.is_empty() && !asked && !due {
             return (Vec::new(), false);
         }
         if self
@@ -260,7 +286,7 @@ impl Frame {
 
     fn paint(&mut self, shapes: &[egui::ClippedPrimitive], size: [usize; 2], scale: f32) {
         let edge = self.edge();
-        let round = (edge.radius as f32 * scale).ceil() as usize;
+        let round = edge.pixels(scale);
         if self.cornered.replace((edge, scale)) != Some((edge, scale)) {
             for (right, corner) in self.corners.iter_mut().enumerate() {
                 draw_corner(corner, edge, round, scale, right == 1);

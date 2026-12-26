@@ -44,6 +44,11 @@ impl Edge {
         }
     }
 
+    /// How many pixels a round corner is wide and high.
+    pub fn pixels(&self, scale: f32) -> usize {
+        (self.radius as f32 * scale).ceil() as usize
+    }
+
     /// The line alone, for a lower corner. The other one is its mirror image.
     pub fn corner(&self, side: usize, scale: f32, right: bool) -> Vec<u8> {
         let mut pixels = vec![0; side * side * 4];

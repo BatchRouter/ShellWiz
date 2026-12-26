@@ -57,13 +57,14 @@ pub fn whole_window(
     }
     if edge.radius > 0 {
         let places = layout::lower_corners(contents, edge.radius);
+        let side = edge.pixels(scale as f32) as f64;
         for (picture, place) in managed.frame.corners().iter().zip(places) {
             let corner = MemoryRenderBufferRenderElement::from_buffer(
                 renderer,
                 place.loc.to_f64().to_physical(scale),
                 picture,
                 Some(solid),
-                None,
+                Some(Rectangle::from_size((side, side).into())),
                 Some(place.size),
                 Kind::Unspecified,
             )?;
@@ -75,7 +76,8 @@ pub fn whole_window(
         frame.loc.to_f64().to_physical(scale),
         managed.frame.picture(),
         Some(solid),
-        None,
+        // Else it would be as much of it as fits at 100 %.
+        Some(managed.frame.whole()),
         Some((frame.size.w, layout::HEADER).into()),
         Kind::Unspecified,
     )?;
