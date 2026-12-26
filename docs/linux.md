@@ -192,7 +192,6 @@ On Windows and macOS, other apps keep the header their system gives them.
 ## What is missing on Linux
 
 - The network icon shows neither the signal strength nor a cable
-- FileWiz has no progress for long copies and no view of the Trash
 - Dragging files out of the desktop into other apps on Wayland. On X11 they are copied, and nothing leaves the desktop
 - Keeping KeyWiz shortcuts after ShellWiz is closed
 

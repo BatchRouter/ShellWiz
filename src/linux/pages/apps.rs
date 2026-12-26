@@ -43,7 +43,10 @@ const ROLES: [(&str, &[&str]); 14] = [
     ),
     ("Mail", &["x-scheme-handler/mailto", "message/rfc822"]),
     ("Calendar", &["text/calendar", "x-scheme-handler/webcal"]),
-    ("Files and folders", &["inode/directory"]),
+    (
+        "Files and folders",
+        &["inode/directory", "x-scheme-handler/trash"],
+    ),
     ("Photos", &["image/jpeg", "image/"]),
     ("Music", &["audio/mpeg", "audio/"]),
     ("Video", &["video/mp4", "video/"]),
