@@ -127,7 +127,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | D-06 | New from template | yes | yes | no | no |
 | D-07 | Trash with restore | yes | yes | not known | no |
 | D-08 | Several displays | partly (simulated displays only) | partly (simulated displays only) | not known | no |
-| D-09 | Video wallpaper | partly (only in tests) | partly (built, never tried) | no | no |
+| D-09 | Video wallpaper | partly (only in tests) | partly (only in tests) | no | no |
 
 ## 8. Windows and workspaces
 

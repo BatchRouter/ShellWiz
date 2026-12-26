@@ -30,7 +30,7 @@ Right-click for a new file from your templates folder. <kbd>F2</kbd> renames. <k
 
 ## A video as background
 
-**Settings → Desktop → A video** plays a video without sound behind your icons, on Linux only. It stops by itself when you cannot see it, on battery and when animations are off. This is new and has hardly been tried.
+**Settings → Desktop → A video** plays a video without sound behind your icons, on Linux only. It stops by itself when you cannot see it, on battery and when animations are off.
 
 ## Keys
 
