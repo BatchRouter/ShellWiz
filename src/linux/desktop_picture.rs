@@ -159,6 +159,9 @@ impl Picture {
                     continue;
                 }
                 let pictures = draw_each(&state);
+                if let Some((_, picture)) = pictures.first() {
+                    crate::looks::keep_picture(&picture.pixels);
+                }
                 let first = pictures.first().filter(|_| for_lock);
                 ground::keep(first.map(|(_, picture)| picture));
                 lock = Some(for_lock);

@@ -59,6 +59,7 @@ pub(crate) struct App {
     pub(crate) hover: hover::Hover,
     pub(crate) started: Instant,
     pub(crate) frames: frames::Frames,
+    pub(crate) looks: crate::looks::Follow,
     pub(crate) ready: bool,
     pub(crate) backdrop_pid: u32,
     pub(crate) backdrop: isize,

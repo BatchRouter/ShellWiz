@@ -11,6 +11,8 @@ use eframe::egui::{
 use image::{DynamicImage, ImageDecoder};
 use shellwiz::catalog::{Entry, Kind};
 use std::{
+    fs::File,
+    io::{BufRead, BufReader, Seek},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
@@ -86,16 +88,19 @@ pub struct Photos {
     problem: Option<String>,
 }
 
-fn decode(path: &Path, [width, height]: [u32; 2]) -> Option<ColorImage> {
+/// A whole picture, the right way up. `None` for what is no picture, or too
+/// large to be opened.
+pub fn open(path: &Path) -> Option<DynamicImage> {
     // Only ordinary files: a pipe or device would never finish.
     let about = std::fs::metadata(path).ok()?;
     if !about.is_file() || about.len() > LARGEST_FILE {
         return None;
     }
-    let mut reader = image::ImageReader::open(path)
-        .ok()?
-        .with_guessed_format()
-        .ok()?;
+    read(BufReader::new(File::open(path).ok()?))
+}
+
+pub fn read(file: impl BufRead + Seek) -> Option<DynamicImage> {
+    let mut reader = image::ImageReader::new(file).with_guessed_format().ok()?;
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(384 * 1024 * 1024);
     reader.limits(limits);
@@ -105,7 +110,11 @@ fn decode(path: &Path, [width, height]: [u32; 2]) -> Option<ColorImage> {
     if let Some(turned) = turned {
         picture.apply_orientation(turned);
     }
-    let small = picture
+    Some(picture)
+}
+
+fn decode(path: &Path, [width, height]: [u32; 2]) -> Option<ColorImage> {
+    let small = open(path)?
         .resize_to_fill(width, height, image::imageops::FilterType::Triangle)
         .to_rgba8();
     Some(ColorImage::from_rgba_unmultiplied(

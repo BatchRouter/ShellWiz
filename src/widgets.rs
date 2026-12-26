@@ -12,7 +12,7 @@ mod layout;
 mod load;
 mod network;
 mod notes;
-mod photos;
+pub mod photos;
 mod place;
 mod player;
 mod sampler;
@@ -39,16 +39,13 @@ fn colors() -> wiz_ui::Palette {
 }
 
 fn card(painter: &Painter, rect: Rect, lit: bool) {
-    painter.rect(
-        rect,
-        16,
-        colors().bg.gamma_multiply(0.9),
-        Stroke::new(
-            1.0_f32,
-            Color32::from_white_alpha(if lit { 80 } else { 29 }),
-        ),
-        StrokeKind::Inside,
-    );
+    let (fill, line) = if wiz_ui::theme::look(painter.ctx()).contrast {
+        (colors().bg, colors().line)
+    } else {
+        (colors().bg.gamma_multiply(0.9), crate::desktop::edge(lit))
+    };
+    let line = Stroke::new(1.0_f32, line);
+    painter.rect(rect, 16, fill, line, StrokeKind::Inside);
 }
 
 /// Text that stays readable on any picture. Returns the space it uses.

@@ -115,6 +115,11 @@ pub(crate) fn switch_row(ui: &mut Ui, label: &str, value: &mut bool) {
     crate::mark::show(ui, "", label, rect);
 }
 
+/// The edge of a card on the desktop. The picture shines through it a little.
+pub(crate) fn edge(lit: bool) -> egui::Color32 {
+    colors().text.gamma_multiply(if lit { 0.32 } else { 0.12 })
+}
+
 pub(crate) fn choice_frame(ui: &Ui, rect: Rect, response: &egui::Response, selected: bool) {
     let p = colors();
     let fill = if selected {

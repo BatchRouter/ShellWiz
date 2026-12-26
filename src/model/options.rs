@@ -149,6 +149,12 @@ options! {
         bar_own_windows: bool = false,
         /// Keeps what was copied lately. Off, nothing of it is read.
         clipboard_history: bool = false,
+        brightness: Brightness = Brightness::Dark,
+        /// The hours between which it is light, for `Brightness::Day`.
+        light_from: u8 = 7,
+        light_until: u8 = 19,
+        /// The accent color comes from the picture on the desktop.
+        accent_from_picture: bool = false,
     }
 }
 
@@ -171,6 +177,17 @@ pub enum IconSort {
     Changed,
     /// The largest first.
     Size,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Brightness {
+    #[default]
+    Dark,
+    Light,
+    /// Light by day.
+    Day,
+    /// As Windows has it for its apps. Dark on other systems.
+    System,
 }
 
 /// Where a new window opens.

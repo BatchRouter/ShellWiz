@@ -70,6 +70,15 @@ search() {
     sleep .8
 }
 
+# LOOK="light contrast": the same case in other colors. A case that writes the
+# options itself is dark again.
+if [ -n "$LOOK" ]; then
+    mkdir -p "$XDG_CONFIG_HOME/ShellWiz" "$XDG_CONFIG_HOME/shellwiz"
+    tr ' ' '\n' <<<"$LOOK" >"$XDG_CONFIG_HOME/shellwiz/look.txt"
+    [[ $LOOK != *light* ]] ||
+        echo '{"appearance":{"brightness":"Light"}}' >"$XDG_CONFIG_HOME/ShellWiz/desktop.json"
+fi
+
 if [ -f "$T/raw_$PAGE.sh" ]; then
     source "$T/raw_$PAGE.sh"
 else

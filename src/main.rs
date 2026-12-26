@@ -43,6 +43,7 @@ mod hover;
 mod keeper;
 mod layouts;
 mod learned;
+mod looks;
 mod machine;
 mod mark;
 mod mixer;
@@ -642,6 +643,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 settings: Default::default(),
                 started: Instant::now(),
                 frames: app::frames::Frames::new(),
+                looks: looks::Follow::default(),
                 ready: false,
                 backdrop_pid,
                 backdrop: 0,

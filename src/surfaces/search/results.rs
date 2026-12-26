@@ -50,10 +50,13 @@ pub(in crate::surfaces) fn results<'a>(
     if data.appearance.learn_from_use {
         put_first(&mut groups, query, &crate::learned::known(query));
     }
-    let before = groups
-        .iter()
-        .position(|group| group.label == "Settings and actions")
-        .unwrap_or(groups.len());
+    let learned = data.appearance.learn_from_use && !crate::learned::known(query).is_empty();
+    let before = if learned || by_name(&groups, query) {
+        let actions = |group: &Group<'_>| group.label == "Settings and actions";
+        groups.iter().position(actions).unwrap_or(groups.len())
+    } else {
+        0
+    };
     for (at, (label, rows)) in found.extras.iter().enumerate() {
         let group = Group {
             label,
@@ -83,6 +86,14 @@ pub(in crate::surfaces) fn results<'a>(
         );
     }
     groups
+}
+
+/// Whether what is on top has the query in its name. An app that only mentions
+/// the word somewhere does not stand before an action that is called so.
+fn by_name(groups: &[Group<'_>], query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    let first = groups.first().and_then(|group| group.items.first());
+    first.is_some_and(|item| name(*item).to_lowercase().contains(&query))
 }
 
 fn name<'a>(item: MenuItem<'a>) -> &'a str {
@@ -265,5 +276,18 @@ mod tests {
         assert_eq!(kept, ["Terminal", "Text Editor", "te", "test notes"]);
         let exact = order("te", &[("te", 1.0)]);
         assert_eq!(exact[0], "te");
+    }
+
+    #[test]
+    fn an_app_that_only_mentions_the_word_is_not_there_by_name() {
+        let apps = [entry("Login Window")];
+        let group = Group {
+            label: "Apps",
+            layout: GroupLayout::Rows,
+            items: apps.iter().map(MenuItem::Entry).collect(),
+        };
+        let groups = [group];
+        assert!(by_name(&groups, " Window") && !by_name(&groups, "light"));
+        assert!(!by_name(&[], "light"));
     }
 }

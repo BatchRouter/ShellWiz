@@ -1,6 +1,6 @@
 //! Drawings for choices that the system keeps: how the background picture
 //! fits, where title bar buttons are, where windows open and how they switch.
-use super::{Part, Pen, SCREEN, bar_height};
+use super::{Ground, Part, Pen, SCREEN, bar_height};
 use eframe::egui::{
     Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, vec2,
 };
@@ -112,7 +112,7 @@ impl Pen<'_> {
     /// The upper part of a window from close by. `value` names the buttons on
     /// the left and on the right, with a colon between them.
     fn buttons(&self, value: &str) {
-        self.background();
+        self.background(Ground::Theme);
         let (x, y, width) = (12.0, 22.0, 136.0);
         self.fill((x, y, width, 90.0), 5.0, self.colors.panel);
         self.fill((x, y, width, 24.0), 5.0, self.colors.bg);
@@ -161,7 +161,7 @@ impl Pen<'_> {
     }
 
     fn placement(&self, value: &str) {
-        self.background();
+        self.background(Ground::Theme);
         let bar = bar_height(&crate::model::Appearance::default());
         self.fill((0.0, SCREEN.y - bar, SCREEN.x, bar), 0.0, self.colors.bg);
         self.window((10.0, 10.0, 62.0, 44.0), false);
@@ -203,7 +203,7 @@ impl Pen<'_> {
     }
 
     fn switcher(&self, value: &str) {
-        self.background();
+        self.background(Ground::Theme);
         let icons = |y: f32| {
             self.card((38.0, y, 84.0, 24.0), 4.0, Part::Start);
             self.fill((42.0, y + 3.0, 18.0, 18.0), 3.0, self.colors.active);

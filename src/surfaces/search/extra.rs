@@ -20,7 +20,6 @@ pub(in crate::surfaces) enum Do {
         line: Vec<String>,
         terminal: bool,
     },
-    Dark(bool),
     EmptyTrash,
     End {
         program: Program,

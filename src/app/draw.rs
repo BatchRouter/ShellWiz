@@ -204,7 +204,11 @@ impl App {
             };
             self.host.make_room(room);
         }
-        motion::follow(&ctx, self.verify || self.capture);
+        let real = !(self.verify || self.capture);
+        motion::follow(&ctx, !real);
+        if real && !keeper::safe() && matches!(self.mode, Mode::Current | Mode::Shell) {
+            self.looks.run(&ctx, &self.model.appearance);
+        }
         #[cfg(target_os = "linux")]
         {
             session::use_own_lock(self.model.appearance.own_lock);
