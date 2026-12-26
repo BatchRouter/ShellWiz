@@ -212,13 +212,18 @@ impl Row {
         let mut changed = false;
         let spec = self.spec;
         let show_label = |ui: &mut Ui| {
-            let label = ui.label(fonts::weight(ui.ctx(), spec.title, 600.0));
-            ui.label(
-                RichText::new(spec.detail)
-                    .small()
-                    .color(palette(ui.ctx()).muted),
-            );
-            label.id
+            // Columns stretch the lines of a text to their whole width.
+            let left = egui::Layout::top_down(egui::Align::Min);
+            ui.with_layout(left, |ui| {
+                let label = ui.label(fonts::weight(ui.ctx(), spec.title, 600.0));
+                ui.label(
+                    RichText::new(spec.detail)
+                        .small()
+                        .color(palette(ui.ctx()).muted),
+                );
+                label.id
+            })
+            .inner
         };
         if ui.available_width() >= 500.0 {
             ui.columns(2, |columns| {

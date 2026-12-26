@@ -37,7 +37,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 
 | No. | What | Linux | Our session | Windows | macOS |
 | --- | --- | --- | --- | --- | --- |
-| M-01 | Start rises and fades | partly (slower than goal) | partly (slower than goal) | partly (built, never tried) | no |
+| M-01 | Start rises and fades | yes | partly (speed not measured) | partly (built, never tried) | no |
 | M-02 | Panels grow from buttons | yes | yes | partly (built, never tried) | no |
 | M-03 | Panels reshape | yes | yes | partly (built, never tried) | no |
 | M-04 | Settings pages slide | yes | yes | partly (built, never tried) | no |
@@ -169,7 +169,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | C-17 | Welcome guide | yes | yes | partly (from About only) | no |
 | C-18 | Old settings gone | partly (depends on desktop) | yes | no | no |
 | C-19 | Safety net | yes | yes | partly (display changes only) | no |
-| C-20 | Same pages on Windows | does not apply | does not apply | partly (some pages only) | does not apply |
+| C-20 | Same pages on Windows | does not apply | does not apply | partly (built, never changed) | does not apply |
 | C-21 | Same pages on macOS | does not apply | does not apply | does not apply | no |
 | C-22 | Scanners | partly (no real scanner) | partly (no real scanner) | no | no |
 | C-23 | Night light | partly (system's own light) | partly (only in tests) | partly (built, never tried) | partly (system's own light) |

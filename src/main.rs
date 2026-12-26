@@ -82,6 +82,9 @@ mod spring;
 #[cfg(not(target_os = "linux"))]
 mod system_controls;
 use shellwiz::{catalog, log};
+#[cfg(windows)]
+#[path = "windows/dates.rs"]
+mod dates;
 #[cfg(target_os = "linux")]
 #[path = "linux/deeds.rs"]
 mod deeds;
@@ -92,6 +95,9 @@ mod desktop_icons;
 #[path = "linux/desktop_picture.rs"]
 mod desktop_picture;
 mod display_controls;
+#[cfg(windows)]
+#[path = "windows/elevate.rs"]
+mod elevate;
 mod events;
 #[cfg(target_os = "linux")]
 #[path = "linux/file_chooser.rs"]
@@ -295,6 +301,10 @@ fn dispatch() -> Result<(), String> {
         Some("--snap-guard") => return snap_pref::run_guard(),
         Some("--tray-guard") => return tray_guard::run_guard(),
         Some(keeper::notice::OPTION) => return keeper::notice::show(),
+        Some(elevate::OPTION) => {
+            let rest: Vec<_> = env::args().skip(2).collect();
+            return pages::as_administrator(&rest);
+        }
         Some("--verify-current") => return current::read_only_check(),
         Some("--verify-attach") => return session::verify_attach(),
         Some("--attach-probe") => {
@@ -356,7 +366,7 @@ fn dispatch() -> Result<(), String> {
         None if offline_preview => Mode::Preview,
         None if native::shell_window() == 0 => return session::run_as_shell(false),
         None => Mode::Current,
-        Some("--preview" | "--compact") => Mode::Preview,
+        Some("--preview" | "--compact" | "--settings") => Mode::Preview,
         _ => {
             return Err(
                 "Unknown mode. Try --current, --overlay, --preview, --session, --desktop or --bar."
@@ -718,6 +728,11 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             #[cfg(target_os = "linux")]
             if welcome {
                 app.open_settings(&cc.egui_ctx, Some("welcome"));
+            }
+            #[cfg(windows)]
+            if env::args().nth(1).as_deref() == Some("--settings") {
+                let page = env::args().nth(2).and_then(|page| pages::known(&page));
+                app.open_settings(&cc.egui_ctx, page);
             }
             #[cfg(target_os = "linux")]
             if mode == Mode::Current && session::own() && !keeper::again() {

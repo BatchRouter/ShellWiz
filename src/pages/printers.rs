@@ -1,6 +1,9 @@
 //! Printers and their queues.
-#[path = "../linux/pages/printers.rs"]
+#[cfg_attr(target_os = "linux", path = "../linux/pages/printers.rs")]
+#[cfg_attr(windows, path = "../windows/pages/printers.rs")]
 mod native;
+#[cfg(windows)]
+pub(crate) use native::change_elevated;
 
 use crate::center::{self, Job};
 use eframe::egui::{self, Ui};
@@ -53,6 +56,9 @@ enum Act {
     TestPage(String, &'static str),
     Remove(String),
     Cancel(String),
+    /// With whether the document is paused now.
+    Hold(String, bool),
+    AddElsewhere,
     Search,
     Add(String, Found),
     Options(String),
@@ -202,7 +208,7 @@ impl Printers {
                 self.removing = Some(name.clone());
             }
             let open = self.open.as_ref() == Some(name);
-            if center::more_button(ui, open).clicked() {
+            if native::HAS_OPTIONS && center::more_button(ui, open).clicked() {
                 *act = Some(Act::Options(name.clone()));
             }
         });
@@ -230,6 +236,13 @@ impl Printers {
 
     fn add_card(&mut self, ui: &mut Ui, state: &State, act: &mut Option<Act>) {
         settings_card(ui, "Add a printer", None, |ui| {
+            if !native::SEARCHES {
+                let button = Button::secondary(Icon::Add, "Add a printer in Windows");
+                if ui.add(button).clicked() {
+                    *act = Some(Act::AddElsewhere);
+                }
+                return;
+            }
             if self.search.busy() {
                 center::waiting(ui, "Searching. This can take a moment.");
                 return;
@@ -288,6 +301,7 @@ impl Printers {
         self.note = None;
         self.pending_note = match &act {
             Act::TestPage(..) => Some("The test page was sent to the printer."),
+            Act::Default(_) => native::default_note(),
             _ => None,
         };
         match act {
@@ -299,6 +313,8 @@ impl Printers {
                 .start(ui, move || native::print_test_page(&name, page)),
             Act::Remove(name) => self.change.start(ui, move || native::remove(&name)),
             Act::Cancel(job) => self.change.start(ui, move || native::cancel(&job)),
+            Act::Hold(job, paused) => self.change.start(ui, move || native::hold(&job, !paused)),
+            Act::AddElsewhere => self.change.start(ui, native::open_add_page),
             Act::Search => {
                 self.found = None;
                 self.adding = None;
@@ -370,6 +386,16 @@ fn waiting_job(ui: &mut Ui, job: &Waiting, act: &mut Option<Act>) {
             {
                 *act = Some(Act::Cancel(job.id.clone()));
             }
+            if let Some(paused) = job.paused {
+                let button = if paused {
+                    Button::secondary(Icon::Play, "Resume")
+                } else {
+                    Button::secondary(Icon::Stop, "Pause")
+                };
+                if ui.add(button).clicked() {
+                    *act = Some(Act::Hold(job.id.clone(), paused));
+                }
+            }
         });
     });
 }
@@ -420,12 +446,16 @@ fn detail(printer: &Printer) -> String {
         Status::Printing => "Printing".to_owned(),
         Status::Paused(reason) if reason.is_empty() => "Paused".to_owned(),
         Status::Paused(reason) => format!("Paused: {reason}"),
+        Status::Trouble(what) => what.clone(),
     };
     if printer.rejecting {
         detail.push_str(" · Not taking new documents");
     }
     if printer.default {
         detail.push_str(" · Default printer");
+    }
+    if printer.needs_permission {
+        detail.push_str(" · Changing it asks for permission");
     }
     detail
 }
@@ -442,6 +472,7 @@ mod tests {
             rejecting: true,
             default: true,
             automatic: false,
+            needs_permission: false,
             uri: String::new(),
         };
         assert_eq!(

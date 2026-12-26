@@ -31,7 +31,7 @@ pub use hardware::{
     remove_drivers,
 };
 pub use manager::{
-    ADD_ONS, APPS, Options, QUIET, SECURITY_ONLY, open_sources, options, set_automatic,
+    ADD_ONS, APPS, Options, Past, QUIET, SECURITY_ONLY, open_sources, options, set_automatic,
     set_check_every, set_flag, set_remove_old, set_skipped, valid_entry,
 };
 

@@ -212,3 +212,45 @@ fn reason(failure: Failure) -> String {
         Failure::Other(text) => text,
     }
 }
+
+pub fn removable(source: &Source) -> bool {
+    *source != Source::Other
+}
+
+/// Packages can take others with them, so the system is asked first.
+pub fn needs_plan(source: &Source) -> bool {
+    *source == Source::System
+}
+
+/// What is said before an app without a plan goes.
+pub fn note(source: &Source) -> &'static str {
+    match source {
+        Source::Launcher => {
+            "This moves only its menu entry to the Trash. The program itself stays."
+        }
+        _ => "Your own files from this app stay.",
+    }
+}
+
+/// The names of what else goes, and of what else changes.
+pub fn others(plan: &Plan) -> (String, String) {
+    let names = |gone: bool| {
+        plan.changes
+            .iter()
+            .skip(1)
+            .filter(|change| (change.kind == ChangeKind::Remove) == gone)
+            .map(|change| change.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    (names(true), names(false))
+}
+
+pub fn remove(path: &Path, source: &Source, plan: Option<Plan>) -> Result<bool, String> {
+    match source {
+        Source::Flatpak { id, own } => remove_flatpak(id, *own),
+        Source::Launcher => remove_launcher(path),
+        _ => remove_package(&plan.ok_or("This app cannot be removed from here.")?),
+    }
+    .map(|()| true)
+}
