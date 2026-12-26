@@ -28,8 +28,7 @@ pub struct Installed {
 /// Every app in the menu, with its icon drawn `edge` pixels large.
 pub fn installed(edge: u32) -> Vec<Installed> {
     let env = Environment::current();
-    let own = shellwiz::native::absolute("XDG_DATA_HOME")
-        .or_else(|| shellwiz::native::absolute("HOME").map(|home| home.join(".local/share")));
+    let own = own_data();
     let mut seen = HashSet::new();
     let mut apps: Vec<_> = desktop_entry::index()
         .entries
@@ -58,6 +57,17 @@ fn comment(path: &Path, env: &Environment) -> String {
         .or_else(|| keys.get("Comment"))
         .map(|value| unescape(value))
         .unwrap_or_default()
+}
+
+/// Whether the page can remove this app at all. Reads no file.
+pub fn can_remove(path: &Path) -> bool {
+    let own = own_data();
+    catalog::own_page(path).is_none() && source(path, "", own.as_deref()) != Source::Other
+}
+
+fn own_data() -> Option<PathBuf> {
+    shellwiz::native::absolute("XDG_DATA_HOME")
+        .or_else(|| shellwiz::native::absolute("HOME").map(|home| home.join(".local/share")))
 }
 
 pub(super) fn source(path: &Path, program: &str, own: Option<&Path>) -> Source {

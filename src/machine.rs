@@ -5,6 +5,8 @@ use wiz_ui::{Icon, fonts, icons, settings::settings_card};
 
 #[cfg_attr(target_os = "linux", path = "linux/machine.rs")]
 mod native_pages;
+#[cfg(windows)]
+pub use native_pages::open as open_page;
 
 /// Windows has every page. A Linux desktop has the ones it installed.
 #[cfg(windows)]

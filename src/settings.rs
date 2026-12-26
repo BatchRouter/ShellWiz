@@ -99,6 +99,12 @@ impl App {
 }
 
 impl Center {
+    /// The Apps page shows this app and its question when it opens.
+    #[cfg(target_os = "linux")]
+    pub fn ask_to_remove(&mut self, app: std::path::PathBuf) {
+        self.views.pages.get::<crate::pages::apps::Apps>().ask(app);
+    }
+
     pub fn dismiss_flyout(&mut self) {
         self.flyout.retain("");
     }

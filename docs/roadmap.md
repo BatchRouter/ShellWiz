@@ -74,7 +74,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | Q-04 | Done on Linux: groups by app, actions and replies also from the list |
 | Q-05 | Done on Linux |
 | Q-07 | Done on Linux. Windows counts weeks the ISO way |
-| Q-08 | Partly. Batteries, time left and the power mode are there. What uses the most is missing |
+| Q-08 | Done on Linux. Batteries, time left, the power mode and the three apps that keep the processor busiest. A battery does not say which app uses it |
 | Q-09 | Done on Linux with a made-up disk service. Not tried on real drives |
 | Q-10 | Partly. Signs, names and muting work with a made-up sound service. Sharing of the screen cannot be stopped, and nothing was tried on a real one |
 | S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
@@ -83,7 +83,8 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-03 | Done. `>` starts a program with its arguments, also in a terminal. Nothing is given to a shell |
 | S-04 | Done on Linux. New means the menu file changed in the last seven days, so an updated app can show as New too. Windows and macOS show no list |
 | S-05 | Done on Linux. Windows and macOS build the same code and have not been looked at |
-| S-06 | Partly. Opening as administrator and uninstalling are missing |
+| S-06 | Done. Uninstall leads to the question on the Apps page, and to the list of apps on Windows. Opening as administrator is there on Windows, not tried yet. On Linux an app asks for the rights itself |
+| A-11 | Done on Linux. Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless something else has these keys. Windows keeps them for its own |
 | S-08 | Done on Linux. Windows has lock, sleep and mute. Emptying the Trash and ending the session have to be picked |
 | S-09 | Done on Linux, with a switch under Privacy. Off on Windows, which has no Privacy page yet |
 | S-10 | Done on Linux. Touch was not tried. Windows and macOS have not been looked at |
@@ -129,7 +130,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | A-10 | Partly. The color picker works on Linux. Text from a picture is missing |
 | A-15 | Done on Linux |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
-| X-03 | Partly. The taskbar and the desktop wake up when something changes instead of looking about ten times a second. A development build counts its pictures and notes the reasons in the log once a minute, and the case `idle` fails above two a second. A finished build used 1.7 % of a processor for the taskbar and 0.1 % for the desktop, without a graphics card. Memory and the start have no limit yet |
+| X-03 | Partly. The taskbar and the desktop wake up when something changes instead of looking about ten times a second. A development build counts its pictures and notes the reasons in the log once a minute, and so does a finished one with `SHELLWIZ_FRAMES` set to a number of seconds. The case `idle` fails above two a second. In the test box a finished build used about 0.4 % of a processor for the taskbar and 0.2 % for the desktop. Memory and the start have no limit yet |
 
 ## Already there
 
