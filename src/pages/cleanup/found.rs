@@ -81,7 +81,7 @@ fn question(sum: &Chosen) -> Vec<String> {
     lines
 }
 
-fn outcome(result: &cleanup::store::Cleaned, stopped: bool) -> String {
+fn outcome(result: &cleanup::Cleaned, stopped: bool) -> String {
     let mut text = Vec::new();
     if stopped {
         text.push("Stopped.".to_owned());
@@ -316,7 +316,7 @@ fn draw(ui: &mut Ui, shelf: &mut Shelf, asking: &mut bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cleanup::store::Cleaned;
+    use crate::cleanup::Cleaned;
 
     #[test]
     fn the_question_says_what_goes_for_good() {

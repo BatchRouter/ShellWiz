@@ -146,6 +146,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | A-08 | Done on Linux on X11 and in our own window manager, tested with made-up programs. In our own window manager a Wayland app cannot paste large things straight from an X11 program. Built for Windows, text and PNG pictures only, not tried there. It does not paste by itself |
 | A-10 | Partly. The color picker works on Linux. Text from a picture is missing |
 | A-15 | Done on Linux |
+| A-17 | Done on Linux, tested with a made-up home folder only. Nobody has run it on a real one. Windows and macOS do not show it |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
 | X-01 | Done on Linux. The case `raw_crash` kills the taskbar and the desktop and times their return. On Windows the same code was not run, and the `--session` desktop only returns to the usual one |
 | X-02 | Partly. Safe mode leaves out the colors, tray icons and our desktop. The size and parts of the taskbar stay as saved. `raw_crash_loop` |

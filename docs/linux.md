@@ -183,6 +183,12 @@ Left out are passwords that the app marks as secret, files copied in a file mana
 
 In the session with our own window manager, the window manager shows the clipboard to the taskbar alone, through `ext-data-control`. Other programs are not offered it: only a program on the private link between the two gets it. It hands an X11 copy on without the marks of a password, and with stray bytes ahead of anything large, so the taskbar asks an X11 program itself. A Wayland app that pastes something large straight from an X11 program still gets it broken. Choosing it in the list first pastes it whole.
 
+## Clean up
+
+**Settings → Storage → Clean up** looks for temporary files only after **Look for files**. It covers preview pictures, the copies of web pages of Firefox, Chrome, Chromium, Brave and Edge (never a profile, cookies, history or sessions), a fixed list of folders in the cache folder, things that have been in the Trash for more than 30 days and logs older than 30 days. Files that changed in the last seven days stay, and so do links, special files, files with more than one name, files that are open and everything on another drive or outside the home folder. A running app keeps its files.
+
+Every file can be seen first. Cleaned up files are renamed into `~/.local/share/ShellWiz/cleaned`, never copied, with a list of where each one was. That list is written before the first file moves. They can be brought back for 30 days, one by one or all of one time, and something new at the old place stays. Then the taskbar deletes them; it looks once a day. Things from the Trash are deleted at once, which the question says.
+
 ## The same header everywhere
 
 Settings, FileWiz and KeyWiz draw their own header from `wiz-ui`, so it is the same on Windows, Linux and macOS.

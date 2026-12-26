@@ -19,7 +19,7 @@ mod trash;
 pub use places::{Places, day_text, now};
 pub use running::Running;
 pub use scan::{Group, Item, Kind, scan};
-pub use store::{Row, Rows, bring_back, clean, free, rows};
+pub use store::{Back, Cleaned, Row, Rows, bring_back, clean, free, rows};
 
 use std::{
     sync::atomic::{AtomicBool, Ordering},

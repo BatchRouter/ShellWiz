@@ -25,7 +25,7 @@ pub struct Done {
     asking: Option<OsString>,
 }
 
-fn back_text(back: &cleanup::store::Back) -> String {
+fn back_text(back: &cleanup::Back) -> String {
     let mut text = Vec::new();
     if back.back > 0 {
         text.push(format!("Brought back {}.", files(back.back)));
@@ -206,7 +206,7 @@ fn say(ui: &mut Ui, said: &Result<String, String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cleanup::store::Back;
+    use crate::cleanup::Back;
 
     #[test]
     fn a_taken_place_is_said() {
