@@ -94,7 +94,7 @@ impl Wall {
         let Some(playing) = &mut self.playing else {
             return;
         };
-        let calm = ctx.global_style().animation_time == 0.0;
+        let calm = !wiz_ui::theme::animations(ctx);
         playing.asked.calm.store(calm, Ordering::Relaxed);
         if playing.player.trouble().is_some() {
             playing.texture = None;

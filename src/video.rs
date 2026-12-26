@@ -29,10 +29,52 @@ pub enum Why {
     PowerSaving,
 }
 
+/// Why a video gives no pictures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// The file is not there, or is not a file.
+    Gone,
+    /// The program that plays is not installed.
+    NoPlayer,
+    /// The part that reads this kind of video is not installed.
+    NoDecoder,
+    /// Its first picture did not come in time, which says nothing about the file.
+    Slow,
+    Broken,
+}
+
+impl Trouble {
+    pub fn sentence(self) -> &'static str {
+        match self {
+            Self::Gone => "The video is gone, so the picture from before is shown.",
+            Self::NoPlayer => "Playing videos needs a part that is not installed.",
+            Self::NoDecoder => "This kind of video needs a part that is not installed.",
+            Self::Slow => "The video took too long to open, so the picture from before is shown.",
+            Self::Broken => "The video cannot be played, so the picture from before is shown.",
+        }
+    }
+
+    /// From how the program that plays ended. `timeout` ends it with 124.
+    pub fn of(code: Option<i32>, errors: &str) -> Self {
+        if code == Some(127) || errors.contains("no element") {
+            Self::NoPlayer
+        } else if errors.contains("missing a plug-in") || errors.contains("missing decoder") {
+            Self::NoDecoder
+        } else if code == Some(124) {
+            Self::Slow
+        } else {
+            Self::Broken
+        }
+    }
+}
+
 /// What the desktop looks like right now.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Around {
+    /// The person turned animations off in our settings.
     pub calm: bool,
+    /// They are off in the settings of the desktop.
+    pub system_calm: bool,
     pub locked: bool,
     pub screen_off: bool,
     pub full_screen: bool,
@@ -46,7 +88,7 @@ pub struct Around {
 /// `None` while it plays.
 pub fn why(around: &Around) -> Option<Why> {
     [
-        (around.calm, Why::Calm),
+        (around.calm || around.system_calm, Why::Calm),
         (around.locked || around.screen_off, Why::Dark),
         (around.full_screen, Why::FullScreen),
         (around.covered, Why::Covered),
@@ -63,6 +105,10 @@ pub struct Window {
     pub bounds: [i32; 4],
     pub maximized: bool,
     pub full_screen: bool,
+}
+
+pub fn full_screen(windows: &[Window]) -> bool {
+    windows.iter().any(|window| window.full_screen)
 }
 
 /// Whether nothing of the desktop can be seen on any display. A thin strip
@@ -213,6 +259,29 @@ mod tests {
         assert!(!software("Mesa Intel(R) HD Graphics 620 (KBL GT2)"));
     }
 
+    type Change = fn(&mut Around);
+
+    #[test]
+    fn a_slow_start_is_not_called_a_broken_video() {
+        assert_eq!(Trouble::of(Some(124), ""), Trouble::Slow);
+        let missing = "ERROR: Your GStreamer installation is missing a plug-in.";
+        assert_eq!(Trouble::of(Some(1), missing), Trouble::NoDecoder);
+        assert_eq!(Trouble::of(Some(127), ""), Trouble::NoPlayer);
+        let element = "WARNING: erroneous pipeline: no element \"videoflip\"";
+        assert_eq!(Trouble::of(Some(1), element), Trouble::NoPlayer);
+        let unknown = "Could not determine type";
+        assert_eq!(Trouble::of(Some(1), unknown), Trouble::Broken);
+        let all = [
+            Trouble::Gone,
+            Trouble::NoPlayer,
+            Trouble::NoDecoder,
+            Trouble::Slow,
+            Trouble::Broken,
+        ];
+        let said: std::collections::BTreeSet<_> = all.map(Trouble::sentence).into();
+        assert_eq!(said.len(), all.len());
+    }
+
     #[test]
     fn every_reason_stops_it_and_it_goes_on_without_them() {
         let free = Around {
@@ -220,8 +289,9 @@ mod tests {
             ..Around::default()
         };
         assert_eq!(why(&free), None);
-        let cases: [(fn(&mut Around), Why); 7] = [
+        let cases: [(Change, Why); 8] = [
             (|a| a.calm = true, Why::Calm),
+            (|a| a.system_calm = true, Why::Calm),
             (|a| a.locked = true, Why::Dark),
             (|a| a.screen_off = true, Why::Dark),
             (|a| a.full_screen = true, Why::FullScreen),
@@ -264,6 +334,16 @@ mod tests {
             ..window([1000, 0, 2000, 700])
         };
         assert!(covered(&[SCREEN, BESIDE], &[large, other]));
+    }
+
+    #[test]
+    fn one_window_in_full_screen_is_enough() {
+        let full = Window {
+            full_screen: true,
+            ..window(SCREEN)
+        };
+        assert!(!full_screen(&[window(SCREEN)]));
+        assert!(full_screen(&[window(SCREEN), full]));
     }
 
     #[test]

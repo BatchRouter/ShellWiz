@@ -1,6 +1,7 @@
 //! The pictures of the video, decoded by a program of its own. They are read
 //! at the pace of the video, so that the program waits when nothing is read
 //! and costs nothing then.
+pub use crate::video::Trouble;
 use crate::video::{self, Info};
 use eframe::egui::{ColorImage, Context};
 use std::{
@@ -16,28 +17,6 @@ use std::{
 const PROGRAM: &str = "gst-launch-1.0";
 /// A file that has not given a picture by now will not.
 const PATIENCE: &str = "20";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Trouble {
-    /// The file is not there, or is not a file.
-    Gone,
-    /// The program that plays is not installed.
-    NoPlayer,
-    /// The part that reads this kind of video is not installed.
-    NoDecoder,
-    Broken,
-}
-
-impl Trouble {
-    pub fn sentence(self) -> &'static str {
-        match self {
-            Self::Gone => "The video is gone, so the picture from before is shown.",
-            Self::NoPlayer => "Playing videos needs a part that is not installed.",
-            Self::NoDecoder => "This kind of video needs a part that is not installed.",
-            Self::Broken => "The video cannot be played, so the picture from before is shown.",
-        }
-    }
-}
 
 /// Only ordinary files: a pipe or device would never finish.
 fn open(path: &Path) -> Result<File, Trouble> {
@@ -75,20 +54,14 @@ pub fn probe(path: &Path) -> Result<Info, Trouble> {
     let said = String::from_utf8_lossy(&done.stdout);
     match video::info(&said) {
         Some(info) if done.status.success() => Ok(info),
-        _ => Err(trouble(
-            done.status.code(),
-            &String::from_utf8_lossy(&done.stderr),
-        )),
-    }
-}
-
-fn trouble(code: Option<i32>, errors: &str) -> Trouble {
-    if code == Some(127) || errors.contains("no element") {
-        Trouble::NoPlayer
-    } else if errors.contains("missing a plug-in") || errors.contains("missing decoder") {
-        Trouble::NoDecoder
-    } else {
-        Trouble::Broken
+        _ => {
+            let (code, errors) = (done.status.code(), String::from_utf8_lossy(&done.stderr));
+            let first = errors.lines().next().unwrap_or_default();
+            crate::log(&format!(
+                "Video: the first look ended with {code:?}: {first}"
+            ));
+            Err(Trouble::of(code, &errors))
+        }
     }
 }
 
@@ -113,6 +86,11 @@ impl Run {
             .spawn()
             .map(Self)
             .map_err(|_| Trouble::NoPlayer)
+    }
+
+    /// How it ended, for the log. Only once it has nothing more to give.
+    fn ended(&mut self) -> Option<i32> {
+        self.0.wait().ok().and_then(|status| status.code())
     }
 
     /// False at the end.
@@ -221,6 +199,10 @@ fn run(path: &Path, most: f32, shared: &Shared, ctx: &Context) -> Result<(), Tro
         if !current.read(&mut bytes) {
             // A round without a single picture would go on for ever.
             if read == 0 {
+                let code = current.ended();
+                crate::log(&format!(
+                    "Video: a round gave no picture and ended with {code:?}."
+                ));
                 return Err(Trouble::Broken);
             }
             length = Some(read);
@@ -255,25 +237,6 @@ fn run(path: &Path, most: f32, shared: &Shared, ctx: &Context) -> Result<(), Tro
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn what_went_wrong_is_told_apart() {
-        let missing = "ERROR: Your GStreamer installation is missing a plug-in.";
-        assert_eq!(trouble(Some(1), missing), Trouble::NoDecoder);
-        assert_eq!(trouble(Some(127), ""), Trouble::NoPlayer);
-        assert_eq!(
-            trouble(
-                Some(1),
-                "WARNING: erroneous pipeline: no element \"videoflip\""
-            ),
-            Trouble::NoPlayer
-        );
-        assert_eq!(
-            trouble(Some(1), "Could not determine type"),
-            Trouble::Broken
-        );
-        assert_eq!(trouble(Some(124), ""), Trouble::Broken);
-    }
 
     #[test]
     fn only_an_ordinary_file_is_opened() {

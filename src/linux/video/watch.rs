@@ -1,6 +1,6 @@
 //! Looks at what is around the desktop and stops the video or lets it go on.
 use crate::{
-    control, displays, power,
+    control, displays, motion, power,
     video::{self, Around, Window},
     wm::{self, ours, x11},
 };
@@ -76,9 +76,12 @@ pub fn start(asked: Arc<Asked>, play: impl Fn(bool) + Send + 'static) {
                 (None, Some(server)) => windows(server),
                 (None, None) => Vec::new(),
             };
-            around.full_screen = windows.iter().any(|window| window.full_screen);
+            around.full_screen = video::full_screen(&windows);
             around.covered = video::covered(&screens, &windows);
             around.calm = asked.calm.load(Ordering::Relaxed);
+            // Asked here: a video that stands still draws nothing, so the desktop
+            // would never notice that animations are on again.
+            around.system_calm = !motion::allowed();
             around.stop_on_battery = asked.stop_on_battery.load(Ordering::Relaxed);
             let why = video::why(&around);
             if before != Some(why) {

@@ -4,6 +4,11 @@
 # missing file brings the picture from before back. Prints OK or WRONG and the
 # processor time. Run with SIZE=1920x1080 LIMIT=330.
 window_manager
+for part in vp8enc vp8dec webmmux videoflip videorate videoscale; do
+    gst-inspect-1.0 --exists "$part" 2>/dev/null && continue
+    echo "UNVERIFIED: nothing was shown, GStreamer or its part $part is not here."
+    return
+done
 export PATH=$T/bin:$PATH
 : >"$CALLS"
 PAGE=video python3 -I "$T/mock_base.py" "$CALLS" >"$T/video.mock" 2>&1 &
@@ -30,7 +35,7 @@ ticks() {
 cost() {
     local a b c d
     a=$(ticks 'shellwiz|gst-launch') c=$(ticks .)
-    
+    sleep 6
     b=$(ticks 'shellwiz|gst-launch') d=$(ticks .)
     echo "$1: desktop and player $(((b - a) / 6))%, whole box $(((d - c) / 6))% of one core"
 }
@@ -51,58 +56,60 @@ plays 1-playing
 cost "playing"
 # Half a desktop can still be seen.
 "$T/video_window.py" half & window=$!
-.5
+sleep 1.5
 plays 2-half
 kill $window
 "$T/video_window.py" max & window=$!
-.5
+sleep 1.5
 cost "under a maximized window"
 "$XT" shot "$T/video-3-covered.png"
 kill $window
 
 plays 4-after
 "$T/video_window.py" full & window=$!
-.5
+sleep 1.5
 cost "under full screen"
 kill $window
 
 power battery
-
+sleep 7
 stands 5-battery
 cost "on battery"
 power ""
-
+sleep 7
 plays 6-mains
 power power-saver
-
+sleep 7
 stands 7-saver
 power ""
-
+sleep 7
 gsettings set org.cinnamon.desktop.interface enable-animations false
-
+sleep 2
 stands 8-calm
 cost "with animations off"
 gsettings set org.cinnamon.desktop.interface enable-animations true
-
+sleep 2
 plays 9-again
 "$BIN" --settings desktop
-
+sleep 3
 "$XT" shot "$T/video-10-page.png"
-"$XT" key Alt_L+F4 
+"$XT" key Alt_L+F4
+sleep 1
 # A file that is no video takes its place, as another program would save it.
 head -c 200000 /dev/urandom >"$T/junk" && mv "$T/junk" "$T/moving.webm"
-
+sleep 8
 stands 11-broken
 "$BIN" --settings desktop
-
+sleep 3
 "$XT" shot "$T/video-12-broken-page.png"
-"$XT" key Alt_L+F4 
+"$XT" key Alt_L+F4
+sleep 1
 # And gone altogether: a new choice, then the file is removed.
 cp "$T/kept.webm" "$T/moving.webm"
-
+sleep 32
 plays 13-back
 rm "$T/moving.webm"
-
+sleep 8
 stands 14-gone
 "$XT" shot "$T/video-14-gone.png"
 echo "Video:"

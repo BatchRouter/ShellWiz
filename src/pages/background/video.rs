@@ -9,7 +9,7 @@ use crate::{
 };
 use eframe::egui::Ui;
 use std::path::PathBuf;
-use wiz_ui::{Button, Icon, palette};
+use wiz_ui::{Button, Icon, palette, watch::Files};
 
 pub const VIDEOS: &[&str] = &[
     "*.webm", "*.mp4", "*.m4v", "*.mkv", "*.mov", "*.ogv", "*.avi",
@@ -19,6 +19,8 @@ pub const VIDEOS: &[&str] = &[
 pub struct Video {
     /// The file that was looked at, and what is wrong with it.
     looked: Option<(PathBuf, Option<Trouble>)>,
+    /// A file that was still being written is looked at again.
+    file: Option<(PathBuf, Files)>,
     look: Job<(PathBuf, Option<Trouble>)>,
     install: Job<Result<(), String>>,
     failed: Option<String>,
@@ -48,7 +50,7 @@ fn packages(trouble: Trouble) -> &'static [&'static str] {
             "gst-libav",
             "gstreamer-plugins-libav",
         ],
-        Trouble::Gone | Trouble::Broken => &[],
+        Trouble::Gone | Trouble::Slow | Trouble::Broken => &[],
     }
 }
 
@@ -67,7 +69,7 @@ impl Background {
         let shown = own
             .video
             .as_deref()
-            .map_or_else(|| "No video is chosen.".into(), |path| super::name(path));
+            .map_or_else(|| "No video is chosen.".into(), super::name);
         center::row(ui, "Video", &shown, |ui| {
             let button = Button::secondary(Icon::Image, "Choose a video");
             if ui.add_enabled(!self.pick.busy(), button).clicked() {
@@ -109,6 +111,19 @@ impl Video {
         let Some(path) = chosen else {
             return;
         };
+        if self
+            .file
+            .as_ref()
+            .is_none_or(|(watched, _)| watched != path)
+        {
+            let files = Files::new(ui.ctx(), vec![path.clone()]);
+            self.file = Some((path.clone(), files));
+        }
+        if self.file.as_mut().is_some_and(|(_, files)| files.changed()) {
+            self.looked = None;
+            // What is being looked at now is from before.
+            self.look = Job::default();
+        }
         let known = self.looked.as_ref().filter(|(looked, _)| looked == path);
         let Some(&(_, trouble)) = known else {
             if !self.look.busy() {
