@@ -63,6 +63,8 @@ mod printers;
 #[cfg(target_os = "linux")]
 mod privacy;
 mod problems;
+#[cfg(target_os = "linux")]
+mod scanners;
 mod shell;
 mod shortcuts;
 mod sound;
@@ -157,7 +159,14 @@ pub fn choices() -> &'static [Choice] {
 }
 
 /// Pages for a device or service that this computer may not have.
-const SOMETIMES: &[&str] = &["color", "tablet", "thunderbolt", "boot", "sources"];
+const SOMETIMES: &[&str] = &[
+    "color",
+    "tablet",
+    "thunderbolt",
+    "boot",
+    "sources",
+    "scanners",
+];
 
 /// Whether what a page is about is here.
 pub fn present(id: &str) -> bool {
@@ -178,6 +187,26 @@ pub fn present(id: &str) -> bool {
 
 type Groups = &'static [(&'static str, &'static [SettingsPage<'static>])];
 
+/// Whether the list at the side has the page. Search finds scanners also before
+/// one was found, because only that page looks for them.
+fn listed(id: &str) -> bool {
+    match id {
+        #[cfg(target_os = "linux")]
+        "scanners" => scanners::listed(),
+        _ => present(id),
+    }
+}
+
+/// A page was asked for, so the list at the side has to have it.
+pub fn opened(id: &str) {
+    #[cfg(target_os = "linux")]
+    if id == "scanners" {
+        scanners::opened();
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = id;
+}
+
 /// The sidebar. Its search also knows the options, once they were found.
 pub fn groups() -> Groups {
     // Each list is made once, because the sidebar borrows it for good.
@@ -185,7 +214,7 @@ pub fn groups() -> Groups {
     let here = SOMETIMES
         .iter()
         .enumerate()
-        .fold(0, |here, (bit, id)| here | usize::from(present(id)) << bit);
+        .fold(0, |here, (bit, id)| here | usize::from(listed(id)) << bit);
     let choices = choices();
     let key = (here, !choices.is_empty());
     let mut made = MADE.lock().unwrap_or_else(|held| held.into_inner());
@@ -386,6 +415,8 @@ pages! {
         #[cfg(target_os = "linux")]
         printers,
         #[cfg(target_os = "linux")]
+        scanners,
+        #[cfg(target_os = "linux")]
         color,
         #[cfg(target_os = "linux")]
         tablet,
@@ -525,6 +556,14 @@ mod tests {
         let wheel = [choice("", "Mouse wheel")];
         assert_eq!(meant(&wheel, "mouse", title), None);
         assert!(meant(&wheel, "mouse", "wheel").is_some());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn search_finds_scanners_and_the_list_has_them_once_asked_for() {
+        assert!(present("scanners"));
+        opened("scanners");
+        assert!(listed("scanners"));
     }
 
     #[test]

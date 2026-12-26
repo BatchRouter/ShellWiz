@@ -41,7 +41,9 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | M-04 | Done. A settings page comes in from the side it is on in the list. The case `page_motion` films it |
 | M-05 | Done for "More options" and the questions on settings pages |
 | C-05 | Done on Linux where `ubuntu-drivers` is there. The Updates page shows the driver each device runs with, installs another one and goes back to the one of the system. Not tried on a computer with a graphics card that needs one |
+| C-11 | Partly. Add, test and remove are on the Accounts page, tried with a made-up service. Never tried with a real reader. The service open-fprintd cannot remove a single finger, and the page says so |
 | C-19 | Done on Linux. Displays in our own window manager, addresses, touchpad, main button and the layout in use come back after 15 seconds. Wi-Fi, airplane mode and the firewall only do so for someone who uses the computer from another one, because anyone else can switch them back. Not tried with real displays or from another computer |
+| C-22 | Done on Linux with the pretend device of the scanning library. Not tried with a real scanner or a paper feeder |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |

@@ -88,6 +88,7 @@ impl App {
             return;
         }
         if let Some(page) = page {
+            crate::pages::opened(page);
             self.model.settings = wiz_ui::settings::SettingsState::on_page(page);
         } else if !self.settings.open {
             self.model.settings = wiz_ui::settings::SettingsState::on_page("home");
