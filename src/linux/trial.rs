@@ -5,7 +5,7 @@
 //! ends it, the desktop closes, the panel from before comes back, and that
 //! folder is removed. The shared colors of the Wiz apps are put back as well.
 //! What somebody changes in the system itself stays, such as the volume.
-use crate::{app_theme, current};
+use crate::{app_theme, current, qt_theme};
 use std::{
     fs::{self, DirBuilder},
     io,
@@ -188,10 +188,11 @@ fn once(place: &Path) -> Result<(), String> {
         .and_then(|()| look_after(place));
     // All of it, also when one of them fails.
     let apps = app_theme::end_trial(&place.join("settings"));
+    let qt = qt_theme::end_trial(&place.join("settings"));
     let colors = colors.give_back().map_err(|error| error.to_string());
     let folder = fs::remove_dir_all(place).map_err(|error| error.to_string());
     done?;
-    [apps, colors, folder]
+    [apps, qt, colors, folder]
         .into_iter()
         .collect::<Result<(), _>>()
         .map_err(|error| format!("Not everything could be put back: {error}"))

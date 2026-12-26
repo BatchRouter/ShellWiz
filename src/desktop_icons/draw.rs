@@ -27,6 +27,15 @@ impl Icons {
                 &item.entry.label,
             )
         });
+        if response.gained_focus() {
+            self.selected = HashSet::from([key.clone()]);
+        }
+        // One Enter opens, where the mouse takes two clicks.
+        if response.has_focus()
+            && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter))
+        {
+            acts.push(Act::Open(item.clone()));
+        }
         let several = ui.input(|input| input.modifiers.command);
         if response.clicked() || response.secondary_clicked() || response.drag_started() {
             self.finish_rename(ui);

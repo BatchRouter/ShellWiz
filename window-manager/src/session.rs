@@ -21,15 +21,23 @@ const TRIES: usize = 5;
 const IN_A_ROW: Duration = Duration::from_secs(60);
 /// Apps have so long to save and close when the person signs out.
 const PATIENCE: Duration = Duration::from_secs(20);
+/// What the shell does at the very end may take so long.
+const LAST: Duration = Duration::from_secs(3);
 
 /// What services need to know to open windows on this desktop.
-const TOLD: [&str; 6] = [
+const TOLD: [&str; 10] = [
     "WAYLAND_DISPLAY",
     "DISPLAY",
     "XDG_CURRENT_DESKTOP",
     "XDG_SESSION_TYPE",
     "XCURSOR_SIZE",
     crate::messages::SOCKET,
+    // The colors of the apps, where the shell has set them. The four are taken
+    // back at the end, see `Options::after`.
+    "GTK_THEME",
+    "QT_QPA_PLATFORMTHEME",
+    "KDE_SESSION_VERSION",
+    "XDG_CONFIG_DIRS",
 ];
 
 /// The program that shows taskbar, Start and desktop.
@@ -167,6 +175,24 @@ impl State {
             command.env(crate::messages::SOCKET, path);
         }
         command
+    }
+
+    /// Lets the shell tidy up after everything has closed, for a short time.
+    pub fn after_all(&self, argument: &OsStr) {
+        let Some(name) = self.desktop.command.first() else {
+            return;
+        };
+        let mut command = self.program(name, None);
+        let Ok(mut child) = command.arg(argument).spawn() else {
+            return;
+        };
+        let until = Instant::now() + LAST;
+        while matches!(child.try_wait(), Ok(None)) {
+            if Instant::now() > until {
+                let _ = child.kill();
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 
     /// Services started by D-Bus or systemd do not get the variables from us.

@@ -62,6 +62,14 @@ debug = 0
 # Millions of pixels, which take many seconds without this.
 [profile.dev.package.shellwiz-pictures]
 opt-level = 2
+[profile.dev.package.image]
+opt-level = 2
+[profile.dev.package.png]
+opt-level = 2
+[profile.dev.package.zune-core]
+opt-level = 2
+[profile.dev.package.zune-jpeg]
+opt-level = 2
 
 # For scripts/live.sh: quick to rebuild, and the libraries still run fast.
 [profile.live]

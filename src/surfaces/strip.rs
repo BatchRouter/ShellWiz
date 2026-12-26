@@ -159,13 +159,37 @@ pub(super) fn bar_app(
     } else {
         Sense::click()
     };
+    let in_use = app.windows.iter().any(|window| window.id == data.active);
+    let said = spoken(label, app.windows.len(), in_use);
     let response = match app.only {
-        None => control_with_sense(ui, rect, ("app_group", &app.key), label, sense),
+        None => control_with_sense(ui, rect, ("app_group", &app.key), &said, sense),
         Some(window) => {
             let id = ("app_window", &app.key, window.id);
             control_with_sense(ui, rect, id, &window.title, sense)
         }
     };
+    let pinned_step = app.pin.filter(|_| response.has_focus()).and_then(|_| {
+        let arrows = if Dock::of(&data.appearance).vertical() {
+            [Key::ArrowUp, Key::ArrowDown]
+        } else {
+            [Key::ArrowLeft, Key::ArrowRight]
+        };
+        ui.input_mut(|input| {
+            let back = input.consume_key(Modifiers::CTRL, arrows[0]);
+            let on = input.consume_key(Modifiers::CTRL, arrows[1]);
+            (back || on).then_some(if back { -1 } else { 1 })
+        })
+    });
+    if let Some(step) = pinned_step {
+        let pins = bar_apps(data);
+        let pins: Vec<_> = pins.iter().take_while(|app| app.pin.is_some()).collect();
+        let from = pins.iter().position(|other| other.key == app.key);
+        if let Some((from, to)) =
+            from.and_then(|from| Some((from, neighbor(from, step, pins.len())?)))
+        {
+            return Some(drag::bar_move(from, to));
+        }
+    }
     if app.pin.is_some()
         && response.is_pointer_button_down_on()
         && let Some(origin) = ui.input(|input| {
@@ -372,6 +396,22 @@ fn running_indicator(
     }
 }
 
+/// The name of an app's button: how many windows it has, and whether one of
+/// them is in use.
+fn spoken(label: &str, windows: usize, in_use: bool) -> String {
+    if windows == 0 {
+        return label.to_owned();
+    }
+    let windows = crate::access::counted(windows, "window");
+    let in_use = if in_use { ", in use" } else { "" };
+    format!("{label}, {windows}{in_use}")
+}
+
+/// The place one step away, if there is one.
+pub(super) fn neighbor(at: usize, step: isize, count: usize) -> Option<usize> {
+    at.checked_add_signed(step).filter(|to| *to < count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -403,5 +443,15 @@ mod tests {
         let close = press(MiddleClick::Close);
         assert!(matches!(close, Some(Action::WindowOp(Op::Close, 2, 1))));
         assert!(press(MiddleClick::Nothing).is_none());
+    }
+
+    #[test]
+    fn a_button_says_its_windows() {
+        assert_eq!(spoken("Firefox", 0, false), "Firefox");
+        assert_eq!(spoken("Firefox", 1, false), "Firefox, 1 window");
+        assert_eq!(spoken("Firefox", 2, true), "Firefox, 2 windows, in use");
+        assert_eq!(neighbor(0, -1, 3), None);
+        assert_eq!(neighbor(1, 1, 3), Some(2));
+        assert_eq!(neighbor(2, 1, 3), None);
     }
 }

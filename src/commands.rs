@@ -84,6 +84,13 @@ pub static ALL: &[Command] = &[
     )
     .found_by("messages history")
     .key(Key::Notifications),
+    Command::new(
+        "taskbar",
+        "Keyboard to the taskbar",
+        Icon::List,
+        Action::Taskbar,
+    )
+    .found_by("focus bar keys keyboard"),
     Command::new("quick", "Quick settings", Icon::Filter, Action::Quick)
         .found_by("volume brightness battery panel"),
     Command::new(
@@ -278,6 +285,14 @@ pub static ALL: &[Command] = &[
         keys::Deed::Shot(keys::Take::Window),
     )
     .found_by("picture capture print"),
+    #[cfg(target_os = "linux")]
+    keys::command(
+        "screenshot-page",
+        "Screenshot of a whole page",
+        Icon::Document,
+        keys::Deed::Shot(keys::Take::Page),
+    )
+    .found_by("picture capture long scroll scrolling full window"),
     #[cfg(target_os = "linux")]
     keys::command(
         "screenshot-screen",

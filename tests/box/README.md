@@ -33,6 +33,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_crash_loop.sh` | A taskbar that always crashes: safe mode, then the end. Then the way out of a session of our own. Run with `LIMIT=90` |
 | `pages/raw_crash_session.sh` | The same in our own window manager. The apps of the sign-in must not start twice |
 | `pages/raw_trial.sh` | A trial that ends by hand, by itself and with its terminal. Compares every file and the theme of other apps before and after. Run with `LIMIT=260`; `TRY=60` is its length in seconds, which only a development build accepts |
+| `pages/raw_session_end.sh` | What services are told about the colors of GTK and Qt apps at the start and at the end of our own session, with `OK` or `WRONG` |
+| `pages/raw_qt_colors.sh` | A GTK, a Qt 5 and a Qt 6 window side by side, dark and light, with `OK` or `WRONG` for colors and bar height. Needs unpacked PyQt packages in `target/qt-root`. Run with `LIMIT=100` |
 | `pages/case_log.sh` | The Problems page with a made-up log, and the copied text |
 | `pages/raw_drag.sh` | Drags a pinned app, lets go, starts again, and gives a drag up |
 | `pages/raw_results.sh` | Search results while a letter is typed, with and without animations, and the options of the taskbar |
@@ -49,6 +51,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_edges*.sh` | The taskbar on every edge, full width and floating, with its panels and large windows, hidden at a side, and in our own session. They print `WRONG` when the room that is kept is not right |
 | `pages/raw_alerts_*.sh` | Pop-ups that slide, stack and are swiped away, the signs for drives and things in use, and the calendar with week numbers and cities |
 | `pages/raw_shots_x11.sh` | Takes, draws on, saves, copies and keeps screenshots on X11, and picks a color |
+| `pages/raw_shots_page.sh` | Screenshots of a whole page: a window, a part of it, the window in use and one that is ended with the mouse. Compares every row with the page. Run with `LIMIT=170` |
+| `pages/raw_shots_page_session.sh` | The same in our own session, with a Wayland window. Run with `LIMIT=100` |
 | `pages/raw_shots_session.sh` | The same with the Print keys in our own session, and nothing while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
 | `pages/raw_record.sh` | Recording on X11: a screen, an area and a window that moves, sound from test tones, the sign, the countdown, missing parts, and what ends it: lock, sleep, another screen size, a closed window and a killed taskbar, two taskbars and one at a side. Run with `LIMIT=520` |
 | `pages/raw_record_session.sh` | The same in our own window manager, with Super+Shift+R. Run with `LIMIT=150` |
@@ -81,6 +85,10 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_own_bars.sh` | Gives a real Firefox the title bar of other windows, its own and the usual one again, and the same in made-up settings of Chrome and an editor. Run with `LIMIT=170` |
 | `pages/raw_viewer.sh` | The viewer for pictures and PDF, with a file name that is no text, without a file and with a missing one |
 | `pages/raw_smooth.sh` | Opens and closes Start three times and says how many pictures came late while it moved. Then nothing may move any more. Run with `LIMIT=90` |
+| `pages/raw_access.sh` | Reads the desktop, the taskbar, the panels and every page of Settings as a screen reader does, into one `.tree` file each. `to_fix.txt` lists controls without a name or a state. Run with `LIMIT=330` |
+| `pages/raw_keyboard.sh` | Keys only, but for one click that gives the desktop the keyboard: Tab and Shift+Tab through the taskbar, panels and Start, the arrows, Shift+F10, Ctrl+arrows and Escape. `keys.txt` says `OK` or `NOT OK`, and a `.walk` file lists what had the keyboard. Run with `LIMIT=580`, and once with `LOOK=contrast` |
+| `pages/a11y.sh` | Starts the accessibility bus of the box. Source it before the program |
+| `access.py` | Reads the accessibility tree and checks it. It only works inside the box |
 | `pages/raw_idle.sh` | Processor time and wake-ups of the taskbar and the desktop while nobody touches anything. Prints numbers. Run with `LIMIT=70` |
 | `pages/raw_busy.sh` | The battery view with a made-up app that keeps the processor busy, and after it has ended |
 | `pages/case_themes.sh` | Light, light by day, high contrast, an own color by strip and by typing, and the color from a made-up desktop picture. Prints what the other Wiz apps read |

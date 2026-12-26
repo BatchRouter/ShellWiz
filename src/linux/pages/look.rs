@@ -2,6 +2,7 @@
 use crate::{
     app_theme,
     control::{self, Desktop},
+    qt_theme,
 };
 use std::{collections::BTreeSet, fs, path::PathBuf};
 
@@ -102,7 +103,9 @@ fn names(kind: &str, usable: impl Fn(&PathBuf) -> bool) -> Vec<String> {
 pub fn apply(change: Change) -> Result<(), String> {
     let schema = schema().ok_or("This desktop keeps its themes somewhere else.")?;
     match change {
-        Change::Matching(on) => app_theme::set_matching(on),
+        Change::Matching(on) => {
+            app_theme::set_matching(on).and_then(|()| qt_theme::set_matching(on))
+        }
         Change::Apps(name) => control::set(schema, "gtk-theme", &control::text(&name)),
         Change::Icons(name) => {
             control::set(schema, "icon-theme", &control::text(&name))?;

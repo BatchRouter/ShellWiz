@@ -131,6 +131,10 @@ impl Surfaces {
             && query.chars().count() >= 2
             && (data.searching || keys.changed);
         let count = groups.iter().map(|group| group.items.len()).sum::<usize>();
+        if !query.is_empty() && !searching {
+            let found = crate::access::counted(count, "result");
+            crate::access::say(ui.ctx(), "results", &found);
+        }
         let before = self.selected;
         self.selected = move_selection(before, count, keys.move_by, searchable);
         let item = |index| {

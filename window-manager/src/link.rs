@@ -359,6 +359,7 @@ impl State {
             Ask::ShowDesktop { on } => self.show_desktop(on),
             Ask::SignOut => self.leave(),
             Ask::Type { id, text } => self.type_into(id, text),
+            Ask::Scroll { at, clicks } => self.scroll_down(at, clicks),
             Ask::Lock => self.lock_screen(),
             Ask::Idle { dark, lock } => self.set_idle(dark, lock),
             Ask::Locking { on, sleep } => self.set_locking(on, sleep),
