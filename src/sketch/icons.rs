@@ -102,16 +102,14 @@ impl Pen<'_> {
 pub fn choice(ui: &mut Ui, look: &Appearance, picked: bool, label: &str, width: f32) -> bool {
     ui.vertical(|ui| {
         let size = vec2(width, width * SCREEN.y / SCREEN.x);
-        let (place, picture) = ui.allocate_exact_size(size, egui::Sense::click());
+        // Clicked with the mouse, while the keyboard uses the button below.
+        let (place, picture) = ui.allocate_exact_size(size, egui::Sense::CLICK);
         let painter = ui.painter().with_clip_rect(ui.clip_rect().intersect(place));
         paint(&painter, place, look, Part::Icons);
         let colors = wiz_ui::palette(ui.ctx());
         let line = if picked { colors.accent } else { colors.line };
         ui.painter()
             .rect_stroke(place, 4.0, Stroke::new(1.0_f32, line), StrokeKind::Outside);
-        picture.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, picked, label)
-        });
         let mut now = picked;
         let radio = wiz_ui::radio_value(ui, &mut now, true, label);
         !picked && (radio.clicked() || picture.clicked())

@@ -61,19 +61,20 @@ walk search
 
 # The menu of an app, and moving a pinned one.
 to_bar; tab_to "Files"
-"$XT" key shift+F10 sleep 1.2; picture 05-app-menu
+"$XT" key Shift_L+F10 sleep 1.2; picture 05-app-menu
 check "App menu" "$(tree)" "Shift+F10 opens the menu of an app"
 walk app-menu
 "$XT" key Escape sleep .8 key Escape sleep .5
 apps() { tree | awk -F'\t' '$2 == "push button" { print $3 }' | grep -n -E '^(Files|Text Editor)'; }
 to_bar; tab_to "Files"; first=$(apps)
-"$XT" key ctrl+Right sleep 1.5
+"$XT" key Control_L+Right sleep 1.5
 now=$(apps)
 [ "$first" != "$now" ] && echo "OK: Ctrl and an arrow move a pinned app" >>"$T/keys.txt" ||
     echo "NOT OK: Ctrl and an arrow did not move: $now" >>"$T/keys.txt"
-"$XT" key ctrl+Left sleep 1 key Escape sleep .5
+"$XT" key Control_L+Left sleep 1 key Escape sleep .5
 # The desktop's menu.
-"$XT" key Escape key shift+F10 sleep 1.2
+"$XT" key Escape key Shift_L+F10 sleep 1.2
+picture 07-desktop-menu
 check "New folder" "$(focus)" "Shift+F10 opens the menu of the desktop on its first entry"
 "$XT" key Escape sleep .8
 

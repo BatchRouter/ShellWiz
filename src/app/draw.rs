@@ -56,6 +56,18 @@ impl App {
     }
 }
 
+/// Puts the keyboard on the first control that is drawn after this, so that
+/// Tab does not have to go along the rest of the taskbar first.
+fn enter(ui: &mut Ui) {
+    let id = egui::Id::new("panel start");
+    ui.memory_mut(|memory| {
+        memory.request_focus(id);
+        memory.move_focus(egui::FocusDirection::Next);
+    });
+    let start = Rect::from_min_size(ui.max_rect().min, egui::Vec2::ZERO);
+    ui.interact(start, id, egui::Sense::focusable_noninteractive());
+}
+
 impl eframe::App for App {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         // The taskbar window is taller than the bar. Windows clips it to a
@@ -143,6 +155,9 @@ impl App {
 
     /// Draws the open panel.
     pub(super) fn pane(&mut self, pane: &mut Ui) -> Option<Action> {
+        if std::mem::take(&mut self.enter_panel) {
+            enter(pane);
+        }
         match self.model.panel {
             Panel::Closed => None,
             Panel::Start => {
@@ -456,7 +471,7 @@ impl App {
         let showing = self.model.panel != Panel::Closed;
         if !showing {
             // Where Escape brings the keyboard back to.
-            self.opener = ctx.memory(|memory| memory.focused()).or(self.opener);
+            self.opener = ctx.memory(|memory| memory.focused());
         }
         if !showing && !self.mode.background() && self.return_focus.is_some() {
             self.leave_taskbar(&ctx);
@@ -567,7 +582,13 @@ impl App {
             self.model.shell_mode = self.replacement.status;
         }
         if let Some(a) = action {
-            self.action(a, &ctx)
+            let by_key = ctx.input(|input| {
+                input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space)
+            });
+            self.action(a, &ctx);
+            // Start has its search field, which takes the keyboard itself.
+            let opened = !showing && !matches!(self.model.panel, Panel::Closed | Panel::Start);
+            self.enter_panel = by_key && opened;
         } else if self.mode.floating() || self.mode == Mode::Preview {
             self.preview_hover(&ctx, bar, popup);
         }
@@ -605,5 +626,28 @@ impl App {
         } else {
             210
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panel_opened_with_a_key_takes_the_keyboard_at_its_first_control() {
+        let ctx = egui::Context::default();
+        let mut first = None;
+        for opening in [true, false] {
+            let _ = ctx.run_ui(Default::default(), |ui| {
+                ui.button("Bar").surrender_focus();
+                if opening {
+                    enter(ui);
+                }
+                let button = ui.button("Panel");
+                first = Some(button.id);
+                let _ = ui.button("Next");
+            });
+        }
+        assert_eq!(ctx.memory(|memory| memory.focused()), first);
     }
 }

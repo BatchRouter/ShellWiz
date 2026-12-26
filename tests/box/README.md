@@ -77,6 +77,10 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_find_speed.sh` | Time from a key to the name with a million names in the index. Prints numbers. Needs `srw`. Run with `LIMIT=170` |
 | `pages/raw_old_tray.sh` | Tray icons of older apps on X11: a GTK 3 icon and a bare X11 window that show, hear clicks, open their menu and leave |
 | `pages/raw_old_tray_session.sh` | The same icons in our own session, where the menu has to open at the pointer |
+| `pages/raw_access.sh` | Reads the desktop, the taskbar, the panels and every page of Settings as a screen reader does, into one `.tree` file each. `to_fix.txt` lists controls without a name or a state. Run with `LIMIT=330` |
+| `pages/raw_keyboard.sh` | Only keys: Tab and Shift+Tab through the taskbar, panels and Start, the arrows, Shift+F10, Ctrl+arrows and Escape. `keys.txt` says `OK` or `NOT OK`, and a `.walk` file lists what had the keyboard. Run with `LIMIT=580`, and once with `LOOK=contrast` |
+| `pages/a11y.sh` | Starts the accessibility bus of the box. Source it before the program |
+| `access.py` | Reads the accessibility tree and checks it. It only works inside the box |
 | `pages/raw_idle.sh` | Processor time and wake-ups of the taskbar and the desktop while nobody touches anything. Prints numbers. Run with `LIMIT=70` |
 | `pages/raw_busy.sh` | The battery view with a made-up app that keeps the processor busy, and after it has ended |
 | `pages/case_themes.sh` | Light, light by day, high contrast, an own color by strip and by typing, and the color from a made-up desktop picture. Prints what the other Wiz apps read |

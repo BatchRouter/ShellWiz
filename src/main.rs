@@ -649,6 +649,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 bars,
                 return_focus: None,
                 opener: None,
+                enter_panel: false,
                 bindings,
                 current: Default::default(),
                 tiled: None,

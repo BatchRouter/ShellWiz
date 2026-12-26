@@ -227,6 +227,25 @@ Other Linux apps get an ordinary GTK theme with the same height, colors and butt
 
 On Windows and macOS, other apps keep the header their system gives them.
 
+## Keyboard and screen reader
+
+**Super+B** puts the keyboard on the taskbar in the session with our own window manager. Elsewhere, set a shortcut for the action `taskbar`. Escape gives the keyboard back to the window that had it.
+
+| Keys | What they do |
+| --- | --- |
+| Tab, Shift+Tab | Go through the controls in the order they are read |
+| Arrows | Move along the taskbar, in grids, lists and the days of the calendar |
+| Enter, Space | Press the control |
+| Shift+F10 | What the right mouse button does: the menu of an app, of the desktop or of an icon |
+| Ctrl+arrows | Move a pinned app on the taskbar or in Start, an icon on the desktop, or a widget while editing |
+| Escape | Closes what is on top. A panel that was opened from the taskbar gives the keyboard back to its button |
+
+The menu key does not do this yet, because the library that reads the keys does not pass it on.
+
+Controls have names for a screen reader, and a panel says its title, search says how many results there are, and a pop-up is read once. **Only the windows of the taskbar and the desktop can be read.** Settings, the window switcher and the menu of a window header are windows of their own, and the drawing library gives only the first window of a program to the screen reader. The pages of Settings are named and checked in the test box, but no screen reader reads them until the library is changed.
+
+Nobody has listened to any of this with a screen reader yet. How it sounds, the order in which things are read and whether a message interrupts at the right time are still open.
+
 ## Test without touching your desktop
 
 `tests/box/run.sh <case>` opens the desktop on a private screen with made-up devices, clicks through it and saves pictures. See [tests/box](../tests/box/README.md).
