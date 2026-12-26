@@ -1,5 +1,5 @@
 # Apps with a title bar of their own: the card on the page Themes with a real
-# Firefox and made-up settings of Chrome and an editor. LIMIT=150.
+# Firefox and made-up settings of Chrome and an editor. LIMIT=170.
 fox=$HOME/.mozilla/firefox/abc.default-release
 chrome=$XDG_CONFIG_HOME/google-chrome
 mkdir -p "$fox" "$chrome/Default" "$chrome/Profile 1" "$XDG_CONFIG_HOME/Code/User"
@@ -34,7 +34,7 @@ card() {
 }
 if command -v firefox >/dev/null; then browse 14; picture 1-own-bar; fi
 card; picture 2-close-first
-if command -v firefox >/dev/null; then "$XT" click 200 32 sleep .5; leave; fi
+if command -v firefox >/dev/null; then "$XT" click 200 32 sleep .5; leave; "$XT" sleep 3; fi
 said before
 choose() { "$XT" click 1130 "$1" sleep .6 key "$2" sleep .3; [ "$1" = 356 ] && picture "3-list-$2"; "$XT" key Return sleep 1.5 still; }
 card

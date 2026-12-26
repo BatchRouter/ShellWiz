@@ -5,7 +5,8 @@ mod native;
 use crate::center::{self, Job};
 use eframe::egui::Ui;
 use native::{Bar, Found};
-use wiz_ui::{Button, Dropdown, Icon, settings::settings_card};
+use std::time::{Duration, Instant};
+use wiz_ui::{Dropdown, settings::settings_card};
 
 #[derive(Default)]
 pub struct OwnBars {
@@ -15,7 +16,12 @@ pub struct OwnBars {
     error: Option<String>,
     /// The last time the card was drawn, to look again when the page opens.
     drawn: u64,
+    /// When it looked last.
+    looked: Option<Instant>,
 }
+
+/// How often it looks whether an app that is in the way was closed.
+const AGAIN: Duration = Duration::from_secs(2);
 
 const CHOICES: [(Option<Bar>, &str); 3] = [
     (Some(Bar::AppDecides), "The app decides"),
@@ -27,6 +33,7 @@ fn detail(app: &Found) -> String {
     match (app.running, app.close_first) {
         (true, true) => format!("Close {} to change this.", app.name),
         (true, false) => format!("Changes when {} starts the next time.", app.name),
+        _ if app.bar.is_none() => "Its profiles have different settings.".into(),
         _ => String::new(),
     }
 }
@@ -43,8 +50,16 @@ impl OwnBars {
             self.error = result.err();
             self.read.start(ui, native::read);
         }
-        if (opened || self.apps.is_none()) && !self.read.busy() {
+        let waits = |app: &Found| app.running && app.close_first;
+        let waits = self.apps.iter().flatten().any(waits);
+        let again = waits && self.looked.is_none_or(|then| then.elapsed() >= AGAIN);
+        if (opened || again || self.apps.is_none()) && !self.read.busy() {
+            self.looked = Some(Instant::now());
             self.read.start(ui, native::read);
+        }
+        if waits {
+            ui.ctx()
+                .request_repaint_after(AGAIN + Duration::from_millis(50));
         }
         let Some(apps) = self.apps.clone().filter(|apps| !apps.is_empty()) else {
             return;
@@ -71,11 +86,6 @@ impl OwnBars {
                     }
                 });
             }
-            let waits = apps.iter().any(|app| app.running && app.close_first);
-            if waits && ui.add(Button::quiet(Icon::Refresh, "Look again")).clicked() {
-                self.error = None;
-                self.read.start(ui, native::read);
-            }
         });
         if let Some((name, bar)) = change {
             self.change.start(ui, move || native::apply(name, bar));
@@ -99,6 +109,8 @@ mod tests {
         app.close_first = false;
         assert_eq!(detail(&app), "Changes when Example starts the next time.");
         app.running = false;
+        assert_eq!(detail(&app), "Its profiles have different settings.");
+        app.bar = Some(Bar::Shared);
         assert_eq!(detail(&app), "");
     }
 }
