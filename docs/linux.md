@@ -277,6 +277,16 @@ How the sign gets into the app:
 
 Nothing is typed while the screen is locked, and never into a window of the shell itself, which may show a password field: the sign is copied instead. Windows and macOS have panels of their own (Windows key and period, or Control, Command and Space), so ours is not offered there.
 
+## Touch and the on-screen keyboard
+
+`on-screen-keyboard` is an action, and **Settings → Mouse & touchpad → Touch** can put a button for it on the taskbar and make the keys a small window that can be dragged. The keys follow the keyboard layout in use. On X11 they are pressed through XTEST. In our own window manager the taskbar asks the window manager to press them, which has not been tried. On other Wayland desktops there is no on-screen keyboard.
+
+**Larger targets** raises buttons and rows to 40 points, the same room as **Roomy**, and gives scroll handles that length. **After a touch** does so while the last input came from a finger, separately in each window of ours, and goes back when the mouse moves. It does not change the chosen text size or room. Holding a finger down opens the menu of the right mouse button. Window headers are not affected.
+
+The card is shown on a computer with a touch screen, and when search asks for one of its rows.
+
+Not there yet: fingers in our own window manager, swipes from the edges of the screen, and opening the keys when a text field is touched. No touch screen, real or made up, has tried any of this.
+
 ## Clean up
 
 **Settings → Storage → Clean up** looks for temporary files only after **Look for files**. It covers preview pictures, the copies of web pages of Firefox, Chrome, Chromium, Brave and Edge (never a profile, cookies, history or sessions), a fixed list of folders in the cache folder, things that have been in the Trash for more than 30 days and logs older than 30 days. Files that changed in the last seven days stay, and so do links, special files, files with more than one name, files that are open and everything on another drive or outside the home folder. A running app keeps its files.
