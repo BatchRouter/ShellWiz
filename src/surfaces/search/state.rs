@@ -268,6 +268,12 @@ impl Surfaces {
                 {
                     rows.push(quick::trash(count));
                 }
+                #[cfg(target_os = "linux")]
+                if let Some(minutes) = crate::timers::state::asked(&query)
+                    && crate::timers::serving()
+                {
+                    rows.push(quick::timer(minutes));
+                }
                 rows.extend(quick::sets(&query, &crate::window_sets::saved()));
                 if !rows.is_empty() {
                     found.extras.push(("Quick actions", rows));
@@ -348,6 +354,11 @@ impl Surfaces {
                 });
                 self.work.doing = Some(receiver);
                 return None;
+            }
+            #[cfg(target_os = "linux")]
+            Do::Timer(minutes) => {
+                crate::timers::start_timer(minutes);
+                return Some(Action::Dismiss);
             }
             Do::Start { line, terminal } => Box::new(move || done(native::start(&line, terminal))),
             Do::EmptyTrash => Box::new(|| done(native::empty_trash())),

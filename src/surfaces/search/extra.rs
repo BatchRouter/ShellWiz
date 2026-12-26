@@ -20,6 +20,9 @@ pub(in crate::surfaces) enum Do {
         line: Vec<String>,
         terminal: bool,
     },
+    /// So many minutes.
+    #[cfg(target_os = "linux")]
+    Timer(u32),
     EmptyTrash,
     End {
         program: Program,

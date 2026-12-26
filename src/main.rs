@@ -23,6 +23,7 @@ mod bar_size;
 mod bars;
 mod bindings;
 mod calculator;
+mod civil;
 // Other systems have only a few of the pages that use it.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod center;
@@ -73,6 +74,7 @@ mod desktop_icons;
 #[path = "linux/desktop_picture.rs"]
 mod desktop_picture;
 mod display_controls;
+mod events;
 #[cfg(target_os = "linux")]
 #[path = "linux/input_settings.rs"]
 mod input_settings;
@@ -119,6 +121,8 @@ mod tasks;
 #[path = "linux/themed_icon.rs"]
 mod themed_icon;
 mod tile;
+#[cfg(target_os = "linux")]
+mod timers;
 mod tray;
 mod tray_apps;
 #[cfg_attr(target_os = "linux", path = "linux/tray_guard.rs")]
@@ -603,6 +607,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                     tray_apps::start(&cc.egui_ctx);
                 }
                 notices::start(&cc.egui_ctx);
+                timers::start(&cc.egui_ctx);
                 data_used::start();
             }
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();

@@ -73,10 +73,12 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | Q-03 | Done on Linux |
 | Q-04 | Done on Linux: groups by app, actions and replies also from the list |
 | Q-05 | Done on Linux |
+| Q-06 | Done on Linux with a made-up calendar service and made-up files. Not tried on a real calendar or online account. Windows and macOS read chosen files, without a reminder, and have not been looked at |
 | Q-07 | Done on Linux. Windows counts weeks the ISO way |
 | Q-08 | Done on Linux. Batteries, time left, the power mode and the three apps that keep the processor busiest. A battery does not say which app uses it |
 | Q-09 | Done on Linux with a made-up disk service. Not tried on real drives |
 | Q-10 | Partly. Signs, names and muting work with a made-up sound service. Sharing of the screen cannot be stopped, and nothing was tried on a real one |
+| Q-11 | Done on Linux. Sound was tried with a made-up player only, and waking from sleep not at all. An alarm cannot wake the computer. Windows and macOS do not have it |
 | S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
 | S-15 | Done. Linux is tested in the box, and Windows with pictures of the built program |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |

@@ -2,7 +2,7 @@
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use eframe::egui::{Align2, Context, Painter, Rect, vec2};
+use eframe::egui::{Align2, Context, Painter, Rect, Stroke, StrokeKind, vec2};
 use shellwiz::LocalTime;
 use wiz_ui::{Product, fonts};
 
@@ -48,6 +48,8 @@ pub struct Face {
     pub date: String,
     /// The time and the city of the second clock.
     pub other: Option<(String, String)>,
+    /// The time left of the timer that ends first.
+    pub timer: Option<String>,
     seconds: bool,
 }
 
@@ -55,7 +57,25 @@ pub struct Face {
 pub fn face(ctx: &Context, time: &str, date: &str, look: &Appearance) -> Face {
     let now = shellwiz::native::local_time();
     let there = there(look.second_zone);
-    compose(time, date, look, now, week_of(ctx, now), there)
+    let mut face = compose(time, date, look, now, week_of(ctx, now), there);
+    face.timer = timer_left(ctx, look.clock_12h);
+    face
+}
+
+/// Wakes the taskbar once a second while a timer runs, and only then.
+#[cfg(target_os = "linux")]
+fn timer_left(ctx: &Context, twelve: bool) -> Option<String> {
+    use crate::timers;
+    timers::use_12_hours(twelve);
+    let left = timers::running()?;
+    let part = timers::now_ms().rem_euclid(1000) as u64;
+    ctx.request_repaint_after(std::time::Duration::from_millis(1000 - part));
+    Some(timers::state::left(left))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn timer_left(_: &Context, _: bool) -> Option<String> {
+    None
 }
 
 /// The number of the week, counted as in the calendar.
@@ -124,6 +144,7 @@ fn compose(
         time,
         date,
         other,
+        timer: None,
         seconds: look.clock_seconds,
     }
 }
@@ -175,6 +196,7 @@ pub fn places() -> Option<&'static [(String, String)]> {
 }
 
 const GAP: f32 = 14.0;
+const SIGN_GAP: f32 = 8.0;
 
 fn width_of(painter: &Painter, value: &str, size: f32, weight: f32) -> f32 {
     let font = fonts::font(painter.ctx(), size, weight);
@@ -199,6 +221,16 @@ impl Face {
     fn line(&self) -> Option<String> {
         let (time, city) = self.other.as_ref()?;
         Some(format!("{time} {city}"))
+    }
+
+    /// The room of the timer's sign. Digits that change move nothing.
+    pub fn timer_width(&self, painter: &Painter) -> f32 {
+        let Some(timer) = &self.timer else {
+            return 0.0;
+        };
+        let digit = |c: char| if c.is_ascii_digit() { '0' } else { c };
+        let widest: String = timer.chars().map(digit).collect();
+        width_of(painter, &widest, 11.5, fonts::LABEL).ceil() + 12.0 + SIGN_GAP
     }
 
     /// The room that the second clock takes beside the first one.
@@ -234,11 +266,26 @@ impl Face {
         if two_lines {
             put(bottom, &self.date, 10.5, fonts::REGULAR, colors.muted);
         }
+        let taken = self.other_width(painter, two_lines) + self.timer_width(painter);
+        if let Some(timer) = &self.timer {
+            let width = self.timer_width(painter) - SIGN_GAP;
+            let start = vec2(clock.left() + 9.0, clock.center().y - 9.0);
+            let sign = Rect::from_min_size(start.to_pos2(), vec2(width, 18.0));
+            painter.rect_stroke(
+                sign,
+                6.0,
+                Stroke::new(1.0_f32, colors.accent),
+                StrokeKind::Inside,
+            );
+            let font = fonts::font(painter.ctx(), 11.5, fonts::LABEL);
+            let middle = Align2::CENTER_CENTER;
+            painter.text(sign.center(), middle, timer, font, colors.accent);
+        }
         let Some((time, city)) = &self.other else {
             return;
         };
         // The width of the first clock and the gap after the second one.
-        let own = clock.width() - 18.0 - self.other_width(painter, two_lines);
+        let own = clock.width() - 18.0 - taken;
         let left = vec2(own + GAP, 0.0);
         if two_lines {
             put(top - left, time, 14.0, fonts::LABEL, colors.text);
