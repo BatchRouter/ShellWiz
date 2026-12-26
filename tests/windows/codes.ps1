@@ -24,22 +24,37 @@ Set-Content -Path (Join-Path $settings 'short-codes.json') -Encoding utf8NoBOM -
 '@
 
 # A window with a field, a password field and a field of several lines. What is
-# in each is written to a file of that name.
-$app = Join-Path $Folder 'codes-app.ps1'
-Set-Content -Path $app -Encoding utf8 -Value @'
-param([string] $Folder)
-Add-Type -AssemblyName System.Windows.Forms
-$form = [Windows.Forms.Form]@{ Text = 'Codes app'; Width = 460; Height = 320; TopMost = $true; StartPosition = 'CenterScreen' }
-$plain = [Windows.Forms.TextBox]@{ Name = 'plain'; Left = 10; Top = 10; Width = 420 }
-$secret = [Windows.Forms.TextBox]@{ Name = 'secret'; Left = 10; Top = 50; Width = 420; UseSystemPasswordChar = $true }
-$lines = [Windows.Forms.TextBox]@{ Name = 'lines'; Left = 10; Top = 90; Width = 420; Height = 150; Multiline = $true; AcceptsReturn = $true }
-foreach ($field in $plain, $secret, $lines) {
-    $field.add_TextChanged({ [IO.File]::WriteAllText((Join-Path $Folder ($this.Name + '.txt')), $this.Text) })
-    $form.Controls.Add($field)
+# in each is written to a file of that name. It is a program of its own, because
+# codes are off in PowerShell, as in all terminals.
+$app = Join-Path $Folder 'codes-app.exe'
+$source = Join-Path $Folder 'codes-app.cs'
+Set-Content -Path $source -Encoding utf8 -Value @'
+using System;
+using System.IO;
+using System.Windows.Forms;
+static class CodesApp {
+    static TextBox Field(Form form, string folder, string name, int top) {
+        var field = new TextBox { Name = name, Left = 10, Top = top, Width = 420 };
+        field.TextChanged += (_, e) => File.WriteAllText(Path.Combine(folder, name + ".txt"), field.Text);
+        form.Controls.Add(field);
+        return field;
+    }
+    [STAThread] static void Main(string[] args) {
+        var form = new Form { Text = "Codes app", Width = 460, Height = 320, TopMost = true, StartPosition = FormStartPosition.CenterScreen };
+        var plain = Field(form, args[0], "plain", 10);
+        Field(form, args[0], "secret", 50).UseSystemPasswordChar = true;
+        var lines = Field(form, args[0], "lines", 90);
+        lines.Multiline = true;
+        lines.AcceptsReturn = true;
+        lines.Height = 150;
+        form.Shown += (_, e) => { form.Activate(); plain.Focus(); };
+        Application.Run(form);
+    }
 }
-$form.add_Shown({ $form.Activate(); $plain.Focus() })
-[Windows.Forms.Application]::Run($form)
 '@
+$compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+& $compiler /nologo /target:winexe "/out:$app" /reference:System.Windows.Forms.dll $source
+if ($LASTEXITCODE) { throw 'The small app could not be built.' }
 
 function Send-Text([string] $Text) {
     foreach ($letter in $Text.ToCharArray()) {
@@ -71,14 +86,14 @@ function Save-Screen([string] $Name) {
 (New-Object -ComObject Shell.Application).MinimizeAll()
 $shell = Start-Process $Program -PassThru
 Start-Sleep -Seconds 20
-$window = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $app, $Folder
+$window = Start-Process $app -PassThru -ArgumentList "`"$Folder`""
 Start-Sleep -Seconds 8
 (New-Object -ComObject WScript.Shell).AppActivate('Codes app') | Out-Null
 Start-Sleep -Seconds 1
 try {
     Send-Text 'to ;mail'
     Test-Field plain 'to someone@example.org' 'a code becomes its text'
-    Send-Key '^a'; Send-Key '{BACKSPACE}'
+    Send-Key '^{HOME}'; Send-Key '^+{END}'; Send-Key '{BACKSPACE}'
     Send-Text ';mai'; Send-Key '{LEFT}'; Send-Key '{RIGHT}'; Send-Text 'l'
     Test-Field plain ';mail' 'not after the arrows'
     Send-Key '{TAB}'; Send-Text ';mail'
@@ -86,7 +101,7 @@ try {
     Send-Key '{TAB}'; Send-Text ';hi'; Send-Text 'you'
     Test-Field lines "Hello you,`r`nBest regards" 'two lines and the cursor'
     Save-Screen 'codes'
-    Send-Key '^a'; Send-Key '{BACKSPACE}'
+    Send-Key '^{HOME}'; Send-Key '^+{END}'; Send-Key '{BACKSPACE}'
     Set-Clipboard -Value 'copied words'
     Send-Text ';clip'
     Test-Field lines '[copied words]' 'the clipboard'
