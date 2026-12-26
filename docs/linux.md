@@ -114,6 +114,16 @@ In the picker A, W and S choose area, window or screen, arrows move the area and
 
 Each window is a process of its own, started with `--shot`. So is the one that keeps a copied picture or color on the clipboard until something else is copied. On X11 the picture comes from the X server, and the pointer in it is a drawn arrow. Our own window manager writes it to a file in the runtime folder that only the person can read, and refuses while the screen is locked. A picture larger than about 16 MB as PNG cannot be copied yet.
 
+## Clipboard history
+
+`clipboard` is an action. It opens a panel with the last 50 texts and pictures that were copied, for 24 hours. It is off until you turn it on in the panel or under **Settings → Privacy**, and then nothing is read. In the session with our own window manager **Super+V** opens it, unless you gave those keys to something else. Elsewhere, set a shortcut for it under **Settings → Shortcuts → Add a shortcut**.
+
+Type to filter. Up, Down and Enter choose an entry, which puts it on the clipboard, Ctrl+P pins it, Delete removes it and Escape leaves. It does not paste into the app for you. Pinned entries are saved in `clipboard-pins` in the settings folder, which only your account can read. Everything else stays in memory.
+
+Left out are passwords that the app marks as secret, files copied in a file manager, texts above 1 MB, pictures above 8 MB and what is copied while the screen is locked. Copies from Wayland and X11 apps are listed, and a chosen entry can be pasted into both kinds.
+
+In the session with our own window manager, the window manager shows the clipboard to the taskbar alone, through `ext-data-control`. Other programs are not offered it: only a program on the private link between the two gets it. It hands an X11 copy on without the marks of a password, and with stray bytes ahead of anything large, so the taskbar asks an X11 program itself. A Wayland app that pastes something large straight from an X11 program still gets it broken. Choosing it in the list first pastes it whole.
+
 ## The same header everywhere
 
 Settings, FileWiz and KeyWiz draw their own header from `wiz-ui`, so it is the same on Windows, Linux and macOS.

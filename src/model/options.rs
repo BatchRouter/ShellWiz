@@ -147,6 +147,8 @@ options! {
         peek: bool = true,
         /// A taskbar shows only the windows of its own display.
         bar_own_windows: bool = false,
+        /// Keeps what was copied lately. Off, nothing of it is read.
+        clipboard_history: bool = false,
     }
 }
 

@@ -27,6 +27,7 @@ mod civil;
 // Other systems have only a few of the pages that use it.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod center;
+mod clips;
 mod clock;
 mod commands;
 #[cfg(target_os = "linux")]
@@ -630,6 +631,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 tray_apps: Default::default(),
                 settings: Default::default(),
                 started: Instant::now(),
+                frames: app::frames::Frames::new(),
                 ready: false,
                 backdrop_pid,
                 backdrop: 0,

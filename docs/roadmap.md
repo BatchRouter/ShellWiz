@@ -127,10 +127,11 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
 | A-06 | Done on Linux, on X11 and in our own window manager. Not tried with two displays or a scaled screen. Windows and macOS keep their own |
+| A-08 | Done on Linux on X11 and in our own window manager, tested with made-up programs. In our own window manager a Wayland app cannot paste large things straight from an X11 program. Built for Windows, text and PNG pictures only, not tried there. It does not paste by itself |
 | A-10 | Partly. The color picker works on Linux. Text from a picture is missing |
 | A-15 | Done on Linux |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
-| X-03 | Partly. The taskbar and the desktop wake up when something changes instead of looking about ten times a second. The case `idle` prints what they cost. No test fails yet when it gets more |
+| X-03 | Partly. The taskbar and the desktop wake up when something changes instead of looking about ten times a second. A development build counts its pictures and notes the reasons in the log once a minute, and the case `idle` fails above two a second. A finished build used 1.7 % of a processor for the taskbar and 0.1 % for the desktop, without a graphics card. Memory and the start have no limit yet |
 
 ## Already there
 

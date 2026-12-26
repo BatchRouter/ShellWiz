@@ -83,6 +83,12 @@ impl eframe::App for App {
         ctx.request_repaint_after(Duration::from_millis(100));
     }
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let name = if self.mode.background() {
+            "Desktop"
+        } else {
+            "Taskbar"
+        };
+        self.frames.count(ui.ctx(), name);
         self.draw(ui);
     }
 }
@@ -160,6 +166,7 @@ impl App {
                 self.tray.calendar(pane, &self.model.appearance);
                 None
             }
+            Panel::Clipboard => crate::clips::panel(pane, &mut self.model),
             _ => desktop::options(pane, &mut self.model),
         }
     }

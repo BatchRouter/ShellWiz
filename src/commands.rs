@@ -100,6 +100,13 @@ pub static ALL: &[Command] = &[
     Command::new("calendar", "Calendar", Icon::Table, Action::Calendar)
         .found_by("month week date today"),
     Command::new(
+        "clipboard",
+        "Clipboard history",
+        Icon::Copy,
+        Action::Clipboard,
+    )
+    .found_by("paste copied history"),
+    Command::new(
         "shortcuts",
         "List of shortcuts",
         Icon::List,

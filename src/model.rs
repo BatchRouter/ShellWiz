@@ -104,6 +104,8 @@ pub enum Action {
     TrayApps,
     Shortcuts,
     Calendar,
+    /// The last things that were copied.
+    Clipboard,
     /// The panel of the drive and in-use signs.
     #[cfg(target_os = "linux")]
     Signs,
@@ -136,6 +138,7 @@ pub enum Panel {
     TrayApps,
     Shortcuts,
     Calendar,
+    Clipboard,
     #[cfg(target_os = "linux")]
     Signs,
     #[cfg(not(windows))]
