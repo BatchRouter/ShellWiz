@@ -85,6 +85,15 @@ Pages that need administrator rights ask through the system's own password windo
 
 **What I changed** lists every value that differs from the default, with a button to set it back. It also saves all settings to a file. Loading that file on another computer first shows what will change. Passwords, networks, own commands and own files stay out of it, and the file cannot turn on the new lock screen.
 
+## Desktop widgets
+
+Right-click the desktop and choose the widgets to edit, or use **Settings → Desktop → Edit widgets**. There are clock, storage space, system load, calendar, notes, world clock, network, player, tasks, photos and weather, in three sizes. Their places are saved in `widgets.json` in the settings folder.
+
+- **Player** shows what a media player says over the session bus. A cover is read from a file on this computer, never from the internet.
+- **Tasks** are saved in `tasks.json`, beside the notes.
+- **Photos** shows one folder's pictures in turn. Choosing a folder needs `zenity`.
+- **Weather** sends nothing before you say yes. Then the coordinates of the city you chose, cut to two decimals, go to the Norwegian weather service, met.no, about once an hour and never more often than every 30 minutes. It uses `curl`, or `wget` where there is no `curl`. **Settings → Privacy** turns it off and removes the place and the fetched data.
+
 ## Actions by name
 
 `shellwiz --do <name>` does what the taskbar can do, for example `shellwiz --do mute` or `shellwiz --do snap-left`. `shellwiz --help` lists the names. The same actions are under **Settings → Shortcuts → Add a shortcut**, and the search in Start finds them along with the settings pages.

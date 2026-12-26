@@ -50,6 +50,10 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/globals.py` | Prints what a Wayland program from outside is offered |
 | `pages/raw_desk_displays.sh` | Icons and a widget on two displays made with RandR: drags to the second one, takes it away, puts it back and makes it smaller. Prints `OK` or `WRONG` for the saved places. Run with `SIZE=1920x1080` |
 | `pages/raw_icons_*.sh` | The desktop icons: size, order and stacks, the Trash, easing after a drop, and dragging into other apps |
+| `pages/raw_widgets_new.sh` | The player, tasks, photos and weather widgets in their three sizes, adding and removing tasks, and a player that stops and starts |
+| `pages/raw_widgets_weather.sh` | The question before the weather, choosing a city and no network. A made-up `curl` answers. Run with `LIMIT=100` |
+| `pages/raw_widgets_weather_old.sh` | Weather from hours ago, the edit mode, Fahrenheit and the switch on the Privacy page. Run with `LIMIT=100` |
+| `pages/raw_widgets_photos.sh` | The photo widget with no, an empty and a missing folder, the fade with and without animations, and opening a picture |
 | `pages/raw_window_sets.sh` | Saves two open windows as a set, moves one and closes the other, and opens the set again. Then an app that always opens in its own place, going from one header menu to the next, and a question over the window that asks it |
 | `pages/raw_window_sets_x11.sh` | The same sets and rules on a desktop with a window manager of its own |
 | `pages/raw_peek.sh` | Rests on previews in our own session and films the other windows fading, also for a minimized window and without animations |

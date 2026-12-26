@@ -3,7 +3,11 @@ use super::{
     editing::Change,
     layout::{self, Display, Entry, Kind, Size, Stored, Switches},
     notes::{Notes, Writer},
+    photos::{self, Photos},
+    player::{self, Player},
     sampler::{self, Sampler},
+    todo::{self, Todo},
+    weather::{self, Weather},
     world::{self, World},
     *,
 };
@@ -37,6 +41,10 @@ pub struct Board {
     writer: Writer,
     sampler: Sampler,
     notes: Option<Notes>,
+    player: Player,
+    tasks: Option<Todo>,
+    photos: Photos,
+    weather: Weather,
     world: World,
     editing: bool,
     /// The widget that is being dragged, its display and how far.
@@ -54,6 +62,10 @@ fn measure(ui: &Ui, kind: Kind, size: Size, width: f32, model: &Model, disks: us
         Kind::Notes => notes::size(size),
         Kind::World => world::size(size),
         Kind::Network => network::size(size),
+        Kind::Player => player::size(size),
+        Kind::Tasks => todo::size(size),
+        Kind::Photos => photos::size(size),
+        Kind::Weather => weather::size(size),
     }
 }
 
@@ -65,7 +77,8 @@ fn every(kind: Kind) -> Option<Duration> {
         Kind::Storage => Some(storage::EVERY),
         // At the next full minute.
         Kind::Clock | Kind::Calendar | Kind::World => Some(Duration::from_secs(60 - seconds)),
-        Kind::Notes => None,
+        // These ask for a new frame themselves, when something changes.
+        Kind::Notes | Kind::Player | Kind::Tasks | Kind::Photos | Kind::Weather => None,
     }
 }
 
@@ -333,6 +346,34 @@ impl Board {
                 self.notes
                     .get_or_insert_with(|| Notes::open(&ctx, native::file("notes.txt")))
                     .show(ui, rect, editing);
+            }
+            Kind::Player => {
+                let editing = self.editing;
+                self.player.show(ui, rect, size, editing);
+            }
+            Kind::Tasks => {
+                let ctx = ui.ctx().clone();
+                let editing = self.editing;
+                self.tasks
+                    .get_or_insert_with(|| Todo::open(&ctx, native::file("tasks.json")))
+                    .show(ui, rect, editing);
+            }
+            Kind::Photos => {
+                let album = self.stored().photos.clone();
+                let editing = self.editing;
+                match self.photos.show(ui, rect, &album, editing) {
+                    Some(photos::Change::Album(album)) => {
+                        self.stored().photos = album;
+                        self.save();
+                        ui.ctx().request_repaint();
+                    }
+                    Some(photos::Change::Open(entry)) => return Some(Action::Launch(entry)),
+                    None => {}
+                }
+            }
+            Kind::Weather => {
+                let twelve = model.appearance.clock_12h;
+                self.weather.show(ui, rect, size, twelve, self.editing);
             }
             Kind::World => {
                 let cities = self.stored().cities.clone();

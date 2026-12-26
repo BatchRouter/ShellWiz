@@ -92,7 +92,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-13 | Done on Linux, with the list under Privacy. Other systems have it on the Taskbar page and have not been looked at |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
 | D-01 | Done on Linux. Not tried with two displays |
-| D-02 | Partly. Notes, world clock and network are there. Weather, player, photos and tasks are missing |
+| D-02 | Done on Linux. Weather, player, photos and tasks were tried in the test box with made-up services. No real player, folder window or weather answer was tried |
 | D-03 | Partly. Works on X11, tried with a GTK window and the taskbar. A browser and FileWiz are not tried, and Wayland is missing |
 | D-04 | Done on Linux. Every display keeps its own places. In an automatic order and with stacks the icons stay on the main display. Tried on X11 with one screen cut in two, not with two real displays. A screen that comes back on another connector counts as a new one |
 | D-05 | Done on Linux. Pictures for several displays are not tried |
