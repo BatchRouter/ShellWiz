@@ -323,6 +323,9 @@ impl App {
             && let Some(key) = bindings::pending()
         {
             self.shortcut(key, &ctx);
+            if self.model.panel != Panel::Closed {
+                self.frames.opened_by(bindings::came());
+            }
         }
         while let Ok((serial, result)) = self.launch_rx.try_recv() {
             match result {

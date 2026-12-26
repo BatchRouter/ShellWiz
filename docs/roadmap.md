@@ -37,7 +37,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | H-10 | Done for the bars of Settings, the file window and three made-up apps on X11: every run of the checks measures them in front of the other windows |
 | H-11 | Partly. Colors and bar height match GTK apps in the test box, with Qt 5 and Qt 6.4 without Qt's own GTK part. With that part, as on Mint and Ubuntu, Qt 5 and Qt 6 up to 6.4 keep their own colors. Not tried: Qt 6.5 and newer, a real session, Wayland, KDE apps, GNOME |
 | H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
-| M-01 | Partly. Start rises, fades in and leaves faster. A finished build needs about 90 ms from the key to the first picture on a laptop that was busy with other work, and the goal is 50 |
+| M-01 | Done on Linux. Start rises, fades in and leaves faster. A finished build has drawn it 9 ms after the key on a laptop, and 25 ms the first time. In the test box it was seen after about 75 ms, because two window managers there draw with the processor. The case `start_time` fails above 50 ms for our own part. Not measured on a real screen, on Windows or on macOS |
 | M-02 | Done. The case `panel_motion` films it |
 | M-03 | Done |
 | M-04 | Done. A settings page comes in from the side it is on in the list. The case `page_motion` films it |

@@ -2,7 +2,10 @@
 use shellwiz::keywiz::{Action, Settings, Shortcut};
 use std::{
     path::PathBuf,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 #[cfg_attr(target_os = "linux", path = "linux/hotkeys.rs")]
@@ -10,6 +13,8 @@ mod hotkeys;
 use hotkeys::Hotkeys;
 const BASE: usize = 0x2a20;
 static PENDING: AtomicUsize = AtomicUsize::new(0);
+/// When the last shortcut came.
+static CAME: Mutex<Option<Instant>> = Mutex::new(None);
 /// Ctrl+Shift+Esc. Windows keeps it for its own task manager.
 #[cfg(target_os = "linux")]
 const TASKS: Shortcut = Shortcut {
@@ -23,6 +28,7 @@ pub fn accept(id: usize) -> bool {
     if !(BASE..BASE + Action::ALL.len()).contains(&id) {
         return false;
     }
+    *CAME.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
     PENDING.store(id, Ordering::Release);
     true
 }
@@ -38,6 +44,10 @@ pub fn request(action: Action) {
 }
 pub fn pending() -> Option<Action> {
     action(PENDING.swap(0, Ordering::AcqRel))
+}
+/// When the shortcut came that was handled last.
+pub fn came() -> Option<Instant> {
+    *CAME.lock().unwrap_or_else(PoisonError::into_inner)
 }
 pub struct Runtime {
     hotkeys: Hotkeys,

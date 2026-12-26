@@ -21,6 +21,10 @@ pub(crate) struct Frames {
     causes: HashMap<String, u32>,
     before: Option<Instant>,
     motion: Motion,
+    /// Whether somebody asked for the numbers of this run.
+    asked: bool,
+    /// When the key came that opened the panel in this picture.
+    key: Option<Instant>,
 }
 
 /// The pictures that had to come at once because something moved.
@@ -71,12 +75,25 @@ impl Frames {
             causes: HashMap::new(),
             before: None,
             motion: Motion::default(),
+            asked: seconds.is_some(),
+            key: None,
         }
+    }
+
+    /// The next picture says how long this one took from the key.
+    pub fn opened_by(&mut self, key: Option<Instant>) {
+        self.key = key.filter(|_| self.asked);
     }
 
     pub fn count(&mut self, ctx: &Context, name: &str) {
         if !self.on {
             return;
+        }
+        if let Some(key) = self.key.take() {
+            let passed = key.elapsed().as_millis();
+            crate::log(&format!(
+                "{name}: a panel was drawn {passed} ms after its key"
+            ));
         }
         self.drawn += 1;
         let now = Instant::now();
