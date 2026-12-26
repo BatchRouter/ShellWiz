@@ -175,9 +175,11 @@ Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless a shortc
 
 ## Screenshots
 
-`screenshot`, `screenshot-area`, `screenshot-window`, `screenshot-screen` and `pick-color` are actions. In our own session Print opens the picker, Shift+Print chooses an area and Alt+Print takes the window in use, and the shortcuts under **Settings → Shortcuts → Screenshots** are followed. Other desktops keep these keys.
+`screenshot`, `screenshot-area`, `screenshot-window`, `screenshot-page`, `screenshot-screen` and `pick-color` are actions. In our own session Print opens the picker, Shift+Print chooses an area and Alt+Print takes the window in use, and the shortcuts under **Settings → Shortcuts → Screenshots** are followed. Other desktops keep these keys.
 
-In the picker A, W and S choose area, window or screen, arrows move the area and Shift+arrows resize it, Ctrl makes the steps small, P adds the pointer, D sets a delay, Enter takes it and Escape leaves. Saved pictures go to `Screenshots` in the folder for pictures and never replace a file.
+In the picker A, W and S choose area, window or screen, arrows move the area and Shift+arrows resize it, Ctrl makes the steps small, P adds the pointer, L takes the whole page, D sets a delay, Enter takes it and Escape leaves. Saved pictures go to `Screenshots` in the folder for pictures and never replace a file.
+
+For a whole page, the window is scrolled to its end with the mouse wheel and the pictures are joined where they show the same rows. It starts where the page stands, so go to its top first. Moving the mouse ends it early and keeps what is there. A header or a footer of the window that stays in its place is in the picture once. It ends at 16,000 rows, and where a page changes so much that two pictures have nothing in common. Pages that move sideways or that follow the pointer do not fit together. On Wayland desktops other than our own session it does not work, because no program may turn the wheel there.
 
 Each window is a process of its own, started with `--shot`. So is the one that keeps a copied picture or color on the clipboard until something else is copied. On X11 the picture comes from the X server, and the pointer in it is a drawn arrow. Our own window manager writes it to a file in the runtime folder that only the person can read, and refuses while the screen is locked. A picture larger than about 16 MB as PNG cannot be copied yet.
 

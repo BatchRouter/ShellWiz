@@ -26,7 +26,8 @@ const TOOLS: [(Tool, Key, &str); 6] = [
     (Tool::Cover, Key::C, "Cover"),
 ];
 
-pub fn run(picture: Picture) -> Result<(), String> {
+/// `said` is a sentence about the picture that was taken.
+pub fn run(picture: Picture, said: String) -> Result<(), String> {
     let scale = crate::native::dpi();
     let size = vec2(picture.size[0] as f32, picture.size[1] as f32) / scale;
     let size = (size + vec2(32., 110.)).clamp(vec2(1000., 420.), vec2(1180., 760.));
@@ -35,9 +36,15 @@ pub fn run(picture: Picture) -> Result<(), String> {
         .with_inner_size(size + vec2(0., HEADER))
         .with_min_inner_size([620., 360. + HEADER]);
     window::open("Screenshot", viewport, false, |_| {
-        Box::new(Editor::new(picture))
+        let editor = Editor::new(picture);
+        *editor.said.lock().unwrap_or_else(PoisonError::into_inner) = said;
+        Box::new(editor)
     })
 }
+
+/// A picture that is this much taller than its place is made as wide as the
+/// place, and scrolls.
+const LONG: f32 = 2.;
 
 /// What the person is busy with besides drawing.
 enum Asking {
@@ -53,6 +60,8 @@ struct Editor {
     /// The picture with all marks, which is what gets copied and saved.
     shown: Arc<Picture>,
     texture: Option<egui::TextureHandle>,
+    /// How far a long picture is scrolled, in points.
+    scrolled: f32,
     tool: Tool,
     /// The places of the drag that goes on.
     path: Vec<[i32; 2]>,
@@ -78,6 +87,7 @@ impl Editor {
             taken,
             marks: Vec::new(),
             texture: None,
+            scrolled: 0.,
             tool: Tool::default(),
             path: Vec::new(),
             asking: Asking::Nothing,
@@ -249,22 +259,54 @@ impl Editor {
         }
     }
 
+    /// Where the picture is. `points` is its full size.
+    fn place(&mut self, ui: &egui::Ui, room: Rect, points: egui::Vec2) -> Rect {
+        let (across, down) = (room.width() / points.x, room.height() / points.y);
+        if across.min(1.) < down * LONG {
+            let zoom = across.min(down).min(1.);
+            return Rect::from_center_size(room.center(), points * zoom);
+        }
+        let size = points * across.min(1.);
+        let page = room.height() * 0.9;
+        let (wheel, keys) = ui.input(|input| {
+            let pressed = |key| input.num_presses(key) as f32;
+            let keys = pressed(egui::Key::PageDown) - pressed(egui::Key::PageUp);
+            let ends = pressed(egui::Key::End) - pressed(egui::Key::Home);
+            (input.smooth_scroll_delta.y, keys * page + ends * size.y)
+        });
+        let typing = matches!(self.asking, Asking::Words(..) | Asking::SaveAs(_));
+        let by = if typing { 0. } else { keys - wheel };
+        self.scrolled = (self.scrolled + by).clamp(0., size.y - room.height());
+        let top = room.center_top() + vec2(0., size.y / 2. - self.scrolled);
+        Rect::from_center_size(top, size)
+    }
+
     fn canvas(&mut self, ui: &mut egui::Ui) {
         let room = ui.available_rect_before_wrap();
         let size = vec2(self.shown.size[0] as f32, self.shown.size[1] as f32);
         let points = size / ui.ctx().pixels_per_point();
-        let zoom = (room.width() / points.x)
-            .min(room.height() / points.y)
-            .min(1.);
-        let place = Rect::from_center_size(room.center(), points * zoom);
+        let place = self.place(ui, room, points);
         let texture = self.texture.get_or_insert_with(|| {
             let options = egui::TextureOptions::LINEAR;
+            let side = ui.input(|input| input.max_texture_side);
             ui.ctx()
-                .load_texture("picture", self.shown.image(), options)
+                .load_texture("picture", self.shown.image_within(side), options)
         });
         let all = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
-        ui.painter().image(texture.id(), place, all, Color32::WHITE);
-        let response = ui.interact(place, ui.id().with("canvas"), Sense::click_and_drag());
+        let painter = ui.painter().with_clip_rect(room);
+        painter.image(texture.id(), place, all, Color32::WHITE);
+        if place.height() > room.height() {
+            // Where one is in a long picture.
+            let part = room.height() / place.height();
+            let top = room.top() + self.scrolled * part;
+            let bar = Rect::from_min_size(
+                egui::pos2(room.right() - 6., top),
+                vec2(4., room.height() * part),
+            );
+            painter.rect_filled(bar, 2., wiz_ui::palette(ui.ctx()).muted);
+        }
+        let seen = place.intersect(room);
+        let response = ui.interact(seen, ui.id().with("canvas"), Sense::click_and_drag());
         ui.ctx().set_cursor_icon(if response.hovered() {
             egui::CursorIcon::Crosshair
         } else {

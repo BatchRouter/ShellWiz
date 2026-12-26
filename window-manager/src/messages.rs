@@ -473,6 +473,11 @@ pub enum Ask {
         id: u64,
         text: String,
     },
+    /// Turns the wheel down over this place of the desktop.
+    Scroll {
+        at: [i32; 2],
+        clicks: u32,
+    },
     /// Closes all apps, then ends the session.
     SignOut,
     /// Locks the screen. `Locked` answers.

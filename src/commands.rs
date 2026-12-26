@@ -280,6 +280,14 @@ pub static ALL: &[Command] = &[
     .found_by("picture capture print"),
     #[cfg(target_os = "linux")]
     keys::command(
+        "screenshot-page",
+        "Screenshot of a whole page",
+        Icon::Document,
+        keys::Deed::Shot(keys::Take::Page),
+    )
+    .found_by("picture capture long scroll scrolling full window"),
+    #[cfg(target_os = "linux")]
+    keys::command(
         "screenshot-screen",
         "Screenshot of the screen",
         Icon::Display,

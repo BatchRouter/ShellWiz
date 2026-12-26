@@ -16,6 +16,8 @@ mod float;
 mod marks;
 #[path = "linux/shots.rs"]
 mod native;
+#[path = "shots/page.rs"]
+mod page;
 #[path = "shots/pick.rs"]
 mod pick;
 #[path = "shots/picture.rs"]
@@ -43,6 +45,8 @@ pub enum Take {
     Area,
     /// The window in use, at once.
     Window,
+    /// The window in use with all of the page in it, at once.
+    Page,
     /// The screen in use, at once.
     Screen,
     CopyArea,
@@ -54,10 +58,11 @@ pub enum Take {
 }
 
 impl Take {
-    const ALL: [(Self, &'static str); 9] = [
+    const ALL: [(Self, &'static str); 10] = [
         (Self::Pick, "pick"),
         (Self::Area, "area"),
         (Self::Window, "window"),
+        (Self::Page, "page"),
         (Self::Screen, "screen"),
         (Self::CopyArea, "copy-area"),
         (Self::CopyWindow, "copy-window"),
@@ -82,7 +87,8 @@ impl Take {
 #[derive(Debug, PartialEq, Eq)]
 enum Job {
     Take(Take),
-    Edit(PathBuf),
+    /// With a sentence about the picture, or none.
+    Edit(PathBuf, String),
     Float(PathBuf),
     Hold {
         mime: &'static str,
@@ -99,7 +105,8 @@ enum Job {
 fn job(words: &[String]) -> Option<Job> {
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     Some(match words[..] {
-        ["edit", file] => Job::Edit(file.into()),
+        ["edit", file] => Job::Edit(file.into(), String::new()),
+        ["edit", file, sentence] => Job::Edit(file.into(), sentence.into()),
         ["float", file] => Job::Float(file.into()),
         ["hold", "image", file] => Job::Hold {
             mime: native::IMAGE,
@@ -129,7 +136,7 @@ pub fn run(words: &[String]) -> Result<(), String> {
                 window::notice(error);
             }
         }),
-        Job::Edit(file) => edit::run(Picture::take_from(&file)?),
+        Job::Edit(file, said) => edit::run(Picture::take_from(&file)?, said),
         Job::Float(file) => float::run(Picture::take_from(&file)?),
         Job::Hold { mime, file } => {
             let data = std::fs::read(&file).map_err(|error| error.to_string());
@@ -142,6 +149,8 @@ pub fn run(words: &[String]) -> Result<(), String> {
     }
 }
 
+const NO_WINDOW: &str = "There is no window to take a picture of.";
+
 fn begin(take: Take) -> Result<(), String> {
     // The same key or command ends a recording, and a countdown is left alone.
     if take == Take::Record && (crate::record::stop() || crate::record::counting().is_none()) {
@@ -149,7 +158,7 @@ fn begin(take: Take) -> Result<(), String> {
     }
     let scene = native::capture()?;
     let at_once = |area: Option<choose::Area>| -> Result<Picture, String> {
-        let area = area.ok_or("There is no window to take a picture of.")?;
+        let area = area.ok_or(NO_WINDOW)?;
         scene
             .picture
             .part(area)
@@ -160,6 +169,11 @@ fn begin(take: Take) -> Result<(), String> {
         Take::CopyArea => pick::run(scene, pick::For::Clipboard),
         Take::Record => pick::run(scene, pick::For::Video),
         Take::Window => show(at_once(scene.active)?),
+        Take::Page => {
+            let area = pick::units(&scene, scene.active.ok_or(NO_WINDOW)?);
+            let (picture, said) = page::take(&scene, None, area)?;
+            show_and_say(&picture, said.unwrap_or_default())
+        }
         Take::Screen => show(at_once(scene.here())?),
         Take::CopyWindow => copy(&at_once(scene.active)?),
         Take::CopyScreen => copy(&at_once(scene.here())?),
@@ -191,6 +205,12 @@ fn show(picture: Picture) -> Result<(), String> {
     pass_on("edit", &picture)
 }
 
+/// The same, with a sentence about it.
+fn show_and_say(picture: &Picture, sentence: &str) -> Result<(), String> {
+    let file = save::runtime_file(&picture.raw())?;
+    spawn(&["edit", &file.to_string_lossy(), sentence])
+}
+
 /// Keeps the picture on the clipboard after our windows close.
 fn copy(picture: &Picture) -> Result<(), String> {
     let file = save::runtime_file(&picture.png()?)?;
@@ -216,7 +236,10 @@ mod tests {
             assert_eq!(Take::of(word), Some(take));
             assert_eq!(job(&words(word)), Some(Job::Take(take)));
         }
-        assert_eq!(job(&words("edit /a")), Some(Job::Edit("/a".into())));
+        assert_eq!(
+            job(&words("edit /a")),
+            Some(Job::Edit("/a".into(), String::new()))
+        );
         let done = |file: &str| {
             let words = ["record-done", "Saved.", file].map(str::to_owned);
             job(&words)

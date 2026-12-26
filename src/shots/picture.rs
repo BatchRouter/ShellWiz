@@ -66,6 +66,24 @@ impl Picture {
         eframe::egui::ColorImage::from_rgba_unmultiplied(self.size, &self.pixels)
     }
 
+    /// The same with at most `side` pixels each way, because a graphics card
+    /// takes no larger one.
+    pub fn image_within(&self, side: usize) -> eframe::egui::ColorImage {
+        let step = self.size[0].max(self.size[1]).div_ceil(side.max(1));
+        if step <= 1 {
+            return self.image();
+        }
+        let size = self.size.map(|side| (side / step).max(1));
+        let mut pixels = Vec::with_capacity(size[0] * size[1] * 4);
+        for y in 0..size[1] {
+            for x in 0..size[0] {
+                let at = (y * step * self.size[0] + x * step) * 4;
+                pixels.extend_from_slice(&self.pixels[at..at + 4]);
+            }
+        }
+        eframe::egui::ColorImage::from_rgba_unmultiplied(size, &pixels)
+    }
+
     pub fn png(&self) -> Result<Vec<u8>, String> {
         let failed = |error: png::EncodingError| format!("The picture was not written: {error}");
         let mut bytes = Vec::new();

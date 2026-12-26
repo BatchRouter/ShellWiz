@@ -10,7 +10,9 @@ use crate::{
     native::RECT,
     wallpapers::{self, Kind, Screen, Screens, Tint},
 };
-use eframe::egui::{Color32, ColorImage, Context, Painter, Rect, TextureHandle, TextureOptions};
+use eframe::egui::{
+    Color32, ColorImage, Context, Painter, Rect, TextureHandle, TextureOptions, Vec2,
+};
 use image::{DynamicImage, Rgb, RgbImage, imageops};
 use std::{
     collections::HashMap,
@@ -26,6 +28,8 @@ const CINNAMON: &str = "org.cinnamon.desktop.background";
 const GNOME: &str = "org.gnome.desktop.background";
 /// A program that changes several settings does so one at a time.
 const SETTLE: Duration = Duration::from_millis(80);
+/// How often the displays are looked at, while something is drawn anyway.
+const LOOK: Duration = Duration::from_secs(2);
 
 /// Where this desktop keeps its background, if it is known.
 pub fn schema() -> Option<&'static str> {
@@ -127,6 +131,8 @@ pub struct Picture {
     /// Counts the pictures, so that each new one fades in.
     serial: u64,
     next_look: Instant,
+    /// The size of the whole desktop at the last look.
+    size: Vec2,
     /// The colors at the last look, which ours are drawn in.
     tint: Option<Tint>,
 }
@@ -196,6 +202,7 @@ impl Picture {
             since: now,
             serial: 0,
             next_look: now,
+            size: Vec2::ZERO,
             tint: None,
         })
     }
@@ -215,8 +222,15 @@ impl Picture {
         // are looked at right away, for the pictures that follow them.
         let tint = Some(wallpapers::tint_now(ctx));
         let recolored = std::mem::replace(&mut self.tint, tint) != tint;
-        if recolored || self.next_look <= Instant::now() {
-            self.next_look = Instant::now() + Duration::from_secs(2);
+        // A display that was just plugged in would stay black. Its place can
+        // still change right after that, so there is a second look.
+        let size = ctx.content_rect().size();
+        let resized = std::mem::replace(&mut self.size, size) != size;
+        if resized {
+            ctx.request_repaint_after(LOOK + Duration::from_millis(50));
+        }
+        if recolored || resized || self.next_look <= Instant::now() {
+            self.next_look = Instant::now() + LOOK;
             let _ = self.look_again.send(());
         }
     }
