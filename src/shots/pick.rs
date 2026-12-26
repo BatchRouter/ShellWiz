@@ -23,6 +23,8 @@ pub enum For {
     Picture,
     /// A picture that only goes to the clipboard.
     Clipboard,
+    /// A picture of which only the words are wanted.
+    Text,
     Video,
 }
 
@@ -71,17 +73,17 @@ pub fn run(scene: Scene, purpose: For) -> Result<(), String> {
     if let Some(page) = chosen.page {
         thread::sleep(Duration::from_secs(chosen.delay.into()));
         let (picture, said) = super::page::take(&scene, page.window, page.area)?;
-        return if purpose == For::Clipboard {
-            super::copy(&picture)
-        } else {
-            super::show_and_say(&picture, said.unwrap_or_default())
-        };
+        return hand_on(purpose, &picture, said.unwrap_or_default());
     }
     let picture = take(&scene, chosen)?;
-    if purpose == For::Clipboard {
-        super::copy(&picture)
-    } else {
-        super::show(picture)
+    hand_on(purpose, &picture, "")
+}
+
+fn hand_on(purpose: For, picture: &Picture, said: &str) -> Result<(), String> {
+    match purpose {
+        For::Clipboard => super::copy(picture),
+        For::Text => super::pass_on("words", picture),
+        For::Picture | For::Video => super::show_and_say(picture, said),
     }
 }
 
@@ -141,7 +143,7 @@ impl State {
             delay: 0,
             pointer: false,
             page: false,
-            can_record: purpose != For::Clipboard,
+            can_record: matches!(purpose, For::Picture | For::Video),
             video: false,
             kept,
             microphone: false,
