@@ -1,0 +1,3 @@
+#!/bin/sh
+[ "$1" = get-default-sink ] && echo made_up_speaker
+exit 0

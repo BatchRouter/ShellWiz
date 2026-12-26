@@ -132,6 +132,18 @@ In the picker A, W and S choose area, window or screen, arrows move the area and
 
 Each window is a process of its own, started with `--shot`. So is the one that keeps a copied picture or color on the clipboard until something else is copied. On X11 the picture comes from the X server, and the pointer in it is a drawn arrow. Our own window manager writes it to a file in the runtime folder that only the person can read, and refuses while the screen is locked. A picture larger than about 16 MB as PNG cannot be copied yet.
 
+## Recording the screen
+
+`record` is an action, and a second one ends the recording. In our own session Super+Shift+R does the same. It opens the picker with **Video** chosen; V goes between picture and video, O turns the sound of the computer on, M the microphone and P the pointer. Sound and microphone are off at first, and everything but the microphone is remembered. A count of three follows, which Enter skips and Escape ends.
+
+While it records, every taskbar shows the time that passed. A click there ends it, and so does the same action. A thin frame stands just outside a recorded area or window. The video is WebM with VP8 and Opus (or Vorbis), 15 pictures a second, in `Recordings` in the folder for videos, named after date and time and never over a file. Afterwards it can be opened, shown in its folder or moved to the Trash.
+
+It ends by itself, with a whole file and a sentence that says why, when less than 1 GB is free, the screen or a recorded window changes its size, the screen is locked, the computer goes to sleep or shuts down, or the person signs out. On other desktops the lock is heard from their screen saver, so the first moment of a lock screen can be in the video.
+
+It needs `gst-launch-1.0`, `gst-inspect-1.0` and the GStreamer parts for VP8, WebM, sound and, on X11, `ximagesrc`. The window says what is missing and does nothing else. On X11 a window is recorded by itself. In our own window manager its place on the screen is recorded and followed, so what lies over it is in the video.
+
+The taskbar starts the recorder as its child, and the recorder starts GStreamer as its own. Each gets a signal from the kernel when its parent is gone, so nothing keeps recording after a crash. A lock in the runtime folder lets only one record.
+
 ## Clipboard history
 
 `clipboard` is an action. It opens a panel with the last 50 texts and pictures that were copied, for 24 hours. It is off until you turn it on in the panel or under **Settings → Privacy**, and then nothing is read. In the session with our own window manager **Super+V** opens it, unless you gave those keys to something else. Elsewhere, set a shortcut for it under **Settings → Shortcuts → Add a shortcut**.

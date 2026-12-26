@@ -47,6 +47,8 @@ You need `bwrap`, `Xwayland`, `muffin`, `xprop`, `xrandr`, `xwininfo`, Python wi
 | `pages/raw_alerts_*.sh` | Pop-ups that slide, stack and are swiped away, the signs for drives and things in use, and the calendar with week numbers and cities |
 | `pages/raw_shots_x11.sh` | Takes, draws on, saves, copies and keeps screenshots on X11, and picks a color |
 | `pages/raw_shots_session.sh` | The same with the Print keys in our own session, and nothing while the screen is locked. Needs `wiz-lock` in `target/loginwiz/target/debug` |
+| `pages/raw_record.sh` | Recording on X11: a screen, an area and a window that moves, sound from test tones, the sign, the countdown, missing parts, and what ends it: lock, sleep, another screen size, a closed window and a killed taskbar. Run with `LIMIT=420` |
+| `pages/raw_record_session.sh` | The same in our own window manager, with Super+Shift+R. Run with `LIMIT=150` |
 | `pages/clipboard.py` | Writes what is on the clipboard into a file |
 | `pages/copy.py` | Holds text, a picture or other types on the clipboard, like another program |
 | `pages/raw_clips.sh` | Clipboard history: turned on, copies, filter, keyboard, pins across a restart, and what is never kept. Run with `LIMIT=150` |

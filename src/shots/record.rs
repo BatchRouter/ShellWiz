@@ -89,7 +89,7 @@ fn counted() -> Result<bool, String> {
     }
     let go = Rc::new(Cell::new(false));
     let said = Rc::clone(&go);
-    window::open(TITLE, viewport(340., 170.), false, move |_| {
+    window::open(TITLE, viewport(420., 170.), false, move |_| {
         Box::new(Count {
             began: Instant::now(),
             go: said,
@@ -194,5 +194,5 @@ pub fn done(sentence: &str, file: Option<PathBuf>) -> Result<(), String> {
         file,
         failed: None,
     };
-    window::open(TITLE, viewport(470., 130.), false, |_| Box::new(app))
+    window::open(TITLE, viewport(470., 150.), false, |_| Box::new(app))
 }

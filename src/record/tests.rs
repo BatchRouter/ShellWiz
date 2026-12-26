@@ -16,7 +16,9 @@ fn request(picture: Picture, sound: Option<&'static str>, microphone: bool) -> S
 #[test]
 fn an_area_gets_even_sides() {
     let line = request(Picture::Part([10, 20, 111, 121]), None, false);
-    assert!(line.starts_with("-q -e webmmux name=out ! filesink location=/v/A b.webm ximagesrc"));
+    assert!(line.starts_with(
+        "-q -e webmmux name=out ! filesink buffer-mode=unbuffered location=/v/A b.webm"
+    ));
     assert!(line.contains("show-pointer=false startx=10 starty=20 endx=109 endy=119"));
     assert!(!line.contains("pulsesrc") && !line.contains("videocrop"));
 }

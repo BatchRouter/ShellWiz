@@ -28,6 +28,8 @@ mod frame;
 mod news;
 #[path = "record/recorder.rs"]
 mod recorder;
+#[path = "record/repair.rs"]
+mod repair;
 
 pub use recorder::{run, unable};
 

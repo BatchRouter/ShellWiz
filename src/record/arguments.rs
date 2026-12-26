@@ -125,7 +125,11 @@ fn source(out: &mut Vec<String>, picture: Picture, pointer: bool) {
 pub fn arguments(request: &Request<'_>) -> Vec<String> {
     let mut out = Vec::new();
     // Quiet, and an interrupt finishes the file.
-    words(&mut out, "-q -e webmmux name=out ! filesink");
+    // Unbuffered, so that little is lost when the program is ended for us.
+    words(
+        &mut out,
+        "-q -e webmmux name=out ! filesink buffer-mode=unbuffered",
+    );
     out.push(format!("location={}", request.file.to_string_lossy()));
     source(&mut out, request.picture, request.pointer);
     words(&mut out, "! videoconvert ! video/x-raw,format=I420 ! queue");
