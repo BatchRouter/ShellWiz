@@ -1,0 +1,142 @@
+//! What is known about a new version of ShellWiz that was fetched.
+//!
+//! Setup installs it when the taskbar starts, keeps the version before, and
+//! puts that back when the new one does not hold.
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+/// Set for the ShellWiz that setup starts, so that it does not hand over again.
+pub const TRIED: &str = "SHELLWIZ_TRIED";
+/// How setup is asked to install what waits.
+pub const OPTION: &str = "--update";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum State {
+    /// Fetched and checked, to be installed at the next start.
+    Waiting,
+    /// Installed, and the version before is still there.
+    Trying,
+    Kept,
+    /// It did not hold. This version is not offered again.
+    Broken,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Record {
+    pub version: String,
+    pub state: State,
+}
+
+/// The three numbers of a version. Anything else is refused, because the
+/// version also names a folder.
+fn numbers(version: &str) -> Option<[u32; 3]> {
+    let mut parts = version.split('.').map(|part| {
+        let plain = !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+        plain.then(|| part.parse().ok()).flatten()
+    });
+    let found = [parts.next()??, parts.next()??, parts.next()??];
+    parts.next().is_none().then_some(found)
+}
+
+pub fn newer(version: &str, than: &str) -> bool {
+    matches!((numbers(version), numbers(than)), (Some(new), Some(old)) if new > old)
+}
+
+pub fn folder() -> Option<PathBuf> {
+    crate::settings_dir().map(|settings| settings.join("update"))
+}
+
+/// Where the files of a fetched version are.
+pub fn staged(folder: &Path, version: &str) -> Option<PathBuf> {
+    numbers(version).map(|_| folder.join(version))
+}
+
+pub fn read(folder: &Path) -> Option<Record> {
+    let text = std::fs::read_to_string(folder.join("record.json")).ok()?;
+    let record: Record = serde_json::from_str(&text).ok()?;
+    numbers(&record.version).map(|_| record)
+}
+
+pub fn write(folder: &Path, record: &Record) -> Result<(), String> {
+    let text = serde_json::to_string(record).map_err(|error| error.to_string())?;
+    // A half written record would lose the way back.
+    let (new, place) = (folder.join("record.new"), folder.join("record.json"));
+    std::fs::create_dir_all(folder)
+        .and_then(|()| std::fs::write(&new, text))
+        .and_then(|()| std::fs::rename(&new, &place))
+        .map_err(|error| format!("Could not note the state of the update. {error}"))
+}
+
+/// What the wait for a new version ends with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Keep,
+    /// It was closed before the minute was over. The next start goes on.
+    Later,
+    Back,
+}
+
+/// How often setup looks, and how many looks a new version gets. Looks are
+/// counted, because a clock goes on while the computer sleeps.
+pub const LOOK: std::time::Duration = std::time::Duration::from_millis(500);
+const LOOKS: u32 = 360;
+
+/// `ended` is how the new version ended: whether that was asked for.
+pub fn verdict(state: Option<State>, ended: Option<bool>, looks: u32) -> Option<Verdict> {
+    match (state, ended) {
+        (Some(State::Kept), _) => Some(Verdict::Keep),
+        (_, Some(true)) => Some(Verdict::Later),
+        (_, Some(false)) => Some(Verdict::Back),
+        _ if looks >= LOOKS => Some(Verdict::Back),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_plain_newer_versions_count() {
+        assert!(newer("0.1.17", "0.1.16"));
+        assert!(newer("0.2.0", "0.1.99"));
+        for version in [
+            "0.1.16", "0.1.9", "", "1", "1.2.3.4", "1.2.x", "+1.2.3", "../1.2.3",
+        ] {
+            assert!(!newer(version, "0.1.16"), "{version}");
+        }
+        assert!(staged(Path::new("x"), "..").is_none());
+    }
+
+    #[test]
+    fn a_version_has_to_hold_to_be_kept() {
+        use Verdict::*;
+        let trying = Some(State::Trying);
+        assert_eq!(verdict(trying, None, 0), None);
+        assert_eq!(verdict(Some(State::Kept), None, 5), Some(Keep));
+        assert_eq!(verdict(Some(State::Kept), Some(false), 5), Some(Keep));
+        assert_eq!(verdict(trying, Some(false), 5), Some(Back));
+        assert_eq!(verdict(trying, Some(true), 5), Some(Later));
+        // It runs, but never drew anything.
+        assert_eq!(verdict(trying, None, LOOKS), Some(Back));
+        assert_eq!(verdict(None, None, LOOKS), Some(Back));
+    }
+
+    #[test]
+    fn the_record_comes_back_and_refuses_other_folders() {
+        let folder = std::env::temp_dir().join(format!("shellwiz-renew-{}", std::process::id()));
+        let record = Record {
+            version: "0.1.17".into(),
+            state: State::Trying,
+        };
+        write(&folder, &record).unwrap();
+        assert_eq!(read(&folder), Some(record));
+        std::fs::write(
+            folder.join("record.json"),
+            r#"{"version":"../../x","state":"Waiting"}"#,
+        )
+        .unwrap();
+        assert_eq!(read(&folder), None);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+}

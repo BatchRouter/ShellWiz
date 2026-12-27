@@ -69,7 +69,7 @@ pub fn begin() {
         crate::panel_guard::adopt();
     }
     // Apps started from the taskbar must not take these over.
-    for name in [KEPT, SAFE, LATER, PAGE] {
+    for name in [KEPT, SAFE, LATER, PAGE, shellwiz::renew::TRIED] {
         // SAFETY: nothing else runs yet.
         unsafe { std::env::remove_var(name) };
     }
