@@ -3,7 +3,9 @@ use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
 
 use eframe::egui::Color32;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{
+    DWM_E_COMPOSITIONDISABLED, E_INVALIDARG, E_NOTIMPL, HWND, LPARAM, LRESULT, RECT, WPARAM,
+};
 use windows_sys::Win32::Graphics::Dwm::{
     DWM_WINDOW_CORNER_PREFERENCE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT,
     DWMWCP_DONOTROUND, DWMWCP_ROUND, DWMWCP_ROUNDSMALL, DwmGetWindowAttribute,
@@ -229,6 +231,21 @@ pub(super) fn corner_radius(candidate: &Candidate) -> Option<i32> {
             size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
         )
     };
+    radius_for_preference(status, preference, candidate.dpi)
+}
+
+fn radius_for_preference(
+    status: i32,
+    preference: DWM_WINDOW_CORNER_PREFERENCE,
+    dpi: u32,
+) -> Option<i32> {
+    // DWMWA_WINDOW_CORNER_PREFERENCE was added in Windows 11. Earlier
+    // desktops (including Server 2022) use square native window frames.
+    // These errors mean DWM has no corner policy. Other failures, such as a
+    // stale handle, must still make the overlay disappear.
+    if matches!(status, E_INVALIDARG | E_NOTIMPL | DWM_E_COMPOSITIONDISABLED) {
+        return Some(0);
+    }
     if status < 0 {
         return None;
     }
@@ -238,7 +255,7 @@ pub(super) fn corner_radius(candidate: &Candidate) -> Option<i32> {
         DWMWCP_DEFAULT | DWMWCP_ROUND => 8,
         _ => return None,
     };
-    Some(((radius * candidate.dpi + 48) / 96) as i32)
+    Some(((radius * dpi + 48) / 96) as i32)
 }
 
 fn install_ring(hwnd: HWND, (width, height, radius): (i32, i32, i32)) -> bool {
@@ -295,5 +312,23 @@ unsafe extern "system" fn window_proc(
             0
         }
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows_sys::Win32::Foundation::{E_HANDLE, S_OK};
+
+    #[test]
+    fn unavailable_dwm_corner_preferences_use_square_native_frames() {
+        for error in [E_INVALIDARG, E_NOTIMPL, DWM_E_COMPOSITIONDISABLED] {
+            assert_eq!(radius_for_preference(error, DWMWCP_DEFAULT, 96), Some(0));
+        }
+        assert_eq!(radius_for_preference(E_HANDLE, DWMWCP_DEFAULT, 96), None);
+        assert_eq!(radius_for_preference(S_OK, DWMWCP_DEFAULT, 144), Some(12));
+        assert_eq!(radius_for_preference(S_OK, DWMWCP_ROUNDSMALL, 144), Some(6));
+        assert_eq!(radius_for_preference(S_OK, DWMWCP_DONOTROUND, 144), Some(0));
+        assert_eq!(radius_for_preference(S_OK, 99, 144), None);
     }
 }
