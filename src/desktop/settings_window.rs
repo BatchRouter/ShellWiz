@@ -15,6 +15,7 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
         .map_or("Ctrl+F   Search settings", |(message, _)| message);
     wiz_ui::Header::new(Product::ShellWiz)
         .window()
+        .plain()
         .title(crate::settings::TITLE)
         .show_inside(ui, |bar| {
             bar.trailing(|ui| {
