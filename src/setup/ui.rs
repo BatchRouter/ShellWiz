@@ -5,7 +5,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use eframe::egui::{self, Align, Frame, Layout, Margin, RichText, Stroke};
 use wiz_ui::{CONTROL_HEIGHT, Product, fonts};
 
-use crate::{catalog, download, local};
+use crate::{catalog, download, listed, local, remove};
 
 fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
@@ -77,6 +77,11 @@ struct Setup {
     choices: Vec<Choice>,
     worker: Option<Receiver<Message>>,
     installed: Option<PathBuf>,
+    /// Whether the taskbar starts when someone signs in.
+    starts: bool,
+    removable: bool,
+    /// Whether the window was made to fit the screen.
+    fits: bool,
     error: Option<String>,
     capture: Option<Capture>,
 }
@@ -108,6 +113,9 @@ impl Setup {
                 .collect(),
             worker: None,
             installed: None,
+            starts: capture.is_none() && listed::starts(),
+            removable: capture.is_none() && local::installed(),
+            fits: capture.is_some(),
             error: None,
             capture: capture.map(|sender| (sender, 0)),
         }
@@ -127,7 +135,7 @@ impl Setup {
         self.error = None;
         self.installed = None;
         let (send, receive) = mpsc::channel();
-        let source = self.source.clone();
+        let (source, starts) = (self.source.clone(), self.starts);
         let ctx = ctx.clone();
         let start = std::thread::Builder::new()
             .name("ShellWiz setup installation".into())
@@ -136,7 +144,11 @@ impl Setup {
                     let _ = send.send(message);
                     ctx.request_repaint();
                 };
-                let core = local::install(&source);
+                let core = local::install(&source).and_then(|root| {
+                    listed::add(&root)?;
+                    listed::set_starts(&root, starts)?;
+                    Ok(root)
+                });
                 let installed = core.is_ok();
                 post(Message::Core(core));
                 if installed {
@@ -206,7 +218,7 @@ impl Setup {
             });
     }
 
-    fn core(&self, ui: &mut egui::Ui) {
+    fn core(&mut self, ui: &mut egui::Ui, busy: bool) {
         ui.label(fonts::heading(ui.ctx(), "Included apps").size(19.0));
         ui.add_space(8.0);
         card().inner_margin(Margin::same(12)).show(ui, |ui| {
@@ -238,6 +250,10 @@ impl Setup {
                     .small()
                     .color(colors().muted),
             );
+            ui.add_space(8.0);
+            ui.add_enabled_ui(!busy && self.installed.is_none(), |ui| {
+                wiz_ui::checkbox(ui, &mut self.starts, "Start when I sign in");
+            });
         });
     }
 
@@ -335,9 +351,49 @@ impl Setup {
                     } else if ui.button("Cancel").clicked() {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
+                    if self.removable && self.installed.is_none() && ui.button("Remove").clicked() {
+                        self.remove(ui.ctx());
+                    }
                 }
             });
         });
+    }
+
+    /// On a small screen the buttons at the bottom would be outside it.
+    fn fit(&mut self, ctx: &egui::Context) {
+        /// The title of the window and the taskbar.
+        const AROUND: f32 = 104.0;
+        if self.fits {
+            return;
+        }
+        let (screen, inner) = ctx.input(|input| {
+            let view = input.viewport();
+            (view.monitor_size, view.inner_rect)
+        });
+        let (Some(screen), Some(inner)) = (screen, inner) else {
+            return;
+        };
+        self.fits = true;
+        let room = screen.y - AROUND;
+        if inner.height() > room {
+            let size = egui::vec2(inner.width(), room.max(400.0));
+            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(
+                size.min(egui::vec2(686.0, 560.0)),
+            ));
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+            let left = ((screen.x - size.x) / 2.0).max(0.0);
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(left, 8.0)));
+        }
+    }
+
+    /// The question and the work have a process of their own.
+    fn remove(&mut self, ctx: &egui::Context) {
+        let started = std::env::current_exe()
+            .and_then(|setup| Command::new(setup).arg(remove::OPTION).spawn());
+        match started {
+            Ok(_) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Err(error) => self.error = Some(format!("Could not start removing. {error}")),
+        }
     }
 
     fn capture(&mut self, ctx: &egui::Context) {
@@ -371,6 +427,7 @@ impl Setup {
 
 impl eframe::App for Setup {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.fit(ui.ctx());
         self.poll();
         let busy = self.worker.is_some();
         if busy && ui.ctx().input(|input| input.viewport().close_requested()) {
@@ -402,7 +459,7 @@ impl eframe::App for Setup {
                             ui.label(RichText::new(error).color(colors().warning));
                             ui.add_space(8.0);
                         }
-                        self.core(ui);
+                        self.core(ui, busy);
                         ui.add_space(8.0);
                         ui.label(
                             RichText::new(

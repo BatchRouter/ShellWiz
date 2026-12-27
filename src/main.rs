@@ -313,6 +313,10 @@ fn dispatch() -> Result<(), String> {
     let mode = match arg.as_deref() {
         Some("--snap-guard") => return snap_pref::run_guard(),
         Some("--tray-guard") => return tray_guard::run_guard(),
+        // For setup, when everything of ours was ended by force before.
+        Some("--give-back") => {
+            return tray_guard::show_left().and(snap_pref::restore_saved());
+        }
         Some(keeper::notice::OPTION) => return keeper::notice::show(),
         Some(elevate::OPTION) => {
             let rest: Vec<_> = env::args().skip(2).collect();

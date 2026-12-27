@@ -76,7 +76,9 @@ Right-click Start or press **Ctrl+Alt+I** with the default KeyWiz shortcuts. Set
 
 ### Setup
 
-Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. It leaves sign-in and startup alone. Close running Wiz programs before updating them. Setup asks you to close one that is still running. Setup refuses to replace files it cannot match to the previous install.
+Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. **Start when I sign in** is off until you choose it. It leaves the Windows sign-in alone. Close running Wiz programs before updating them. Setup asks you to close one that is still running. Setup refuses to replace files it cannot match to the previous install.
+
+To remove ShellWiz, FileWiz and KeyWiz, use the list of installed apps in Windows, or **Remove** in Setup. ShellWiz closes, the Windows taskbar comes back and nothing starts at sign-in any more. Your settings and downloaded tools stay. A file you changed stays too, and Setup names it.
 
 Optional downloads start unchecked. Setup asks GitHub for each selected BatchRouter project's latest stable Windows x64 ZIP. It checks the size and published SHA-256 digest and stages files under `Tools\<product>\<version>`. Existing standalone installations stay in place. The digest checks the download against release metadata. These local builds are unsigned. Restart ShellWiz to discover downloaded desktop apps. Find command-line tools in the install folder. Select [TaskWiz](https://github.com/BatchRouter/TaskWiz) in Setup to add the desktop task manager. Its terminal command is `twz`. The shortcuts panel falls back to Windows Task Manager when TaskWiz is unavailable.
 
@@ -172,7 +174,7 @@ In the independent modes the desktop is a background window, registered with Win
 
 #### Which parts of Windows are replaced?
 
-On the current desktop, Explorer remains the shell. Its taskbar windows are hidden, including secondary ones. ShellWiz owns the visible taskbar and handles a tap of the Windows key. Explorer continues to provide the desktop, native notifications, system tray and work area. Each bar has a separate guard that checks the Windows shell process, taskbar class and display before it hides a visible bar. If ShellWiz exits, crashes or stops sending updates, the guard restores that bar. It leaves unrelated windows and already hidden bars alone. If both ShellWiz and its guard are forcibly ended together, save your work and sign out and back in to recover.
+On the current desktop, Explorer remains the shell. Its taskbar windows are hidden, including secondary ones. ShellWiz owns the visible taskbar and handles a tap of the Windows key. Explorer continues to provide the desktop, native notifications, system tray and work area. Each bar has a separate guard that checks the Windows shell process, taskbar class and display before it hides a visible bar. If ShellWiz exits, crashes or stops sending updates, the guard restores that bar. It leaves unrelated windows and already hidden bars alone. If both ShellWiz and its guard are forcibly ended together, the bar stays hidden. Open ShellWiz again and choose **Exit taskbar**, or sign out and back in.
 
 #### Try ShellWiz in place of Explorer at sign-in
 

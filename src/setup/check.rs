@@ -175,6 +175,36 @@ mod tests {
     }
 
     #[test]
+    fn only_what_setup_installed_is_removed() {
+        with_fixture("remove", |fixture| {
+            let (source, root, programs) = package(fixture)?;
+            assert!(remove(&root, &programs).is_err());
+            install_to(&source, &root, &programs)?;
+            fs::create_dir(root.join("Tools")).unwrap();
+            fs::write(root.join("Tools").join("keep.txt"), b"tool").unwrap();
+            fs::write(root.join(README), b"my notes").unwrap();
+            let left = remove(&root, &programs)?;
+            assert_eq!(left, [root.join(README).display().to_string()]);
+            assert_eq!(readme(&root), b"my notes");
+            assert!(root.join("Tools").join("keep.txt").is_file());
+            for name in APPS.iter().chain([&MANIFEST, &NOTICES]) {
+                assert!(!root.join(name).exists(), "{name}");
+            }
+            assert!(!programs.join(PRODUCT).exists());
+
+            // With nothing else in it, the folder goes too. A waiting way back goes with it.
+            fs::remove_dir_all(&root).unwrap();
+            install_to(&source, &root, &programs)?;
+            fs::write(source.join(README), b"two").unwrap();
+            drop(place(&source, &root, &programs)?);
+            assert!(remove(&root, &programs)?.is_empty());
+            assert!(!root.exists() && !programs.join(SCRATCH).exists());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
     fn a_program_in_use_stops_setup_before_anything_moves() {
         with_fixture("in-use", |fixture| {
             let (source, root, programs) = package(fixture)?;

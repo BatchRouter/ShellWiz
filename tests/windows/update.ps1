@@ -1,5 +1,5 @@
-# Installs ShellWiz on a Windows machine of GitHub, updates it, and goes back
-# from a version that does not work. It replaces the installed ShellWiz, so it
+# Installs ShellWiz on a Windows machine of GitHub, updates it, goes back from
+# a version that does not work, and removes it. It replaces the installed ShellWiz, so it
 # is not for a computer that somebody is using.
 param([Parameter(Mandatory)][string] $Programs)
 Set-StrictMode -Version Latest
@@ -41,6 +41,22 @@ function Stop-All {
     Start-Sleep -Seconds 2
 }
 function Start-Installed { Start-Process (Join-Path $root 'ShellWiz.exe') }
+Add-Type -Namespace Win -Name Bar -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string kind, string title);
+[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+public static bool Shown() { return IsWindowVisible(FindWindow("Shell_TrayWnd", null)); }
+'@
+function Save-Setup {
+    Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+    $window = Start-Process (Join-Path $root 'ShellWizSetup.exe') -PassThru
+    Start-Sleep -Seconds 8
+    $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $picture = [Drawing.Bitmap]::new($area.Width, $area.Height)
+    [Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+    New-Item -ItemType Directory -Force screens | Out-Null
+    $picture.Save((Join-Path (Resolve-Path screens) 'setup.png'))
+    if (-not $window.HasExited) { Stop-Process -Id $window.Id -Force }
+}
 function Test-Clean { -not (Test-Path (Join-Path $root '.shellwiz-setup')) }
 
 New-Item -ItemType Directory -Force $root, $updates | Out-Null
@@ -87,6 +103,41 @@ try {
     # One that waits and one that shows the taskbar, for each display.
     $count = @(Get-Process ShellWiz -ErrorAction SilentlyContinue).Count
     Test-That ($count -ge 1 -and $count -le 6) "there are $count processes"
+
+    Save-Setup
+    $apps = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ShellWiz'
+    $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    Set-ItemProperty $run ShellWiz "`"$root\ShellWiz.exe`""
+    $tool = Join-Path $root 'Tools\keep.txt'
+    New-Item -ItemType Directory -Force (Split-Path $tool) | Out-Null
+    Set-Content $tool 'tool'
+    Test-That (-not [Win.Bar]::Shown()) 'the taskbar of Windows is hidden while ours runs'
+    # Everything of ours was ended by force before, more than once. The bar that
+    # runs now has to know that the hidden one is its own to bring back.
+    # What the list of apps in Windows runs.
+    $command = (Get-ItemProperty $apps).QuietUninstallString
+    "Removing with $command"
+    $null, $program, $rest = $command.Split('"', 3)
+    Start-Process $program -ArgumentList $rest.Trim()
+    for ($i = 0; $i -lt 60 -and (Test-Path $apps); $i++) { Start-Sleep -Seconds 1 }
+    Start-Sleep -Seconds 3
+    "It took $i seconds to remove."
+    Test-That ([Win.Bar]::Shown()) 'the taskbar of Windows is back'
+    Test-That (-not (Get-Process ShellWiz -ErrorAction SilentlyContinue)) 'nothing of it runs'
+    Test-That (-not (Test-Path $apps) -and -not (Get-ItemProperty $run).PSObject.Properties['ShellWiz']) 'Windows no longer knows it'
+    $rest = @(Get-ChildItem $root -Recurse -File | ForEach-Object Name | Sort-Object)
+    Test-That (($rest -join ' ') -eq 'keep.txt opengl32.dll') "only these files stay: $($rest -join ' ')"
+    Test-That (Test-Path (Join-Path $env:LOCALAPPDATA 'ShellWiz\welcomed')) 'the settings stay'
+
+    New-Version '1.0.4' $shell
+    Start-Process (Join-Path $updates '1.0.4\ShellWizSetup.exe') -ArgumentList '--update'
+    Wait-State 'Kept' 150
+    Stop-All
+    Test-That (-not [Win.Bar]::Shown()) 'ended by force, the taskbar of Windows stays hidden'
+    Start-Process (Join-Path $root 'ShellWizSetup.exe') -ArgumentList '--remove', '--quiet'
+    for ($i = 0; $i -lt 60 -and (Test-Path $apps); $i++) { Start-Sleep -Seconds 1 }
+    Start-Sleep -Seconds 3
+    Test-That ([Win.Bar]::Shown() -and -not (Test-Path $apps)) 'and removing brings it back'
 } finally {
     Stop-All
     $log = Join-Path ([IO.Path]::GetTempPath()) 'ShellWiz-prototype.log'

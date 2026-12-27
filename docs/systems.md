@@ -239,7 +239,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | R-04 | Background updates | no | no | partly (no key yet) | no |
 | R-05 | macOS app | does not apply | does not apply | does not apply | no |
 | R-06 | This table | yes | yes | yes | yes |
-| R-07 | One installer | no | no | not known | no |
+| R-07 | One installer | partly (separate package files) | partly (separate package files) | yes | no |
 | R-08 | Signed downloads | not known | not known | no | no |
 | R-09 | Help with pictures | yes | yes | partly (no Windows pictures) | no |
 

@@ -202,6 +202,16 @@ pub fn remove(root: HKEY, path: &str, name: &str) -> Result<(), String> {
     }
 }
 
+/// Removes a key with everything in it. One that is not there counts as removed.
+#[allow(dead_code, reason = "only setup removes keys")]
+pub fn remove_key(root: HKEY, path: &str) -> Result<(), String> {
+    // SAFETY: the path ends with zero.
+    match unsafe { RegDeleteTreeW(root, wide(path).as_ptr()) } {
+        ERROR_FILE_NOT_FOUND => Ok(()),
+        answer => result(answer),
+    }
+}
+
 /// Without a text the value is removed.
 pub fn write(key: &str, name: &str, text: Option<&str>) -> Result<(), String> {
     match text {
@@ -220,7 +230,9 @@ pub fn keep(file: &Path, values: &[(&str, &str)]) -> Result<(), String> {
         .map(|(key, name)| ((*key).into(), (*name).into(), read(key, name)))
         .collect();
     let text = serde_json::to_vec(&kept).map_err(|error| error.to_string())?;
-    crate::looks::save(file, &text)
+    file.parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| wiz_base::save::replace(file, &text))
         .map_err(|error| format!("The choice from before could not be kept: {error}"))
 }
 

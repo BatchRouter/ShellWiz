@@ -40,6 +40,10 @@ If the computer loses power within that first minute and the new version cannot 
 
 `tests/windows/update.ps1` tries all of this with real programs on a machine of GitHub, as a part of the job "Windows screens".
 
+## Removing it
+
+Setup keeps a copy of itself beside the programs and an entry in the list of apps of Windows (`HKCU`, so for this account only). Removing first asks the taskbar to close, as **Exit taskbar** does, because its guards then bring back the taskbar of Windows and the snap setting. When it does not close within 30 seconds, nothing is removed. Then setup deletes the files that still are the ones it installed, the shortcuts, the entry and the start at sign-in.
+
 ## What has been tried
 
 The job "Windows screens" takes pictures of these pages on a test machine of GitHub, in our dark, light and high contrast looks. The machine is in light mode. The job runs by hand. The tests on the same machine read the apps, printers, updates, languages and accounts, and change only registry keys of their own.
