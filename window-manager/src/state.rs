@@ -532,7 +532,7 @@ impl State {
             let managed = &self.windows[index];
             match managed.role {
                 Role::Glance => 6,
-                Role::Panel => 5,
+                Role::Panel | Role::Keys => 5,
                 // Its menus are open, so they go over a window on the whole screen.
                 Role::Bar if self.is_active(&managed.window) => 5,
                 _ if Some(index) == full => 4,

@@ -124,6 +124,9 @@ pub const OWN: &[Own] = &[
     own("start_size", "taskbar", "Start size").names(&[("Full", "Full screen")]),
     own("count_data", "network", "Count data used"),
     own("clipboard_history", "privacy", "Clipboard history"),
+    own("touch", "mouse", "Larger targets"),
+    own("keys_button", "mouse", "Keyboard button on the taskbar"),
+    own("keys_floating", "mouse", "Small movable keyboard"),
     own("drive_sign", "taskbar", "Sign for removable drives"),
     own(
         "use_sign",

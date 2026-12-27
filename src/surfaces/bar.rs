@@ -1,6 +1,8 @@
 //! The taskbar: how its parts look. `bar_layout` says where they go.
 use super::*;
 use crate::model::{BarSize, BatteryText, HideBar};
+#[path = "keys_button.rs"]
+mod keys_button;
 pub(super) use bar_layout::{taskbar_clock_width, taskbar_layout_for, taskbar_right};
 
 impl Surfaces {
@@ -36,6 +38,12 @@ impl Surfaces {
         let dock = Dock::of(&data.appearance);
         crate::bar_edge::choose(dock);
         let measures = data.appearance.bar_size.measures();
+        // A finger needs a higher button than the smaller bars have.
+        let button = if crate::sizes::touch(ui.ctx()) {
+            measures.button.max(crate::sizes::TOUCH_TARGET)
+        } else {
+            measures.button
+        };
         #[cfg(target_os = "linux")]
         crate::bars::follow_windows(data.appearance.bar_own_windows);
         let apps = bar_apps(data);
@@ -85,7 +93,12 @@ impl Surfaces {
         let signs = crate::tray::signs::width(ui.ctx(), &data.appearance);
         #[cfg(not(target_os = "linux"))]
         let signs = 0.0;
-        let extras = 8.0 + tray_icons + meters + signs;
+        let keys = if data.appearance.keys_button {
+            keys_button::LENGTH
+        } else {
+            0.0
+        };
+        let extras = 8.0 + tray_icons + meters + signs + keys;
         let row_end = dock.start(right.shortcuts) - extras;
         let room = taskbar_layout_for(longest, row_end, data.appearance, f32::MAX, wide);
         let (mut buttons, widths) = names::buttons(
@@ -171,9 +184,9 @@ impl Surfaces {
                 let mut lifted = Vec::new();
                 for (index, app) in buttons.iter().enumerate() {
                     let size = if dock.vertical() {
-                        vec2(measures.button, widths[index])
+                        vec2(button, widths[index])
                     } else {
-                        vec2(widths[index], measures.button)
+                        vec2(widths[index], button)
                     };
                     let (slot, _) = ui.allocate_exact_size(size, Sense::hover());
                     if let Some(picker) = picker.as_deref_mut()
@@ -232,6 +245,10 @@ impl Surfaces {
         }
         if self.meters.show(ui, dock, tray_start - signs, across) {
             action = Some(Action::TaskManager);
+        }
+        if keys > 0.0 {
+            let end = tray_start - signs - meters;
+            action = keys_button::show(ui, dock, end, across).or(action);
         }
 
         let shortcuts = control(ui, right.shortcuts, "shortcuts", "Tray apps and services");

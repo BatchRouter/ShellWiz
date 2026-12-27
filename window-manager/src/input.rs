@@ -103,7 +103,10 @@ impl State {
             }
         }
         match event {
-            InputEvent::Keyboard { event } => self.key::<B>(&event),
+            InputEvent::Keyboard { event } => {
+                let (code, time) = (event.key_code(), Event::time_msec(&event));
+                self.key_at(code, event.state(), time);
+            }
             InputEvent::PointerMotion { event } => {
                 let at = layout::within(&self.areas(), self.pointer + event.delta());
                 self.pointer_to(at, Event::time_msec(&event));
@@ -137,62 +140,53 @@ impl State {
         }
     }
 
-    fn key<B: InputBackend>(&mut self, event: &B::KeyboardKeyEvent) {
+    pub fn key_at(&mut self, code: Keycode, state: KeyState, time: u32) {
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
-        let (serial, time) = (SERIAL_COUNTER.next_serial(), Event::time_msec(event));
-        let pressed = event.state() == KeyState::Pressed;
-        let own = keyboard.input(
-            self,
-            event.key_code(),
-            event.state(),
-            serial,
-            time,
-            |state, held, key| {
-                let locked = state.locked.is_some();
-                let plain = key.raw_latin_sym_or_raw_current_sym().map(|key| key.raw());
-                state.tap(key.raw_code().raw(), plain, pressed && !locked, time);
-                let key = key.modified_sym().raw();
-                let wanted = || plain.and_then(|key| state.shortcut(key, held));
-                let own = if locked {
-                    // Only the way to another session stays open, and what
-                    // changes nothing but the sound or the light.
-                    match key {
-                        keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => {
-                            Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
-                        }
-                        _ => match wanted() {
-                            Some(wanted) => Own::Shortcut(wanted),
-                            None => return FilterResult::Forward,
-                        },
+        let serial = SERIAL_COUNTER.next_serial();
+        let pressed = state == KeyState::Pressed;
+        let own = keyboard.input(self, code, state, serial, time, |state, held, key| {
+            let locked = state.locked.is_some();
+            let plain = key.raw_latin_sym_or_raw_current_sym().map(|key| key.raw());
+            state.tap(key.raw_code().raw(), plain, pressed && !locked, time);
+            let key = key.modified_sym().raw();
+            let wanted = || plain.and_then(|key| state.shortcut(key, held));
+            let own = if locked {
+                // Only the way to another session stays open, and what
+                // changes nothing but the sound or the light.
+                match key {
+                    keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => {
+                        Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
                     }
-                } else if let Some(step) = state.step(plain, held, pressed) {
-                    Own::Step(step)
-                } else if held.alt && key == keysyms::KEY_F4 {
-                    Own::Close
-                } else if held.alt && plain == Some(keysyms::KEY_space) && state.has_shell() {
-                    Own::Menu
-                } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12)
-                    .contains(&key)
-                {
-                    Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
-                } else if let Some(wanted) = wanted() {
-                    Own::Shortcut(wanted)
-                } else if let Some(back) = plain.and_then(|key| state.devices.switches(key, held)) {
-                    Own::Layout(back)
-                } else {
-                    return FilterResult::Forward;
-                };
-                FilterResult::Intercept(own)
-            },
-        );
+                    _ => match wanted() {
+                        Some(wanted) => Own::Shortcut(wanted),
+                        None => return FilterResult::Forward,
+                    },
+                }
+            } else if let Some(step) = state.step(plain, held, pressed) {
+                Own::Step(step)
+            } else if held.alt && key == keysyms::KEY_F4 {
+                Own::Close
+            } else if held.alt && plain == Some(keysyms::KEY_space) && state.has_shell() {
+                Own::Menu
+            } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&key)
+            {
+                Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
+            } else if let Some(wanted) = wanted() {
+                Own::Shortcut(wanted)
+            } else if let Some(back) = plain.and_then(|key| state.devices.switches(key, held)) {
+                Own::Layout(back)
+            } else {
+                return FilterResult::Forward;
+            };
+            FilterResult::Intercept(own)
+        });
         // Letting go of Alt ends the choice. The app must hear of it too.
         if self.switching && !pressed && !keyboard.modifier_state().alt {
             self.switching = false;
             self.tell_step(Step::Done);
         }
-        let code = event.key_code();
         if self
             .repeating
             .is_some_and(|(held, _)| pressed || held == code)

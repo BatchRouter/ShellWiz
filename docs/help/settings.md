@@ -16,6 +16,10 @@ Risky changes to the display, network or input ask **Keep this change?** and go 
 
 **Display** (with the night light), **Sound**, **Mouse & touchpad** (called **Mouse** on Windows), **Keyboard**, **Printers**. Linux only: **Gestures**, **Scanners** (listed once one was found), and, with the device connected, **Color profiles**, **Drawing tablet** and **Thunderbolt & docks**.
 
+### Touch
+
+With a touch screen, **Mouse & touchpad** has a card **Touch**. Without one, search for **Larger targets**. **After a touch** makes buttons and rows larger when you use a finger, **Always** keeps them large. Hold a finger down to get the menu of a right click. On Linux and Windows the card can also put a keyboard button on the taskbar.
+
 ## Appearance
 
 **Themes**, **Desktop**, **Taskbar**, **Icons**. Linux only: **Fonts**.
