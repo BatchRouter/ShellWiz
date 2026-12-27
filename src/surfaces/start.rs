@@ -355,7 +355,7 @@ fn person(painter: &Painter, rect: Rect, data: &View<'_>) {
     );
 }
 
-fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>, launcher: bool) -> Option<Action> {
+fn footer_controls(ui: &mut Ui, rect: Rect, data: &View<'_>, launcher: bool) -> Option<Action> {
     if launcher {
         // The buttons at the other end need this much.
         key_hints(ui, rect.with_max_x(rect.right() - 190.0));
