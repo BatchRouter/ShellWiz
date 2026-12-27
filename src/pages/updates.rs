@@ -6,6 +6,9 @@ mod cards;
 #[cfg_attr(windows, path = "../windows/pages/updates.rs")]
 mod native;
 
+#[cfg(windows)]
+mod ours;
+
 use crate::center;
 use eframe::egui::Ui;
 use native::{Listing, Place, Restart, State, Update};

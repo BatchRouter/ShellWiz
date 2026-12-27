@@ -32,7 +32,11 @@ A new version waits in `%LOCALAPPDATA%\ShellWiz\update\<version>`. When the inst
 - When you sign out before the minute is over, the next start goes on with it.
 - When a program of ShellWiz stays open, nothing is replaced, and the next start tries again.
 
-Nothing fetches a new version yet. If the computer loses power within that first minute and the new version cannot start at all, the one before does not come back by itself. The taskbar of Windows is there then, and running setup again repairs it.
+An installed copy looks for a newer release three minutes after it starts and then once a day. It fetches one only when `RELEASE.sig` of that release is a signature of ours for exactly that version and its `SHA256SUMS`, and unpacks it only when the file matches that list. A version that went back is not fetched again. **Settings → Updates → This desktop** turns this off.
+
+There is no key for signing yet. Until there is one, nothing is looked for and the switch is not shown.
+
+If the computer loses power within that first minute and the new version cannot start at all, the one before does not come back by itself. The taskbar of Windows is there then, and running setup again repairs it.
 
 `tests/windows/update.ps1` tries all of this with real programs on a machine of GitHub, as a part of the job "Windows screens".
 
