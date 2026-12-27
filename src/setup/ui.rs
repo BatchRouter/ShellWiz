@@ -80,6 +80,8 @@ struct Setup {
     /// Whether the taskbar starts when someone signs in.
     starts: bool,
     removable: bool,
+    /// Whether the window was made to fit the screen.
+    fits: bool,
     error: Option<String>,
     capture: Option<Capture>,
 }
@@ -113,6 +115,7 @@ impl Setup {
             installed: None,
             starts: capture.is_none() && listed::starts(),
             removable: capture.is_none() && local::installed(),
+            fits: capture.is_some(),
             error: None,
             capture: capture.map(|sender| (sender, 0)),
         }
@@ -249,7 +252,7 @@ impl Setup {
             );
             ui.add_space(8.0);
             ui.add_enabled_ui(!busy && self.installed.is_none(), |ui| {
-                ui.checkbox(&mut self.starts, "Start when I sign in");
+                wiz_ui::checkbox(ui, &mut self.starts, "Start when I sign in");
             });
         });
     }
@@ -356,6 +359,33 @@ impl Setup {
         });
     }
 
+    /// On a small screen the buttons at the bottom would be outside it.
+    fn fit(&mut self, ctx: &egui::Context) {
+        /// The title of the window and the taskbar.
+        const AROUND: f32 = 104.0;
+        if self.fits {
+            return;
+        }
+        let (screen, inner) = ctx.input(|input| {
+            let view = input.viewport();
+            (view.monitor_size, view.inner_rect)
+        });
+        let (Some(screen), Some(inner)) = (screen, inner) else {
+            return;
+        };
+        self.fits = true;
+        let room = screen.y - AROUND;
+        if inner.height() > room {
+            let size = egui::vec2(inner.width(), room.max(400.0));
+            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(
+                size.min(egui::vec2(686.0, 560.0)),
+            ));
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+            let left = ((screen.x - size.x) / 2.0).max(0.0);
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(left, 8.0)));
+        }
+    }
+
     /// The question and the work have a process of their own.
     fn remove(&mut self, ctx: &egui::Context) {
         let started = std::env::current_exe()
@@ -397,6 +427,7 @@ impl Setup {
 
 impl eframe::App for Setup {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.fit(ui.ctx());
         self.poll();
         let busy = self.worker.is_some();
         if busy && ui.ctx().input(|input| input.viewport().close_requested()) {

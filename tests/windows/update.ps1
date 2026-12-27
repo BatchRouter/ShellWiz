@@ -112,6 +112,8 @@ try {
     New-Item -ItemType Directory -Force (Split-Path $tool) | Out-Null
     Set-Content $tool 'tool'
     Test-That (-not [Win.Bar]::Shown()) 'the taskbar of Windows is hidden while ours runs'
+    # Everything of ours was ended by force before, more than once. The bar that
+    # runs now has to know that the hidden one is its own to bring back.
     # What the list of apps in Windows runs.
     $command = (Get-ItemProperty $apps).QuietUninstallString
     "Removing with $command"
@@ -126,6 +128,16 @@ try {
     $rest = @(Get-ChildItem $root -Recurse -File | ForEach-Object Name | Sort-Object)
     Test-That (($rest -join ' ') -eq 'keep.txt opengl32.dll') "only these files stay: $($rest -join ' ')"
     Test-That (Test-Path (Join-Path $env:LOCALAPPDATA 'ShellWiz\welcomed')) 'the settings stay'
+
+    New-Version '1.0.4' $shell
+    Start-Process (Join-Path $updates '1.0.4\ShellWizSetup.exe') -ArgumentList '--update'
+    Wait-State 'Kept' 150
+    Stop-All
+    Test-That (-not [Win.Bar]::Shown()) 'ended by force, the taskbar of Windows stays hidden'
+    Start-Process (Join-Path $root 'ShellWizSetup.exe') -ArgumentList '--remove', '--quiet'
+    for ($i = 0; $i -lt 60 -and (Test-Path $apps); $i++) { Start-Sleep -Seconds 1 }
+    Start-Sleep -Seconds 3
+    Test-That ([Win.Bar]::Shown() -and -not (Test-Path $apps)) 'and removing brings it back'
 } finally {
     Stop-All
     $log = Join-Path ([IO.Path]::GetTempPath()) 'ShellWiz-prototype.log'

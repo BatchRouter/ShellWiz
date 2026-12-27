@@ -82,6 +82,22 @@ fn from_elsewhere(here: &Path, quiet: bool) -> Result<(), String> {
         .map_err(|error| format!("Could not start removing. {error}"))
 }
 
+/// The guards already did this, unless they were ended by force.
+fn give_back(taskbar: &Path) {
+    let Ok(mut child) = Command::new(taskbar).arg("--give-back").spawn() else {
+        return;
+    };
+    for _ in 0..20 {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return;
+        }
+        std::thread::sleep(LOOK);
+    }
+    // An older version may not know this.
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// Returns what stayed and why.
 fn take_away(root: &Path, programs: &Path) -> Result<String, String> {
     local::check_signin_policy()?;
@@ -97,6 +113,7 @@ fn take_away(root: &Path, programs: &Path) -> Result<String, String> {
         }
         std::thread::sleep(LOOK);
     }
+    give_back(&taskbar);
     let left = local::remove(root, programs)?;
     listed::remove(root)?;
     if let Some(folder) = renew::folder()
