@@ -2,7 +2,7 @@
 
 ShellWiz is one codebase. Start, search, themes, Settings, the calendar and every panel are shared. Each system adds a small layer for windows, apps, sound, network and power. On Linux that layer is `src/linux`, chosen at compile time.
 
-Status: preview. It runs on Linux Mint 22.3 (X11). There is no release yet.
+Status: preview. It runs on Linux Mint 22.3 (X11). The Wayland session has only run in tests.
 
 ## Three ways to run it
 
@@ -30,7 +30,21 @@ Its settings, layout and log are kept in a folder in memory, which is removed at
 
 If the computer loses power or the trial is killed with `kill -9`, nothing is put back. Then the folder in memory is gone after the next start, but a changed theme stays.
 
-## Build and install
+## Install a Linux package
+
+Starting with v0.1.17, look for the package for your system and `SHA256SUMS` under the same [preview](https://github.com/BatchRouter/ShellWiz/releases). The packages include the X11 and Wayland sessions. Installing adds choices to the login screen. Your usual session stays available. The Wayland lock screen is off by default and still needs independent review.
+
+Open a terminal in the download folder. Run the command for your system only. Compare the checksum with the matching line in `SHA256SUMS` before installing.
+
+| System | Check | Install |
+| --- | --- | --- |
+| Ubuntu 24.04 or Debian 13 | `sha256sum shellwiz-linux-x64.deb` | `sudo apt install ./shellwiz-linux-x64.deb` |
+| Fedora | `sha256sum shellwiz-linux-x64.rpm` | `sudo dnf install ./shellwiz-linux-x64.rpm` |
+| Arch Linux | `sha256sum shellwiz-linux-x64.pkg.tar.zst` | `sudo pacman -U ./shellwiz-linux-x64.pkg.tar.zst` |
+
+On an X11 desktop, run `shellwiz --try` for the timed trial. To try the whole desktop, save your work, sign out and choose **ShellWiz** on the login screen.
+
+## Build and install from source
 
 You need stable Rust on x64 Linux.
 

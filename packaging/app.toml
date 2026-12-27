@@ -8,9 +8,8 @@ systems = ["windows-x64", "linux-x64"]
 # StartWiz and the website know the ZIP by this name.
 archives = "ShellWiz-{system}"
 # ShellWizSetup.exe in the ZIP is the installer, so there is no second one.
-# The packages for Linux are built and tried for every change and stay out of the release.
-# Take ".deb", ".rpm" and ".pkg.tar.zst" out to publish them.
-leave-out = ["-setup.exe", "install.ps1", "install.sh", ".deb", ".rpm", ".pkg.tar.zst", ".AppImage", ".tar.gz"]
+# Publish the three Linux packages checked by tests/packages/run.sh.
+leave-out = ["-setup.exe", "install.ps1", "install.sh", ".AppImage", ".tar.gz"]
 website = ["docs/index.html", "docs/sitemap.xml"]
 # A tag publishes only files from a run where the Linux desktop jobs in ci.yml passed too.
 more-jobs = true
