@@ -20,14 +20,17 @@ pub enum Mode {
     Displays,
     /// One of the pictures that we draw.
     Ours,
+    /// A video over one of the others, which stays behind it.
+    Video,
 }
 
-const MODES: [(Mode, &str); 5] = [
+const MODES: [(Mode, &str); 6] = [
     (Mode::System, "system"),
     (Mode::Color, "color"),
     (Mode::Folder, "folder"),
     (Mode::Displays, "displays"),
     (Mode::Ours, "ours"),
+    (Mode::Video, "video"),
 ];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -43,6 +46,12 @@ pub struct Own {
     pub displays: BTreeMap<String, PathBuf>,
     /// The lock screen shows a soft copy.
     pub lock: bool,
+    /// The video, for `Mode::Video`.
+    pub video: Option<PathBuf>,
+    /// What was shown before the video, and is shown when it cannot be.
+    pub before: Mode,
+    /// Whether the video stands still on battery.
+    pub battery: bool,
 }
 
 impl Default for Own {
@@ -55,6 +64,9 @@ impl Default for Own {
             minutes: 30,
             displays: BTreeMap::new(),
             lock: true,
+            video: None,
+            before: Mode::System,
+            battery: true,
         }
     }
 }
@@ -64,7 +76,9 @@ impl Own {
     pub fn read(value: &Value) -> Self {
         let first = Self::default();
         let text = |name: &str| value.get(name).and_then(Value::as_str);
-        let mode = MODES.into_iter().find(|(_, id)| text("mode") == Some(id));
+        let named = |key: &str| MODES.into_iter().find(|(_, id)| text(key) == Some(id));
+        let mode = named("mode");
+        let before = named("before").filter(|(mode, _)| *mode != Mode::Video);
         let color = value
             .get("color")
             .and_then(|color| serde_json::from_value(color.clone()).ok());
@@ -85,13 +99,25 @@ impl Own {
                 .get("lock")
                 .and_then(Value::as_bool)
                 .unwrap_or(first.lock),
+            video: text("video").map(PathBuf::from),
+            before: before.map_or(first.before, |(mode, _)| mode),
+            battery: value
+                .get("on_battery_stop")
+                .and_then(Value::as_bool)
+                .unwrap_or(first.battery),
         }
     }
 
     pub fn json(&self) -> Value {
-        let mode = MODES.into_iter().find(|(mode, _)| *mode == self.mode);
+        let id = |wanted| {
+            let found = MODES.into_iter().find(|(mode, _)| *mode == wanted);
+            found.map(|(_, id)| id)
+        };
         json!({
-            "mode": mode.map(|(_, id)| id),
+            "mode": id(self.mode),
+            "video": self.video.as_ref().and_then(|video| video.to_str()),
+            "before": id(self.before),
+            "on_battery_stop": self.battery,
             "color": self.color,
             "ours": self.ours.name().to_ascii_lowercase(),
             "folder": self.folder.as_ref().and_then(|folder| folder.to_str()),
@@ -103,6 +129,14 @@ impl Own {
                 .filter_map(|(name, path)| Some((name.clone(), json!(path.to_str()?))))
                 .collect::<serde_json::Map<_, _>>(),
         })
+    }
+
+    /// What the pictures are drawn by. A video has one of the others behind it.
+    pub fn still(&self) -> Mode {
+        match self.mode {
+            Mode::Video => self.before,
+            mode => mode,
+        }
     }
 
     pub fn load() -> Self {
@@ -179,6 +213,20 @@ mod tests {
         assert_eq!(Own::read(&dunes.json()), dunes);
         // A picture from a later version.
         assert_eq!(Own::read(&json!({"ours": "reef"})).ours, Kind::Silk);
+    }
+
+    #[test]
+    fn a_video_keeps_what_was_there_before() {
+        let found = Own::read(&json!({
+            "mode": "video", "before": "color", "video": "/a.webm", "on_battery_stop": false,
+        }));
+        assert_eq!((found.mode, found.still()), (Mode::Video, Mode::Color));
+        assert!(!found.battery);
+        assert_eq!(Own::read(&found.json()), found);
+        // It never stands behind itself.
+        let twice = Own::read(&json!({"mode": "video", "before": "video"}));
+        assert_eq!(twice.still(), Mode::System);
+        assert!(twice.battery);
     }
 
     #[test]

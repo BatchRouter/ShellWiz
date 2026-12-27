@@ -187,6 +187,12 @@ A saved look and `wallpaper.json` hold only the name. A name that is not known i
 
 `cargo test -- --ignored contact_sheet` writes all twenty into `target/our-pictures.png`.
 
+## A video as background
+
+Under **Settings → Desktop**, **A video** plays a file without sound, in a loop, behind the icons and widgets, cut to fill each display. It is drawn at up to 1280×720 and 24 pictures a second, or 5 without a graphics card. It stands still while windows cover the desktop, while something is in full screen, on battery (a switch, on from the start), in power saving, while the screen is off or locked and with animations turned off. In our own session the window manager tells when the screen is dark. When the file is gone or cannot be played, the picture from before comes back.
+
+It needs `gst-launch-1.0` and the GStreamer parts for the kind of video. The page says what is missing and offers to install it.
+
 ## Desktop widgets
 
 Right-click the desktop and choose the widgets to edit, or use **Settings → Desktop → Edit widgets**. There are clock, storage space, system load, calendar, notes, world clock, network, player, tasks, photos and weather, in three sizes. Their places are saved in `widgets.json` in the settings folder.
