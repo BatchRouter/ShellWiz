@@ -136,6 +136,7 @@ pub struct State {
 
     /// Where the dragged window goes when it is let go.
     pub hint: Option<Hint>,
+    pub fingers: crate::touch::Fingers,
     /// The windows that made room for the desktop.
     put_aside: Vec<u64>,
     pub focus: Option<Focus>,
@@ -163,6 +164,7 @@ impl State {
         let mut seat = seats.new_wl_seat(&display, "seat0");
         seat.add_keyboard(XkbConfig::default(), 400, 30)?;
         seat.add_pointer();
+        seat.add_touch();
         capture::offer(&display);
         gamma_control::offer(&display);
         let primary = PrimarySelectionState::new::<Self>(&display);
@@ -226,6 +228,7 @@ impl State {
             manners: Manners::default(),
 
             hint: None,
+            fingers: Default::default(),
             put_aside: Vec::new(),
             focus: None,
             drag: None,
@@ -538,7 +541,7 @@ impl State {
             let managed = &self.windows[index];
             match managed.role {
                 Role::Glance => 6,
-                Role::Panel => 5,
+                Role::Panel | Role::Keys => 5,
                 // Its menus are open, so they go over a window on the whole screen.
                 Role::Bar if self.is_active(&managed.window) => 5,
                 _ if Some(index) == full => 4,

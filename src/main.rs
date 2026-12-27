@@ -141,6 +141,7 @@ mod record;
 mod registry;
 #[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
 mod replacement;
+mod screen_keys;
 mod services;
 #[cfg_attr(target_os = "linux", path = "linux/session.rs")]
 mod session;
@@ -710,6 +711,8 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 window_menu: None,
                 #[cfg(target_os = "linux")]
                 glance_at: None,
+                #[cfg(target_os = "linux")]
+                keys: Default::default(),
                 app_menu: None,
                 #[cfg(target_os = "linux")]
                 popped_up: false,
