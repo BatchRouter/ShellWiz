@@ -28,6 +28,10 @@ Right-click for a new file from your templates folder. <kbd>F2</kbd> renames. <k
 
 **Settings → Desktop** has your own pictures, a slideshow and plain colors, and ten pictures that are drawn to fit your display. To give the desktop back to your own desktop, turn it off on the same page.
 
+## A video as background
+
+**Settings → Desktop → A video** plays a video without sound behind your icons, on Linux only. It stops by itself when you cannot see it, on battery and when animations are off.
+
 ## Keys
 
 | Keys | What they do |

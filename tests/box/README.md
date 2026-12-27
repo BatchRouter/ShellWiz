@@ -90,6 +90,8 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/globals.py` | Prints what a Wayland program from outside is offered |
 | `pages/raw_desk_displays.sh` | Icons and a widget on two displays made with RandR: drags to the second one, takes it away, puts it back and makes it smaller. Prints `OK` or `WRONG` for the saved places. Run with `SIZE=1920x1080` |
 | `pages/raw_icons_*.sh` | The desktop icons: size, order and stacks, the Trash, easing after a drop, and dragging into other apps |
+| `pages/raw_video.sh` | A video behind the icons on X11: when it moves, when it stands still, a broken and a missing file, and what it costs. Run with `SIZE=1920x1080 LIMIT=330` |
+| `pages/raw_video_session.sh` | The same in our own window manager, also while the screen is dark. Run with `LIMIT=150` |
 | `pages/raw_widgets_new.sh` | The player, tasks, photos and weather widgets in their three sizes, adding and removing tasks, and a player that stops and starts |
 | `pages/raw_widgets_weather.sh` | The question before the weather, choosing a city and no network. A made-up `curl` answers. Run with `LIMIT=100` |
 | `pages/raw_widgets_weather_old.sh` | Weather from hours ago, the edit mode, Fahrenheit and the switch on the Privacy page. Run with `LIMIT=100` |

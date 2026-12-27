@@ -356,7 +356,7 @@ fn tile_of(behind: &Behind, colors: Tint) -> Option<Tile> {
 #[cfg(target_os = "linux")]
 fn first_picture(behind: &Behind) -> Option<PathBuf> {
     match behind.own.mode {
-        Mode::System => behind.picture.clone(),
+        Mode::System | Mode::Video => behind.picture.clone(),
         Mode::Color | Mode::Ours => None,
         Mode::Folder => {
             let folder = behind.own.folder.as_ref()?;

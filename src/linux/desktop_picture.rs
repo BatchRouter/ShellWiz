@@ -279,7 +279,7 @@ fn read(schema: &'static str) -> Look {
 fn state(schema: Option<&'static str>) -> Screens<Look> {
     let system = schema.map(read).unwrap_or_default();
     let own = Own::load();
-    let turn = (own.mode == Mode::Folder)
+    let turn = (own.still() == Mode::Folder)
         .then(|| {
             let pictures = own.folder.as_deref().map(pictures_in).unwrap_or_default();
             own::turn(&pictures, own.minutes, own::now()).cloned()
@@ -306,8 +306,9 @@ fn look_for(own: &Own, system: &Look, turn: Option<PathBuf>, display: &str) -> L
         },
         ..system.clone()
     };
-    match own.mode {
-        Mode::System => system.clone(),
+    match own.still() {
+        // Never: a video stands in front of one of the others.
+        Mode::System | Mode::Video => system.clone(),
         Mode::Color => Look {
             colors: [own.color; 2],
             ..Look::default()
