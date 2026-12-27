@@ -23,6 +23,19 @@ Changes to startup apps for everyone and to printers that need administrator rig
 
 Startup switches are stored the way Task Manager stores them. Microsoft does not document that format.
 
+## Updates of ShellWiz itself
+
+A new version waits in `%LOCALAPPDATA%\ShellWiz\update\<version>`. When the installed taskbar starts, it hands over to the setup program in that folder. Setup puts the new files in place, keeps the ones from before, starts the new version and watches it.
+
+- When the taskbar has drawn something and ran for a minute after it, the version is kept and the files from before are deleted.
+- When it crashes three times within a minute, cannot start, or shows nothing for three minutes, the version before comes back and starts. The broken version is not installed again.
+- When you sign out before the minute is over, the next start goes on with it.
+- When a program of ShellWiz stays open, nothing is replaced, and the next start tries again.
+
+Nothing fetches a new version yet. If the computer loses power within that first minute and the new version cannot start at all, the one before does not come back by itself. The taskbar of Windows is there then, and running setup again repairs it.
+
+`tests/windows/update.ps1` tries all of this with real programs on a machine of GitHub, as a part of the job "Windows screens".
+
 ## What has been tried
 
 The job "Windows screens" takes pictures of these pages on a test machine of GitHub, in our dark, light and high contrast looks. The machine is in light mode. The job runs by hand. The tests on the same machine read the apps, printers, updates, languages and accounts, and change only registry keys of their own.

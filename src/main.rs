@@ -139,6 +139,9 @@ mod rainbow;
 mod record;
 #[cfg(windows)]
 mod registry;
+#[cfg(windows)]
+#[path = "windows/renew.rs"]
+mod renew;
 #[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
 mod replacement;
 mod screen_keys;
