@@ -214,7 +214,12 @@ def walk_keys(folder, name, most=90):
                 unseen.append(row[2])
         else:
             path.append("nothing")
+            if path[-5:] == ["nothing"] * 5:
+                print(f"NOT OK: {name}: no control has the keyboard after {len(path)} times Tab")
+                return
         shutil.copy(after, before)
+    else:
+        print(f"NOT OK: {name}: Tab was not around after {most} times")
     table = rows()
     window = next((key[0] for key in keys if key), None)
     reached = {(key[1], key[2]) for key in keys if key}

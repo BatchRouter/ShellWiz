@@ -32,7 +32,7 @@ impl App {
         if desktop.icons.called(native::desktop_calls()) {
             self.visit = Visit::Coming(Instant::now());
         }
-        let (focused, clicked) = ctx.input(|input| (input.focused, input.pointer.any_pressed()));
+        let focused = ctx.input(|input| input.focused);
         self.visit = match std::mem::take(&mut self.visit) {
             Visit::Coming(_) if focused => Visit::Here,
             Visit::Coming(since) if since.elapsed() < GIVE_UP => {
@@ -40,7 +40,7 @@ impl App {
                 ctx.request_repaint_after(TRY_AGAIN);
                 Visit::Coming(since)
             }
-            Visit::Here if focused && !clicked => Visit::Here,
+            Visit::Here if focused => Visit::Here,
             _ => Visit::None,
         };
     }

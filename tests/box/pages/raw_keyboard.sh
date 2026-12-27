@@ -32,18 +32,18 @@ picture 01-taskbar
 "$XT" key Right; check "Search" "$(focus)" "arrows move along the taskbar"
 "$XT" key Left key Escape sleep 1
 check "$before" "$(xprop -root _NET_ACTIVE_WINDOW)" "Escape gives the keyboard back to the window"
-kill $app
+kill $app; sleep 1.5
 
 to_bar; walk taskbar
 "$XT" key Escape sleep .5
-to_bar; tab_to "Quick settings"; "$XT" key Return sleep 1.2
+to_bar; tab_to "Network"; "$XT" key Return sleep 1.2
 picture 02-quick
 walk quick
 "$XT" key Escape sleep 1
-check "Quick settings" "$(focus)" "Escape returns to the button that opened"
+check "Network" "$(focus)" "Escape returns to the button that opened"
 tab_to "Calendar"; "$XT" key Return sleep 1.2
 "$XT" key Tab sleep .3; picture 03-calendar
-tab_to "Sat, "; day=$(focus | cut -f3)
+tab_to "$(date +%a), "; day=$(focus | cut -f3)
 "$XT" key Right sleep .5; next=$(focus | cut -f3)
 [ "$day" != "$next" ] && echo "OK: arrows move in the days, to $next" >>"$T/keys.txt" ||
     echo "NOT OK: arrows did not move from $day" >>"$T/keys.txt"
@@ -60,13 +60,13 @@ walk search
 "$XT" key Escape key Escape sleep .8
 
 # The menu of an app, and moving a pinned one.
-to_bar; tab_to "Files"
+to_bar; tab_to "Firefox"
 "$XT" key Shift_L+F10 sleep 1.2; picture 05-app-menu
 check "App menu" "$(tree)" "Shift+F10 opens the menu of an app"
 walk app-menu
 "$XT" key Escape sleep .8 key Escape sleep .5
-apps() { tree | awk -F'\t' '$2 == "push button" { print $3 }' | grep -n -E '^(Files|Text Editor)'; }
-to_bar; tab_to "Files"; first=$(apps)
+apps() { tree | awk -F'\t' '$2 == "push button" { print $3 }' | grep -n -E '^(Firefox|Google)'; }
+to_bar; tab_to "Firefox"; first=$(apps)
 "$XT" key Control_L+Right sleep 1.5
 now=$(apps)
 [ "$first" != "$now" ] && echo "OK: Ctrl and an arrow move a pinned app" >>"$T/keys.txt" ||
