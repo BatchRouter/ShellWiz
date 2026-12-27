@@ -20,6 +20,7 @@ wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "b00504cd
 keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "dbc13215499bda81fa8cd4030c45511dab057846" }
 shellwiz-pictures = { path = "pictures" }
 filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "a35048a892bd754e07cf804880c029f668e96951" }
+wiz-base = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "11f8056e75755732e04341b75e6b49dd59f92f39", default-features = false }
 raw-window-handle = "0.6"
 serde = {version = "1", features = ["derive"]}
 serde_json = "1"

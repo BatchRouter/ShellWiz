@@ -3,10 +3,10 @@ use super::{entry, files, list};
 use crate::{
     center::{self, Job},
     cleanup::{self, Places, Row, Rows},
-    desktop_icons::size_text,
 };
 use eframe::egui::Ui;
 use std::{ffi::OsString, sync::Arc};
+use wiz_base::size::size;
 use wiz_ui::{Button, Icon, settings::settings_card};
 
 enum Change {
@@ -137,7 +137,7 @@ impl Done {
         let detail = format!(
             "{} · {} · Goes for good on {}.",
             files(row.files.len() as u64),
-            size_text(row.bytes),
+            size(row.bytes),
             cleanup::day_text(row.goes())
         );
         ui.push_id(&row.folder, |ui| {
@@ -189,7 +189,7 @@ impl Done {
             if open {
                 list(ui, "kept", row.files.len(), |ui, at| {
                     let file = &row.files[at];
-                    entry(ui, &file.path, &size_text(file.size), |ui| {
+                    entry(ui, &file.path, &size(file.size), |ui| {
                         if ui.small_button("Bring back").clicked() {
                             change = Some(Change::Back(row.folder.clone(), Some(file.number)));
                         }

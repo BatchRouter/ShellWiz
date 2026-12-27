@@ -2885,6 +2885,7 @@ dependencies = [
  "windows-core",
  "windows-sys 0.61.2",
  "winresource",
+ "wiz-base",
  "wiz-icons",
  "wiz-ui",
  "x11rb",

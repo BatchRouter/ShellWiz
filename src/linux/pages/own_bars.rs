@@ -247,8 +247,7 @@ fn read_file(path: &Path) -> io::Result<String> {
 
 fn places() -> Option<(PathBuf, PathBuf)> {
     let home = shellwiz::native::absolute("HOME")?;
-    let config =
-        shellwiz::native::absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
+    let config = wiz_base::folders::base(wiz_base::folders::Base::Local)?;
     Some((home, config))
 }
 

@@ -3,7 +3,6 @@ use super::{entry, files, list};
 use crate::{
     center::{self, Job},
     cleanup::{self, Group, Item, Kind, Places, Running},
-    desktop_icons::size_text,
 };
 use eframe::egui::Ui;
 use std::{
@@ -13,6 +12,7 @@ use std::{
     },
     time::Duration,
 };
+use wiz_base::size::size;
 use wiz_ui::{Button, Icon};
 
 struct Shelf {
@@ -67,14 +67,14 @@ fn question(sum: &Chosen) -> Vec<String> {
         lines.push(format!(
             "Move {} ({}) out of the way? You can bring them back for 30 days.",
             files(sum.files),
-            size_text(sum.bytes)
+            size(sum.bytes)
         ));
     }
     if sum.trash > 0 {
         lines.push(format!(
             "{} ({}) from the Trash will be deleted for good. They cannot be brought back.",
             files(sum.trash),
-            size_text(sum.trash_bytes)
+            size(sum.trash_bytes)
         ));
     }
     lines
@@ -278,7 +278,7 @@ fn draw(ui: &mut Ui, shelf: &mut Shelf, asking: &mut bool) {
     let mut detail = if group.files == 0 {
         String::new()
     } else {
-        format!("{} · {}", files(group.files), size_text(group.bytes))
+        format!("{} · {}", files(group.files), size(group.bytes))
     };
     if !close.is_empty() {
         detail = format!("{close} {detail}").trim().to_owned();
@@ -306,7 +306,7 @@ fn draw(ui: &mut Ui, shelf: &mut Shelf, asking: &mut bool) {
         let now = cleanup::now();
         list(ui, ("found", &title), group.items.len(), |ui, at| {
             let item = &group.items[at];
-            let end = format!("{}  ·  {}", size_text(item.size), age(item.since, now));
+            let end = format!("{}  ·  {}", size(item.size), age(item.since, now));
             entry(ui, &item.shown, &end, |_| {});
         });
     }

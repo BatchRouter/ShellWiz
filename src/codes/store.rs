@@ -59,20 +59,8 @@ pub fn load(path: &Path) -> io::Result<Saved> {
 }
 
 pub fn save(path: &Path, saved: &Saved) -> io::Result<()> {
-    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    fs::create_dir_all(folder)?;
-    let beside = path.with_extension("new");
-    // One that was left over could have other rights.
-    let _ = fs::remove_file(&beside);
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&beside)?;
-    file.write_all(&serde_json::to_vec_pretty(saved)?)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&beside, path)
+    let bytes = serde_json::to_vec_pretty(saved)?;
+    crate::looks::save_private(path, |file| file.write_all(&bytes))
 }
 
 #[cfg(test)]

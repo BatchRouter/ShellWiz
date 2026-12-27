@@ -1,7 +1,6 @@
 //! Files, folder shortcuts, drives and the trash on the desktop.
 #[path = "linux/desktop_icons.rs"]
 mod native;
-pub use native::size_text;
 
 use crate::{
     Action,
