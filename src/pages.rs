@@ -558,6 +558,11 @@ mod tests {
         let mut text = String::new();
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src/pages");
         read(folder.as_ref(), &mut text);
+        #[cfg(windows)]
+        read(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/src/windows/pages").as_ref(),
+            &mut text,
+        );
         for page in ALL {
             for title in page.rows {
                 // Once in the list, and at least once where it is drawn.
