@@ -234,7 +234,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | No. | What | Linux | Our session | Windows | macOS |
 | --- | --- | --- | --- | --- | --- |
 | R-01 | Checks for changes | yes | yes | partly (no picture tests) | no |
-| R-02 | Linux packages | partly (no rpm, Arch) | partly (no rpm, Arch) | does not apply | does not apply |
+| R-02 | Linux packages | yes | partly (sign-in not tried) | does not apply | does not apply |
 | R-03 | Wayland as main | does not apply | no | does not apply | does not apply |
 | R-04 | Background updates | no | no | no | no |
 | R-05 | macOS app | does not apply | does not apply | does not apply | no |
