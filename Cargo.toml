@@ -14,12 +14,12 @@ default-run = "shellwiz"
 exclude = ["third-party/eframe"]
 
 [dependencies]
-wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "f4e63d32a12c68b26871fa84de8b034380ca87de", features = ["raster"] }
+wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "061078a3e28a682b30ffe2d2cb5769afc871c3a5", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "f4e63d32a12c68b26871fa84de8b034380ca87de", features = ["window"] }
-keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "25b943f3905a1272e9d7da30b2797a85df059ee4" }
+wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "061078a3e28a682b30ffe2d2cb5769afc871c3a5", features = ["window"] }
+keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "34d95428aa324a83a4809f6eee116eca8cbcf3b6" }
 shellwiz-pictures = { path = "pictures" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "df6776f67ea54b67d71fe6551a5d3d351fc6060a" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "111c6f14ea03b051f18c59e930c6995983041772" }
 wiz-base = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "bf703bc76b1582bc51911875769af5852b671fde", default-features = false }
 raw-window-handle = "0.6"
 ed25519-dalek = { version = "2.1", default-features = false }
@@ -88,6 +88,6 @@ strip = "symbols"
 
 # Keeps the scale of the screen on Linux. See third-party/README.md in DesignWiz.
 [patch.crates-io]
-winit = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "f4e63d32a12c68b26871fa84de8b034380ca87de" }
+winit = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "061078a3e28a682b30ffe2d2cb5769afc871c3a5" }
 # Gives every window a tree for screen readers. See third-party/README.md.
 eframe = { path = "third-party/eframe" }

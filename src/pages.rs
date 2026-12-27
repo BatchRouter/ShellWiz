@@ -61,6 +61,7 @@ mod notifications;
 #[cfg(target_os = "linux")]
 mod online;
 mod our_pictures;
+pub mod page_pictures;
 #[cfg(target_os = "linux")]
 mod passwords;
 #[cfg(target_os = "linux")]
