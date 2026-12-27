@@ -1,5 +1,5 @@
 //! Optional overlays for standard Win32 windows.
-use super::{Page, Shown};
+use super::Shown;
 use crate::model::lock_profile;
 use eframe::egui::{self, Align, Key, Layout, Sense, Ui, vec2};
 use serde::{Deserialize, Serialize};
@@ -10,7 +10,7 @@ use std::{
 };
 use wiz_ui::{Button, Icon, settings::settings_card};
 
-pub const PAGE: Page = Page {
+pub const PAGE: super::Page = super::Page {
     id: "window_style",
     title: "Window styling",
     words: "windows caption outline border frame title bars excluded apps executable exe",
