@@ -32,6 +32,16 @@ If ShellWiz is already running, right-click Start, then choose **Exit taskbar** 
 
 Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/SHA256SUMS)
 
+**Linux x64 preview**
+
+Look for these packages in the assets of a [ShellWiz preview](https://github.com/BatchRouter/ShellWiz/releases) from v0.1.17 onward. Choose one package for your system and check it against that preview's `SHA256SUMS`. See [the Linux guide](docs/linux.md) before trying the desktop.
+
+| Package | System |
+| --- | --- |
+| ./shellwiz-linux-x64.deb | Ubuntu 24.04 or Debian 13 |
+| ./shellwiz-linux-x64.rpm | Fedora |
+| ./shellwiz-linux-x64.pkg.tar.zst | Arch Linux |
+
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
 ![ShellWiz desktop with the Sky theme and the Themes page open](docs/themes.png)
@@ -195,7 +205,7 @@ See the [Explorer replacement checklist](docs/explorer-readiness.md) for the sig
 - The shared taskbar can appear on multiple displays. Fullscreen apps hide the bar on the display they cover. Move to that display’s bottom edge to reveal it. The separate experimental desktop still has one primary taskbar and a background covering the virtual display area.
 - The shared taskbar relies on Explorer for Windows notifications, tray apps and standard shortcuts. Jump lists, a standalone tray host, native task view, shell extensions and full Explorer compatibility are unfinished. Some Windows shortcuts, startup integrations and brokered apps can behave differently without Explorer.
 - FileWiz has no full Explorer namespace, archive browsing, cloud status overlays, thumbnail gallery or full Explorer context menu. Windows still owns file associations and system file dialogs.
-- Releases are for Windows x64. Linux is a preview you can build yourself. macOS is planned. See [ShellWiz on Linux and macOS](docs/linux.md). The Linux preview also takes screenshots, keeps one floating on the screen and picks colors.
+- ShellWiz has previews for Windows and Linux x64. macOS is planned. See [ShellWiz on Linux and macOS](docs/linux.md). The Linux preview also takes screenshots, keeps one floating on the screen and picks colors.
 
 ## Research and benchmarks
 
