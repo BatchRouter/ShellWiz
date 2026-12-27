@@ -2,6 +2,8 @@
 //!
 //! Setup installs it when the taskbar starts, keeps the version before, and
 //! puts that back when the new one does not hold.
+#[cfg(windows)]
+pub mod fetch;
 pub mod signed;
 
 use serde::{Deserialize, Serialize};

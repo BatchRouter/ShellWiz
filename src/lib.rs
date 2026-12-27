@@ -2,6 +2,9 @@
 #[cfg_attr(target_os = "linux", path = "linux/catalog.rs")]
 pub mod catalog;
 pub mod entry;
+#[cfg(windows)]
+#[path = "windows/fetched.rs"]
+pub mod fetched;
 #[cfg_attr(target_os = "linux", path = "linux/signin.rs")]
 pub mod signin;
 #[cfg(target_os = "linux")]

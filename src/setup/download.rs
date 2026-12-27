@@ -1,27 +1,23 @@
-use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, Write};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_REPARSE_POINT, MoveFileExW};
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::UI::Shell::{FOLDERID_LocalAppData, SHGetKnownFolderPath};
-use zip::ZipArchive;
+
+use shellwiz::fetched;
 
 use super::catalog::{self, Release, Tool};
 
 pub const MANIFEST_NAME: &str = ".shellwiz-tool.json";
 const INSTALL_COMPONENTS: &[&str] = &["Programs", "ShellWiz", "Tools"];
-const MAX_EXPANDED_BYTES: u64 = 512 * 1024 * 1024;
-const MAX_ENTRIES: usize = 4_096;
 static STAGE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
@@ -114,22 +110,13 @@ fn stage_release(tool: &Tool, release: &Release, stage: &Stage) -> Result<Staged
 }
 
 fn download(release: &Release, archive: &mut File) -> Result<(), String> {
-    let mut child = catalog::curl(&release.url, release.size, 120)?
-        .args(["--location", "--max-redirs", "4"])
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("Could not start the release download ({error})."))?;
-    let output = child
-        .stdout
-        .take()
-        .ok_or("Could not read the release download.")?;
-    let copied = io::copy(&mut output.take(release.size + 1), archive);
-    if !matches!(&copied, Ok(size) if *size <= release.size) {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err("The release download failed or exceeded its published size.".into());
-    }
-    if !child.wait().is_ok_and(|status| status.success()) || copied.ok() != Some(release.size) {
+    let mut command = fetched::curl(&release.url, release.size, 120)?;
+    let size = fetched::copy(
+        command.args(["--location", "--max-redirs", "4"]),
+        release.size,
+        archive,
+    )?;
+    if size != release.size {
         return Err("The release download did not match its published size.".into());
     }
     archive
@@ -141,19 +128,11 @@ fn download(release: &Release, archive: &mut File) -> Result<(), String> {
         .map_err(|error| format!("Could not read the verified archive ({error})."))
 }
 
-fn verify_digest(mut reader: impl Read, expected: &str) -> Result<(), String> {
-    let mut digest = Sha256::new();
-    let mut buffer = [0; 32 * 1024];
-    loop {
-        let read = reader
-            .read(&mut buffer)
-            .map_err(|error| format!("Could not hash the release archive ({error})."))?;
-        if read == 0 {
-            break;
-        }
-        digest.update(&buffer[..read]);
-    }
-    if format!("{:x}", digest.finalize()).eq_ignore_ascii_case(expected) {
+fn verify_digest(reader: impl Read, expected: &str) -> Result<(), String> {
+    let found = fetched::sha256(reader)
+        .map_err(|error| format!("Could not hash the release archive ({error})."))?;
+    let found: String = found.iter().map(|byte| format!("{byte:02x}")).collect();
+    if found.eq_ignore_ascii_case(expected) {
         Ok(())
     } else {
         Err("The download failed SHA-256 verification.".into())
@@ -165,67 +144,19 @@ fn extract(
     root: &Path,
     executables: &[&str],
 ) -> Result<Option<PathBuf>, String> {
-    let mut archive =
-        ZipArchive::new(input).map_err(|error| format!("Invalid ZIP archive ({error})."))?;
-    if archive.is_empty() || archive.len() > MAX_ENTRIES {
-        return Err("The ZIP entry count is outside the supported range.".into());
-    }
-    if archive.has_duplicate_names() {
-        return Err("The ZIP contains repeated paths.".into());
-    }
-    let mut seen = HashSet::new();
-    let mut total = 0u64;
     let mut launch_paths = vec![None; executables.len()];
-    for index in 0..archive.len() {
-        let entry = archive
-            .by_index(index)
-            .map_err(|error| format!("Could not read a ZIP entry ({error})."))?;
-        let mode = entry.unix_mode().unwrap_or(0) & 0o170000;
-        if entry.is_symlink() || !matches!(mode, 0 | 0o040000 | 0o100000) {
-            return Err("The ZIP contains a link or special file.".into());
+    fetched::unpack(input, root, |file| {
+        let known = executables.iter().position(|name| {
+            file.file_name()
+                .is_some_and(|found| found.eq_ignore_ascii_case(name))
+        });
+        match known.map(|at| launch_paths[at].replace(file.to_owned())) {
+            Some(Some(_)) => {
+                Err("The ZIP contains more than one matching desktop executable.".into())
+            }
+            _ => Ok(()),
         }
-        let directory = entry.is_dir();
-        let relative = entry_path(
-            &entry
-                .name()
-                .map_err(|e| format!("Invalid archive entry name: {e}"))?,
-            directory,
-        )?;
-        if !seen.insert(relative.to_string_lossy().to_lowercase()) {
-            return Err("The ZIP contains repeated paths.".into());
-        }
-        let destination = root.join(&relative);
-        if directory {
-            fs::create_dir_all(&destination)
-                .map_err(|error| format!("Could not extract a ZIP directory ({error})."))?;
-            continue;
-        }
-        let size = entry.size();
-        total = total
-            .checked_add(size)
-            .filter(|bytes| *bytes <= MAX_EXPANDED_BYTES)
-            .ok_or("The ZIP exceeds the supported uncompressed size.")?;
-        let parent = destination
-            .parent()
-            .ok_or("The ZIP contains an invalid entry path.")?;
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("Could not prepare a ZIP directory ({error})."))?;
-        let mut file = File::create_new(&destination)
-            .map_err(|error| format!("Could not extract a ZIP file ({error})."))?;
-        let copied = io::copy(&mut entry.take(size + 1), &mut file)
-            .map_err(|error| format!("Could not read verified ZIP contents ({error})."))?;
-        if copied != size {
-            return Err("A ZIP entry did not match its declared size.".into());
-        }
-        if let Some(position) = executables.iter().position(|name| {
-            relative
-                .file_name()
-                .is_some_and(|file| file.eq_ignore_ascii_case(name))
-        }) && launch_paths[position].replace(relative).is_some()
-        {
-            return Err("The ZIP contains more than one matching desktop executable.".into());
-        }
-    }
+    })?;
     let launch_path = launch_paths.into_iter().flatten().next();
     if !executables.is_empty() && launch_path.is_none() {
         return Err("The verified ZIP does not contain its expected desktop executable.".into());
@@ -233,54 +164,8 @@ fn extract(
     Ok(launch_path)
 }
 
-fn entry_path(name: &str, directory: bool) -> Result<PathBuf, String> {
-    let name = if directory {
-        name.trim_end_matches(['/', '\\'])
-    } else {
-        name
-    };
-    let components: Vec<_> = name.split(['/', '\\']).collect();
-    if components.len() > 32 || components.iter().any(|name| !safe_part(name)) {
-        return Err("The ZIP contains an unsafe Windows entry path.".into());
-    }
-    Ok(components.into_iter().collect())
-}
-
-fn safe_part(name: &str) -> bool {
-    if name.is_empty()
-        || name.ends_with(['.', ' '])
-        || name.encode_utf16().count() > 255
-        || name.chars().any(|c| {
-            c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*' | '/' | '\\')
-        })
-    {
-        return false;
-    }
-    let stem = name
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end_matches(' ')
-        .to_ascii_uppercase();
-    if matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) {
-        return false;
-    }
-    !stem
-        .strip_prefix("COM")
-        .or_else(|| stem.strip_prefix("LPT"))
-        .is_some_and(|suffix| {
-            matches!(
-                suffix,
-                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-            )
-        })
-}
-
 fn installation_root(tool: &Tool) -> Result<PathBuf, String> {
-    if !catalog::TOOLS.iter().any(|known| known.id == tool.id) || !safe_part(tool.id) {
+    if !catalog::TOOLS.iter().any(|known| known.id == tool.id) || !fetched::safe_part(tool.id) {
         return Err("The selected tool has an unsupported installation name.".into());
     }
     let mut current = local_app_data()?;
@@ -399,35 +284,6 @@ mod tests {
         let mut result = writer.finish().unwrap();
         result.rewind().unwrap();
         result
-    }
-
-    #[test]
-    fn windows_entry_paths_reject_traversal_devices_and_streams() {
-        for name in [
-            "../escape",
-            "folder/../../escape",
-            "/absolute.exe",
-            r"\\server\share",
-            r"C:\escape",
-            "foo:stream",
-            "dir/NUL.txt",
-            "COM¹.log",
-            "foo. /bar",
-            "folder//file",
-            "./file",
-            "dir/aux .txt",
-            "foo\0.exe",
-        ] {
-            assert!(entry_path(name, false).is_err(), "{name:?}");
-        }
-        assert_eq!(
-            entry_path("tool/bin/app.exe", false).unwrap(),
-            PathBuf::from(r"tool\bin\app.exe")
-        );
-        assert_eq!(
-            entry_path("tool/bin/", true).unwrap(),
-            PathBuf::from(r"tool\bin")
-        );
     }
 
     #[test]

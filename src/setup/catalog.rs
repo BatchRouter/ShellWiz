@@ -1,12 +1,7 @@
 use std::io::Read;
-use std::os::windows::ffi::OsStringExt;
-use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde::Deserialize;
-use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 const OWNER: &str = "BatchRouter";
 const METADATA_LIMIT: u64 = 2 * 1024 * 1024;
@@ -137,7 +132,7 @@ struct GitHubAsset {
 pub fn discover(tool: &Tool) -> Result<Release, String> {
     let repo = repository(tool)?;
     let url = format!("https://api.github.com/repos/{OWNER}/{repo}/releases/latest");
-    let mut child = curl(&url, METADATA_LIMIT, 20)?
+    let mut child = shellwiz::fetched::curl(&url, METADATA_LIMIT, 20)?
         .args(["--header", "Accept: application/vnd.github+json"])
         .stdout(Stdio::piped())
         .spawn()
@@ -238,43 +233,6 @@ fn expected_asset(tool: &Tool, tag: &str) -> Result<String, String> {
         return Err("The release tag is outside the supported stable version format.".into());
     }
     Ok(tool.asset_pattern.replace("{version}", version))
-}
-
-pub(super) fn curl(url: &str, limit: u64, seconds: u32) -> Result<Command, String> {
-    let mut directory = [0; 260];
-    let length = unsafe { GetSystemDirectoryW(directory.as_mut_ptr(), directory.len() as u32) };
-    if length == 0 || length as usize >= directory.len() {
-        return Err("Windows could not locate its system directory.".into());
-    }
-    let curl = PathBuf::from(std::ffi::OsString::from_wide(&directory[..length as usize]))
-        .join("curl.exe");
-    let mut command = Command::new(curl);
-    command
-        .creation_flags(CREATE_NO_WINDOW)
-        .args([
-            "--disable",
-            "--silent",
-            "--fail",
-            "--globoff",
-            "--proto",
-            "=https",
-            "--proto-redir",
-            "=https",
-            "--tlsv1.2",
-            "--connect-timeout",
-            "10",
-            "--max-time",
-            &seconds.to_string(),
-            "--max-filesize",
-            &limit.to_string(),
-            "--user-agent",
-            "ShellWiz-Setup",
-            "--url",
-            url,
-        ])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null());
-    Ok(command)
 }
 
 #[cfg(test)]

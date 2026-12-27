@@ -5,6 +5,9 @@ use std::{process::Command, sync::Once, time::Duration};
 /// How long a new version has to stay after it drew something.
 const HOLD: Duration = Duration::from_secs(60);
 
+/// Between two looks for a newer version.
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
 /// Whether setup took over. This process has to end then, so that its file can be replaced.
 pub fn hand_over() -> bool {
     let plain = std::env::args_os()
@@ -59,6 +62,35 @@ fn installed() -> bool {
     let there = shellwiz::signin::installation_root()
         .map(|root| std::fs::canonicalize(root.join("ShellWiz.exe")));
     matches!((here, there), (Ok(here), Ok(Ok(there))) if here == there)
+}
+
+/// Looks for a newer version now and then, while the taskbar runs.
+pub fn look() {
+    if renew::signed::KEY.is_none() || !installed() {
+        return;
+    }
+    std::thread::spawn(|| {
+        // The start belongs to the taskbar, and a new version has to hold first.
+        std::thread::sleep(HOLD * 3);
+        let mut last = None;
+        loop {
+            // A long sleep stands still while the computer sleeps, the clock does not.
+            let due = last.is_none_or(|last: std::time::SystemTime| {
+                last.elapsed().map_or(true, |passed| passed >= DAY)
+            });
+            if due && let Some(folder) = renew::folder() {
+                last = Some(std::time::SystemTime::now());
+                match renew::fetch::look(&folder, env!("CARGO_PKG_VERSION")) {
+                    Ok(Some(version)) => {
+                        crate::log(&format!("Version {version} waits for the next start."));
+                    }
+                    Ok(None) => {}
+                    Err(error) => crate::log(&format!("No new version. {error}")),
+                }
+            }
+            std::thread::sleep(Duration::from_secs(15 * 60));
+        }
+    });
 }
 
 /// Whether this version is new and can still be taken back.
