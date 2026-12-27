@@ -28,7 +28,7 @@ use std::{
 };
 use wiz_ui::{
     Icon, Product,
-    fonts::{self, LABEL, font},
+    fonts::{LABEL, font},
 };
 
 #[path = "desktop_icons/actions.rs"]
