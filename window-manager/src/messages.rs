@@ -27,6 +27,9 @@ pub struct Desk {
     pub workspaces: usize,
     /// The lock screen covers everything.
     pub locked: bool,
+    /// The screen is dark because nobody is there.
+    #[serde(default)]
+    pub dark: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

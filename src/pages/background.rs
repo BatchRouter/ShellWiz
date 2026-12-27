@@ -1,6 +1,8 @@
 //! The picture behind the desktop.
 #[path = "../linux/pages/background.rs"]
 pub(super) mod native;
+#[path = "background/video.rs"]
+mod video;
 
 use crate::{
     center::{self, Job},
@@ -21,8 +23,9 @@ const COLUMNS: usize = 4;
 const SHAPE: f32 = 10. / 16.;
 /// Enough pixels for a tile on a display with double density.
 const THUMBNAIL: (u32, u32) = (320, 200);
-const MODES: [(Mode, &str); 5] = [
+const MODES: [(Mode, &str); 6] = [
     (Mode::System, "A picture"),
+    (Mode::Video, "A video"),
     (Mode::Color, "A plain color"),
     (Mode::Folder, "A folder in turn"),
     (Mode::Displays, "One for each display"),
@@ -54,6 +57,7 @@ enum Picking {
     Picture,
     Folder,
     Display(String),
+    Video,
 }
 
 #[derive(Default)]
@@ -65,6 +69,7 @@ pub struct Background {
     pick: Job<Result<Option<PathBuf>, String>>,
     /// A color that is still being picked.
     draft: Option<[u8; 3]>,
+    video: video::Video,
     /// What the chosen file or folder is for.
     picking: Picking,
     error: Option<String>,
@@ -123,6 +128,7 @@ impl Background {
                 Mode::Folder => self.folder(ui, &status.own),
                 Mode::Displays => self.displays(ui, &status),
                 Mode::Ours => {}
+                Mode::Video => self.video(ui, &status.own),
             }
             // Only our own lock screen can show it.
             if in_use && crate::session::own() && crate::wm::ours::get().is_some() {
@@ -156,8 +162,15 @@ impl Background {
         }
         let own = Own {
             mode,
+            before: match mode {
+                Mode::Video => own.still(),
+                _ => own.before,
+            },
             ..own.clone()
         };
+        if mode == Mode::Video && own.video.is_none() {
+            self.choose(ui, Picking::Video);
+        }
         self.apply(ui, Change::Own(own));
         true
     }
@@ -287,6 +300,7 @@ impl Background {
         self.picking = picking.clone();
         self.pick.start(ui, move || match picking {
             Picking::Folder => native::pick_folder("Choose a folder of pictures"),
+            Picking::Video => native::pick_file("Choose a video", "Videos", video::VIDEOS),
             _ => native::pick_file("Choose a background", "Pictures", native::PICTURES),
         });
     }
@@ -299,6 +313,7 @@ impl Background {
         match &self.picking {
             Picking::Picture => return self.apply(ui, Change::Picture(path)),
             Picking::Folder => own.folder = Some(path),
+            Picking::Video => own.video = Some(path),
             Picking::Display(display) => {
                 own.displays.insert(display.clone(), path);
             }

@@ -177,6 +177,11 @@ mod tray_guard;
 mod trial;
 #[cfg_attr(target_os = "linux", path = "linux/verify.rs")]
 mod verify;
+#[cfg(any(target_os = "linux", test))]
+mod video;
+#[cfg(target_os = "linux")]
+#[path = "linux/video.rs"]
+mod video_wall;
 mod wallpapers;
 #[cfg(target_os = "linux")]
 mod widgets;
@@ -697,8 +702,20 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 host,
                 mode,
                 model,
-                desktop: (!mode.floating() && !(mode.background() && safe))
-                    .then(|| desktop::Desktop::new(capture)),
+                desktop: (!mode.floating() && !(mode.background() && safe)).then(|| {
+                    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+                    let mut desktop = desktop::Desktop::new(capture);
+                    #[cfg(target_os = "linux")]
+                    {
+                        use eframe::glow::HasContext as _;
+                        desktop.slow = cc.gl.as_ref().is_some_and(|gl| {
+                            // SAFETY: the context is current while the app is made.
+                            let name = unsafe { gl.get_parameter_string(eframe::glow::RENDERER) };
+                            video::software(&name)
+                        });
+                    }
+                    desktop
+                }),
                 ui: Default::default(),
                 window_picker: None,
                 previews: None,

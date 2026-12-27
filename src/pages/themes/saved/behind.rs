@@ -54,6 +54,7 @@ impl Behind {
                 Mode::Folder => one.folder == two.folder && one.minutes == two.minutes,
                 Mode::Displays => one.displays == two.displays,
                 Mode::Ours => one.ours == two.ours,
+                Mode::Video => one.video == two.video,
             }
     }
 
