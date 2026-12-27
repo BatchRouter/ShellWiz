@@ -151,10 +151,10 @@ pub(super) fn clipped_text(
     job.wrap.break_anywhere = true;
     let galley = painter.layout_job(job);
     let cut = galley.elided;
-    let x = if align == Align::Center {
-        rect.center().x - galley.size().x * 0.5
-    } else {
-        rect.left()
+    let x = match align {
+        Align::Min => rect.left(),
+        Align::Center => rect.center().x - galley.size().x * 0.5,
+        Align::Max => rect.right() - galley.size().x,
     };
     let origin = pos2(x, rect.center().y - galley.size().y * 0.5);
     painter.with_clip_rect(rect).galley(origin, galley, color);

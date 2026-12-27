@@ -85,16 +85,17 @@ pub fn options(ui: &mut Ui, m: &mut Model) -> Option<Action> {
             "Or click the chevron by the clock and choose Return to Windows.",
         );
         let yes = Rect::from_min_size(pos(251.), vec2(207., 39.));
-        if control(ui, yes, "Open separate desktop", Icon::Forward, true) {
+        if place(
+            ui,
+            yes,
+            Align::Min,
+            Button::primary(Icon::Forward, "Open separate desktop"),
+        ) {
             return Some(Action::Session);
         }
-        if control(
-            ui,
-            Rect::from_min_size(yes.min + vec2(220., 0.), vec2(115., 39.)),
-            if m.shared { "Stay here" } else { "Cancel" },
-            Icon::Back,
-            false,
-        ) {
+        let no = Rect::from_min_size(yes.min + vec2(220., 0.), vec2(115., 39.));
+        let label = if m.shared { "Stay here" } else { "Cancel" };
+        if place(ui, no, Align::Min, Button::secondary(Icon::Back, label)) {
             return Some(Action::Dismiss);
         }
         return None;

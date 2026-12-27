@@ -152,12 +152,6 @@ impl Tray {
             fonts::REGULAR,
             colors().muted,
         );
-        ui.painter().hline(
-            surface.shrink(1.0).x_range(),
-            top + 82.0,
-            Stroke::new(1.0_f32, colors().line),
-        );
-
         let previous = at(right - 69.0, top + 94.0, 32.0, 30.0);
         let next = at(right - 32.0, top + 94.0, 32.0, 30.0);
         let jump = at(right - 74.0, footer + 6.0, 74.0, 29.0);
