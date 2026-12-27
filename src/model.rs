@@ -74,6 +74,9 @@ pub enum Action {
     Toggle,
     /// The keyboard goes to the taskbar.
     Taskbar,
+    /// The keyboard goes to the icons on the desktop.
+    #[cfg(target_os = "linux")]
+    DesktopKeys,
     Dismiss,
     Launch(Entry),
     /// Opens these files in an app.

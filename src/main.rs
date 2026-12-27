@@ -726,6 +726,8 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                     }
                     desktop
                 }),
+                #[cfg(target_os = "linux")]
+                visit: Default::default(),
                 ui: Default::default(),
                 window_picker: None,
                 previews: None,

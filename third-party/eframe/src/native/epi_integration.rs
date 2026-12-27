@@ -251,6 +251,24 @@ impl EpiIntegration {
             self.can_drag_window = true;
         }
 
+        // ShellWiz: egui has no name for the menu key and drops it, so it arrives
+        // as Shift+F10, which means the same.
+        if let WindowEvent::KeyboardInput { event: key, .. } = event
+            && key.logical_key == winit::keyboard::Key::Named(winit::keyboard::NamedKey::ContextMenu)
+        {
+            egui_winit.egui_input_mut().events.push(egui::Event::Key {
+                key: egui::Key::F10,
+                physical_key: None,
+                pressed: key.state == ElementState::Pressed,
+                repeat: key.repeat,
+                modifiers: egui::Modifiers::SHIFT,
+            });
+            return EventResponse {
+                consumed: true,
+                repaint: true,
+            };
+        }
+
         egui_winit.on_window_event(window, event)
     }
 

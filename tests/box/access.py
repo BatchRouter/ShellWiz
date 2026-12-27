@@ -4,7 +4,7 @@
   access.py tree      one line for each control: window, role, name, states, value, place
   access.py focus     the control that has the keyboard
   access.py check DIR what is missing in the trees written to DIR/*.tree
-  access.py walk DIR NAME
+  access.py walk DIR NAME [MOST]
                       goes through a place with Tab and back with Shift+Tab. Writes
                       DIR/NAME.walk: each control that had the keyboard, and whether
                       something changed around it on the screen
@@ -243,7 +243,7 @@ if __name__ == "__main__":
         check(sys.argv[2])
     elif what == "walk":
         box_only()
-        walk_keys(sys.argv[2], sys.argv[3])
+        walk_keys(sys.argv[2], sys.argv[3], *map(int, sys.argv[4:]))
     elif what == "focus":
         row = focused(rows())
         print(line(row) if row else "nothing")

@@ -107,6 +107,14 @@ pub static ALL: &[Command] = &[
         Action::Taskbar,
     )
     .found_by("focus bar keys keyboard"),
+    #[cfg(target_os = "linux")]
+    Command::new(
+        "desktop",
+        "Keyboard to the desktop",
+        Icon::Grid,
+        Action::DesktopKeys,
+    )
+    .found_by("focus icons keys keyboard"),
     Command::new("quick", "Quick settings", Icon::Filter, Action::Quick)
         .found_by("volume brightness battery panel"),
     Command::new(
