@@ -42,7 +42,7 @@ pub(in crate::surfaces) fn results<'a>(
     if query.is_empty() && !found.recent.is_empty() {
         let group = Group {
             label: "Recent",
-            layout: GroupLayout::Places,
+            layout: GroupLayout::List,
             items: found.recent.iter().map(MenuItem::Recent).collect(),
         };
         groups.insert(1.min(groups.len()), group);

@@ -20,8 +20,10 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Align2, Color32, Rect, Sense, Ui, WidgetInfo, WidgetType, pos2, vec2};
-use wiz_ui::{Icon, fonts, icons};
+use eframe::egui::{
+    self, Align, Align2, Color32, Rect, Sense, Ui, WidgetInfo, WidgetType, pos2, vec2,
+};
+use wiz_ui::{Button, Icon, fonts, icons};
 
 use crate::{
     Action, desktop,
@@ -227,17 +229,27 @@ impl Flyout {
         }
         let bounds = ui.max_rect();
         let footer = bounds.bottom() - 54.;
-        tray::draw_surface(ui.painter(), bounds, footer);
+        tray::draw_surface(ui.painter(), bounds);
         let x = bounds.left() + 14.;
         let y = bounds.top() + 13.;
         let width = bounds.width() - 28.;
         let tab_width = ((width - 51.) / 2.).min(151.);
         let first = Rect::from_min_size(pos2(x, y), vec2(tab_width, 34.));
         let second = first.translate(vec2(tab_width + 7., 0.));
-        if desktop::control(ui, first, "Tray apps", Icon::Grid, !self.services_tab) {
+        if desktop::place(
+            ui,
+            first,
+            Align::Min,
+            Button::tab(!self.services_tab, Icon::Grid, "Tray apps"),
+        ) {
             self.services_tab = false;
         }
-        if desktop::control(ui, second, "Services", Icon::List, self.services_tab) {
+        if desktop::place(
+            ui,
+            second,
+            Align::Min,
+            Button::tab(self.services_tab, Icon::List, "Services"),
+        ) {
             self.services_tab = true;
         }
         let close = Rect::from_min_size(pos2(bounds.right() - 47., y), vec2(34., 34.));
@@ -259,11 +271,23 @@ impl Flyout {
             self.apps(&mut content, shared, capture, sunset, shelf);
         }
         let left = Rect::from_min_size(pos2(x, footer + 10.), vec2(166., 34.));
-        if desktop::control(ui, left, "Desktop shortcuts", Icon::Application, false) {
+        if desktop::place(
+            ui,
+            left,
+            Align::Min,
+            Button::quiet(Icon::Application, "Desktop shortcuts"),
+        ) {
             return Some(Action::Shortcuts);
         }
         let right = Rect::from_min_size(pos2(x + width - 146., footer + 10.), vec2(146., 34.));
-        if cfg!(windows) && shared && desktop::control(ui, right, "Windows tray", Icon::More, false)
+        if cfg!(windows)
+            && shared
+            && desktop::place(
+                ui,
+                right,
+                Align::Max,
+                Button::quiet(Icon::More, "Windows tray"),
+            )
         {
             return Some(Action::WindowsTray);
         }

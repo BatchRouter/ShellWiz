@@ -88,7 +88,7 @@ pub(super) fn control_with_sense(
 pub(super) fn quiet_background(painter: &Painter, rect: Rect, response: &Response) {
     let shown = hover(response);
     if shown > 0.0 {
-        painter.rect_filled(rect, 6.0, colors().panel.gamma_multiply(shown));
+        painter.rect_filled(rect, 6.0, colors().hover.gamma_multiply(shown));
     }
     focus_ring(painter, rect, response);
 }
@@ -151,10 +151,10 @@ pub(super) fn clipped_text(
     job.wrap.break_anywhere = true;
     let galley = painter.layout_job(job);
     let cut = galley.elided;
-    let x = if align == Align::Center {
-        rect.center().x - galley.size().x * 0.5
-    } else {
-        rect.left()
+    let x = match align {
+        Align::Min => rect.left(),
+        Align::Center => rect.center().x - galley.size().x * 0.5,
+        Align::Max => rect.right() - galley.size().x,
     };
     let origin = pos2(x, rect.center().y - galley.size().y * 0.5);
     painter.with_clip_rect(rect).galley(origin, galley, color);

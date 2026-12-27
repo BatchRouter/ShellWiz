@@ -29,6 +29,18 @@ pub(in crate::surfaces) struct Recent {
     at: u64,
 }
 
+impl Recent {
+    /// The folder it is in and when it was used, such as "Pictures, 1 hour ago".
+    pub(in crate::surfaces) fn note(&self) -> String {
+        let when = crate::center::ago(now().saturating_sub(self.at));
+        let folder = self.entry.path.parent().and_then(Path::file_name);
+        match folder {
+            Some(folder) => format!("{}, {when}", folder.to_string_lossy()),
+            None => when,
+        }
+    }
+}
+
 /// What somebody took off the list, and when. Used again later, it comes back.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Hidden(Vec<(PathBuf, u64)>);

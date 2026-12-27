@@ -302,7 +302,13 @@ impl Desktop {
                 font(ui.ctx(), 13., LABEL),
                 colors().muted,
             );
-        } else if cfg!(windows) && control(ui, button, "Separate desktop…", Icon::Forward, false)
+        } else if cfg!(windows)
+            && place(
+                ui,
+                button,
+                Align::Min,
+                Button::secondary(Icon::Forward, "Separate desktop…"),
+            )
         {
             action = Some(Action::Session);
         }

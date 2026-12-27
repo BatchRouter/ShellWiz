@@ -89,7 +89,7 @@ pub(in crate::surfaces) fn extra_button(
     let id = ("extra", &extra.title, &extra.detail);
     let response = control(ui, rect, id, &extra.title);
     let painter = ui.painter();
-    row_background(painter, rect, &response, selected, true);
+    row_background(painter, rect, &response, selected, false);
     icon(
         painter,
         pos2(rect.left() + 22.0, rect.center().y),

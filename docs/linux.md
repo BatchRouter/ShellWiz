@@ -163,7 +163,7 @@ The bar, Start, the panels, menus, a dragged icon and Settings are tried at 100,
 
 Under Cinnamon and GNOME the service of the desktop does it, and **Settings → Display** changes its settings. Two services never fight, so ours stays out of the way there.
 
-In our own session and on Windows, **Settings → Display** and the tile in the quick settings do it: from sunset to sunrise or between two times, with a warmth in kelvin. The change takes 30 minutes by the schedule and one second after a switch. **Off until tomorrow** leaves one night out. Sunset follows from the city of the time zone, so no location is asked for. A zone without a city there uses 18:00 to 06:00.
+In our own session and on Windows, **Settings → Display** and the switch in the quick settings do it: from sunset to sunrise or between two times, with a warmth in kelvin. The change takes 30 minutes by the schedule and one second after a switch. **Off until tomorrow** leaves one night out. Sunset follows from the city of the time zone, so no location is asked for. A zone without a city there uses 18:00 to 06:00.
 
 The tint goes on top of the gamma table the display had, so its color profile stays. The window manager puts it on the graphics card, not into the picture, so screenshots and recordings stay as they were. A window manager that was killed leaves its tint behind. The next start takes it off where the display had a straight table; under a color profile it cannot tell. It also offers `wlr-gamma-control-unstable-v1`: a tool such as `wlsunset` wins for a display while it holds it. A display without a gamma table, such as the one of many virtual computers, says that it cannot.
 

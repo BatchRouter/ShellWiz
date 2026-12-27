@@ -61,6 +61,8 @@ pub struct Tray {
     tiles: Tiles,
     players: Players,
     batteries: Batteries,
+    #[cfg(target_os = "linux")]
+    lights: crate::pages::monitors::Lights,
     battery_text: BatteryText,
     /// How high the quick panel was drawn last.
     quick_content: f32,
@@ -229,29 +231,13 @@ fn volume_scroll_lines(event: &Event) -> Option<f32> {
     Some(lines.clamp(-50.0, 50.0))
 }
 
-pub(crate) fn draw_surface(painter: &Painter, surface: Rect, footer: f32) {
+pub(crate) fn draw_surface(painter: &Painter, surface: Rect) {
     crate::depth::fill(painter, surface, 12.0, colors().panel);
-    crate::depth::fill(
-        painter,
-        Rect::from_min_max(pos2(surface.left(), footer), surface.right_bottom()),
-        eframe::egui::CornerRadius {
-            nw: 0,
-            ne: 0,
-            sw: 12,
-            se: 12,
-        },
-        colors().bg,
-    );
     painter.rect_stroke(
         surface,
         12.0,
         Stroke::new(1.0_f32, colors().line),
         StrokeKind::Inside,
-    );
-    painter.hline(
-        surface.shrink(1.0).x_range(),
-        footer,
-        Stroke::new(1.0_f32, colors().line),
     );
 }
 

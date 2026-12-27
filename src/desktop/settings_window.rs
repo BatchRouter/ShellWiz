@@ -80,7 +80,12 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
         pos2(footer.right() - button_width, row_y),
         vec2(button_width, 36.),
     );
-    if control(ui, reset_rect, "Reset appearance", Icon::Refresh, false) {
+    if place(
+        ui,
+        reset_rect,
+        Align::Min,
+        Button::quiet(Icon::Refresh, "Reset appearance"),
+    ) {
         m.appearance = crate::model::Appearance {
             replace_taskbar: m.appearance.replace_taskbar,
             ..Default::default()
@@ -95,7 +100,12 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
     if before != m.appearance || old_wallpaper != m.theme || old_indexed != m.indexed {
         m.save();
     }
-    if control(ui, reset_pins, "Restore pins", Icon::Refresh, false) {
+    if place(
+        ui,
+        reset_pins,
+        Align::Min,
+        Button::quiet(Icon::Refresh, "Restore pins"),
+    ) {
         m.reset_pins();
         m.message("Default pins restored.");
     }
@@ -108,7 +118,12 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
     } else {
         ("Separate desktop…", Icon::Forward, Action::Session)
     };
-    if control(ui, leave, label, icon, m.session) {
+    let button = if m.session {
+        Button::primary(icon, label)
+    } else {
+        Button::quiet(icon, label)
+    };
+    if place(ui, leave, Align::Max, button) {
         return Some(leave_action);
     }
     action
