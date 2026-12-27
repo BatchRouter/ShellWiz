@@ -117,6 +117,19 @@ pub fn layout() -> Layout {
     now().clone()
 }
 
+static TOUCHED: AtomicBool = AtomicBool::new(false);
+
+/// A finger touched a place where text is written.
+pub fn text_touched() {
+    TOUCHED.store(true, Ordering::Release);
+    crate::native::wake();
+}
+
+/// Whether that happened since it was asked last.
+pub fn take_text_touched() -> bool {
+    TOUCHED.swap(false, Ordering::AcqRel)
+}
+
 /// The keys are away, so nothing needs to be looked at.
 pub fn rest() {
     if ours::get().is_some() {

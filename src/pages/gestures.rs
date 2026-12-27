@@ -50,4 +50,25 @@ fn own(ui: &mut Ui, look: &mut Appearance) {
             "With something for four fingers left or right, only three fingers change the workspace.",
         );
     });
+    settings_card(ui, "From the edges", None, |ui| {
+        center::muted(
+            ui,
+            "A finger drawn in from an edge of a touch screen. An app that fills the screen keeps the edges until a second swipe.",
+        );
+        for (name, starts) in [
+            ("From the left edge", &mut look.edge_left),
+            ("From the right, upper half", &mut look.edge_right_up),
+            ("From the right, lower half", &mut look.edge_right_down),
+            ("From the bottom edge", &mut look.edge_bottom),
+        ] {
+            center::row(ui, name, "", |ui| {
+                command_list::show(ui, name, starts, 220.);
+            });
+        }
+        switch_row(ui, "From the top edge", &mut look.edge_top);
+        center::muted(
+            ui,
+            "From the top, a full-screen app shows its title bar. A hidden taskbar comes back first from the bottom.",
+        );
+    });
 }
