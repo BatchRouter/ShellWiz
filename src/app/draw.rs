@@ -388,6 +388,7 @@ impl App {
             self.switch_windows(&ctx);
             self.show_window_menu(&ctx);
             self.show_glance(&ctx);
+            self.show_screen_keys(&ctx);
         }
         #[cfg(target_os = "linux")]
         let placed = wm::ours::get().is_some();

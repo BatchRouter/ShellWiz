@@ -132,6 +132,13 @@ pub static ALL: &[Command] = &[
     Command::new("emoji", "Emoji and symbols", Icon::Edit, Action::Emoji)
         .found_by("smiley sign symbol character arrow euro accent"),
     Command::new(
+        "on-screen-keyboard",
+        "On-screen keyboard",
+        Icon::Keyboard,
+        Action::ScreenKeys,
+    )
+    .found_by("touch virtual tablet keys type"),
+    Command::new(
         "shortcuts",
         "List of shortcuts",
         Icon::List,
