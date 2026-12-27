@@ -22,6 +22,8 @@ pub fn keep() -> Result<(), String> {
     if crate::renew::hand_over() {
         return Ok(());
     }
+    #[cfg(windows)]
+    crate::renew::look();
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
     system::listen();
     let mut holds = system::Holds::default();

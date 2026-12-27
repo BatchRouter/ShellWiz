@@ -48,6 +48,8 @@ Set-Content (Join-Path $env:LOCALAPPDATA 'ShellWiz\welcomed') ''
 # The machine has no graphics card.
 Copy-Item (Join-Path $Programs 'opengl32.dll') $root
 $shell = Join-Path $Programs 'shellwiz.exe'
+# A taskbar that an earlier step left would keep the new one from showing.
+Stop-All
 try {
     New-Version '1.0.0' $shell
     Start-Process (Join-Path $updates '1.0.0\ShellWizSetup.exe') -ArgumentList '--update'

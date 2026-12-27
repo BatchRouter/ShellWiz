@@ -2,6 +2,10 @@
 //!
 //! Setup installs it when the taskbar starts, keeps the version before, and
 //! puts that back when the new one does not hold.
+#[cfg(windows)]
+pub mod fetch;
+pub mod signed;
+
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -77,6 +81,25 @@ pub fn folder() -> Option<PathBuf> {
     crate::settings_dir().map(|settings| settings.join("update"))
 }
 
+/// Whether new versions may be fetched and installed. That is so until someone
+/// says no.
+pub fn wanted(folder: &Path) -> bool {
+    !folder.join("off").exists()
+}
+
+pub fn want(folder: &Path, on: bool) -> Result<(), String> {
+    let place = folder.join("off");
+    let done = if on {
+        match std::fs::remove_file(place) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        }
+    } else {
+        std::fs::create_dir_all(folder).and_then(|()| wiz_base::save::replace(&place, b""))
+    };
+    done.map_err(|error| format!("Could not save the choice. {error}"))
+}
+
 /// Where the files of a fetched version are.
 pub fn staged(folder: &Path, version: &str) -> Option<PathBuf> {
     numbers(version).map(|_| folder.join(version))
@@ -91,10 +114,8 @@ pub fn read(folder: &Path) -> Option<Record> {
 pub fn write(folder: &Path, record: &Record) -> Result<(), String> {
     let text = serde_json::to_string(record).map_err(|error| error.to_string())?;
     // A half written record would lose the way back.
-    let (new, place) = (folder.join("record.new"), folder.join("record.json"));
     std::fs::create_dir_all(folder)
-        .and_then(|()| std::fs::write(&new, text))
-        .and_then(|()| std::fs::rename(&new, &place))
+        .and_then(|()| wiz_base::save::replace(&folder.join("record.json"), text.as_bytes()))
         .map_err(|error| format!("Could not note the state of the update. {error}"))
 }
 
@@ -134,6 +155,17 @@ mod tests {
         assert!(Turn::take().is_none());
         drop(first);
         assert!(Turn::take().is_some());
+    }
+
+    #[test]
+    fn new_versions_are_wanted_until_someone_says_no() {
+        let folder = std::env::temp_dir().join(format!("shellwiz-want-{}", std::process::id()));
+        assert!(wanted(&folder));
+        for on in [false, false, true, true] {
+            want(&folder, on).unwrap();
+            assert_eq!(wanted(&folder), on);
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
