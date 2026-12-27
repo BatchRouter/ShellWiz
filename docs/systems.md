@@ -248,7 +248,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | No. | What | Linux | Our session | Windows | macOS |
 | --- | --- | --- | --- | --- | --- |
 | G-01 | One design file | not known | not known | not known | not known |
-| G-02 | Missing controls | not known | not known | not known | no |
+| G-02 | Missing controls | partly (two own lists) | partly (two own lists) | partly (built, never tried) | no |
 | G-03 | Control gallery | partly (only started yet) | partly (only started yet) | partly (only started yet) | partly (only started yet) |
 | G-04 | Fresh look drafts | yes | yes | partly (built, never tried) | no |
 | G-05 | Depth and shine | yes | yes | partly (built, never tried) | no |
