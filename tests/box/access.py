@@ -188,7 +188,8 @@ def seen(before, after, at):
     """Whether something changed on or right around the control."""
     from PIL import Image, ImageChops
     x, y, width, height = (int(part) for part in at.split(","))
-    area = (max(x - 4, 0), max(y - 4, 0), x + width + 4, y + height + 4)
+    # The place of a text field is that of its text, and its edge is around it.
+    area = (max(x - 10, 0), max(y - 10, 0), x + width + 10, y + height + 10)
     one = Image.open(before).convert("RGB").crop(area)
     other = Image.open(after).convert("RGB").crop(area)
     return ImageChops.difference(one, other).getbbox() is not None
@@ -202,9 +203,13 @@ def walk_keys(folder, name, most=90):
         press("Tab")
         picture(after)
         row = focused(rows())
-        # The same control again means that Tab has been around.
         key = row and (row[0], row[1], row[2], row[5])
-        if key and key in keys:
+        if key and keys[-2:] == [key, key]:
+            print(f"NOT OK: {name}: Tab does not leave {row[2]}")
+            return
+        # The first control again means that Tab has been around. A slider and
+        # the number beside it are two stops with one name.
+        if key and key in keys[:-1]:
             break
         keys.append(key)
         if row:
@@ -233,8 +238,9 @@ def walk_keys(folder, name, most=90):
     for _ in range(min(len(keys), 8)):
         press("Shift_L+Tab")
         row = focused(rows())
-        back.append(row and (row[0], row[1], row[2], row[5]))
-    wanted = list(reversed(keys))[:len(back)]
+        back.append(row and (row[0], row[1], row[2]))
+    # A page that scrolls has its controls elsewhere on the way back.
+    wanted = [key and key[:3] for key in reversed(keys)][:len(back)]
     with open(os.path.join(folder, name + ".walk"), "w", encoding="utf-8") as out:
         print("\n".join(path), file=out)
     print(f"{name}: {len(keys)} stops, not seen {len(unseen)} {unseen[:6]}, "

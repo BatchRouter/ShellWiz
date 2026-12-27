@@ -12,11 +12,16 @@ pub fn storage_card(ui: &Ui, card: Rect, disks: &[Disk], apps: &[Entry]) -> Opti
     let hit = ui.interact(card, ui.id().with("storage"), Sense::click());
     let hit =
         crate::access::button(hit, "Storage, show what takes space").on_hover_text("Open SpaceWiz");
+    let line = if hit.has_focus() {
+        colors().accent
+    } else {
+        edge(hit.hovered())
+    };
     p.rect(
         card,
         16,
         colors().bg.gamma_multiply(0.9),
-        Stroke::new(1.0_f32, edge(hit.hovered())),
+        Stroke::new(1.0_f32, line),
         StrokeKind::Inside,
     );
     let ink = colors().accent;
