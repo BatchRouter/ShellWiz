@@ -140,7 +140,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | T-12 | Done on Linux, with the choice of windows for each bar. Two displays were only tried as two halves of one X11 screen. Windows has a bar on each display, without the choice |
 | T-17 | Done on Linux, on X11 and in our own window manager. Windows keeps the taskbar at the bottom and does not show the two options. |
 | X-06 | Done on Linux. Every page, panel and widget was looked at in light and in high contrast. Windows can also follow the system. That part compiles and has not been tried |
-| G-04 | Partly. Three drafts of each were drawn and the calm one was chosen. Start, search and quick settings are built: no boxes around things, one list of switches, volume and brightness at the top. Brightness is Linux only. Settings follows |
+| G-04 | Done on Linux. Three drafts of each were drawn and the calm one was chosen. Start, search and quick settings are built: no boxes around things, one list of switches, volume and brightness at the top. Brightness is Linux only. Settings has a list of pages with pictures and groups without boxes |
 | G-05 | Done on Linux: a soft copy of the desktop picture shines through the taskbar, panels, menus and pop-ups, and panels have a shadow. It stays plain in high contrast, or when another program draws the desktop. On Windows the picture shines through as well, but without a shadow, and that was only built |
 | G-06 | Done on Linux. On Windows a look keeps the colors, the taskbar and Start, but not the picture, and cannot be sent as a file yet |
 | G-07 | Done on Linux, with a color of one's own beside it. Not tried on Windows |

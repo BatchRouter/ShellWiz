@@ -106,6 +106,7 @@ impl Monitors {
                 self.note = None;
                 self.to_apply = true;
             }
+            ui.add_space(wiz_ui::metrics::SPACE[4]);
         }
     }
 

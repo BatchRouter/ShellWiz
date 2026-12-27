@@ -250,7 +250,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | G-01 | One design file | not known | not known | not known | not known |
 | G-02 | Missing controls | not known | not known | not known | no |
 | G-03 | Control gallery | partly (only started yet) | partly (only started yet) | partly (only started yet) | partly (only started yet) |
-| G-04 | Fresh look drafts | partly (Settings comes later) | partly (Settings comes later) | partly (built, never tried) | no |
+| G-04 | Fresh look drafts | yes | yes | partly (built, never tried) | no |
 | G-05 | Depth and shine | yes | yes | partly (built, never tried) | no |
 | G-06 | Saved looks | yes | yes | partly (no picture, file) | no |
 | G-07 | Color from wallpaper | yes | yes | partly (built, never tried) | no |
