@@ -77,5 +77,9 @@ impl eframe::App for Watch {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.app.ui(ui, frame);
         self.note();
+        #[cfg(windows)]
+        if super::kept() {
+            crate::renew::drawn();
+        }
     }
 }

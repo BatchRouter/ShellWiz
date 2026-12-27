@@ -40,7 +40,7 @@ packaging/linux/deb.sh target/release/shellwiz package
 sudo apt install ./package/shellwiz_*.deb
 ```
 
-Other Linux apps may be using the ShellWiz theme. Turn it off under **Settings → Themes** first, so the theme from before returns. Then remove ShellWiz with `sudo apt remove shellwiz`.
+Other Linux apps may be using the ShellWiz theme. Turn it off under **Settings → Themes** first, so the theme from before returns. Then remove ShellWiz with `sudo apt remove shellwiz`. On Fedora it is `sudo dnf remove shellwiz`, and on Arch `sudo pacman -R shellwiz`.
 
 ShellWiz writes its log to `~/.local/state/ShellWiz/ShellWiz.log`. Only your account can read it. Past 1 MB it becomes `ShellWiz.old.log` and a new one starts.
 
@@ -443,4 +443,6 @@ macOS can have the taskbar, Start and Settings, but not a full desktop. Apple do
 
 ### Packages
 
-The `.deb` is the main package on Linux, because an entry on the login screen needs an installed file. The ExeWiz file starts the taskbar on the current desktop without installing, and can carry the Windows build in the same file later. An `.rpm` and an Arch package follow with the Wayland session.
+The `.deb` is the main package on Linux, because an entry on the login screen needs an installed file. The ExeWiz file starts the taskbar on the current desktop without installing, and can carry the Windows build in the same file later. The `.rpm` for Fedora and the package for Arch are made from the `.deb` by `packaging/linux/others.sh`, so all three hold the same files. Only the rule for unlocking differs, because these systems keep the way to sign in under another name.
+
+`tests/packages/run.sh <folder>` installs each of them in a container of Ubuntu 24.04, Debian 13, Fedora or Arch, looks for missing libraries, opens the preview window, removes the package and fails when one of its files or folders stays. It needs Docker, and GitHub runs it for every change. A container has no login screen, so signing in to the two sessions is not tried with the installed packages.
