@@ -417,7 +417,7 @@ impl Setup {
             });
             if let Some(image) = frame {
                 let _ = sender.send(
-                    shellwiz::save_screenshot(PREVIEW, &image).map_err(|error| error.to_string()),
+                    wiz_ui::save_screenshot(PREVIEW, &image).map_err(|error| error.to_string()),
                 );
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
