@@ -5,7 +5,7 @@
 "$XT" click 1353 815 sleep .8; picture 6-edit
 "$XT" click 1200 435 sleep .4 key Control_L+Down sleep .8; picture 7-keyboard
 "$XT" key Delete sleep .8; picture 8-removed
-"$XT" drag 1200 383 1200 539 hold "$T/quick-9-dragging.png" sleep .8; picture 10-dragged
+"$XT" drag 1200 432 1200 588 hold "$T/quick-9-dragging.png" sleep .8; picture 10-dragged
 "$XT" key Escape sleep .5 click 1286 875 sleep 1; picture 11-done
 "$XT" click 1170 815 sleep 1; picture 12-battery
 "$XT" key Escape sleep .5 click 1258 875 sleep 1.5; picture 13-sound
