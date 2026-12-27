@@ -144,7 +144,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | G-06 | Done on Linux. On Windows a look keeps the colors, the taskbar and Start, but not the picture, and cannot be sent as a file yet |
 | G-07 | Done on Linux, with a color of one's own beside it. Not tried on Windows |
 | G-08 | Mostly done. The shared set has the bell, alarm, calendar, printer, pin and other icons that were missing. A few signs in the tray are still drawn by the taskbar itself |
-| G-09 | Partly, on Linux. Text size and room between things are on the Themes page. A case in the test box lists every text that does not fit, on every page at very large text. Still cut: some names in the list of pages, one radio button, long addresses and file kinds. The file window does not follow, and the shared rows and cards keep their height |
+| G-09 | Partly, on Linux. Text size and room between things are on the Themes page. A case in the test box lists every text that does not fit, on every page at very large text. No page cuts a name of an option or of a page. Still cut: technical names of file kinds and long addresses. The file window does not follow, and the shared rows and cards keep their height |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-10 | Done for notifications, desktop icons, widgets and apps on the taskbar, and for workspaces in our own window manager. They keep the speed of the hand and go too far at most once |
 | G-12 | Done on Linux, tested in the box with made-up players and through libXcursor. Built for Windows and not used there yet. In our own session, plugging in a device has no sound yet. macOS has no official way |
