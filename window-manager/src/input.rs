@@ -98,12 +98,16 @@ impl State {
                 self.swallow::<B>(event);
                 return;
             }
-            if let E::PointerButton { .. } | E::PointerAxis { .. } = event {
+            // Nor is the finger: without its start the rest of it means nothing.
+            if let E::PointerButton { .. } | E::PointerAxis { .. } | E::TouchDown { .. } = event {
                 return;
             }
         }
         match event {
-            InputEvent::Keyboard { event } => self.key::<B>(&event),
+            InputEvent::Keyboard { event } => {
+                let (code, time) = (event.key_code(), Event::time_msec(&event));
+                self.key_at(code, event.state(), time);
+            }
             InputEvent::PointerMotion { event } => {
                 let at = layout::within(&self.areas(), self.pointer + event.delta());
                 self.pointer_to(at, Event::time_msec(&event));
@@ -115,9 +119,16 @@ impl State {
                 self.pointer_to(at, Event::time_msec(&event));
                 self.pick();
             }
-            InputEvent::PointerButton { event } => self.button::<B>(&event),
+            InputEvent::PointerButton { event } => {
+                let (button, code) = (event.button(), event.button_code());
+                self.button_at(button, code, event.state(), Event::time_msec(&event));
+            }
             InputEvent::PointerAxis { event } => self.wheel::<B>(&event),
-            other => self.gesture(other),
+            other => {
+                if !self.touch(&other) {
+                    self.gesture(other);
+                }
+            }
         }
         self.look_at_corner();
     }
@@ -137,62 +148,53 @@ impl State {
         }
     }
 
-    fn key<B: InputBackend>(&mut self, event: &B::KeyboardKeyEvent) {
+    pub fn key_at(&mut self, code: Keycode, state: KeyState, time: u32) {
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
-        let (serial, time) = (SERIAL_COUNTER.next_serial(), Event::time_msec(event));
-        let pressed = event.state() == KeyState::Pressed;
-        let own = keyboard.input(
-            self,
-            event.key_code(),
-            event.state(),
-            serial,
-            time,
-            |state, held, key| {
-                let locked = state.locked.is_some();
-                let plain = key.raw_latin_sym_or_raw_current_sym().map(|key| key.raw());
-                state.tap(key.raw_code().raw(), plain, pressed && !locked, time);
-                let key = key.modified_sym().raw();
-                let wanted = || plain.and_then(|key| state.shortcut(key, held));
-                let own = if locked {
-                    // Only the way to another session stays open, and what
-                    // changes nothing but the sound or the light.
-                    match key {
-                        keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => {
-                            Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
-                        }
-                        _ => match wanted() {
-                            Some(wanted) => Own::Shortcut(wanted),
-                            None => return FilterResult::Forward,
-                        },
+        let serial = SERIAL_COUNTER.next_serial();
+        let pressed = state == KeyState::Pressed;
+        let own = keyboard.input(self, code, state, serial, time, |state, held, key| {
+            let locked = state.locked.is_some();
+            let plain = key.raw_latin_sym_or_raw_current_sym().map(|key| key.raw());
+            state.tap(key.raw_code().raw(), plain, pressed && !locked, time);
+            let key = key.modified_sym().raw();
+            let wanted = || plain.and_then(|key| state.shortcut(key, held));
+            let own = if locked {
+                // Only the way to another session stays open, and what
+                // changes nothing but the sound or the light.
+                match key {
+                    keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => {
+                        Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
                     }
-                } else if let Some(step) = state.step(plain, held, pressed) {
-                    Own::Step(step)
-                } else if held.alt && key == keysyms::KEY_F4 {
-                    Own::Close
-                } else if held.alt && plain == Some(keysyms::KEY_space) && state.has_shell() {
-                    Own::Menu
-                } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12)
-                    .contains(&key)
-                {
-                    Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
-                } else if let Some(wanted) = wanted() {
-                    Own::Shortcut(wanted)
-                } else if let Some(back) = plain.and_then(|key| state.devices.switches(key, held)) {
-                    Own::Layout(back)
-                } else {
-                    return FilterResult::Forward;
-                };
-                FilterResult::Intercept(own)
-            },
-        );
+                    _ => match wanted() {
+                        Some(wanted) => Own::Shortcut(wanted),
+                        None => return FilterResult::Forward,
+                    },
+                }
+            } else if let Some(step) = state.step(plain, held, pressed) {
+                Own::Step(step)
+            } else if held.alt && key == keysyms::KEY_F4 {
+                Own::Close
+            } else if held.alt && plain == Some(keysyms::KEY_space) && state.has_shell() {
+                Own::Menu
+            } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&key)
+            {
+                Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
+            } else if let Some(wanted) = wanted() {
+                Own::Shortcut(wanted)
+            } else if let Some(back) = plain.and_then(|key| state.devices.switches(key, held)) {
+                Own::Layout(back)
+            } else {
+                return FilterResult::Forward;
+            };
+            FilterResult::Intercept(own)
+        });
         // Letting go of Alt ends the choice. The app must hear of it too.
         if self.switching && !pressed && !keyboard.modifier_state().alt {
             self.switching = false;
             self.tell_step(Step::Done);
         }
-        let code = event.key_code();
         if self
             .repeating
             .is_some_and(|(held, _)| pressed || held == code)
@@ -437,14 +439,20 @@ impl State {
         }
     }
 
-    fn button<B: InputBackend>(&mut self, event: &B::PointerButtonEvent) {
-        let pressed = event.state() == ButtonState::Pressed;
-        let left = event.button() == Some(MouseButton::Left);
+    pub fn button_at(
+        &mut self,
+        button: Option<MouseButton>,
+        code: u32,
+        state: ButtonState,
+        time: u32,
+    ) {
+        let pressed = state == ButtonState::Pressed;
+        let left = button == Some(MouseButton::Left);
         if !pressed {
             // A header hears of the release wherever the pointer is by now.
             let mut windows = self.windows.iter_mut();
             let held = left && windows.any(|managed| managed.frame.release());
-            let ends = |drag: &mut Drag| event.button() == Some(drag.button);
+            let ends = |drag: &mut Drag| button == Some(drag.button);
             if let Some(drag) = self.drag.take_if(ends) {
                 self.end_drag(drag);
                 return;
@@ -479,14 +487,14 @@ impl State {
                 Under::Nothing => self.set_focus(None),
             }
         }
-        if pressed && self.drag_from_anywhere(&under, event.button()) {
+        if pressed && self.drag_from_anywhere(&under, button) {
             return;
         }
         match &under {
             // While a menu is open or a button is down, the apps hear everything.
             _ if self.button_down() => {}
             Under::Header(window) if pressed => {
-                self.press_header(window, event.button(), Event::time_msec(event));
+                self.press_header(window, button, time);
                 return;
             }
             Under::Edge(window, edges) if left && pressed => {
@@ -497,10 +505,10 @@ impl State {
         }
         if let Some(pointer) = self.seat.get_pointer() {
             let event = ButtonEvent {
-                button: event.button_code(),
-                state: event.state(),
+                button: code,
+                state,
                 serial: SERIAL_COUNTER.next_serial(),
-                time: Event::time_msec(event),
+                time,
             };
             pointer.button(self, &event);
             pointer.frame(self);

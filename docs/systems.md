@@ -222,7 +222,7 @@ On Windows today you get the taskbar with Start, search, the tray, sound, networ
 | X-06 | Light and contrast | yes | yes | partly (built, never tried) | no |
 | X-07 | Languages | no | no | no | no |
 | X-08 | Sharp, mixed displays | partly (no mixed scales) | partly (unit tests only) | not known | no |
-| X-09 | Touch and tablets | no | no | no | no |
+| X-09 | Touch and tablets | partly (no finger tried) | partly (made-up screen only) | partly (built, never tried) | no |
 | X-10 | Real computers | not known | partly (not yet used) | not known | no |
 | X-11 | Outside security review | no | no | no | no |
 | X-12 | Log for reports | yes | yes | not known | no |

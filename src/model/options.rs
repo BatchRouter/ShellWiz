@@ -113,6 +113,13 @@ options! {
         swipe_4_down: Starts = Starts::NOTHING,
         swipe_4_left: Starts = Starts::NOTHING,
         swipe_4_right: Starts = Starts::NOTHING,
+        /// What a finger starts that is drawn in from an edge of a touch screen.
+        edge_left: Starts = Starts::named("overview"),
+        edge_right_up: Starts = Starts::named("notifications"),
+        edge_right_down: Starts = Starts::named("quick"),
+        edge_bottom: Starts = Starts::named("start"),
+        /// From the top, a full-screen window shows its title bar.
+        edge_top: bool = true,
         /// A small bar says what a key changed, such as the volume.
         key_bar: bool = true,
         /// Locks with our own lock screen, where our window manager runs.
@@ -167,6 +174,14 @@ options! {
         bar_own_windows: bool = false,
         /// Keeps what was copied lately. Off, nothing of it is read.
         clipboard_history: bool = false,
+        /// Targets large enough for a finger.
+        touch: TouchTargets = TouchTargets::Automatic,
+        /// The keys on the screen open when a finger touches a text field.
+        keys_on_touch: bool = false,
+        /// A button for them on the taskbar.
+        keys_button: bool = false,
+        /// They are small and can be moved, instead of along the lower edge.
+        keys_floating: bool = false,
         brightness: Brightness = Brightness::Dark,
         /// The hours between which it is light, for `Brightness::Day`.
         light_from: u8 = 7,
@@ -197,6 +212,15 @@ pub enum Room {
     #[default]
     Normal,
     Roomy,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum TouchTargets {
+    /// While the last input came from a finger.
+    #[default]
+    Automatic,
+    Always,
+    Never,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]

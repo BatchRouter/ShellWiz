@@ -61,7 +61,7 @@ impl Own {
             Value::Bool(true) => "On".into(),
             Value::Bool(false) => "Off".into(),
             _ if self.field.starts_with("light_") => format!("{stored:0>2}:00"),
-            _ if ["corner_", "swipe_"]
+            _ if ["corner_", "swipe_", "edge_"]
                 .iter()
                 .any(|start| self.field.starts_with(start)) =>
             {
@@ -124,6 +124,14 @@ pub const OWN: &[Own] = &[
     own("start_size", "taskbar", "Start size").names(&[("Full", "Full screen")]),
     own("count_data", "network", "Count data used"),
     own("clipboard_history", "privacy", "Clipboard history"),
+    own("touch", "mouse", "Larger targets"),
+    own(
+        "keys_on_touch",
+        "mouse",
+        "Open the keyboard at a touched text field",
+    ),
+    own("keys_button", "mouse", "Keyboard button on the taskbar"),
+    own("keys_floating", "mouse", "Small movable keyboard"),
     own("drive_sign", "taskbar", "Sign for removable drives"),
     own(
         "use_sign",
@@ -213,6 +221,11 @@ pub const OWN: &[Own] = &[
     own("swipe_4_down", "gestures", "Four fingers down"),
     own("swipe_4_left", "gestures", "Four fingers left"),
     own("swipe_4_right", "gestures", "Four fingers right"),
+    own("edge_left", "gestures", "From the left edge"),
+    own("edge_right_up", "gestures", "From the right, upper half"),
+    own("edge_right_down", "gestures", "From the right, lower half"),
+    own("edge_bottom", "gestures", "From the bottom edge"),
+    own("edge_top", "gestures", "From the top edge"),
     own(LOCK, "lock_screen", "Lock with the new lock screen"),
     own("lock_song", "lock_screen", "Show the music that plays"),
     own("lock_notes", "lock_screen", "Notifications while locked")

@@ -75,7 +75,8 @@ jobs:
           sudo apt-get install --yes --no-install-recommends \
             libegl-dev libgbm-dev libinput-dev libpam0g-dev libseat-dev libudev-dev libxkbcommon-dev \
             busybox-static cpio dbus foot libegl-mesa0 libgl1-mesa-dri linux-image-generic \
-            python3-dbus python3-gi python3-pil qemu-system-x86 x11-apps xwayland zstd
+            python3-dbus python3-gi python3-pil qemu-system-x86 x11-apps xwayland zstd \
+            gir1.2-gtk-3.0
           # Only unpacked, so that they do not take over this computer.
           mkdir -p target/packages
           (cd target/packages && apt-get download greetd seatd)
@@ -110,7 +111,7 @@ jobs:
           # The screen with a gamma table is in the extra modules.
           modprobe -D -S "$version" vkms >/dev/null ||
             sudo apt-get install --yes "linux-modules-extra-$version"
-          for case in screen night night_none touchpad lock sleep sign_in; do
+          for case in screen night night_none touchpad fingers lock sleep sign_in; do
             timeout 300 tests/vm/run.sh $case 240 ||
               echo "::warning::The small computer ended with an error"
             tail -n 40 target/vm/$case/*.txt

@@ -471,7 +471,7 @@ fn touchpad() -> bool {
     input_devices(|properties, absolute| properties & 1 != 0 && absolute)
 }
 
-fn touchscreen() -> bool {
+pub(in crate::pages) fn touchscreen() -> bool {
     input_devices(|properties, absolute| properties & 2 != 0 && absolute)
 }
 
