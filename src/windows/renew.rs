@@ -26,6 +26,10 @@ pub fn hand_over() -> bool {
     if !matches!(record.state, State::Waiting | State::Trying) || !installed() {
         return false;
     }
+    // A trial has to end, also when the person switched this off meanwhile.
+    if record.state == State::Waiting && !renew::wanted(&folder) {
+        return false;
+    }
     // Setup that is at work already started this one.
     if Turn::take().is_none() {
         return false;
@@ -64,9 +68,15 @@ fn installed() -> bool {
     matches!((here, there), (Ok(here), Ok(Ok(there))) if here == there)
 }
 
+/// Whether this copy gets new versions by itself.
+pub fn offered() -> bool {
+    static OFFERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFFERED.get_or_init(|| renew::signed::KEY.is_some() && installed())
+}
+
 /// Looks for a newer version now and then, while the taskbar runs.
 pub fn look() {
-    if renew::signed::KEY.is_none() || !installed() {
+    if !offered() {
         return;
     }
     std::thread::spawn(|| {

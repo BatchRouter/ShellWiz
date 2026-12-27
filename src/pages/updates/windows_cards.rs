@@ -15,6 +15,7 @@ pub struct Cards {
     reading: Job<Vec<Past>>,
     history: Vec<Past>,
     more: bool,
+    ours: super::ours::Ours,
 }
 
 impl Cards {
@@ -29,6 +30,7 @@ impl Cards {
     }
 
     pub(super) fn show(&mut self, ui: &mut Ui, state: &State) {
+        self.ours.show(ui);
         if let Some(Ok(listing)) = &state.listing {
             lists(ui, listing);
         }

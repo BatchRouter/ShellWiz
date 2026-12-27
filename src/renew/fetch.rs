@@ -62,6 +62,9 @@ pub fn look(folder: &Path, here: &str) -> Result<Option<String>, String> {
     let Some(key) = signed::KEY else {
         return Ok(None);
     };
+    if !super::wanted(folder) {
+        return Ok(None);
+    }
     // Setup and this must not work on the same folder.
     let Some(_turn) = Turn::take() else {
         return Ok(None);
@@ -192,6 +195,45 @@ mod tests {
         assert!(wanted(Some(&noted(State::Broken)), "0.1.18"));
         assert!(!wanted(Some(&noted(State::Waiting)), "0.1.17"));
         assert!(!wanted(Some(&noted(State::Trying)), "0.1.18"));
+    }
+
+    #[test]
+    #[ignore = "fetches a release from GitHub"]
+    fn a_real_release_can_be_fetched() {
+        use ed25519_dalek::{Signer, SigningKey};
+        let releases: Vec<Release> =
+            serde_json::from_str(&text(RELEASES, LIST_LIMIT).unwrap()).unwrap();
+        let version = choose(&releases, "0.1.0").expect("a newer version");
+        let base = format!("{FILES}/v{version}");
+        let sums = text(&format!("{base}/{}", signed::SUMS), TEXT_LIMIT).unwrap();
+        // Releases from before the key have no signature.
+        let ours = SigningKey::from_bytes(&[7; 32]);
+        let signature = ours.sign(format!("ShellWiz {version}\n{sums}").as_bytes());
+        let signature: String = signature
+            .to_bytes()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let key = ours.verifying_key().to_bytes();
+        let sum = signed::checksum(&key, &version, &sums, &signature, ARCHIVE).unwrap();
+
+        let folder = std::env::temp_dir().join(format!("shellwiz-real-{}", std::process::id()));
+        let files = folder.join("files");
+        fs::create_dir_all(&files).unwrap();
+        let mut archive = File::options()
+            .create_new(true)
+            .read(true)
+            .write(true)
+            .open(folder.join("a.zip"))
+            .unwrap();
+        let url = format!("{base}/{ARCHIVE}");
+        let mut command = fetched::curl(&url, ARCHIVE_LIMIT, 300).unwrap();
+        command.args(["--location", "--max-redirs", "4"]);
+        fetched::copy(&mut command, ARCHIVE_LIMIT, &mut archive).unwrap();
+        unpack(archive, &sum, &files).unwrap();
+        assert!(files.join("ShellWiz.exe").is_file());
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(text(&format!("{base}/nothing"), TEXT_LIMIT).is_err());
     }
 
     #[test]
