@@ -86,7 +86,13 @@ fn page_titles() -> Vec<String> {
         .filter(|word| word.chars().all(|c| c.is_ascii_lowercase() || c == '_'));
     let mut titles = Vec::new();
     for module in modules {
-        let text = read(format!("src/pages/{module}.rs"));
+        // Include platform-only pages even when checking help on another system.
+        let path = ["src/pages", "src/windows/pages", "src/linux/pages"]
+            .map(|dir| root().join(dir).join(format!("{module}.rs")))
+            .into_iter()
+            .find(|path| path.is_file())
+            .expect(module);
+        let text = read(path);
         let page = text.split_once("PAGE: super::Page").expect(module).1;
         let title = page.split_once("title:").expect(module).1;
         let title = title.split_once("words:").expect(module).0;

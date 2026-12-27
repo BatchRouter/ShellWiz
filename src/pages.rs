@@ -93,6 +93,7 @@ mod updates;
 mod vpn;
 mod welcome;
 #[cfg(windows)]
+#[path = "windows/pages/window_style.rs"]
 pub(crate) mod window_style;
 #[cfg(target_os = "linux")]
 pub use welcome::first::take as first_start;
