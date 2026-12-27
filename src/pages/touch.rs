@@ -11,6 +11,7 @@ use wiz_ui::settings::settings_card;
 pub(super) const ROWS: &[&str] = if cfg!(target_os = "linux") {
     &[
         "Larger targets",
+        "Open the keyboard at a touched text field",
         "Keyboard button on the taskbar",
         "Small movable keyboard",
     ]
@@ -66,6 +67,12 @@ fn card(ui: &mut Ui, look: &mut Appearance) {
             }
         });
         mark::show(ui, "", "Larger targets", choices.response.rect);
+        // Only our own window manager sees where a finger went.
+        #[cfg(target_os = "linux")]
+        if crate::wm::ours::get().is_some() {
+            let name = "Open the keyboard at a touched text field";
+            crate::desktop::switch_row(ui, name, &mut look.keys_on_touch);
+        }
         #[cfg(any(target_os = "linux", windows))]
         crate::desktop::switch_row(ui, "Keyboard button on the taskbar", &mut look.keys_button);
         #[cfg(target_os = "linux")]

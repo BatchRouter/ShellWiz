@@ -34,10 +34,14 @@ impl Surfaces {
                 || (data.appearance.icon_counts && badges::urgent()),
             covered: bar_hide::covered(),
         };
+        if bar_hide::take_summons() {
+            self.hider.summon(now);
+        }
         if let Some(wait) = self.hider.update(seen, dock.depth(), now) {
             ui.ctx()
                 .request_repaint_after(Duration::from_secs_f64(wait));
         }
+        bar_hide::note_hidden(self.hider.hidden());
         let away = dock.depth() - STRIP;
         let goal = if self.hider.hidden() { away } else { 0.0 };
         let drop = motion::number(ui.ctx(), "bar drop", goal, motion::Speed::Large);

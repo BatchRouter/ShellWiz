@@ -18,7 +18,7 @@ Risky changes to the display, network or input ask **Keep this change?** and go 
 
 ### Touch
 
-With a touch screen, **Mouse & touchpad** has a card **Touch**. Without one, search for **Larger targets**. **After a touch** makes buttons and rows larger when you use a finger, **Always** keeps them large. Hold a finger down to get the menu of a right click. On Linux and Windows the card can also put a keyboard button on the taskbar.
+With a touch screen, **Mouse & touchpad** has a card **Touch**. Without one, search for **Larger targets**. **After a touch** makes buttons and rows larger when you use a finger, **Always** keeps them large. Hold a finger down to get the menu of a right click. On Linux and Windows the card can also put a keyboard button on the taskbar. In our session with its own window manager, **Gestures** says what a finger drawn in from each edge of the screen does.
 
 ## Appearance
 
