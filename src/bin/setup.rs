@@ -12,6 +12,9 @@ mod local;
 #[cfg(windows)]
 #[path = "../setup/ui.rs"]
 mod ui;
+#[cfg(windows)]
+#[path = "../setup/update.rs"]
+mod update;
 
 #[cfg(windows)]
 use std::env;
@@ -48,6 +51,7 @@ fn run(mode: Option<&str>) -> Result<(), String> {
             return Ok(());
         }
         Some("--verify-downloads") => return verify_downloads(),
+        Some(shellwiz::renew::OPTION) => return update::run(),
         Some("--capture") | None => {}
         Some(_) => return Err("Unknown ShellWiz Setup option.".into()),
     }

@@ -18,6 +18,10 @@ const PAUSE: Duration = Duration::from_millis(300);
 /// Starts this program again and waits. Returns when it ended as asked, or
 /// kept crashing.
 pub fn keep() -> Result<(), String> {
+    #[cfg(windows)]
+    if crate::renew::hand_over() {
+        return Ok(());
+    }
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
     system::listen();
     let mut holds = system::Holds::default();
@@ -55,6 +59,9 @@ pub fn keep() -> Result<(), String> {
         crate::log(&format!("The taskbar ended by itself ({status}). {next:?}"));
         match next {
             Next::Restart => safe = false,
+            // The version before is better than less of this one.
+            #[cfg(windows)]
+            Next::Safe if crate::renew::trying() => return system::give_up(),
             Next::Safe => {
                 safe = true;
                 super::notice::tell(try_again);

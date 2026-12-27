@@ -9,6 +9,7 @@ pub use filewiz::choose;
 pub use filewiz::{files, ops_probe};
 pub use keywiz;
 mod logo_pixels;
+pub mod renew;
 
 #[cfg_attr(target_os = "linux", path = "linux/base.rs")]
 #[cfg_attr(windows, path = "native_base.rs")]

@@ -180,7 +180,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the program
-        run: cargo build --locked --bin shellwiz
+        run: cargo build --locked --bins
       # The machine has no graphics card. The same driver as in packaging/windows/build.ps1.
       - name: Put an OpenGL driver beside the program
         shell: pwsh
@@ -208,6 +208,12 @@ jobs:
         env:
           GALLIUM_DRIVER: llvmpipe
         run: ./tests/windows/codes.ps1 -Program target/debug/shellwiz.exe
+      - name: Update, and go back from a broken version
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: ./tests/windows/update.ps1 -Programs target/debug
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
