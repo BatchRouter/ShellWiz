@@ -36,10 +36,12 @@ Right-click for a new file from your templates folder. <kbd>F2</kbd> renames. <k
 
 | Keys | What they do |
 | --- | --- |
+| <kbd>Super+Shift+B</kbd> | Put the windows away and the keyboard on the desktop (our window manager; elsewhere set a shortcut) |
+| <kbd>Escape</kbd> | Bring the windows back |
 | <kbd>Enter</kbd> | Open the chosen icons |
 | <kbd>Ctrl+A</kbd> | Choose all |
 | <kbd>Ctrl+C</kbd>, <kbd>Ctrl+X</kbd>, <kbd>Ctrl+V</kbd> | Copy, cut, paste |
 | <kbd>F2</kbd>, <kbd>Delete</kbd> | Rename, move to the Trash |
 | <kbd>Ctrl+Right</kbd> | Move a chosen icon (also with the other arrows) |
 
-The desktop gets the keyboard after one click on it.
+The desktop also gets the keyboard after one click on it. The menu key opens the menu of the chosen icon.

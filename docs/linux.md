@@ -351,16 +351,18 @@ On Windows and macOS, other apps keep the header their system gives them.
 
 **Super+B** puts the keyboard on the taskbar in the session with our own window manager. Elsewhere, set a shortcut for the action `taskbar`. Escape gives the keyboard back to the window that had it.
 
+**Super+Shift+B** puts it on the desktop, and elsewhere the action `desktop` does. Open windows are put away first, as with Show desktop, and Escape brings them back.
+
 | Keys | What they do |
 | --- | --- |
 | Tab, Shift+Tab | Go through the controls in the order they are read |
 | Arrows | Move along the taskbar, in grids, lists and the days of the calendar |
 | Enter, Space | Press the control |
-| Shift+F10 | What the right mouse button does: the menu of an app, of the desktop or of an icon |
+| Shift+F10, the menu key | What the right mouse button does: the menu of an app, of the desktop or of an icon |
 | Ctrl+arrows | Move a pinned app on the taskbar or in Start, an icon on the desktop, or a widget while editing |
 | Escape | Closes what is on top. A panel that was opened from the taskbar gives the keyboard back to its button |
 
-The menu key does not do this yet, because the library that reads the keys does not pass it on. No key brings the keyboard to the desktop itself: it needs one click first. Tab does not yet jump from group to group, it goes through every control.
+Tab does not yet jump from group to group, it goes through every control.
 
 Controls have names for a screen reader, and a panel says its title, search says how many results there are, and a pop-up is read once. Every window can be read, also Settings, the window switcher and the menu of a window header. The library that draws them gives only the first window to a screen reader, so we use a changed copy of it, see [third-party/README.md](../third-party/README.md).
 
