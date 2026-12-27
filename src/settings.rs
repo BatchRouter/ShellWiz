@@ -198,7 +198,7 @@ impl Center {
         let r = ui.max_rect();
         let c = wiz_ui::theme::current(Product::ShellWiz);
         let footer = r.bottom() - 54.;
-        crate::tray::draw_surface(ui.painter(), r, footer);
+        crate::tray::draw_surface(ui.painter(), r);
         let center = pos2(r.left() + 28., r.top() + 29.);
         icons::paint(
             ui.painter(),

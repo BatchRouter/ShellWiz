@@ -227,7 +227,7 @@ impl Flyout {
         }
         let bounds = ui.max_rect();
         let footer = bounds.bottom() - 54.;
-        tray::draw_surface(ui.painter(), bounds, footer);
+        tray::draw_surface(ui.painter(), bounds);
         let x = bounds.left() + 14.;
         let y = bounds.top() + 13.;
         let width = bounds.width() - 28.;

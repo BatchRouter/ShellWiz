@@ -151,13 +151,7 @@ pub(super) fn entry_button(
         control(ui, rect, id, &entry.label)
     };
     let painter = ui.painter();
-    row_background(
-        painter,
-        rect,
-        &response,
-        selected,
-        group.layout == GroupLayout::Places,
-    );
+    row_background(painter, rect, &response, selected, false);
     if tile {
         entry_icon(
             painter,
@@ -329,7 +323,7 @@ pub(super) fn recent_button(
     };
     let response = control(ui, rect, ("recent", &entry.path), &label);
     let painter = ui.painter();
-    row_background(painter, rect, &response, selected, true);
+    row_background(painter, rect, &response, selected, false);
     entry_icon(
         painter,
         pos2(rect.left() + 18.0, rect.center().y),
@@ -337,32 +331,37 @@ pub(super) fn recent_button(
         entry,
         data,
     );
-    let tag = if recent.new { 34.0 } else { 0.0 };
+    // Two fifths of the row say where it is and when it was used.
+    let (from, room) = (rect.left() + 41.0, rect.width() - 50.0);
+    let name = if recent.new { 0.8 } else { 0.6 };
     clipped_text(
         painter,
-        at(
-            rect.left() + 35.0,
-            rect.top(),
-            rect.width() - 41.0 - tag,
-            rect.height(),
-        ),
+        at(from, rect.top(), room * name - 12.0, rect.height()),
         &entry.label,
-        12.5,
+        13.0,
         fonts::LABEL,
         colors().text,
         Align::Min,
     );
-    if recent.new {
-        text(
-            painter,
-            pos2(rect.right() - 9.0, rect.center().y),
-            Align2::RIGHT_CENTER,
-            "New",
-            11.0,
-            fonts::LABEL,
-            colors().accent,
-        );
-    }
+    let (note, color) = if recent.new {
+        ("New".to_owned(), colors().accent)
+    } else {
+        (recent.note(), colors().muted)
+    };
+    clipped_text(
+        painter,
+        at(
+            from + room * name,
+            rect.top(),
+            room * (1.0 - name),
+            rect.height(),
+        ),
+        &note,
+        12.0,
+        fonts::REGULAR,
+        color,
+        Align::Max,
+    );
     let response = response.on_hover_text(entry.path.display().to_string());
     (response.clicked(), response.secondary_clicked())
 }

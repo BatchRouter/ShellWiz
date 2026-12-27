@@ -24,7 +24,7 @@ impl Surfaces {
         let top = surface.top() + if launcher { 4.0 } else { 0.0 };
         let footer_height = if launcher { 45.0 } else { 55.0 };
         let footer_top = surface.bottom() - footer_height;
-        frame(ui.painter(), whole, surface, footer_top, full);
+        frame(ui.painter(), whole, surface, full);
         let search = if launcher {
             let width = surface.width();
             at(surface.left(), surface.top(), width, LAUNCHER_FIELD)
@@ -48,22 +48,11 @@ impl Surfaces {
             let rect = at(right - 89.0, top + 77.0 + lower / 2.0, 89.0, high);
             if compact {
                 self.all_apps = false;
-            } else if labeled_control(ui, rect, "all_apps", label, icon, true).clicked() {
+            } else if labeled_control(ui, rect, "all_apps", label, icon, false).clicked() {
                 self.all_apps = !self.all_apps;
                 self.selected = None;
                 self.focus_search = true;
                 self.reset_scroll = true;
-            }
-            if !self.all_apps && data.pins.len() > 1 && right - left >= 350.0 {
-                text(
-                    ui.painter(),
-                    pos2(rect.left() - 12.0, rect.center().y),
-                    Align2::RIGHT_CENTER,
-                    "Drag to move or group",
-                    11.0,
-                    fonts::REGULAR,
-                    colors().muted,
-                );
             }
         }
         let heading = if query_present {
@@ -523,26 +512,11 @@ pub(super) fn body_note(ui: &mut Ui, label: &str) {
     );
 }
 
-/// The panel and the line above its footer. A full screen has no edge.
-fn frame(painter: &Painter, whole: Rect, surface: Rect, footer_top: f32, full: bool) {
-    let line = Stroke::new(1.0_f32, colors().line);
+/// A full screen has no edge.
+fn frame(painter: &Painter, whole: Rect, surface: Rect, full: bool) {
     if full {
         crate::depth::fill(painter, whole, 0.0, colors().panel);
-        painter.hline(surface.x_range(), footer_top, line);
-        return;
+    } else {
+        crate::tray::draw_surface(painter, surface);
     }
-    crate::depth::fill(painter, surface, 12.0, colors().panel);
-    crate::depth::fill(
-        painter,
-        Rect::from_min_max(pos2(surface.left(), footer_top), surface.right_bottom()),
-        egui::CornerRadius {
-            nw: 0,
-            ne: 0,
-            sw: 12,
-            se: 12,
-        },
-        colors().bg,
-    );
-    painter.rect_stroke(surface, 12.0, line, StrokeKind::Inside);
-    painter.hline(surface.shrink(1.0).x_range(), footer_top, line);
 }

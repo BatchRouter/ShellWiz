@@ -88,7 +88,7 @@ pub(super) fn control_with_sense(
 pub(super) fn quiet_background(painter: &Painter, rect: Rect, response: &Response) {
     let shown = hover(response);
     if shown > 0.0 {
-        painter.rect_filled(rect, 6.0, colors().panel.gamma_multiply(shown));
+        painter.rect_filled(rect, 6.0, colors().hover.gamma_multiply(shown));
     }
     focus_ring(painter, rect, response);
 }

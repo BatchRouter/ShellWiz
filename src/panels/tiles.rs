@@ -83,7 +83,7 @@ impl Kind {
         }
     }
 
-    /// The settings page behind the strip under the tile.
+    /// The settings page that a click on the row opens.
     fn page(self) -> &'static str {
         match self {
             Self::Wifi | Self::Airplane | Self::Hotspot => "network",
@@ -101,6 +101,17 @@ impl Kind {
 pub struct State {
     pub on: bool,
     pub label: &'static str,
+}
+
+impl State {
+    /// The quieter line under the name: what it is set to, or on or off.
+    fn line(self, kind: Kind) -> &'static str {
+        match (self.label == kind.name(), self.on) {
+            (false, _) => self.label,
+            (true, true) => "On",
+            (true, false) => "Off",
+        }
+    }
 }
 
 /// What the system says now, and what one press asks for.

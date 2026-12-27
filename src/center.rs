@@ -128,6 +128,18 @@ pub fn more_button(ui: &mut Ui, open: bool) -> Response {
     ui.add(Button::quiet(icon, label))
 }
 
+/// How long something is past, in words.
+pub fn ago(seconds: u64) -> String {
+    let (value, unit) = match seconds {
+        0..60 => return "just now".into(),
+        60..3600 => (seconds / 60, "minute"),
+        3600..86_400 => (seconds / 3600, "hour"),
+        _ => (seconds / 86_400, "day"),
+    };
+    let s = if value == 1 { "" } else { "s" };
+    format!("{value} {unit}{s} ago")
+}
+
 /// Shown while something takes a moment.
 pub fn waiting(ui: &mut Ui, text: &str) {
     ui.horizontal(|ui| {

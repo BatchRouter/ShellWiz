@@ -117,7 +117,7 @@ impl Tray {
         let top = surface.top();
         let footer = surface.bottom() - 42.0;
         let below = footer - cities_height(cities.len());
-        draw_surface(ui.painter(), surface, footer);
+        draw_surface(ui.painter(), surface);
 
         let time = format!("{:02}:{:02}", now.hour, now.minute);
         let date = format!(
