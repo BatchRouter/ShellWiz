@@ -14,7 +14,7 @@ use std::{
     sync::{Mutex, PoisonError},
     time::SystemTime,
 };
-use wiz_ui::{Button, Icon, Role};
+use wiz_ui::{Button, Icon, Role, SearchField};
 
 const INSET: f32 = 16.0;
 const PADDING: f32 = 10.0;
@@ -103,12 +103,9 @@ pub fn show(ui: &mut Ui, model: &mut Model) -> Option<Action> {
     }
     let field = Id::new("clipboard search");
     let keys = keys(ui, field);
-    let typed = wiz_ui::text_edit(ui, &mut view.query)
-        .id(field)
-        .hint_text("Type to filter")
-        .desired_width(f32::INFINITY)
-        .show(ui)
-        .response;
+    // Escape does not reach it: the shell takes that key first and closes the
+    // panel.
+    let typed = ui.add(SearchField::new(&mut view.query, "Type to filter").id(field));
     if view.fresh {
         typed.request_focus();
         view.fresh = false;

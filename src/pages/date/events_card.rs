@@ -65,7 +65,7 @@ impl Card {
             #[cfg(target_os = "linux")]
             crate::desktop::switch_row(ui, "Remind me ten minutes before", &mut chosen.remind);
             if let Some(error) = self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
         });
         if chosen != before {

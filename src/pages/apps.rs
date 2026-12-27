@@ -209,7 +209,7 @@ impl Apps {
         if self.place == place
             && let Some(error) = &self.error
         {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
     }
 

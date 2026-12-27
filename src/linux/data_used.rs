@@ -8,7 +8,6 @@ use count::{Counted, Sample};
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::{
         Mutex, MutexGuard, PoisonError,
@@ -121,18 +120,8 @@ fn tick(last: bool) {
 
 /// A whole file or the one before, also when the computer stops halfway.
 fn save(file: &Path, counted: &Counted) -> io::Result<()> {
-    let folder = file.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    fs::create_dir_all(folder)?;
-    let draft = file.with_extension("json.new");
-    let mut handle = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&draft)?;
-    handle.write_all(&serde_json::to_vec(counted)?)?;
-    handle.sync_data()?;
-    fs::rename(draft, file)
+    let bytes = serde_json::to_vec(counted)?;
+    crate::looks::save_private(file, |handle| handle.write_all(&bytes))
 }
 
 /// The test box puts made-up files elsewhere. Only debug builds listen.

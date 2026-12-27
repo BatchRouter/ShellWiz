@@ -72,7 +72,7 @@ impl Monitors {
             Some(Ok(state)) => Some(state.clone()),
             Some(Err(Problem::Missing)) => None,
             Some(Err(Problem::Failed(error))) => {
-                center::warning(ui, &format!("Could not read the displays. {error}"));
+                center::failed(ui, &format!("Could not read the displays. {error}"));
                 None
             }
             None => {

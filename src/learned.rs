@@ -118,25 +118,11 @@ fn load(path: &Path) -> Learned {
     serde_json::from_slice(&bytes).unwrap_or_default()
 }
 
-pub(crate) fn store<T: Serialize>(path: &Path, saved: &T) -> io::Result<()> {
-    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    fs::create_dir_all(folder)?;
-    let new = path.with_extension(format!("{}.tmp", std::process::id()));
-    let done = write(&new, &serde_json::to_vec(saved)?).and_then(|()| fs::rename(&new, path));
-    if done.is_err() {
-        let _ = fs::remove_file(new);
-    }
-    done
-}
-
 /// Only its owner can read what was typed.
-fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn store<T: Serialize>(path: &Path, saved: &T) -> io::Result<()> {
     use std::io::Write;
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)?.write_all(bytes)
+    let bytes = serde_json::to_vec(saved)?;
+    crate::looks::save_private(path, |file| file.write_all(&bytes))
 }
 
 fn remember(learned: Learned) {

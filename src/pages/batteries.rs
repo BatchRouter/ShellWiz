@@ -56,7 +56,7 @@ impl Batteries {
             if self.change.busy() {
                 center::waiting(ui, "Changing the limit");
             } else if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
         });
         busiest(ui, &status.busy);

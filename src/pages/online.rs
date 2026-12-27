@@ -92,7 +92,7 @@ impl Page {
         self.update(ui);
         let accounts = match &self.found {
             None => return center::waiting(ui, "Looking for accounts"),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             Some(Ok(accounts)) => accounts.clone(),
         };
         center::muted(
@@ -100,7 +100,7 @@ impl Page {
             "Apps for mail, calendars, contacts and files can use these accounts.",
         );
         if let Some(error) = &self.failed {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         let mut wish = None;
         ui.add_enabled_ui(!self.change.busy(), |ui| {

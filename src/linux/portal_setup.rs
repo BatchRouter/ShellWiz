@@ -43,7 +43,7 @@ pub fn places() -> Option<Places> {
     let own = |name: &str, under: &str| {
         shellwiz::native::absolute(name).or_else(|| Some(env::home_dir()?.join(under)))
     };
-    let mut config = vec![own("XDG_CONFIG_HOME", ".config")?];
+    let mut config = vec![wiz_base::folders::base(wiz_base::folders::Base::Local)?];
     config.extend(list("XDG_CONFIG_DIRS", "/etc/xdg"));
     config.push("/etc".into());
     let mut data = vec![own("XDG_DATA_HOME", ".local/share")?];
@@ -199,11 +199,9 @@ fn text(file: &Path) -> io::Result<Option<String>> {
 fn write(file: &Path, content: &str) -> io::Result<()> {
     let folder = file.parent().ok_or(io::ErrorKind::NotFound)?;
     fs::create_dir_all(folder)?;
-    let new = file.with_extension("wiz-new");
-    fs::write(&new, content)?;
     // A link of the person, such as into a folder of settings, stays a link.
     let place = fs::canonicalize(file).unwrap_or_else(|_| file.to_owned());
-    fs::rename(&new, &place).or_else(|_| fs::write(&place, content))
+    wiz_base::save::replace(&place, content.as_bytes()).or_else(|_| fs::write(&place, content))
 }
 
 /// A file of this name that someone else wrote stays as it is.

@@ -18,7 +18,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use wiz_ui::{Button, Icon};
+use wiz_ui::{Button, Icon, SearchField};
 
 const INSET: f32 = 16.0;
 const CELL: f32 = 40.0;
@@ -297,12 +297,8 @@ pub fn show(ui: &mut Ui, origin: Option<(isize, u32)>, window: isize) -> Option<
     let columns = (ui.available_width() / CELL).floor().max(1.0) as usize;
     let field = Id::new("emoji search");
     let keys = keys(ui, field);
-    let typed = wiz_ui::text_edit(ui, &mut view.query)
-        .id(field)
-        .hint_text("Search by name")
-        .desired_width(f32::INFINITY)
-        .show(ui)
-        .response;
+    // Escape does not reach it: the shell takes that key first, for `back`.
+    let typed = ui.add(SearchField::new(&mut view.query, "Search by name").id(field));
     typed.widget_info(|| {
         WidgetInfo::labeled(WidgetType::TextEdit, true, "Search emoji and symbols")
     });

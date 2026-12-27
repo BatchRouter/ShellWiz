@@ -84,7 +84,7 @@ impl Monitors {
             center::muted(ui, "Answer the question on the screen to keep this.");
         }
         if let Some(note) = self.note {
-            center::warning(ui, note);
+            center::caution(ui, note);
         }
     }
 }

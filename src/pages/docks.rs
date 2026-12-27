@@ -76,14 +76,14 @@ impl Page {
         self.update(ui);
         let docks = match &self.found {
             None => return center::waiting(ui, "Looking for devices"),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             Some(Ok(docks)) => docks,
         };
         if let Some(sentence) = words::level(&docks.level) {
             center::muted(ui, sentence);
         }
         if let Some(error) = &self.failed {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         let mut pressed = None;
         let busy = self.change.busy();

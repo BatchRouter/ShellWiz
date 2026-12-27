@@ -67,7 +67,7 @@ pub fn trial() -> Option<PathBuf> {
 
 /// `$XDG_CONFIG_HOME`, or `~/.config`. CoreWiz keeps its colors there too.
 pub fn settings_base() -> Option<PathBuf> {
-    absolute("XDG_CONFIG_HOME").or_else(|| absolute("HOME").map(|home| home.join(".config")))
+    wiz_base::folders::base(wiz_base::folders::Base::Local)
 }
 
 /// The log stays in the person's own state folder, not in the shared /tmp.

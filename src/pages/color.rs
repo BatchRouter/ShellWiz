@@ -6,7 +6,7 @@ mod profile;
 
 use crate::center::{self, Job};
 use eframe::egui::{ComboBox, Ui};
-use wiz_ui::{Button, Icon, settings::settings_card};
+use wiz_ui::{Button, Empty, Icon, settings::settings_card};
 
 pub const PAGE: super::Page = super::Page {
     id: "color",
@@ -104,14 +104,14 @@ impl Page {
         self.update(ui);
         let colors = match &self.found {
             None => return center::waiting(ui, "Reading the color profiles"),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             Some(Ok(colors)) => colors,
         };
         if let Some(error) = &self.failed {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         if colors.devices.is_empty() {
-            center::muted(ui, "No display or printer has colors to set.");
+            Empty::new(Icon::Display, "No display or printer has colors to set", "").show(ui);
         }
         let mut change = None;
         let busy = self.change.busy();

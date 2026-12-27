@@ -90,7 +90,7 @@ impl Looks {
         let hint = "The colors, the taskbar, Start and what is behind the icons, together.";
         settings_card(ui, TITLE, Some(hint), |ui| {
             if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             if !all.is_empty() {
                 let named = |(at, look): (usize, &Saved)| (Some(at), look.name.clone());

@@ -90,7 +90,7 @@ impl Connections {
         self.receive(ui);
         let data = match &self.data {
             Some(Ok(data)) => data,
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Reading the network"),
         };
         let (wifi, airplane) = (data.wifi.clone(), data.airplane.clone());
@@ -206,7 +206,7 @@ impl Connections {
         } else if let Some((at, error)) = &self.error
             && *at == place
         {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
     }
 

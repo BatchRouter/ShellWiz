@@ -224,7 +224,7 @@ impl Open {
                 }
             }
             if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
         });
     }

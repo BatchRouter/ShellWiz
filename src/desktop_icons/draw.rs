@@ -174,7 +174,7 @@ impl Icons {
         let font = font(painter.ctx(), 12.5, LABEL);
         let mut name = item.entry.label.clone();
         if item.origin == Origin::Trash && self.trash.count > 0 {
-            name = format!("{name}\n{}", native::size_text(self.trash.bytes));
+            name = format!("{name}\n{}", wiz_base::size::size(self.trash.bytes));
         }
         label && text(&painter, top, &name, rect.width() - 6., font)
     }

@@ -33,7 +33,7 @@ pub use places::{Saved, positions, save_positions};
 mod trash;
 use super::view::Pile;
 pub use drag_out::DragOut;
-pub use trash::{Summary, Thrown, restore, size_text};
+pub use trash::{Summary, Thrown, restore};
 
 const CHECK: Duration = Duration::from_secs(1);
 /// Large enough for a display with double density.

@@ -55,7 +55,7 @@ fn summary_card(ui: &mut Ui, state: &State) {
         let listing = match &state.listing {
             Some(Ok(listing)) => Some(listing),
             Some(Err(error)) => {
-                center::muted(ui, error);
+                center::caution(ui, error);
                 None
             }
             None => {
@@ -79,10 +79,10 @@ fn summary_card(ui: &mut Ui, state: &State) {
         cards::outcome(ui, state, Place::Updates);
         match state.restart {
             Some(Restart::Computer) => {
-                center::warning(ui, "Restart the computer to finish installing.");
+                center::caution(ui, "Restart the computer to finish installing.");
             }
             Some(Restart::Session) => {
-                center::warning(ui, "Sign out and in again to finish installing.");
+                center::caution(ui, "Sign out and in again to finish installing.");
             }
             None => {}
         }

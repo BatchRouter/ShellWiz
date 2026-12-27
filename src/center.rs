@@ -8,7 +8,7 @@ use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
     thread,
 };
-use wiz_ui::{Button, CONTROL_HEIGHT, Icon, fonts, motion, palette};
+use wiz_ui::{Button, CONTROL_HEIGHT, Icon, Notice, fonts, motion, palette};
 
 /// Work that must not hold up the window, such as a question to a system
 /// service or a change that waits for a password.
@@ -90,6 +90,24 @@ pub fn muted(ui: &mut Ui, text: &str) {
 
 pub fn warning(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).color(ui.visuals().warn_fg_color));
+}
+
+// The next three are about a whole page or card of Settings. A line about one
+// field or row is `warning` or `muted`.
+
+/// Something that was asked for did not work.
+pub fn failed(ui: &mut Ui, text: &str) {
+    Notice::error(text).show(ui);
+}
+
+/// Something to know before going on, also when this computer lacks a thing.
+pub fn caution(ui: &mut Ui, text: &str) {
+    Notice::warning(text).show(ui);
+}
+
+/// Why there is nothing to set here.
+pub fn info(ui: &mut Ui, text: &str) {
+    Notice::info(text).show(ui);
 }
 
 /// Rarely needed things behind a button. The rest of the page moves along when

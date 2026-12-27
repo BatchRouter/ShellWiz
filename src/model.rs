@@ -14,13 +14,11 @@ use std::sync::{
 use std::{
     collections::HashMap,
     fs,
-    io::{self, ErrorKind, Write},
+    io::{self, ErrorKind},
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, Sender},
     time::{Duration, Instant},
 };
-
-static NEXT_PREFS_TEMP: AtomicU64 = AtomicU64::new(0);
 
 mod actions;
 pub mod folders;

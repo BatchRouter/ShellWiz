@@ -166,7 +166,7 @@ impl State {
             return;
         };
         if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         let before = self.waiting.len();
         for shown in page.cards.clone() {

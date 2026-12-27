@@ -69,13 +69,13 @@ impl Bluetooth {
         self.collect(ui);
         let state = match &self.state {
             Some(Ok(state)) => state.clone(),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Looking for Bluetooth"),
         };
         if self.change.busy() {
             center::waiting(ui, "Waiting for the device");
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         let mut act = None;
         center::question(ui, "pairing", self.pairing.is_some(), |ui| {

@@ -52,7 +52,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     saved::show(ui, shown);
     let m = &mut *shown.model;
     if let Some(error) = &m.theme_error {
-        ui.colored_label(colors().danger, error);
+        crate::center::failed(ui, error);
     }
     brightness(ui, m);
     contrast(ui, m);

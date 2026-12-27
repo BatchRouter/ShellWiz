@@ -51,7 +51,7 @@ impl Sounds {
         let mut on = before;
         settings_card(ui, "Soft sounds", None, |ui| {
             if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             let detail = "Quiet bells. Off brings back the sounds from before.";
             center::row(ui, "Use soft sounds", detail, |ui| {
