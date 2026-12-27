@@ -48,6 +48,7 @@ pub(super) fn draw_group(
             let columns = ((width + 6.0) / 145.0).clamp(1.0, 3.0) as usize;
             (columns, size::hit(data.appearance, 37.0), 6.0)
         }
+        GroupLayout::List => (1, size::hit(data.appearance, 36.0), 0.0),
         GroupLayout::Rows => (1, 44.0, 4.0),
     };
     let item_width = (width - (columns - 1) as f32 * gap) / columns as f32;
@@ -193,7 +194,7 @@ pub(super) fn elide_path(path: &str, mut fits: impl FnMut(&str) -> bool) -> Cow<
 fn answer_button(ui: &Ui, rect: Rect, answer: &str, selected: bool) -> Option<Action> {
     let response = control(ui, rect, ("answer", answer), &format!("Copy {answer}"));
     let painter = ui.painter();
-    row_background(painter, rect, &response, selected, true);
+    row_background(painter, rect, &response, selected, false);
     text(
         painter,
         pos2(rect.left() + 22.0, rect.center().y),
@@ -234,7 +235,7 @@ fn named_button(
 ) -> bool {
     let response = control(ui, rect, ("named", title, kind), title);
     let painter = ui.painter();
-    row_background(painter, rect, &response, selected, true);
+    row_background(painter, rect, &response, selected, false);
     icon(
         painter,
         pos2(rect.left() + 22.0, rect.center().y),
@@ -349,7 +350,7 @@ pub(super) fn row_background(
     if selected || response.has_focus() {
         panel(painter, rect, 7.0, colors().active, colors().accent);
     } else if response.hovered() {
-        panel(painter, rect, 7.0, colors().panel, colors().line);
+        panel(painter, rect, 7.0, colors().hover, colors().hover);
     } else if card {
         panel(painter, rect, 7.0, colors().surface, colors().line);
     }

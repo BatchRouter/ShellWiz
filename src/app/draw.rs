@@ -250,7 +250,9 @@ impl App {
                 let far = matches!(edge, BarPosition::Top | BarPosition::Left);
                 full || notices::tall_stack() || (self.popped_up && far)
             };
-            let room = if middle || full {
+            // More than one player or a message can need more than usual.
+            let tall = self.model.panel == Panel::Quick && self.tray.quick_height() > MENU_H;
+            let room = if middle || full || tall {
                 f32::INFINITY
             } else {
                 PANEL_ROOM

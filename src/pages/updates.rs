@@ -68,7 +68,7 @@ fn summary_card(ui: &mut Ui, state: &State) {
         };
         if let Some(listing) = listing {
             let detail = listing.checked.map_or(String::new(), |age| {
-                format!("Last checked {}", ago(age.as_secs()))
+                format!("Last checked {}", center::ago(age.as_secs()))
             });
             let free = state.activity.free();
             let check = center::row(ui, &headline(listing), &detail, |ui| {
@@ -172,17 +172,6 @@ fn headline(listing: &Listing) -> String {
     }
 }
 
-fn ago(seconds: u64) -> String {
-    let (value, unit) = match seconds {
-        0..60 => return "just now".into(),
-        60..3600 => (seconds / 60, "minute"),
-        3600..86_400 => (seconds / 3600, "hour"),
-        _ => (seconds / 86_400, "day"),
-    };
-    let s = if value == 1 { "" } else { "s" };
-    format!("{value} {unit}{s} ago")
-}
-
 /// Long version numbers would push the name away.
 fn shortened(version: &str) -> String {
     match version.char_indices().nth(24) {
@@ -213,8 +202,8 @@ mod tests {
         assert_eq!(headline(&listing), "3 updates, 1 of them for security");
         listing.ready = vec![update(true)];
         assert_eq!(headline(&listing), "1 update for security");
-        assert_eq!(ago(30), "just now");
-        assert_eq!(ago(3600), "1 hour ago");
-        assert_eq!(ago(200_000), "2 days ago");
+        assert_eq!(center::ago(30), "just now");
+        assert_eq!(center::ago(3600), "1 hour ago");
+        assert_eq!(center::ago(200_000), "2 days ago");
     }
 }

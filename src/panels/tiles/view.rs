@@ -1,51 +1,40 @@
-//! The grid of tiles, and the edit mode that changes it.
+//! The switches one below the other, and the edit mode that changes them.
 use super::{Kind, State, Tiles, lock};
-use crate::Action;
+use crate::{Action, center};
 use eframe::egui::{
     self, Align2, CursorIcon, Key, Modifiers, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
     UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
 };
-use wiz_ui::{Button, Icon, Tile, fonts, icons, palette};
+use wiz_ui::{Button, Icon, Row, fonts, icons, palette};
 
-const COLUMNS: usize = 3;
-const SIDE: f32 = 96.0;
 const GAP: f32 = 10.0;
-/// The remove mark in the corner of a tile.
-const MARK: f32 = 28.0;
+/// The height of a row with two lines, and the room between two of them.
+const ROW: f32 = 48.0;
+const BETWEEN: f32 = 4.0;
+/// The remove mark at the end of a row.
+const MARK: f32 = 32.0;
 
-/// Where the tile at `index` goes in a grid that is `width` wide.
+/// Where the row at `index` goes in a list that is `width` wide.
 fn cell(index: usize, width: f32) -> Rect {
-    let spread = (width - SIDE * COLUMNS as f32) / (COLUMNS - 1) as f32;
-    let at = vec2(
-        (index % COLUMNS) as f32 * (SIDE + spread.max(0.0)),
-        (index / COLUMNS) as f32 * (SIDE + GAP),
-    );
-    Rect::from_min_size(at.to_pos2(), vec2(SIDE, SIDE))
+    let top = index as f32 * (ROW + BETWEEN);
+    Rect::from_min_size(pos2(0.0, top), vec2(width, ROW))
 }
 
-fn grid_height(tiles: usize) -> f32 {
-    let rows = tiles.div_ceil(COLUMNS);
-    (rows as f32 * (SIDE + GAP) - GAP).max(0.0)
+fn list_height(rows: usize) -> f32 {
+    (rows as f32 * (ROW + BETWEEN) - BETWEEN).max(0.0)
 }
 
-/// A tile that is being arranged: its picture and name, and nothing to switch.
-/// A dimmed `Tile` is too faint to tell apart.
+/// A row that is being arranged: its picture and name, and nothing to switch.
 fn card(ui: &Ui, rect: Rect, kind: Kind) {
     let colors = palette(ui.ctx());
-    ui.painter().rect(
-        rect,
-        12.0,
-        colors.surface,
-        Stroke::new(1.0_f32, colors.line),
-        StrokeKind::Inside,
-    );
-    let icon = Rect::from_center_size(rect.center() - vec2(0.0, 10.0), vec2(24.0, 24.0));
-    icons::paint(ui.painter(), icon, kind.icon(), colors.text, colors.text);
+    ui.painter().rect_filled(rect, 8.0, colors.surface);
+    let icon = Rect::from_center_size(rect.left_center() + vec2(18.0, 0.0), vec2(20.0, 20.0));
+    icons::paint(ui.painter(), icon, kind.icon(), colors.muted, colors.muted);
     ui.painter().text(
-        rect.center() + vec2(0.0, 18.0),
-        Align2::CENTER_CENTER,
+        rect.left_center() + vec2(40.0, 0.0),
+        Align2::LEFT_CENTER,
         kind.name(),
-        fonts::font(ui.ctx(), 12.0, fonts::LABEL),
+        fonts::font(ui.ctx(), 14.0, fonts::LABEL),
         colors.text,
     );
 }
@@ -58,12 +47,11 @@ enum Change {
 }
 
 fn key_change(ui: &Ui) -> Option<Change> {
-    let row = COLUMNS as isize;
     let moves = [
         (Key::ArrowLeft, -1),
         (Key::ArrowRight, 1),
-        (Key::ArrowUp, -row),
-        (Key::ArrowDown, row),
+        (Key::ArrowUp, -1),
+        (Key::ArrowDown, 1),
     ];
     ui.input_mut(|input| {
         for (key, step) in moves {
@@ -78,7 +66,7 @@ fn key_change(ui: &Ui) -> Option<Change> {
 }
 
 impl Tiles {
-    /// Draws from the cursor down and returns the page a strip asked for.
+    /// Draws from the cursor down and returns the page a row asked for.
     pub fn show(&mut self, ui: &mut Ui) -> Option<Action> {
         let (offered, states) = {
             let shared = lock(&self.shared);
@@ -93,7 +81,7 @@ impl Tiles {
         };
         let width = ui.available_width();
         let (grid, _) =
-            ui.allocate_exact_size(vec2(width, grid_height(states.len())), Sense::hover());
+            ui.allocate_exact_size(vec2(width, list_height(states.len())), Sense::hover());
         let cells: Vec<_> = (0..states.len())
             .map(|index| cell(index, width).translate(grid.min.to_vec2()))
             .collect();
@@ -115,20 +103,21 @@ impl Tiles {
 
     fn switchable(&self, ui: &mut Ui, rect: Rect, kind: Kind, state: State) -> Option<Action> {
         let mut on = state.on;
-        let details = format!("{} settings", kind.name());
         let builder = UiBuilder::new().max_rect(rect).id_salt(kind);
-        let tile = ui
+        let row = ui
             .scope_builder(builder, |ui| {
-                Tile::new(kind.icon(), state.label, &mut on)
-                    .details(&details)
-                    .show(ui)
+                Row::new(kind.name())
+                    .line(state.line(kind))
+                    .icon(kind.icon())
+                    .clickable()
+                    .show_with(ui, |ui| center::switch(ui, &mut on, kind.name()))
             })
             .inner;
-        if tile.response.changed() {
+        if on != state.on {
             self.press(ui.ctx(), kind);
         }
-        tile.details
-            .is_some_and(|strip| strip.clicked())
+        row.response
+            .clicked()
             .then(|| Action::SettingsPage(kind.page()))
     }
 
@@ -177,7 +166,7 @@ impl Tiles {
         if over || handle.has_focus() {
             let accent = palette(ui.ctx()).accent;
             ui.painter()
-                .rect_stroke(rect, 12.0, Stroke::new(2.0_f32, accent), StrokeKind::Inside);
+                .rect_stroke(rect, 8.0, Stroke::new(2.0_f32, accent), StrokeKind::Inside);
         }
         if self.dragged == Some(kind) {
             ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
@@ -190,7 +179,10 @@ impl Tiles {
                 }
             }
         }
-        let corner = Rect::from_min_size(pos2(rect.right() - MARK, rect.top()), vec2(MARK, MARK));
+        let corner = Rect::from_center_size(
+            pos2(rect.right() - MARK * 0.5 - 8.0, rect.center().y),
+            vec2(MARK, MARK),
+        );
         let label = format!("Remove {}", kind.name());
         let mark = ui.put(corner, Button::icon(Icon::Close, &label));
         if mark.clicked() {
@@ -208,7 +200,7 @@ impl Tiles {
         ui.label(RichText::new("Add").strong());
         if offered.is_empty() {
             let muted = palette(ui.ctx()).muted;
-            ui.label(RichText::new("Every tile is shown.").small().color(muted));
+            ui.label(RichText::new("Everything is shown.").small().color(muted));
         }
         ui.horizontal_wrapped(|ui| {
             for &kind in offered {
@@ -226,12 +218,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tiles_fill_rows_of_three() {
+    fn rows_stand_below_each_other() {
         assert_eq!(cell(0, 319.0).min, pos2(0.0, 0.0));
         assert_eq!(cell(2, 319.0).right(), 319.0);
-        assert_eq!(cell(3, 319.0).min, pos2(0.0, SIDE + GAP));
-        assert_eq!(grid_height(0), 0.0);
-        assert_eq!(grid_height(3), SIDE);
-        assert_eq!(grid_height(8), 3.0 * SIDE + 2.0 * GAP);
+        assert_eq!(cell(3, 319.0).top(), 3.0 * (ROW + BETWEEN));
+        assert_eq!(list_height(0), 0.0);
+        assert_eq!(list_height(1), ROW);
+        assert_eq!(list_height(8), cell(7, 319.0).bottom());
+    }
+
+    #[test]
+    fn a_row_says_more_than_its_name() {
+        let state = |on, label| State { on, label };
+        assert_eq!(state(true, "Wi-Fi").line(Kind::Wifi), "On");
+        assert_eq!(state(false, "Wi-Fi").line(Kind::Wifi), "Off");
+        let saver = state(true, "Power saver");
+        assert_eq!(saver.line(Kind::Power), "Power saver");
     }
 }

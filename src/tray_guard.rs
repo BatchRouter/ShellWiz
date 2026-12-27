@@ -506,6 +506,36 @@ fn set_visible(hwnd: HWND, show: bool) -> bool {
     unsafe { SetWindowPos(hwnd, null_mut(), 0, 0, 0, 0, flags) != 0 }
 }
 
+/// Whether the mark on Explorer's taskbar is from a bar of ours that is gone.
+/// Its guard was ended together with it then.
+fn left_behind(tray: HWND) -> bool {
+    let bar = unsafe { GetPropW(tray, RECOVERY_BAR) };
+    !bar.is_null() && !native::shared_bar(bar as isize)
+}
+
+/// Shows every taskbar of Explorer that was left hidden, when no bar runs.
+pub fn show_left() -> Result<(), String> {
+    for class in [TrayClass::Primary, TrayClass::Secondary] {
+        let mut hwnd = null_mut();
+        loop {
+            hwnd = unsafe { FindWindowExW(null_mut(), hwnd, class.name(), null()) };
+            if hwnd.is_null() {
+                break;
+            }
+            let Some(window) = Window::top_level(hwnd).filter(|_| left_behind(hwnd)) else {
+                continue;
+            };
+            let _lock = TrayLock::acquire(window)
+                .ok_or("Explorer's taskbar is still being brought back.")?;
+            if !set_visible(hwnd, true) {
+                return Err("Could not bring back Explorer's taskbar.".into());
+            }
+            unsafe { RemovePropW(hwnd, RECOVERY_BAR) };
+        }
+    }
+    Ok(())
+}
+
 struct TrayLock(KernelHandle);
 
 impl TrayLock {
@@ -548,15 +578,21 @@ struct Claim {
 impl Claim {
     fn hide(tray: Tray, parent: &ParentWindow) -> Option<Self> {
         let hwnd = tray.window.hwnd;
-        if !visible(hwnd) {
+        if !visible(hwnd) && !left_behind(hwnd) {
             return None;
         }
+        // A guard that still puts the taskbar back holds this.
         let lock = TrayLock::acquire(tray.window)?;
-        if !tray.matches_parent(parent) || !visible(hwnd) {
+        // One that was left hidden is ours to bring back later.
+        let left = left_behind(hwnd);
+        if !tray.matches_parent(parent) || !(visible(hwnd) || left) {
             return None;
+        }
+        if left {
+            unsafe { RemovePropW(hwnd, RECOVERY_BAR) };
         }
         let recovery = Recovery::record(&tray, parent)?;
-        if !tray.matches_parent(parent) || !visible(hwnd) || !set_visible(hwnd, false) {
+        if !tray.matches_parent(parent) || !(visible(hwnd) || left) || !set_visible(hwnd, false) {
             return None;
         }
         Some(Self {

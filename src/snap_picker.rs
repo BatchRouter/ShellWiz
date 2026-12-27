@@ -15,7 +15,7 @@ const COLUMNS: usize = 5;
 pub fn show(ui: &mut Ui) -> Option<Action> {
     let palette = wiz_ui::palette(ui.ctx());
     let bounds = ui.max_rect();
-    tray::draw_surface(ui.painter(), bounds, bounds.bottom());
+    tray::draw_surface(ui.painter(), bounds);
     ui.painter().text(
         bounds.left_top() + vec2(18., 25.),
         Align2::LEFT_CENTER,

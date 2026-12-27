@@ -91,9 +91,9 @@ pub fn target() -> Result<PathBuf, String> {
     shellwiz::signin::installation_root()
 }
 
-fn check_signin_policy() -> Result<(), String> {
+pub fn check_signin_policy() -> Result<(), String> {
     if shellwiz::signin::current_policy()? == shellwiz::signin::PolicyState::ShellWiz {
-        return Err("ShellWiz is your sign-in shell. Set Custom User Interface to Not Configured for your account and refresh policy before updating. Keep your current installation until then.".into());
+        return Err("ShellWiz is your sign-in shell. Set Custom User Interface to Not Configured for your account and refresh policy first. Keep your current installation until then.".into());
     }
     Ok(())
 }
@@ -114,6 +114,54 @@ pub fn places() -> Result<(PathBuf, PathBuf), String> {
         path
     };
     Ok((root, programs))
+}
+
+/// Deletes what setup installed. A file that is not the installed one any more
+/// stays, and its name is returned.
+pub fn remove(root: &Path, programs: &Path) -> Result<Vec<String>, String> {
+    if let Ok(placed) = reopen(root, programs) {
+        // The files from before are not wanted either.
+        check_closed(root)?;
+        placed.keep();
+    }
+    let record = root.join(MANIFEST);
+    let manifest = read_manifest(&record)?.ok_or("ShellWiz is not installed by setup here.")?;
+    check_closed(root)?;
+    let links = (programs.join(PRODUCT), &manifest.shortcuts);
+    let files = manifest
+        .files
+        .iter()
+        .map(|(name, sum)| (root.join(name), sum));
+    let mut left = Vec::new();
+    for (path, sum) in files.chain([links]) {
+        match check_owned(&path, Some(sum)) {
+            Ok(false) => continue,
+            Ok(true) => {}
+            Err(_) => {
+                left.push(path.display().to_string());
+                continue;
+            }
+        }
+        let gone = if path.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
+        gone.map_err(|error| describe(&path, error))?;
+    }
+    for path in [root.join(super::listed::SETUP), record] {
+        if metadata(&path)?.is_some() {
+            fs::remove_file(&path).map_err(|error| describe(&path, error))?;
+        }
+    }
+    // Downloaded tools keep it.
+    let _ = fs::remove_dir(root);
+    Ok(left)
+}
+
+/// Whether setup installed something that can be removed.
+pub fn installed() -> bool {
+    target().is_ok_and(|root| root.join(MANIFEST).is_file())
 }
 
 pub fn install(source: &Path) -> Result<PathBuf, String> {

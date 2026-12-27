@@ -1,25 +1,14 @@
 //! Installs a version that was fetched, watches it, and puts the one before
 //! back when it does not hold. It runs from the folder of the new version.
-use super::local::{self, Placed};
+use super::{
+    listed,
+    local::{self, Placed},
+    running,
+};
 use shellwiz::renew::{self, LOOK, Record, State, TRIED, Turn, Verdict};
 use std::{
-    ffi::OsString,
-    os::windows::ffi::OsStringExt,
     path::Path,
     process::{Child, Command},
-};
-use windows_sys::Win32::{
-    Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
-    System::{
-        Diagnostics::ToolHelp::{
-            CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
-            TH32CS_SNAPPROCESS,
-        },
-        Threading::{
-            OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
-            QueryFullProcessImageNameW, TerminateProcess,
-        },
-    },
 };
 
 /// How many looks the programs get to close.
@@ -54,6 +43,9 @@ pub fn run() -> Result<(), String> {
     match watch(&folder, child.as_mut()) {
         Verdict::Keep => {
             placed.keep();
+            if let Err(error) = listed::add(&root) {
+                shellwiz::log(&error);
+            }
             shellwiz::log(&format!("Version {} is installed.", record.version));
             Ok(())
         }
@@ -129,7 +121,7 @@ fn back(folder: &Path, record: Record, placed: Placed, root: &Path) -> Result<()
     shellwiz::log(&format!(
         "Version {version} did not hold. The one before comes back."
     ));
-    end_all(&root.join("ShellWiz.exe"));
+    running::end_all(&root.join("ShellWiz.exe"));
     let undone = placed.undo();
     if undone.is_ok() {
         renew::write(
@@ -142,41 +134,4 @@ fn back(folder: &Path, record: Record, placed: Placed, root: &Path) -> Result<()
     }
     start(root)?;
     undone.map(|()| shellwiz::log("The version before is back."))
-}
-
-/// Ends every process of this program. The first one only waits for the others.
-fn end_all(program: &Path) {
-    let Ok(program) = std::fs::canonicalize(program) else {
-        return;
-    };
-    // SAFETY: every handle is checked, and closed once.
-    unsafe {
-        let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if list == INVALID_HANDLE_VALUE {
-            return;
-        }
-        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
-        entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
-        let mut more = Process32FirstW(list, &mut entry);
-        while more != 0 {
-            let process = OpenProcess(
-                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
-                0,
-                entry.th32ProcessID,
-            );
-            if !process.is_null() {
-                let mut name = [0; 1024];
-                let mut length = name.len() as u32;
-                if QueryFullProcessImageNameW(process, 0, name.as_mut_ptr(), &mut length) != 0 {
-                    let path = OsString::from_wide(&name[..length as usize]);
-                    if std::fs::canonicalize(path).is_ok_and(|path| path == program) {
-                        TerminateProcess(process, 1);
-                    }
-                }
-                CloseHandle(process);
-            }
-            more = Process32NextW(list, &mut entry);
-        }
-        CloseHandle(list);
-    }
 }

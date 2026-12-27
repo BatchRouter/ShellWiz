@@ -89,12 +89,7 @@ impl Surfaces {
             ui.painter()
                 .hline(rect.shrink(1.0).x_range(), rect.bottom(), line);
         } else {
-            let line = if focused {
-                colors().accent
-            } else {
-                colors().line
-            };
-            panel(ui.painter(), rect, 22.0, colors().bg, line);
+            panel(ui.painter(), rect, RADIUS, colors().bg, colors().line);
         }
         let (icon_at, icon_size, text_at, text_size) = if launcher {
             (30.0, 22.0, 54.0, 19.0)
@@ -336,6 +331,8 @@ impl MenuItem<'_> {
 pub(super) enum GroupLayout {
     Tiles,
     Places,
+    /// One below the other, with little room between them.
+    List,
     Rows,
 }
 

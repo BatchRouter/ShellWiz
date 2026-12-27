@@ -25,7 +25,7 @@ mod modes;
 #[path = "monitors/picture.rs"]
 mod picture;
 use arrangement::*;
-use brightness::*;
+pub(crate) use brightness::Lights;
 use draft::*;
 use modes::*;
 use picture::*;
@@ -53,9 +53,7 @@ pub struct Monitors {
     /// Why something did not happen.
     note: Option<&'static str>,
     to_apply: bool,
-    lights: [Slider; 2],
-    light_read: Job<[Option<u8>; 2]>,
-    lights_read_at: Option<Instant>,
+    lights: Lights,
 }
 
 impl Monitors {
@@ -108,6 +106,7 @@ impl Monitors {
                 self.note = None;
                 self.to_apply = true;
             }
+            ui.add_space(wiz_ui::metrics::SPACE[4]);
         }
     }
 

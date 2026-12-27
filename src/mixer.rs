@@ -490,7 +490,8 @@ fn volume_card(
                     .on_hover_text(name);
                 ui.horizontal(|ui| {
                     // Wide enough for "100%" and "Unmute".
-                    let (percent_width, mute_width) = (42.0, 80.0);
+                    let larger = crate::sizes::text(ui.ctx()).max(1.0);
+                    let (percent_width, mute_width) = (42.0 * larger, 80.0 * larger);
                     let width = ui.available_width()
                         - percent_width
                         - mute_width

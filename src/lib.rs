@@ -103,26 +103,6 @@ pub fn log(message: &str) {
     }
 }
 
-pub fn save_screenshot(path: &str, image: &eframe::egui::ColorImage) -> std::io::Result<()> {
-    std::fs::create_dir_all("evidence")?;
-    let f = std::fs::File::create(path)?;
-    let mut enc = png::Encoder::new(
-        std::io::BufWriter::new(f),
-        image.width() as u32,
-        image.height() as u32,
-    );
-    enc.set_color(png::ColorType::Rgba);
-    enc.set_depth(png::BitDepth::Eight);
-    let mut w = enc.write_header().map_err(std::io::Error::other)?;
-    let bytes = image
-        .pixels
-        .iter()
-        .flat_map(|x| x.to_array())
-        .collect::<Vec<_>>();
-    w.write_image_data(&bytes).map_err(std::io::Error::other)?;
-    w.finish().map_err(std::io::Error::other)
-}
-
 pub fn desktop_icon() -> eframe::egui::IconData {
     eframe::egui::IconData {
         rgba: logo_pixels::pixels(),

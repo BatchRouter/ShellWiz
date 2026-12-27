@@ -1,6 +1,6 @@
 //! One card for each player.
 use super::{Command, Player, Players, lock};
-use eframe::egui::{self, Frame, RichText, Stroke, Ui};
+use eframe::egui::{self, RichText, Ui};
 use wiz_ui::{Button, Icon, Row, palette, progress};
 
 fn clock(microseconds: i64) -> String {
@@ -30,6 +30,11 @@ fn title(player: &Player) -> &str {
 }
 
 impl Players {
+    pub fn any(&self) -> bool {
+        let shared = lock(&self.shared);
+        !shared.players.is_empty() || shared.notice.is_some()
+    }
+
     /// Draws nothing when nobody plays.
     pub fn show(&self, ui: &mut Ui) {
         let (players, covers, notice) = {
@@ -42,38 +47,28 @@ impl Players {
         };
         let colors = palette(ui.ctx());
         for player in &players {
-            ui.add_space(6.0);
-            Frame::new()
-                .fill(colors.surface)
-                .stroke(Stroke::new(1.0_f32, colors.line))
-                .corner_radius(8.0)
-                .inner_margin(egui::Margin::symmetric(2, 4))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.push_id(&player.id, |ui| {
-                        let cover = player.art.as_ref().and_then(|art| covers.get(art));
-                        let mut row = Row::new(title(player));
-                        row = match cover {
-                            Some(texture) => row.picture(texture.id()),
-                            None => row.icon(Icon::Audio),
-                        };
-                        if !player.artist.is_empty() {
-                            row = row.line(&player.artist);
-                        }
-                        row.show_with(ui, |ui| self.buttons(ui, player));
-                        ui.spacing_mut().interact_size.y = 14.0;
-                        if let Some((part, times)) = progress_of(player) {
-                            ui.horizontal(|ui| {
-                                ui.add_space(8.0);
-                                ui.allocate_ui(
-                                    egui::vec2(ui.available_width() - 96.0, 8.0),
-                                    |ui| progress(ui, &times, part),
-                                );
-                                ui.label(RichText::new(&times).small().color(colors.muted));
-                            });
-                        }
+            ui.push_id(&player.id, |ui| {
+                let cover = player.art.as_ref().and_then(|art| covers.get(art));
+                let mut row = Row::new(title(player));
+                row = match cover {
+                    Some(texture) => row.picture(texture.id()),
+                    None => row.icon(Icon::Audio),
+                };
+                if !player.artist.is_empty() {
+                    row = row.line(&player.artist);
+                }
+                row.show_with(ui, |ui| self.buttons(ui, player));
+                ui.spacing_mut().interact_size.y = 14.0;
+                if let Some((part, times)) = progress_of(player) {
+                    ui.horizontal(|ui| {
+                        ui.add_space(8.0);
+                        ui.allocate_ui(egui::vec2(ui.available_width() - 96.0, 8.0), |ui| {
+                            progress(ui, &times, part)
+                        });
+                        ui.label(RichText::new(&times).small().color(colors.muted));
                     });
-                });
+                }
+            });
         }
         if let Some(notice) = notice {
             let color = ui.visuals().warn_fg_color;
