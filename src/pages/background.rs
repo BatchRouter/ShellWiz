@@ -119,7 +119,7 @@ impl Background {
         let mut chose = false;
         settings_card(ui, "Background", None, |ui| {
             if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             chose = self.mode(ui, &status.own);
             match status.own.mode {

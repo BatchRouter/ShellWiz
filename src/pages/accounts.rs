@@ -114,7 +114,7 @@ impl Accounts {
         self.update(ui);
         let (me, status) = match &self.status {
             Some(Ok((me, status))) => (*me, status.clone()),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Reading the accounts"),
         };
         // The button that failed may have been far down the page.
@@ -124,7 +124,7 @@ impl Accounts {
         if self.change.busy() {
             center::waiting(ui, "Waiting for the system. It may ask for a password.");
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         } else if let Some(done) = self.done {
             center::muted(ui, done);
         }

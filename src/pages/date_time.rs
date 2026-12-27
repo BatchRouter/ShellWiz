@@ -64,13 +64,13 @@ impl DateTime {
         let status = match &self.status {
             Some(Ok(status)) => status.clone(),
             // The format above still works without the service.
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Reading the system clock"),
         };
         if self.change.busy() {
             center::waiting(ui, "Waiting for the system. It may ask for your password.");
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         ui.add_enabled_ui(!self.change.busy(), |ui| {
             self.clock(ui, &status);

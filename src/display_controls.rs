@@ -5,9 +5,9 @@ mod preview;
 use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{ComboBox, RichText, Ui};
+use eframe::egui::{RichText, Ui};
 use shellwiz::OS;
-use wiz_ui::{Button, Icon, palette, settings::settings_card};
+use wiz_ui::{Button, Dropdown, Icon, palette, settings::settings_card};
 
 use self::native::Screen;
 use self::preview::{Decision, Preview, Update};
@@ -157,18 +157,16 @@ impl DisplayControls {
         }
         let mut selection = self.selection;
         ui.label("Display");
-        ComboBox::from_id_salt("display_target")
-            .selected_text(
-                self.selected()
-                    .map_or_else(|| "Choose a display".into(), Screen::label),
-            )
-            .width(ui.available_width().min(340.0))
-            .truncate()
-            .show_ui(ui, |ui| {
-                for (index, screen) in self.desktop.iter().enumerate() {
-                    ui.selectable_value(&mut selection, Some(index), screen.label());
-                }
-            });
+        let labels: Vec<String> = self.desktop.iter().map(Screen::label).collect();
+        let screens = labels.iter().enumerate();
+        let mut options: Vec<_> = screens
+            .map(|(index, label)| (Some(index), label.as_str()))
+            .collect();
+        if self.selected().is_none() {
+            options.push((selection, "Choose a display"));
+        }
+        let width = ui.available_width().min(340.0);
+        ui.add(Dropdown::new("Display", &mut selection, &options).width(width));
         if selection != self.selection {
             self.status = None;
             self.select(selection);
@@ -219,21 +217,24 @@ impl DisplayControls {
             .iter()
             .map(|mode| mode.resolution)
             .collect::<Vec<_>>();
-        resolutions.push(active.resolution);
+        // A dropdown shows nothing for a value that is not in its list.
+        resolutions.extend([active.resolution, mode.resolution]);
         resolutions.sort_unstable();
         resolutions.dedup();
 
         let old_mode = *mode;
         let name = ui.label("Resolution");
-        let choice = ComboBox::from_id_salt("display_resolution")
-            .selected_text(mode.resolution.label())
-            .width(160.0)
-            .show_ui(ui, |ui| {
-                for resolution in resolutions.into_iter().rev() {
-                    ui.selectable_value(&mut mode.resolution, resolution, resolution.label());
-                }
-            });
-        let area = name.rect.union(choice.response.rect);
+        let labels: Vec<_> = resolutions
+            .into_iter()
+            .rev()
+            .map(|resolution| (resolution, resolution.label()))
+            .collect();
+        let options: Vec<_> = labels
+            .iter()
+            .map(|(resolution, label)| (*resolution, label.as_str()))
+            .collect();
+        let choice = ui.add(Dropdown::new("Resolution", &mut mode.resolution, &options));
+        let area = name.rect.union(choice.rect);
         crate::mark::show(ui, "", "Resolution", area);
 
         let rates = self
@@ -246,25 +247,28 @@ impl DisplayControls {
         let mut rates = rates.collect::<Vec<_>>();
         rates.sort_unstable();
         rates.dedup();
-        if !rates.contains(&mode.hz)
-            && let Some(hz) = rates
+        if !rates.contains(&mode.hz) {
+            match rates
                 .iter()
                 .min_by_key(|&&hz| (hz <= 1, hz.abs_diff(old_mode.hz)))
-        {
-            mode.hz = *hz;
+            {
+                Some(hz) => mode.hz = *hz,
+                None => rates.push(mode.hz),
+            }
         }
 
         let name = ui.label("Refresh rate");
-        let choice = ComboBox::from_id_salt("display_refresh")
-            .selected_text(mode.refresh_label())
-            .width(160.0)
-            .show_ui(ui, |ui| {
-                for hz in rates.into_iter().rev() {
-                    let label = Mode { hz, ..*mode }.refresh_label();
-                    ui.selectable_value(&mut mode.hz, hz, label);
-                }
-            });
-        let area = name.rect.union(choice.response.rect);
+        let labels: Vec<_> = rates
+            .into_iter()
+            .rev()
+            .map(|hz| (hz, Mode { hz, ..*mode }.refresh_label()))
+            .collect();
+        let options: Vec<_> = labels
+            .iter()
+            .map(|(hz, label)| (*hz, label.as_str()))
+            .collect();
+        let choice = ui.add(Dropdown::new("Refresh rate", &mut mode.hz, &options));
+        let area = name.rect.union(choice.rect);
         crate::mark::show(ui, "", "Refresh rate", area);
     }
 
@@ -330,5 +334,5 @@ fn send_decision(preview: &mut Preview, decision: Decision) {
 }
 
 fn show_error(ui: &mut Ui, error: &str) {
-    ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+    crate::center::failed(ui, error);
 }

@@ -69,25 +69,8 @@ impl Preferences {
     }
 
     pub(super) fn store(&self, path: &Path) -> io::Result<Vec<u8>> {
-        let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
-        fs::create_dir_all(parent)?;
         let bytes = serde_json::to_vec_pretty(self)?;
-        let (tmp, mut handle) = loop {
-            let id = NEXT_PREFS_TEMP.fetch_add(1, Ordering::Relaxed);
-            let tmp = path.with_extension(format!("{}-{id}.tmp", std::process::id()));
-            match fs::File::create_new(&tmp) {
-                Ok(handle) => break (tmp, handle),
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error),
-            }
-        };
-        let result = handle.write_all(&bytes).and_then(|_| handle.sync_data());
-        drop(handle);
-        let finish = result.and_then(|_| fs::rename(&tmp, path));
-        if finish.is_err() {
-            let _ = fs::remove_file(tmp);
-        }
-        finish.map(|()| bytes)
+        crate::looks::save(path, &bytes).map(|()| bytes)
     }
 
     pub(super) fn load(path: &Path) -> io::Result<Option<Vec<u8>>> {

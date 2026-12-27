@@ -145,8 +145,7 @@ fn graphics(items: &mut Vec<Item>, lists: &Lists) {
 fn size(bytes: u64) -> String {
     match bytes {
         0 => String::new(),
-        1..1_000_000_000_000 => format!("{:.0} GB", bytes as f64 / 1e9),
-        _ => format!("{:.1} TB", bytes as f64 / 1e12),
+        _ => wiz_base::size::size(bytes),
     }
 }
 

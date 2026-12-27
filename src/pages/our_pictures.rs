@@ -36,7 +36,7 @@ impl Pictures {
         let hint = "Drawn for your displays, in your colors.";
         settings_card(ui, "Our pictures", Some(hint), |ui| {
             if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             let chosen = self.chosen.filter(|_| in_use);
             let gap = 8.;

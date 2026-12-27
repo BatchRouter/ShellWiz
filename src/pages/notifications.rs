@@ -59,7 +59,7 @@ impl Notifications {
             self.read.start(ui, native::read);
         }
         if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         if native::serving() {
             quiet_cards(ui, twelve);
@@ -147,7 +147,7 @@ impl Notifications {
 /// The choices for the pop-ups that we show ourselves.
 fn quiet_cards(ui: &mut Ui, twelve: bool) {
     if let Some(problem) = native::problem() {
-        center::warning(ui, problem);
+        center::failed(ui, problem);
     }
     let now = native::quiet_choices();
     let mut new = now.clone();

@@ -223,7 +223,7 @@ impl Page {
     fn show(&mut self, ui: &mut Ui, shown: &mut Shown<'_>) {
         self.update(ui, shown);
         if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         let Some(found) = self.found.clone() else {
             return center::waiting(ui, "Reading the settings");

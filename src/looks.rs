@@ -146,9 +146,24 @@ pub fn save(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
-    let draft = path.with_extension(format!("{}.new", std::process::id()));
-    fs::write(&draft, bytes)?;
-    fs::rename(draft, path)
+    wiz_base::save::replace(path, bytes)
+}
+
+/// [`save`] for what only the person may read. A file that came with wider
+/// rights, such as from a copied folder, loses them first.
+pub fn save_private(
+    path: &Path,
+    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    #[cfg(unix)]
+    if fs::symlink_metadata(path).is_ok_and(|old| old.is_file()) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    }
+    wiz_base::save::replace_with(path, write)
 }
 
 /// How many pixels are looked at. More do not change the answer.

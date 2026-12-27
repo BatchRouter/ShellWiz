@@ -8,7 +8,7 @@ pub(super) fn warning(trash: &Summary) -> String {
         1 => "1 thing".to_owned(),
         count => format!("{count} things"),
     };
-    let size = native::size_text(trash.bytes);
+    let size = wiz_base::size::size(trash.bytes);
     format!("{things} ({size}) will be deleted for good.")
 }
 

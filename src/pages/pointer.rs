@@ -40,7 +40,7 @@ impl Pointer {
         let mut kind = status.ours;
         settings_card(ui, "Mouse pointer", None, |ui| {
             if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             let choices = [
                 (None, "Not changed"),

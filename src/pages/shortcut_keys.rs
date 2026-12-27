@@ -90,7 +90,7 @@ impl Shortcuts {
 
         let data = match &self.data {
             Some(Ok(data)) => Arc::clone(data),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Reading your shortcuts"),
         };
         self.hear(ui, &data);
@@ -99,7 +99,7 @@ impl Shortcuts {
             .desired_width(ui.available_width().min(360.))
             .show(ui);
         if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         if !data.can_record {
             center::muted(

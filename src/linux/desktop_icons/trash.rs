@@ -307,23 +307,6 @@ fn open_up(folder: &Path) {
     }
 }
 
-pub fn size_text(bytes: u64) -> String {
-    let mut amount = bytes as f64;
-    let mut unit = "bytes";
-    for next in ["KB", "MB", "GB", "TB"] {
-        if amount < 999.5 {
-            break;
-        }
-        amount /= 1000.;
-        unit = next;
-    }
-    match unit {
-        "bytes" if bytes == 1 => "1 byte".into(),
-        _ if amount < 9.95 && unit != "bytes" => format!("{amount:.1} {unit}"),
-        _ => format!("{amount:.0} {unit}"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -413,19 +396,5 @@ mod tests {
         std::os::unix::fs::symlink(&root, own.join("files")).unwrap();
         assert_eq!(drive_dirs(&root, user).len(), 1);
         fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn sizes_are_short() {
-        for (bytes, text) in [
-            (0, "0 bytes"),
-            (1, "1 byte"),
-            (999, "999 bytes"),
-            (1_200, "1.2 KB"),
-            (45_000_000, "45 MB"),
-            (3_400_000_000, "3.4 GB"),
-        ] {
-            assert_eq!(size_text(bytes), text);
-        }
     }
 }

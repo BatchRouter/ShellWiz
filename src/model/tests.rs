@@ -4,6 +4,8 @@ use super::{
     loading::{active_window, pinned_first},
 };
 
+static NEXT_PREFS_TEMP: AtomicU64 = AtomicU64::new(0);
+
 fn temporary_profile() -> PathBuf {
     let root = std::env::temp_dir().join(format!(
         "ShellWiz-profile-{}-{}-{}",

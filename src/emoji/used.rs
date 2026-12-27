@@ -37,12 +37,7 @@ impl Used {
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        let beside = path.with_extension("new");
-        fs::write(&beside, serde_json::to_vec(self)?)?;
-        fs::rename(&beside, path)
+        crate::looks::save(path, &serde_json::to_vec(self)?)
     }
 }
 
