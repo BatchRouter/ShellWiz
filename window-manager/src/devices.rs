@@ -1,6 +1,6 @@
 //! Keyboards, mice and touchpads, and how the person wants them.
 
-use std::{sync::PoisonError, thread};
+use std::{sync::PoisonError, thread, time::Duration};
 
 use smithay::{
     input::keyboard::{LedState, ModifiersState, XkbConfig, keysyms, xkb},
@@ -40,6 +40,12 @@ pub struct Devices {
 pub type Switch = (u32, [bool; 4]);
 
 impl Devices {
+    /// How long a key is held before apps get it again.
+    pub fn repeats_after(&self) -> Duration {
+        let delay = self.typing.repeat.map(|(delay, _)| delay.into());
+        Duration::from_millis(delay.filter(|delay| *delay > 0).unwrap_or(400))
+    }
+
     /// Whether this key goes to another keyboard layout, and if so whether to
     /// the one before. With a single layout nothing happens, but no app gets
     /// the key either.

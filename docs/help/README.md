@@ -4,6 +4,7 @@ Short pages about each part of the desktop.
 
 - [Taskbar and Start](taskbar.md)
 - [Search](search.md)
+- [Short codes](codes.md)
 - [The desktop and its widgets](desktop.md)
 - [Windows and workspaces](windows.md)
 - [Screenshots and recording](screenshots.md)

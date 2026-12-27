@@ -26,7 +26,7 @@ use crate::{
 };
 
 /// One message is never longer than this.
-const LONGEST: usize = 64 * 1024;
+const LONGEST: usize = 4 << 20;
 /// A program that does not read for this long is let go.
 const WAITING: usize = 1024 * 1024;
 
@@ -176,6 +176,7 @@ impl State {
         if !open {
             self.link.partners.remove(index);
             self.link.list();
+            self.codes.forget(pid);
         }
         for ask in asked {
             self.answer(ask, pid);
@@ -367,6 +368,7 @@ impl State {
             Ask::ShowDesktop { on } => self.show_desktop(on),
             Ask::SignOut => self.leave(),
             Ask::Type { id, text } => self.type_into(id, text),
+            Ask::Codes { codes, off, offset } => self.codes.set(pid, codes, off, offset),
             Ask::Scroll { at, clicks } => self.scroll_down(at, clicks),
             Ask::Stroke { codes } if our_shell(pid) => self.stroke(&codes),
             Ask::Stroke { .. } => eprintln!("Only the shell may press keys."),
