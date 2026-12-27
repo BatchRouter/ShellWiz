@@ -35,6 +35,23 @@ function Assert-X64Executable {
     finally {
         $reader.Dispose()
     }
+    $text = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($Path))
+    if ($text.IndexOf('VCRUNTIME140', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        throw "$Path needs the Visual C++ runtime, which a fresh Windows does not have."
+    }
+}
+
+# The name, version, license and source of everything inside a program.
+function Get-Part {
+    param([string] $Manifest)
+
+    $tree = Invoke-Cargo @('tree', '--locked', '--prefix', 'none', '--edges', 'normal',
+        '--format', '{p}  {l}  {r}', '--manifest-path', $Manifest)
+    # Folders of this computer and marks for repeated lines are left out.
+    $tree | Where-Object { $_ } | ForEach-Object {
+        $_ -replace ' \(\*\)$', '' -replace '^(\S+) v(\S+)( \([^)]*\))*', '$1 $2' `
+            -replace '^(\S+ \S+)    ', '$1  license file in its source  '
+    }
 }
 
 Push-Location -LiteralPath $projectRoot
@@ -53,11 +70,13 @@ try {
     $metadata = ConvertFrom-Json -InputObject ($metadataJson -join "`n")
     # Build each standalone executable from the same revision as its library.
     # The companion repositories own their manifests, lockfiles and resources.
+    $parts = @(Get-Part (Join-Path $projectRoot 'Cargo.toml'))
     foreach ($binary in @('filewiz', 'keywiz')) {
         $packages = @($metadata.packages | Where-Object { $_.name -eq $binary })
         if ($packages.Count -ne 1) {throw "Expected exactly one $binary dependency."}
         Invoke-Cargo @('build', '--locked', '--release', '--bin', $binary,
             '--manifest-path', $packages[0].manifest_path, '--target-dir', $metadata.target_directory)
+        $parts += Get-Part $packages[0].manifest_path
     }
     $releaseDirectory = Join-Path $metadata.target_directory 'release'
     $shellBinary = Get-Item -LiteralPath (Join-Path $releaseDirectory 'shellwiz.exe')
@@ -80,6 +99,8 @@ try {
     Copy-Item -LiteralPath $setupBinary.FullName -Destination $stagedSetup -Force
     Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination $distDirectory -Force
     Copy-Item -LiteralPath (Join-Path $projectRoot 'notices') -Destination $distDirectory -Recurse -Force
+    $partList = Join-Path $distDirectory 'notices/dependency-versions.txt'
+    [System.IO.File]::WriteAllLines($partList, [string[]] @($parts | Sort-Object -Unique))
     foreach ($test in @(@($stagedSetup, '--verify-setup'), @($stagedKeys, '--self-check'))) {
         $check = Start-Process -FilePath $test[0] -ArgumentList $test[1] -WorkingDirectory $projectRoot -WindowStyle Hidden -Wait -PassThru
         if ($check.ExitCode -ne 0) {throw "$($test[1]) failed ($($check.ExitCode))."}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ShellWiz desktop
+Exec=shellwiz --session
+TryExec=shellwiz
+Icon=shellwiz
+NoDisplay=true
+StartupNotify=false
+X-GNOME-Autostart-Phase=Panel
+X-GNOME-Autostart-Notify=true

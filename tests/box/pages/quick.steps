@@ -1,0 +1,15 @@
+# The switches are in one list, with the switch itself at x 1385. The panel
+# grows upwards by 24 while it says that something was refused.
+"$XT" click 1385 334 sleep 1.5; picture 3-refused
+"$XT" click 1385 362 sleep 1 click 1385 490 sleep 1 click 1385 542 sleep 1.5; picture 4-switched
+"$XT" click 1354 668 sleep 1.5; picture 5-paused
+"$XT" click 1353 815 sleep .8; picture 6-edit
+"$XT" click 1200 435 sleep .4 key Control_L+Down sleep .8; picture 7-keyboard
+"$XT" key Delete sleep .8; picture 8-removed
+"$XT" drag 1200 432 1200 588 hold "$T/quick-9-dragging.png" sleep .8; picture 10-dragged
+"$XT" key Escape sleep .5 click 1286 875 sleep 1; picture 11-done
+"$XT" click 1170 815 sleep 1; picture 12-battery
+"$XT" key Escape sleep .5 click 1258 875 sleep 1.5; picture 13-sound
+"$XT" click 1250 363 sleep .8; picture 13-list
+"$XT" key Down key Return sleep 2; picture 13-headset
+"$XT" key Escape sleep .5 click 1286 875 sleep 1.5; picture 14-again

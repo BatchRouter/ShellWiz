@@ -1,0 +1,2 @@
+shot two; $XT drag 918 256 500 256 hold $T/display-dragging.png sleep .5; shot changed2
+$XT click 551 410 sleep .8; shot mirror

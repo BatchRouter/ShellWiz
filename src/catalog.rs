@@ -4,24 +4,30 @@ use std::io::Read;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::fs::MetadataExt;
 use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::process::{Command, Stdio};
 use std::ptr::{null, null_mut};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+pub use crate::entry::{Entry, Kind};
 use serde::Deserialize;
-use windows_sys::Win32::Foundation::{ERROR_ELEVATION_REQUIRED, RPC_E_CHANGED_MODE};
+use windows_sys::Win32::Foundation::{
+    ERROR_ACCESS_DENIED, ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED, ERROR_FILE_NOT_FOUND,
+    ERROR_NO_ASSOCIATION, ERROR_PATH_NOT_FOUND, GetLastError, RPC_E_CHANGED_MODE,
+};
 use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 use windows_sys::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows_sys::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows_sys::Win32::UI::Shell::{
     FOLDERID_CommonPrograms, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads,
     FOLDERID_LocalAppData, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_Programs,
-    FOLDERID_System, FOLDERID_Videos, FOLDERID_Windows, SHGetKnownFolderPath, ShellExecuteW,
+    FOLDERID_System, FOLDERID_Videos, FOLDERID_Windows, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST,
+    SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHGetKnownFolderPath, SHParseDisplayName, ShellExecuteExW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows_sys::core::GUID;
@@ -33,26 +39,91 @@ const TOOL_MANIFEST: &str = ".shellwiz-tool.json";
 const MAX_MANIFEST_BYTES: u64 = 16 * 1024;
 const SEARCHWIZ_TOOL: &str = "searchwiz";
 const SEARCHWIZ_EXE: &str = "searchwiz.exe";
-const MANAGED_DESKTOP_APPS: &[(&str, &str, &str)] = &[
-    ("apiwiz", "ApiWiz", "apiwiz.exe"),
-    ("diskwiz", "DiskWiz", "diskwiz.exe"),
-    (SEARCHWIZ_TOOL, "SearchWiz", SEARCHWIZ_EXE),
-    ("spacewiz", "SpaceWiz", "spacewiz.exe"),
-    ("zipwiz", "ZipWiz", "zipwiz-desktop.exe"),
-];
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Entry {
-    pub label: String,
-    pub path: PathBuf,
-    pub kind: Kind,
+struct DesktopTool {
+    id: &'static str,
+    name: &'static str,
+    executables: &'static [&'static str],
+    desktop_since: [u64; 3],
+    desktop_subcommands: &'static [&'static str],
 }
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum Kind {
-    App,
-    Folder,
-    File,
+impl DesktopTool {
+    const fn new(
+        id: &'static str,
+        name: &'static str,
+        executables: &'static [&'static str],
+        desktop_since: [u64; 3],
+    ) -> Self {
+        Self {
+            id,
+            name,
+            executables,
+            desktop_since,
+            desktop_subcommands: &[],
+        }
+    }
+
+    const fn with_desktop_subcommands(mut self, names: &'static [&'static str]) -> Self {
+        self.desktop_subcommands = names;
+        self
+    }
+}
+
+const DESKTOP_TOOLS: &[DesktopTool] = &[
+    DesktopTool::new("apiwiz", "ApiWiz", &["awz.exe", "apiwiz.exe"], [0, 0, 0])
+        .with_desktop_subcommands(&["awz.exe"]),
+    DesktopTool::new("benchwiz", "BenchWiz", &["bwiz.exe"], [0, 2, 0])
+        .with_desktop_subcommands(&["bwiz.exe"]),
+    DesktopTool::new("copywiz", "CopyWiz", &["copywiz-desktop.exe"], [0, 5, 0]),
+    DesktopTool::new("diskwiz", "DiskWiz", &["dwz.exe", "diskwiz.exe"], [0, 0, 0])
+        .with_desktop_subcommands(&["dwz.exe"]),
+    DesktopTool::new("grepwiz", "GrepWiz", &["gwz.exe"], [0, 2, 0])
+        .with_desktop_subcommands(&["gwz.exe"]),
+    DesktopTool::new("hashwiz", "HashWiz", &["hwz.exe"], [0, 2, 0])
+        .with_desktop_subcommands(&["hwz.exe"]),
+    DesktopTool::new("mcpwiz", "McpWiz", &["mwz.exe"], [0, 3, 0])
+        .with_desktop_subcommands(&["mwz.exe"]),
+    DesktopTool::new(SEARCHWIZ_TOOL, "SearchWiz", &[SEARCHWIZ_EXE], [0, 0, 0]),
+    DesktopTool::new("spacewiz", "SpaceWiz", &["spacewiz.exe"], [0, 0, 0]),
+    DesktopTool::new("taskwiz", "TaskWiz", &["twz.exe", "taskwiz.exe"], [0, 1, 0])
+        .with_desktop_subcommands(&["twz.exe", "taskwiz.exe"]),
+    DesktopTool::new("watchwiz", "WatchWiz", &["wwz.exe"], [0, 2, 0])
+        .with_desktop_subcommands(&["wwz.exe"]),
+    DesktopTool::new("zipwiz", "ZipWiz", &["zipwiz-desktop.exe"], [0, 0, 0]),
+];
+
+/// The desktop executable candidates for this release, in preference order.
+pub fn desktop_executables(id: &str, tag: &str) -> &'static [&'static str] {
+    let Some(version) = managed_version(tag) else {
+        return &[];
+    };
+    DESKTOP_TOOLS
+        .iter()
+        .find(|tool| tool.id == id && version >= tool.desktop_since)
+        .map_or(&[], |tool| tool.executables)
+}
+
+fn desktop_arguments(path: &Path) -> &'static [&'static str] {
+    if path.file_name().is_some_and(|name| {
+        DESKTOP_TOOLS
+            .iter()
+            .flat_map(|tool| tool.desktop_subcommands)
+            .any(|executable| name.eq_ignore_ascii_case(executable))
+    }) {
+        &["desktop"]
+    } else {
+        &[]
+    }
+}
+
+/// Prepare the product's desktop invocation without starting a process.
+pub fn desktop_command(path: &Path) -> Command {
+    let mut command = Command::new(path);
+    let arguments = desktop_arguments(path);
+    if !arguments.is_empty() {
+        command.args(arguments).creation_flags(CREATE_NO_WINDOW);
+    }
+    command
 }
 
 pub fn apps() -> Vec<Entry> {
@@ -60,21 +131,22 @@ pub fn apps() -> Vec<Entry> {
     if let Some(local) = known_folder(&FOLDERID_LocalAppData) {
         let programs = local.join("Programs");
         if let Some(root) = managed_tools_root(&programs) {
-            for &(id, label, executable) in MANAGED_DESKTOP_APPS {
-                if let Some(tool) = latest_managed_app(&root, id, executable) {
-                    add_app(&mut entries, label.to_owned(), tool.launch_path);
+            for app in DESKTOP_TOOLS {
+                if let Some(tool) = latest_managed_app(&root, app.id) {
+                    add_app(&mut entries, app.name.to_owned(), tool.launch_path);
+                }
+            }
+        }
+        for app in DESKTOP_TOOLS {
+            for executable in app.executables {
+                for base in [&programs, &local] {
+                    add_executable(&mut entries, app.name, base.join(app.name).join(executable));
                 }
             }
         }
         for (label, binary) in [
-            ("ApiWiz", "ApiWiz/apiwiz.exe"),
-            ("DiskWiz", "DiskWiz/diskwiz.exe"),
             ("FindWiz", "FindWiz/findwiz.exe"),
             ("FindWiz", "SearchWiz/findwiz.exe"),
-            ("SearchWiz", "SearchWiz/searchwiz.exe"),
-            ("SpaceWiz", "SpaceWiz/spacewiz.exe"),
-            ("TaskWiz", "TaskWiz/taskwiz.exe"),
-            ("ZipWiz", "ZipWiz/zipwiz-desktop.exe"),
         ] {
             add_executable(&mut entries, label, programs.join(binary));
         }
@@ -97,7 +169,9 @@ pub fn apps() -> Vec<Entry> {
     }
     if let Some(system) = known_folder(&FOLDERID_System) {
         add_executable(&mut entries, "Notepad", system.join("notepad.exe"));
-        add_executable(&mut entries, "Task Manager", system.join("Taskmgr.exe"));
+    }
+    if let Some(manager) = native_task_manager() {
+        add_app(&mut entries, manager.label, manager.path);
     }
 
     for folder in [&FOLDERID_Programs, &FOLDERID_CommonPrograms] {
@@ -123,6 +197,22 @@ pub fn apps() -> Vec<Entry> {
     entries.into_values().collect()
 }
 
+pub fn task_manager(apps: &[Entry]) -> Option<&Entry> {
+    ["TaskWiz", "Task Manager"].into_iter().find_map(|name| {
+        apps.iter()
+            .find(|entry| entry.kind == Kind::App && entry.label.eq_ignore_ascii_case(name))
+    })
+}
+
+fn native_task_manager() -> Option<Entry> {
+    let path = known_folder(&FOLDERID_System)?.join("Taskmgr.exe");
+    path.is_file().then(|| Entry {
+        label: "Task Manager".into(),
+        path,
+        kind: Kind::App,
+    })
+}
+
 pub fn places() -> Vec<Entry> {
     [
         ("Home", &FOLDERID_Profile),
@@ -146,18 +236,140 @@ pub fn places() -> Vec<Entry> {
 }
 
 pub fn launch(entry: &Entry) -> Result<(), String> {
-    let mut path: Vec<u16> = entry.path.as_os_str().encode_wide().collect();
-    if !valid_path(entry) || path.contains(&0) {
-        return Err("The selected item has an invalid path.".into());
-    }
-    if entry.path.is_absolute()
-        && entry.kind != Kind::Folder
+    launch_entry(entry).or_else(|error| {
+        if entry.kind == Kind::App
+            && entry.label.eq_ignore_ascii_case("TaskWiz")
+            && let Some(manager) = native_task_manager()
+        {
+            return launch_entry(&manager);
+        }
+        Err(error)
+    })
+}
+
+/// Only known apps start without the shell. A file found by search can be a
+/// download, and Windows checks those only when the shell opens them.
+fn starts_directly(entry: &Entry) -> bool {
+    entry.kind == Kind::App
+        && entry.path.is_absolute()
         && entry
             .path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-    {
-        match Command::new(&entry.path).spawn() {
+}
+
+/// One shell item, named exactly. Given a path, Windows Shell can prefer a program, so opening
+/// `Report` could run `Report.exe` beside it. An ID list names only an item that exists.
+struct ShellItem(*mut ITEMIDLIST);
+
+impl ShellItem {
+    /// COM must be initialized. The error is a Windows error code.
+    fn new(path: &Path) -> Result<Self, u32> {
+        let path: Vec<u16> = shell_path(path)
+            .as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect();
+        let mut item = null_mut();
+        let status =
+            unsafe { SHParseDisplayName(path.as_ptr(), null_mut(), &mut item, 0, null_mut()) };
+        let item = Self(item);
+        if status < 0 || item.0.is_null() {
+            let status = status as u32;
+            // 0x8007xxxx carries a plain Windows error.
+            return Err(if status >> 16 == 0x8007 {
+                status & 0xFFFF
+            } else {
+                status
+            });
+        }
+        Ok(item)
+    }
+}
+
+impl Drop for ShellItem {
+    fn drop(&mut self) {
+        unsafe { CoTaskMemFree(self.0.cast()) };
+    }
+}
+
+/// The shell parser does not take `/`, `..` or the `\\?\` prefix.
+fn shell_path(path: &Path) -> PathBuf {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut parts = path.components();
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return path;
+    };
+    let mut plain = std::ffi::OsString::new();
+    match prefix.kind() {
+        Prefix::VerbatimDisk(drive) => plain.push(format!("{}:", char::from(drive))),
+        Prefix::VerbatimUNC(server, share) => {
+            plain.push(r"\\");
+            plain.push(server);
+            plain.push(r"\");
+            plain.push(share);
+        }
+        _ => return path,
+    }
+    plain.push(parts.as_path());
+    plain.into()
+}
+
+/// COM must be initialized. The error is a Windows error code.
+/// `verb` is what the menu of the item calls it.
+fn open_item(path: &Path, verb: *const u16, parameters: *const u16) -> Result<(), u32> {
+    let item = ShellItem::new(path)?;
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        // The calling thread can end right after this, and the app shows errors itself.
+        fMask: SEE_MASK_IDLIST | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        lpVerb: verb,
+        lpParameters: parameters,
+        nShow: SW_SHOWNORMAL,
+        lpIDList: item.0.cast(),
+        ..Default::default()
+    };
+    if unsafe { ShellExecuteExW(&mut info) } != 0 {
+        return Ok(());
+    }
+    match unsafe { GetLastError() } {
+        // The user chose Cancel in a Windows prompt.
+        ERROR_CANCELLED => Ok(()),
+        code => Err(code),
+    }
+}
+
+/// Apps from the store and files have no such choice.
+pub fn can_open_as_admin(entry: &Entry) -> bool {
+    let program = |kind: &std::ffi::OsStr| {
+        kind.eq_ignore_ascii_case("exe") || kind.eq_ignore_ascii_case("lnk")
+    };
+    entry.kind == Kind::App
+        && package_id(entry).is_none()
+        && entry.path.is_absolute()
+        && entry.path.extension().is_some_and(program)
+}
+
+/// Windows asks the person before it starts.
+pub fn launch_as_admin(entry: &Entry) -> Result<(), String> {
+    start(entry, true)
+}
+
+fn launch_entry(entry: &Entry) -> Result<(), String> {
+    start(entry, false)
+}
+
+fn start(entry: &Entry, admin: bool) -> Result<(), String> {
+    if !valid_path(entry) || entry.path.as_os_str().encode_wide().any(|unit| unit == 0) {
+        return Err("The selected item has an invalid path.".into());
+    }
+    let arguments = if entry.kind == Kind::App {
+        desktop_arguments(&entry.path)
+    } else {
+        &[]
+    };
+    if !admin && starts_directly(entry) {
+        match desktop_command(&entry.path).spawn() {
             Ok(_) => return Ok(()),
             Err(error) if error.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED as i32) => {}
             Err(error) => {
@@ -167,7 +379,6 @@ pub fn launch(entry: &Entry) -> Result<(), String> {
             }
         }
     }
-    path.push(0);
 
     // ShellExecute can delegate to COM shell extensions.
     let initialized = unsafe {
@@ -192,27 +403,31 @@ pub fn launch(entry: &Entry) -> Result<(), String> {
         return result
             .map_err(|error| format!("Windows could not activate the selected app ({error})."));
     }
-    let open = [b'o' as u16, b'p' as u16, b'e' as u16, b'n' as u16, 0];
-    let result = unsafe {
-        ShellExecuteW(
-            null_mut(),
-            open.as_ptr(),
-            path.as_ptr(),
-            null(),
-            null(),
-            SW_SHOWNORMAL,
-        )
-    } as isize;
+    let parameters = if arguments.is_empty() {
+        null()
+    } else {
+        windows_sys::core::w!("desktop")
+    };
+    let verb = if admin {
+        windows_sys::core::w!("runas")
+    } else {
+        windows_sys::core::w!("open")
+    };
+    let result = open_item(&entry.path, verb, parameters);
     if initialized >= 0 {
         unsafe { CoUninitialize() };
     }
     match result {
-        33.. => Ok(()),
-        2 | 3 => Err("Windows could not find the selected item.".into()),
-        5 => Err("Windows denied access to the selected item.".into()),
-        31 => Err("Windows has no default app for the selected item.".into()),
-        code => Err(format!(
-            "Windows could not open the selected item (error {code})."
+        Ok(()) => Ok(()),
+        Err(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND) => {
+            Err("Windows could not find the selected item.".into())
+        }
+        Err(ERROR_ACCESS_DENIED) => Err("Windows denied access to the selected item.".into()),
+        Err(ERROR_NO_ASSOCIATION) => {
+            Err("Windows has no default app for the selected item.".into())
+        }
+        Err(code) => Err(format!(
+            "Windows could not open the selected item (0x{code:08X})."
         )),
     }
 }
@@ -327,7 +542,7 @@ fn searchwiz_cli() -> Option<PathBuf> {
 
 fn managed_searchwiz_cli(programs: &Path) -> Option<PathBuf> {
     if let Some(root) = managed_tools_root(programs)
-        && let Some(tool) = latest_managed_app(&root, SEARCHWIZ_TOOL, SEARCHWIZ_EXE)
+        && let Some(tool) = latest_managed_app(&root, SEARCHWIZ_TOOL)
     {
         let bundled = tool.launch_path.with_file_name("srw.exe");
         if ordinary_entry(&bundled, false) {
@@ -363,7 +578,7 @@ fn managed_tools_root(programs: &Path) -> Option<PathBuf> {
     safe.then_some(tools)
 }
 
-fn latest_managed_app(root: &Path, id: &str, executable: &str) -> Option<ManagedApp> {
+fn latest_managed_app(root: &Path, id: &str) -> Option<ManagedApp> {
     let product = root.join(id);
     if !ordinary_entry(&product, true) {
         return None;
@@ -404,7 +619,11 @@ fn latest_managed_app(root: &Path, id: &str, executable: &str) -> Option<Managed
                 return None;
             }
             let relative = manifest.launch_path?;
-            if !relative.file_name()?.eq_ignore_ascii_case(executable) {
+            let filename = relative.file_name()?;
+            if !desktop_executables(id, tag)
+                .iter()
+                .any(|executable| filename.eq_ignore_ascii_case(executable))
+            {
                 return None;
             }
             let launch_path = managed_executable(&directory, &relative)?;
@@ -663,6 +882,7 @@ fn packaged_apps() -> Vec<(String, PathBuf)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows_sys::Win32::UI::Shell::SHGetPathFromIDListW;
 
     struct ManagedFixture(PathBuf);
 
@@ -700,19 +920,90 @@ mod tests {
         let fixture = ManagedFixture::new();
         let digest = "a".repeat(64);
         let old = fixture.write("diskwiz", "v1.9.0", "diskwiz.exe", &digest);
-        let newer = fixture.write("diskwiz", "v1.10.0", "bundle/diskwiz.exe", &digest);
+        let newer = fixture.write("diskwiz", "v1.10.0", "bundle/dwz.exe", &digest);
         let malformed = fixture.write("diskwiz", "v9.0.0", "diskwiz.exe", "invalid");
         let escape = fixture.write("diskwiz", "v9.1.0", "../diskwiz.exe", &digest);
         fs::write(old.join("diskwiz.exe"), b"fixture").unwrap();
-        let expected = newer.join("bundle/diskwiz.exe");
+        let expected = newer.join("bundle/dwz.exe");
         fs::create_dir_all(expected.parent().unwrap()).unwrap();
         fs::write(&expected, b"fixture").unwrap();
         fs::write(malformed.join("diskwiz.exe"), b"fixture").unwrap();
         fs::write(escape.parent().unwrap().join("diskwiz.exe"), b"fixture").unwrap();
 
         let root = managed_tools_root(&fixture.0).unwrap();
-        let app = latest_managed_app(&root, "diskwiz", "diskwiz.exe").unwrap();
+        let app = latest_managed_app(&root, "diskwiz").unwrap();
         assert_eq!(app.launch_path, expected);
+    }
+
+    #[test]
+    fn desktop_commands_keep_each_tools_launch_contract() {
+        for (id, tag, executable) in [
+            ("apiwiz", "v0.2.0", "awz.exe"),
+            ("benchwiz", "v0.2.0", "bwiz.exe"),
+            ("diskwiz", "v0.2.0", "dwz.exe"),
+            ("grepwiz", "v0.2.0", "gwz.exe"),
+            ("hashwiz", "v0.2.0", "hwz.exe"),
+            ("mcpwiz", "v0.3.0", "mwz.exe"),
+            ("taskwiz", "v0.1.0", "twz.exe"),
+            ("watchwiz", "v0.2.0", "wwz.exe"),
+        ] {
+            assert_eq!(desktop_executables(id, tag).first(), Some(&executable));
+            let command = desktop_command(Path::new(executable));
+            assert!(command.get_args().eq(["desktop"]));
+        }
+        assert_eq!(
+            desktop_executables("copywiz", "v0.5.0"),
+            &["copywiz-desktop.exe"]
+        );
+        assert!(desktop_executables("copywiz", "v0.4.1").is_empty());
+        assert!(desktop_executables("mcpwiz", "v0.2.1").is_empty());
+        assert_eq!(
+            desktop_executables("taskwiz", "v0.1.0"),
+            &["twz.exe", "taskwiz.exe"]
+        );
+        assert!(desktop_executables("taskwiz", "v0.0.9").is_empty());
+        assert!(
+            desktop_command(Path::new("TaskWiz.EXE"))
+                .get_args()
+                .eq(["desktop"])
+        );
+        for executable in [
+            "apiwiz.exe",
+            "diskwiz.exe",
+            "copywiz-desktop.exe",
+            "FileWiz.exe",
+            "KeyWiz.exe",
+        ] {
+            assert_eq!(desktop_command(Path::new(executable)).get_args().len(), 0);
+        }
+    }
+
+    #[test]
+    fn managed_taskwiz_is_preferred_and_missing_install_falls_back() {
+        let fixture = ManagedFixture::new();
+        let directory = fixture.write("taskwiz", "v0.1.0", "twz.exe", &"c".repeat(64));
+        let executable = directory.join("twz.exe");
+        fs::write(&executable, b"fixture").unwrap();
+        let root = managed_tools_root(&fixture.0).unwrap();
+        let native = Entry {
+            label: "Task Manager".into(),
+            path: r"C:\Windows\System32\Taskmgr.exe".into(),
+            kind: Kind::App,
+        };
+        let choose_manager = || {
+            let mut apps = vec![native.clone()];
+            if let Some(tool) = latest_managed_app(&root, "taskwiz") {
+                apps.push(Entry {
+                    label: "TaskWiz".into(),
+                    path: tool.launch_path,
+                    kind: Kind::App,
+                });
+            }
+            task_manager(&apps).unwrap().path.clone()
+        };
+        assert_eq!(choose_manager(), executable);
+        fs::remove_file(executable).unwrap();
+        assert_eq!(choose_manager(), native.path);
     }
 
     #[test]
@@ -729,6 +1020,70 @@ mod tests {
         let cli = newer.join("srw.exe");
         fs::write(&cli, b"fixture").unwrap();
         assert_eq!(managed_searchwiz_cli(&fixture.0), Some(cli));
+    }
+
+    #[test]
+    fn executables_found_as_files_open_through_the_shell() {
+        let mut entry = Entry {
+            label: "Example.EXE".into(),
+            kind: Kind::App,
+            path: r"C:\Downloads\Example.EXE".into(),
+        };
+        assert!(starts_directly(&entry));
+        entry.kind = Kind::File;
+        assert!(!starts_directly(&entry));
+        entry.kind = Kind::Folder;
+        assert!(!starts_directly(&entry));
+        entry.kind = Kind::App;
+        entry.path = r"C:\Menu\Example.lnk".into();
+        assert!(!starts_directly(&entry));
+    }
+
+    fn item_path(path: &Path) -> std::ffi::OsString {
+        let item = ShellItem::new(path).unwrap();
+        let mut buffer = [0; 260];
+        assert_ne!(
+            unsafe { SHGetPathFromIDListW(item.0, buffer.as_mut_ptr()) },
+            0
+        );
+        let length = buffer.iter().position(|&unit| unit == 0).unwrap();
+        std::ffi::OsString::from_wide(&buffer[..length])
+    }
+
+    #[test]
+    fn shell_items_name_the_exact_file_or_folder() {
+        let fixture = ManagedFixture::new();
+        // The temporary folder can have a short name, which the shell expands.
+        let root = fs::canonicalize(&fixture.0).unwrap();
+        fs::create_dir(root.join("Report")).unwrap();
+        for name in ["Report.exe", "README", "README.exe", "Gone.exe"] {
+            fs::write(root.join(name), b"fixture").unwrap();
+        }
+        unsafe { CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) };
+        let items = ["Report", "Report.exe", "README", "README.exe"].map(|name| {
+            let path = root.join(name);
+            (item_path(&path), shell_path(&path))
+        });
+        let missing = ShellItem::new(&root.join("Gone")).is_err();
+        unsafe { CoUninitialize() };
+        for (item, path) in items {
+            assert_eq!(item, path.as_os_str());
+        }
+        assert!(missing);
+    }
+
+    #[test]
+    fn shell_paths_are_plain_windows_paths() {
+        for (path, plain) in [
+            (r"C:\Files\README", r"C:\Files\README"),
+            ("C:/Files/./Old/../README", r"C:\Files\README"),
+            (r"\\?\C:\Files\README", r"C:\Files\README"),
+            (r"\\?\C:\", r"C:\"),
+            (r"\\server\share\README", r"\\server\share\README"),
+            (r"\\?\UNC\server\share\README", r"\\server\share\README"),
+        ] {
+            assert_eq!(shell_path(Path::new(path)).as_os_str(), plain);
+        }
     }
 
     #[test]

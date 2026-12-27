@@ -1,0 +1,1 @@
+mkdir -p $T/bin-tools; printf '#!/bin/sh\necho "pkexec $1 $2 .. $4 $5" >> %s\nsleep .6\n[ "$5" != 60 ] || { echo "Not allowed." >&2; exit 126; }\n' $CALLS > $T/bin-tools/pkexec; chmod +x $T/bin-tools/pkexec; export PATH=$T/bin-tools:$PATH

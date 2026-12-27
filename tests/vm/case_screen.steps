@@ -1,0 +1,12 @@
+wait empty
+sleep 4
+shot 1-empty
+wait app
+shot 2-app
+move 100 60
+sleep 3
+shot 3-pointer
+key alt+f4
+sleep 6
+shot 4-closed
+quit

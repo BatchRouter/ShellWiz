@@ -1,5 +1,38 @@
 ShellWiz
 Copyright 2026 BatchRouter contributors
 
-ShellWiz uses the CoreWiz UI library, FileWiz and KeyWiz.
+ShellWiz uses FileWiz, KeyWiz, and the UI library, the Wiz Sunset artwork and
+the identity catalog from DesignWiz.
+https://github.com/BatchRouter/DesignWiz
 Dependency notices and font licenses accompany the distribution in notices/.
+
+third-party/eframe is a changed copy of eframe 0.34.3, Copyright (c) 2018-2021
+Emil Ernerfeldt, under the Apache License 2.0 or the MIT license. The change is
+described in third-party/README.md.
+https://github.com/emilk/egui
+
+Some parts are adapted from WinRust, Copyright (c) 2026 Lemxy, which is available
+under the Apache License 2.0 or the MIT license below. Each of these files names its source at the top.
+https://github.com/HuhDept/WinRust
+
+MIT License
+
+Copyright (c) 2026 Lemxy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

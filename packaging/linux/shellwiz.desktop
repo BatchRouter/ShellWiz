@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=ShellWiz
+Comment=Taskbar, Start and snap layouts
+Exec=shellwiz
+TryExec=shellwiz
+Icon=shellwiz
+Terminal=false
+Categories=Utility;
+Keywords=taskbar;panel;start;menu;desktop;snap;
+StartupNotify=false
+Actions=settings;preview;
+
+[Desktop Action settings]
+Name=Settings
+Exec=shellwiz --settings
+
+[Desktop Action preview]
+Name=Preview in a window
+Exec=shellwiz --preview

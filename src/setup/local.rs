@@ -17,7 +17,12 @@ use windows::Win32::UI::Shell::{
     FOLDERID_Programs, IShellLinkW, KF_FLAG_DEFAULT, SHGetKnownFolderPath, ShellLink,
 };
 use windows_core::{Interface, PCWSTR};
+use windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION;
 use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+
+#[path = "check.rs"]
+mod check;
+pub use check::verify;
 
 pub const APPS: &[&str] = &["ShellWiz.exe", "FileWiz.exe", "KeyWiz.exe"];
 const README: &str = "README.md";
@@ -30,6 +35,8 @@ const REPARSE_POINT: u32 = 0x400;
 #[derive(Deserialize, Serialize)]
 struct Manifest {
     format: u32,
+    #[serde(default)]
+    signin: bool,
     files: BTreeMap<String, String>,
     shortcuts: String,
 }
@@ -81,14 +88,18 @@ fn move_new(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 pub fn target() -> Result<PathBuf, String> {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .ok_or("Windows did not provide a valid local app data path.")?;
-    Ok(base.join("Programs").join(PRODUCT))
+    shellwiz::signin::installation_root()
 }
 
-pub fn install(source: &Path) -> Result<PathBuf, String> {
+pub fn check_signin_policy() -> Result<(), String> {
+    if shellwiz::signin::current_policy()? == shellwiz::signin::PolicyState::ShellWiz {
+        return Err("ShellWiz is your sign-in shell. Set Custom User Interface to Not Configured for your account and refresh policy first. Keep your current installation until then.".into());
+    }
+    Ok(())
+}
+
+/// The folder of the programs, and the one of the Start menu.
+pub fn places() -> Result<(PathBuf, PathBuf), String> {
     let root = target()?;
     let app_data = root
         .ancestors()
@@ -102,6 +113,60 @@ pub fn install(source: &Path) -> Result<PathBuf, String> {
         CoTaskMemFree(Some(raw.0.cast()));
         path
     };
+    Ok((root, programs))
+}
+
+/// Deletes what setup installed. A file that is not the installed one any more
+/// stays, and its name is returned.
+pub fn remove(root: &Path, programs: &Path) -> Result<Vec<String>, String> {
+    if let Ok(placed) = reopen(root, programs) {
+        // The files from before are not wanted either.
+        check_closed(root)?;
+        placed.keep();
+    }
+    let record = root.join(MANIFEST);
+    let manifest = read_manifest(&record)?.ok_or("ShellWiz is not installed by setup here.")?;
+    check_closed(root)?;
+    let links = (programs.join(PRODUCT), &manifest.shortcuts);
+    let files = manifest
+        .files
+        .iter()
+        .map(|(name, sum)| (root.join(name), sum));
+    let mut left = Vec::new();
+    for (path, sum) in files.chain([links]) {
+        match check_owned(&path, Some(sum)) {
+            Ok(false) => continue,
+            Ok(true) => {}
+            Err(_) => {
+                left.push(path.display().to_string());
+                continue;
+            }
+        }
+        let gone = if path.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
+        gone.map_err(|error| describe(&path, error))?;
+    }
+    for path in [root.join(super::listed::SETUP), record] {
+        if metadata(&path)?.is_some() {
+            fs::remove_file(&path).map_err(|error| describe(&path, error))?;
+        }
+    }
+    // Downloaded tools keep it.
+    let _ = fs::remove_dir(root);
+    Ok(left)
+}
+
+/// Whether setup installed something that can be removed.
+pub fn installed() -> bool {
+    target().is_ok_and(|root| root.join(MANIFEST).is_file())
+}
+
+pub fn install(source: &Path) -> Result<PathBuf, String> {
+    check_signin_policy()?;
+    let (root, programs) = places()?;
     install_to(source, &root, &programs)?;
     Ok(root)
 }
@@ -416,7 +481,118 @@ impl Publish {
     }
 }
 
+/// Windows lets a running program be moved aside but not deleted. The files
+/// left behind would stop every later update.
+pub fn check_closed(root: &Path) -> Result<(), String> {
+    for name in APPS {
+        if let Err(error) = fs::OpenOptions::new().write(true).open(root.join(name))
+            && error.raw_os_error() == Some(ERROR_SHARING_VIOLATION as i32)
+        {
+            let label = name.trim_end_matches(".exe");
+            return Err(format!("Close {label} first, then run Setup again."));
+        }
+    }
+    Ok(())
+}
+
+/// Installed files, with those from before beside them.
+pub struct Placed {
+    transaction: Publish,
+    work: WorkDir,
+    links: WorkDir,
+}
+
+impl Placed {
+    /// Whether every new file is in its place. Setup can be stopped halfway.
+    pub fn whole(&self) -> bool {
+        let changes = &self.transaction.0;
+        changes.len() == slots().count() + 2 && changes.iter().all(|change| change.published)
+    }
+
+    /// Forgets the files from before.
+    pub fn keep(mut self) {
+        self.work.clean = true;
+        self.links.clean = true;
+    }
+
+    pub fn undo(mut self) -> Result<(), String> {
+        let transaction = std::mem::take(&mut self.transaction);
+        let errors = transaction.rollback();
+        if errors.is_empty() {
+            self.keep();
+            return Ok(());
+        }
+        Err(format!(
+            "Rollback was incomplete. Recovery files remain in {} and {}.\n{}",
+            self.work.path.display(),
+            self.links.path.display(),
+            errors.join("\n")
+        ))
+    }
+}
+
+/// Finds what an earlier setup placed and neither kept nor took back.
+pub fn reopen(root: &Path, programs: &Path) -> Result<Placed, String> {
+    let left = |path: PathBuf| WorkDir { path, clean: false };
+    let (work, links) = (left(root.join(SCRATCH)), left(programs.join(SCRATCH)));
+    let (stage, backups) = (work.path.join("new"), work.path.join("previous"));
+    let mut transaction = Publish::default();
+    let files = slots().chain([MANIFEST]).map(|name| {
+        let place = root.join(name);
+        (stage.join(name), place, backups.join(name))
+    });
+    let menu = (
+        links.path.join("new"),
+        programs.join(PRODUCT),
+        links.path.join("previous"),
+    );
+    for (source, target, backup) in files.chain([menu]) {
+        if metadata(&backup)?.is_some() {
+            let published = metadata(&target)?.is_some();
+            transaction.0.push(Change {
+                source,
+                target,
+                backup: Some(backup),
+                published,
+            });
+        }
+    }
+    if transaction.0.is_empty() {
+        return Err("The version before is not there any more.".into());
+    }
+    Ok(Placed {
+        transaction,
+        work,
+        links,
+    })
+}
+
+/// Setup could not delete a program that still ran. Without files from before
+/// there is nothing in it that anybody needs.
+fn clear_left(scratch: &Path) {
+    let previous = scratch.join("previous");
+    let empty = !previous.exists()
+        || (previous.is_dir()
+            && fs::read_dir(&previous).is_ok_and(|mut entries| entries.next().is_none()));
+    if empty && metadata(scratch).is_ok_and(|found| found.is_some()) {
+        let _ = fs::remove_dir_all(scratch);
+    }
+}
+
 fn install_to(source: &Path, root: &Path, programs: &Path) -> Result<(), String> {
+    // Whoever runs setup by hand decides against the version from before.
+    if let Ok(placed) = reopen(root, programs) {
+        check_closed(root)?;
+        if placed.whole() {
+            placed.keep();
+        } else {
+            placed.undo()?;
+        }
+    }
+    place(source, root, programs).map(Placed::keep)
+}
+
+pub fn place(source: &Path, root: &Path, programs: &Path) -> Result<Placed, String> {
     check_package(source)?;
     let root_parent = root
         .parent()
@@ -426,6 +602,10 @@ fn install_to(source: &Path, root: &Path, programs: &Path) -> Result<(), String>
     fs::create_dir_all(root).map_err(|error| describe(root, error))?;
     directory(root)?;
     directory(programs)?;
+    check_closed(root)?;
+    for scratch in [root.join(SCRATCH), programs.join(SCRATCH)] {
+        clear_left(&scratch);
+    }
     let mut work = WorkDir::new(root.join(SCRATCH))?;
     let mut link_work = WorkDir::new(programs.join(SCRATCH))?;
     let record = root.join(MANIFEST);
@@ -447,6 +627,9 @@ fn install_to(source: &Path, root: &Path, programs: &Path) -> Result<(), String>
         fs::create_dir(dir).map_err(|error| describe(dir, error))?;
     }
     let files = stage_package(source, &stage)?;
+    if target().as_deref() == Ok(root) {
+        check_signin_policy()?;
+    }
     let mut transaction = Publish::default();
     let result = (|| {
         for (name, occupied) in slots().zip(old_files) {
@@ -467,6 +650,7 @@ fn install_to(source: &Path, root: &Path, programs: &Path) -> Result<(), String>
 
         let manifest = Manifest {
             format: 1,
+            signin: true,
             files,
             shortcuts,
         };
@@ -479,94 +663,18 @@ fn install_to(source: &Path, root: &Path, programs: &Path) -> Result<(), String>
             previous.is_some().then(|| backups.join(MANIFEST)),
         )
     })();
-    if let Err(error) = result {
-        let rollback = transaction.rollback();
-        if !rollback.is_empty() {
-            work.clean = false;
-            link_work.clean = false;
-            return Err(format!(
-                "{error}\nRollback was incomplete. Recovery files remain in {} and {}.\n{}",
-                work.path.display(),
-                link_work.path.display(),
-                rollback.join("\n")
-            ));
-        }
-        return Err(error);
+    work.clean = false;
+    link_work.clean = false;
+    let placed = Placed {
+        transaction,
+        work,
+        links: link_work,
+    };
+    match result {
+        Ok(()) => Ok(placed),
+        Err(error) => match placed.undo() {
+            Ok(()) => Err(error),
+            Err(more) => Err(format!("{error}\n{more}")),
+        },
     }
-    Ok(())
-}
-
-pub fn verify() -> Result<(), String> {
-    with_fixture("setup-check", |fixture| {
-        let (source, root, programs) = (
-            fixture.join("package"),
-            fixture.join("install"),
-            fixture.join("Start Menu"),
-        );
-        for path in [&source, &root, &programs] {
-            fs::create_dir(path).map_err(|error| describe(path, error))?;
-        }
-        let exe = fs::read(std::env::current_exe().map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
-        let write = |path: &Path, bytes: &[u8]| {
-            fs::write(path, bytes).map_err(|error| describe(path, error))
-        };
-        for name in APPS {
-            write(&source.join(name), &exe)?;
-        }
-        write(&source.join(README), b"fixture one")?;
-        let notices = source.join(NOTICES);
-        fs::create_dir(&notices).map_err(|error| describe(&notices, error))?;
-        write(&notices.join("LICENSE.txt"), b"fixture notice")?;
-        let tools = root.join("Tools");
-        fs::create_dir(&tools).map_err(|error| describe(&tools, error))?;
-        write(&tools.join("keep.txt"), b"existing tool")?;
-        install_to(&source, &root, &programs)?;
-        write(&source.join(README), b"fixture two")?;
-        install_to(&source, &root, &programs)?;
-        let read = |path: &Path| fs::read(path).map_err(|error| describe(path, error));
-        if read(&root.join(README))? != b"fixture two"
-            || read(&tools.join("keep.txt"))? != b"existing tool"
-            || !programs.join(PRODUCT).join("ShellWiz.lnk").is_file()
-        {
-            return Err(
-                "The setup fixture did not publish the package and preserve existing tools.".into(),
-            );
-        }
-
-        let pkg_exe = source.join("FileWiz.exe");
-        write(&pkg_exe, b"invalid package")?;
-        if install_to(&source, &root, &programs).is_ok() || read(&root.join("FileWiz.exe"))? != exe
-        {
-            return Err(
-                "Setup did not preserve the previous executable after validation failed.".into(),
-            );
-        }
-        write(&pkg_exe, &exe)?;
-        write(&root.join("KeyWiz.exe"), b"outside setup")?;
-        if install_to(&source, &root, &programs).is_ok()
-            || read(&root.join("KeyWiz.exe"))? != b"outside setup"
-        {
-            return Err("Setup accepted an unrelated application collision in the fixture.".into());
-        }
-
-        let first = fixture.join("rollback-first");
-        let second = fixture.join("rollback-second");
-        let backup = fixture.join("rollback-backup");
-        write(&first, b"previous")?;
-        write(&second, b"staged")?;
-        let mut transaction = Publish::default();
-        transaction.replace(second, first.clone(), Some(backup))?;
-        if transaction
-            .replace(fixture.join("missing"), fixture.join("unused"), None)
-            .is_ok()
-            || !transaction.rollback().is_empty()
-            || read(&first)? != b"previous"
-        {
-            return Err(
-                "Setup did not restore the previous file after an interrupted publish.".into(),
-            );
-        }
-        Ok(())
-    })
 }

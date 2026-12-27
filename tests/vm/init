@@ -1,0 +1,27 @@
+#!/bin/busybox sh
+# The first program of the small computer: opens the system of the large one
+# for reading, puts memory over it for changes, and starts the case.
+/bin/busybox --install -s /bin
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+for module in /modules/*; do insmod "$module" || echo "$module does not load"; done
+mount -t 9p -o trans=virtio,version=9p2000.L,ro,msize=262144,cache=loose host /host
+mount -t tmpfs ram /ram
+mkdir /ram/upper /ram/work
+mount -t overlay -o lowerdir=/host,upperdir=/ram/upper,workdir=/ram/work new /new ||
+    mount --bind /host /new
+mount --move /proc /new/proc
+mount --move /sys /new/sys
+mount --move /dev /new/dev
+mount -t tmpfs run /new/run
+mount -t tmpfs tmp /new/tmp
+mkdir -p /new/tmp/out
+mount -t 9p -o trans=virtio,version=9p2000.L,msize=262144 out /new/tmp/out
+for word in $(cat /new/proc/cmdline); do
+    case $word in
+        wiz.root=*) root=${word#*=} ;;
+    esac
+done
+exec switch_root /new /bin/bash "$root/tests/vm/inside.sh"

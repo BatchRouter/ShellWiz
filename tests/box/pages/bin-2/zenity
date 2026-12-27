@@ -1,0 +1,3 @@
+#!/bin/bash
+# Picks a shipped picture without a window.
+echo /usr/share/cinnamon/faces/3_mountain.jpg

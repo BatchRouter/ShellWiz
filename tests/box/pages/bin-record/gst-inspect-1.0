@@ -1,0 +1,4 @@
+#!/bin/sh
+# With $T/missing there is no video encoder.
+[ -f "$T/missing" ] && [ "$2" = vp8enc ] && exit 1
+exec /usr/bin/gst-inspect-1.0 "$@"

@@ -1,0 +1,294 @@
+//! The menu, the questions and what is done with files.
+
+use super::*;
+
+impl Icons {
+    pub(super) fn start_rename(&mut self, item: &Item) {
+        if item.origin != Origin::Desktop {
+            return;
+        }
+        let path = item.entry.path.clone();
+        self.selected = HashSet::from([item.key()]);
+        self.rename = Some(Rename {
+            key: item.key(),
+            text: path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            path,
+            started: false,
+        });
+    }
+
+    pub(super) fn menu(&mut self, ui: &mut Ui, item: &Item, acts: &mut Vec<Act>) {
+        let mut pick = |ui: &mut Ui, label: &str, act: Act| {
+            if ui.button(label).clicked() {
+                acts.push(act);
+                ui.close();
+            }
+        };
+        let path = item.entry.path.clone();
+        let one = self.selected.len() < 2;
+        if matches!(item.origin, Origin::Stack(_)) {
+            let label = if self.opened(item) { "Close" } else { "Open" };
+            pick(ui, label, Act::Open(item.clone()));
+            return;
+        }
+        pick(ui, "Open", Act::Open(item.clone()));
+        if one && item.entry.kind != Kind::Folder && !item.mime.is_empty() {
+            ui.menu_button("Open with", |ui| {
+                ui.set_min_width(190.);
+                match self.known_apps.get(&item.mime) {
+                    Some(apps) if apps.is_empty() => {
+                        ui.weak("No app is known for this type.");
+                    }
+                    Some(apps) => {
+                        for app in apps {
+                            pick(
+                                ui,
+                                &app.label,
+                                Act::OpenWith(app.path.clone(), path.clone()),
+                            );
+                        }
+                    }
+                    None => {
+                        if !self.apps.busy() {
+                            let mime = item.mime.clone();
+                            self.apps.start(ui, move || {
+                                let apps = native::apps_for(&mime);
+                                (mime, apps)
+                            });
+                        }
+                        ui.spinner();
+                    }
+                }
+            });
+        }
+        if item.origin == Origin::Desktop {
+            ui.separator();
+            pick(ui, "Cut", Act::Copy(true));
+            pick(ui, "Copy", Act::Copy(false));
+        }
+        if one && item.entry.kind == Kind::Folder && item.origin != Origin::Trash {
+            pick(ui, "Paste into this folder", Act::Paste(path.clone()));
+        }
+        if item.origin == Origin::Desktop {
+            ui.separator();
+            if one {
+                pick(ui, "Rename", Act::Rename(item.clone()));
+            }
+            pick(ui, "Move to Trash", Act::Trash);
+        }
+        match item.origin {
+            Origin::Drive => pick(ui, "Eject", Act::Eject(path.clone())),
+            Origin::Trash => self.trash_entries(ui, acts),
+            _ => {}
+        }
+        let mut pick = |ui: &mut Ui, label: &str, act: Act| {
+            if ui.button(label).clicked() {
+                acts.push(act);
+                ui.close();
+            }
+        };
+        if one && item.origin != Origin::Trash {
+            ui.separator();
+            pick(ui, "Properties", Act::Properties(path));
+        }
+    }
+
+    /// The entries of the desktop's own menu that need nothing from the
+    /// pointer.
+    pub(super) fn own_entries(&mut self, ui: &mut Ui) {
+        let templates = native::templates();
+        if native::folder().is_some() && !templates.is_empty() {
+            ui.menu_button("New from template", |ui| {
+                ui.set_min_width(190.);
+                for template in templates {
+                    let name = template.file_name().unwrap_or_default().to_string_lossy();
+                    if ui.button(name.as_ref()).clicked() {
+                        self.new_from(ui, template.clone());
+                        ui.close();
+                    }
+                }
+            });
+        }
+        if ui.button("Edit widgets").clicked() {
+            crate::widgets::ask_to_edit();
+            ui.close();
+        }
+    }
+
+    /// The new file gets its name field as soon as it shows up.
+    fn new_from(&mut self, ui: &Ui, template: PathBuf) {
+        let Some(folder) = native::folder() else {
+            return;
+        };
+        if self.work.busy() {
+            self.tell("Wait until the last change is done.");
+            return;
+        }
+        let work = leaving::keep(move || native::from_template(&template, &folder));
+        self.work.start(ui, move || match work() {
+            Ok(path) => {
+                let name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned());
+                (Ok(String::new()), name)
+            }
+            Err(error) => (Err(error), None),
+        });
+    }
+
+    /// Selected files of the desktop folder. Shortcuts and drives stay.
+    pub(super) fn chosen(&self) -> Vec<PathBuf> {
+        self.items
+            .iter()
+            .filter(|item| item.origin == Origin::Desktop && self.selected.contains(&item.key()))
+            .map(|item| item.entry.path.clone())
+            .collect()
+    }
+
+    pub(super) fn ask(&mut self, ui: &Ui, acts: &mut Vec<Act>) {
+        let Some(question) = &self.question else {
+            return;
+        };
+        let (title, detail, yes) = match question {
+            Question::Trust(entry) => (
+                "Allow this file to start programs?",
+                format!(
+                    "“{}” is a starter that nobody has allowed yet. Only allow it when you know where it came from.",
+                    entry.label
+                ),
+                "Allow and open",
+            ),
+            Question::EmptyTrash => (
+                "Empty the Trash?",
+                trash_menu::warning(&self.trash),
+                "Empty Trash",
+            ),
+        };
+        // Both lose something or start something unknown, so Cancel has the
+        // keyboard.
+        let dialog = wiz_ui::Dialog::new(title, &detail).yes(yes).danger();
+        let Some(answer) = dialog.show(ui.ctx()) else {
+            return;
+        };
+        let question = self.question.take();
+        if !answer {
+            return;
+        }
+        match question {
+            Some(Question::Trust(entry)) => match native::trust(&entry.path) {
+                Ok(()) => acts.push(Act::Go(Action::Launch(entry))),
+                Err(error) => self.tell(error),
+            },
+            Some(Question::EmptyTrash) => self.run(ui, native::empty_trash),
+            None => {}
+        }
+    }
+
+    pub(super) fn act(&mut self, ui: &Ui, act: Act, window: isize) -> Option<Action> {
+        match act {
+            Act::Go(action) => return Some(action),
+            Act::Open(item) if item.origin == Origin::Trash => self.run(ui, native::open_trash),
+            Act::Open(Item {
+                origin: Origin::Stack(pile),
+                ..
+            }) => {
+                if !self.open_stacks.remove(&pile) {
+                    self.open_stacks.insert(pile);
+                }
+                self.stale = true;
+                ui.ctx().request_repaint();
+            }
+            Act::Open(item) if !native::trusted(&item) => {
+                self.question = Some(Question::Trust(item.entry));
+            }
+            Act::Open(item) => return Some(Action::Launch(item.entry)),
+            Act::OpenWith(app, file) => self.run(ui, move || native::open_with(&app, &file)),
+            Act::Rename(item) => self.start_rename(&item),
+            Act::Trash => {
+                let paths = self.chosen();
+                if !paths.is_empty() {
+                    self.start(ui, window, Operation::Recycle { paths }, None);
+                }
+            }
+            Act::Copy(cut) => {
+                let paths = self.chosen();
+                if !paths.is_empty() {
+                    self.start(ui, window, Operation::Clipboard { paths, cut }, None);
+                }
+            }
+            Act::Paste(destination) => {
+                self.start(ui, window, Operation::Paste { destination }, None);
+            }
+            Act::NewFolder => {
+                if let Some(parent) = native::folder() {
+                    let name = native::free_folder_name(&parent);
+                    let next = Some(name.clone());
+                    self.start(ui, window, Operation::NewFolder { parent, name }, next);
+                }
+            }
+            Act::NewFile => {
+                if let Some(folder) = native::folder() {
+                    match native::new_document(&folder) {
+                        Ok(path) => {
+                            self.name_next = path
+                                .file_name()
+                                .map(|name| name.to_string_lossy().into_owned());
+                        }
+                        Err(error) => self.tell(error),
+                    }
+                }
+            }
+            Act::Properties(path) => self.properties = Some(Properties::open(path)),
+            Act::Eject(drive) => self.run(ui, move || native::eject(&drive)),
+            Act::Ask(question) => self.question = Some(question),
+            // Saved where it is picked, which needs the model.
+            Act::Choose(_) => {}
+            Act::Restore(thrown) => self.restore(ui, thrown),
+            // Done where the displays are known.
+            Act::Arrange => {
+                self.tidy = true;
+                ui.ctx().request_repaint();
+            }
+            Act::Terminal => {
+                if let Some(folder) = native::folder() {
+                    self.run(ui, move || native::open_terminal(&folder));
+                }
+            }
+        }
+        None
+    }
+
+    pub(super) fn opened(&self, item: &Item) -> bool {
+        matches!(item.origin, Origin::Stack(pile) if self.open_stacks.contains(&pile))
+    }
+
+    fn run(&mut self, ui: &Ui, work: impl FnOnce() -> Result<(), String> + Send + 'static) {
+        if self.work.busy() {
+            self.tell("Wait until the last change is done.");
+            return;
+        }
+        let work = leaving::keep(work);
+        self.work
+            .start(ui, move || (work().map(|()| String::new()), None));
+    }
+
+    pub(super) fn start(
+        &mut self,
+        ui: &Ui,
+        window: isize,
+        operation: Operation,
+        name: Option<String>,
+    ) {
+        if self.work.busy() {
+            self.tell("Wait until the last change is done.");
+            return;
+        }
+        let progress = self.copying.follow();
+        let work = leaving::keep(move || file_ops::perform_with(window, operation, &progress));
+        self.work.start(ui, move || (work(), name));
+    }
+}

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Finds no mistakes.
+exit 0

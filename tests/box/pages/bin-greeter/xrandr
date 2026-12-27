@@ -1,0 +1,2 @@
+#!/bin/sh
+printf 'eDP-1 connected primary 1920x1080+0+0\nHDMI-1 connected 1920x1080+1920+0\nDP-1 disconnected\n'

@@ -1,10 +1,12 @@
 name: ShellWiz CI
 
+# Tests, packaging and releases come from BuildWiz: https://github.com/BatchRouter/BuildWiz
+# packaging/app.toml holds what is different here. A version tag on main publishes the release.
 on:
-  push:
-    branches: [dev, main]
   pull_request:
     branches: [dev, main]
+  push:
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -12,23 +14,214 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
-  windows:
+  app:
+    uses: BatchRouter/BuildWiz/.github/workflows/app.yml@64209660e2d8ceac3487f9e97d9551bf88e9ceb2 # after v1.5.0
+    permissions:
+      actions: read
+      contents: write # Only the job that publishes a tag uses it.
+
+  # The name the branch rules of this repository ask for.
+  checks:
     name: Windows x64
-    runs-on: windows-latest
+    needs: app
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.app.result }}
+
+  # A tag skips the next two jobs, because it takes files only from a run where they passed.
+  window-manager:
+    name: Window manager
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install the libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libegl-dev libgbm-dev libinput-dev libseat-dev libudev-dev libxkbcommon-dev
       - name: Set up stable Rust
-        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
-      - name: Check formatting
-        run: cargo +stable fmt --all -- --check
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
       - name: Lint
-        run: cargo +stable clippy --locked --release --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+        working-directory: window-manager
+        run: |
+          cargo +stable fmt --check
+          cargo +stable clippy --locked --all-targets -- -D warnings
       - name: Test
-        run: cargo +stable test --release --locked --target x86_64-pc-windows-msvc
-      - name: Build binaries
-        run: cargo +stable build --release --locked --bins --target x86_64-pc-windows-msvc
+        if: ${{ !cancelled() }}
+        working-directory: window-manager
+        run: cargo +stable test --locked
+
+  small-computer:
+    name: Desktop on a small computer
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the libraries and a small computer
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libegl-dev libgbm-dev libinput-dev libpam0g-dev libseat-dev libudev-dev libxkbcommon-dev \
+            busybox-static cpio dbus foot libegl-mesa0 libgl1-mesa-dri linux-image-generic \
+            python3-dbus python3-gi python3-pil qemu-system-x86 x11-apps xwayland zstd \
+            gir1.2-gtk-3.0
+          # Only unpacked, so that they do not take over this computer.
+          mkdir -p target/packages
+          (cd target/packages && apt-get download greetd seatd)
+          for package in target/packages/*.deb; do dpkg-deb -x "$package" target/greetd; done
+      - name: Set up stable Rust
+        run: rustup toolchain install stable --profile minimal
+      - name: Build the programs
+        run: |
+          (cd window-manager && cargo +stable build --locked)
+          packaging/linux/loginwiz.sh target/loginwiz
+          (cd target/loginwiz && cargo +stable build --locked)
+          cargo +stable build --locked --bin shellwiz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: desktop-programs
+          path: |
+            target/debug/shellwiz
+            window-manager/target/debug/wiz-windows
+            target/loginwiz/target/debug/wiz-lock
+            target/loginwiz/target/debug/wiz-greeter
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 1
+      - name: Try it on a real screen of a small computer
+        if: ${{ !cancelled() }}
+        run: |
+          sudo chmod a+rw /dev/kvm || echo "This computer cannot speed it up."
+          sudo chmod a+r /boot/vmlinuz-*-generic
+          export KERNEL=$(ls /boot/vmlinuz-*-generic | tail -1)
+          version=${KERNEL#*vmlinuz-}
+          # The screen with a gamma table is in the extra modules.
+          modprobe -D -S "$version" vkms >/dev/null ||
+            sudo apt-get install --yes "linux-modules-extra-$version"
+          for case in screen night night_none touchpad fingers lock sleep sign_in; do
+            timeout 300 tests/vm/run.sh $case 240 ||
+              echo "::warning::The small computer ended with an error"
+            tail -n 40 target/vm/$case/*.txt
+          done
+          ! grep -h "^NOT OK" target/vm/*/out.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: desktop-pictures
+          path: |
+            target/vm/*/*.png
+            target/vm/*/*.txt
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 3
+
+  # The test box of tests/box with the program built above, drawn by the processor.
+  screens:
+    name: Screens
+    needs: small-computer
+    if: ${{ !cancelled() && github.event_name != 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-programs
+      - name: Install what the test box needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            bubblewrap cinnamon-desktop-data cinnamon-settings-daemon dbus fonts-dejavu-core \
+            gir1.2-gtk-3.0 labwc libegl-mesa0 libgl1-mesa-dri libglib2.0-bin librsvg2-common \
+            libxkbcommon-x11-0 libxtst6 muffin muffin-common python3-dbus python3-gi python3-pil x11-utils \
+            x11-xserver-utils xwayland
+          # The box is a user namespace, which Ubuntu only gives to some programs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Look at the screens
+        run: |
+          chmod +x target/debug/shellwiz
+          tests/box/screens.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: screen-pictures
+          path: |
+            target/box/screens/pages.png
+            target/box/screens/*.txt
+            target/box/screens/*/*/*.png
+            target/box/screens/*/*/*.log
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 3
+
+  # Pictures of the settings pages on Windows, only when the workflow is started by hand.
+  windows-screens:
+    name: Windows screens
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the program
+        run: cargo build --locked --bins
+      # The machine has no graphics card. The same driver as in packaging/windows/build.ps1.
+      - name: Put an OpenGL driver beside the program
+        shell: pwsh
+        run: |
+          $driver = Join-Path $env:RUNNER_TEMP 'mesa.7z'
+          curl.exe -fsSL --retry 3 --max-time 300 -o $driver 'https://github.com/mmozeiko/build-mesa/releases/download/26.3.2/mesa-llvmpipe-x64-26.3.2.7z'
+          if ((Get-FileHash $driver -Algorithm SHA256).Hash -ne '904093888e5ddd8a07388929341a75499f45ff6c5c2927fe2ad071a6ad004de8') {
+              throw 'The download of the OpenGL driver is damaged.'
+          }
+          7z e $driver opengl32.dll -otarget/debug -y
+          if (!(Test-Path target/debug/opengl32.dll)) { throw 'The OpenGL driver is missing.' }
+      - name: Look at the pages
+        shell: pwsh
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          $program = 'target/debug/shellwiz.exe'
+          ./tests/windows/screens.ps1 -Program $program -Pages apps:5, printers, updates, bluetooth, language, accounts, power:2, home:1, about
+          foreach ($look in 'light', 'contrast') {
+              ./tests/windows/screens.ps1 -Program $program -Look $look -Pages apps:3, printers, updates, language, bluetooth, accounts, power:2, home
+          }
+      - name: Type short codes into an app
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: ./tests/windows/codes.ps1 -Program target/debug/shellwiz.exe
+      - name: Update, and go back from a broken version
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: ./tests/windows/update.ps1 -Programs target/debug
+      - name: Fetch a real release
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --lib -- --ignored a_real_release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-screens
+          path: screens/*.png
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 3

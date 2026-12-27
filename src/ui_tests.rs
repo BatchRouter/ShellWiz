@@ -1,16 +1,19 @@
 use std::{collections::HashMap, mem::discriminant, path::PathBuf};
 
 use eframe::egui::{
-    self, Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect,
-    TextureHandle, Ui, UiBuilder, pos2, vec2,
+    self, Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Ui,
+    UiBuilder, pos2, vec2,
 };
 
 use crate::{
     Action, View,
     catalog::{Entry, Kind},
     model::{Appearance, Model, Panel, SearchStyle, StartMark},
+    sunset::NativeIcon,
     surfaces::Surfaces,
 };
+
+mod personalization;
 
 fn test_context() -> Context {
     let context = Context::default();
@@ -20,19 +23,21 @@ fn test_context() -> Context {
 }
 
 struct Launcher {
+    tasks: Vec<crate::tasks::Task>,
     context: Context,
     surfaces: Surfaces,
     apps: Vec<Entry>,
     pinned: bool,
     shared: bool,
-    task_icons: HashMap<isize, TextureHandle>,
-    app_icons: HashMap<PathBuf, TextureHandle>,
+    task_icons: HashMap<isize, NativeIcon>,
+    app_icons: HashMap<PathBuf, NativeIcon>,
 }
 
 impl Launcher {
     fn new() -> Self {
         let context = test_context();
         Self {
+            tasks: vec![],
             context,
             surfaces: Surfaces::default(),
             // Catalog order differs from exact-match search order.
@@ -72,7 +77,7 @@ impl Launcher {
         events: impl IntoIterator<Item = Event>,
     ) -> (Option<Action>, FullOutput) {
         self.frame_at(
-            vec2(width, crate::BAR_H),
+            vec2(width, crate::bar_h()),
             panel,
             Modifiers::NONE,
             events,
@@ -93,6 +98,7 @@ impl Launcher {
         mut draw: impl FnMut(&mut Surfaces, &mut Ui, &View<'_>) -> Option<Action>,
     ) -> (Option<Action>, FullOutput) {
         let view = View {
+            taskbar_pins: None,
             apps: &self.apps,
             places: &[],
             pins: if self.pinned {
@@ -101,10 +107,11 @@ impl Launcher {
                 &[]
             },
             files: &[],
-            tasks: &[],
+            tasks: &self.tasks,
             active: 0,
             icons: &self.task_icons,
             app_icons: &self.app_icons,
+            shortcut_ids: &HashMap::new(),
             hotkey: "Ctrl+Alt+Space",
             clock: "13:45",
             date: "Mon, 14 Dec",
@@ -159,6 +166,165 @@ impl Launcher {
 }
 
 #[test]
+fn right_click_over_an_app_beats_the_bar_background_and_hover_only_targets_groups() {
+    for count in [1, 2] {
+        let mut launcher = Launcher::new();
+        launcher.shared = true;
+        launcher.tasks = (1..=count)
+            .map(|id| crate::tasks::Task {
+                id,
+                pid: id as u32,
+                title: format!("Document {id}"),
+                app: "Editor".into(),
+                package: None,
+                sunset_id: None,
+                icon: None,
+                minimized: false,
+            })
+            .collect();
+        let (_, output) = launcher.taskbar_frame(1080., Panel::Closed, []);
+        let pos = button_center(&output, "Editor");
+        launcher.taskbar_frame(1080., Panel::Closed, [Event::PointerMoved(pos)]);
+        assert_eq!(launcher.surfaces.hovered_group.is_some(), count > 1);
+        let click = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        assert!(
+            launcher
+                .taskbar_frame(1080., Panel::Closed, [click(true)])
+                .0
+                .is_none()
+        );
+        let (action, _) = launcher.taskbar_frame(1080., Panel::Closed, [click(false)]);
+        assert!(
+            matches!(action,Some(Action::TaskMenu(key, x, None)) if key=="editor" && (x - pos.x).abs() < 1.)
+        );
+    }
+}
+
+#[test]
+fn desktop_tray_splits_network_and_mixer_and_retains_quick_settings() {
+    let mut launcher = Launcher::new();
+    let mut frame = |events: Vec<Event>| {
+        launcher.frame_at(
+            vec2(1080., crate::bar_h()),
+            Panel::Closed,
+            Modifiers::NONE,
+            events,
+            |surfaces, ui, view| {
+                surfaces
+                    .bar_with_indicators(ui, view, 64., None, |_, _| "Network and sound".to_owned())
+            },
+        )
+    };
+    for (name, expected) in [
+        ("Tray apps and services", Action::TrayApps),
+        ("Network", Action::Network),
+        ("Audio mixer", Action::Mixer),
+    ] {
+        let (_, output) = frame(vec![]);
+        let pos = button_center(&output, name);
+        for button in [PointerButton::Primary, PointerButton::Secondary] {
+            frame(vec![Event::PointerMoved(pos)]);
+            let click = |pressed| Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            assert!(frame(vec![click(true)]).0.is_none());
+            let got = frame(vec![click(false)]).0.expect("Missing status action");
+            let wanted = if button == PointerButton::Primary {
+                &expected
+            } else if matches!(expected, Action::TrayApps) {
+                &Action::Shortcuts
+            } else {
+                &Action::Quick
+            };
+            assert_eq!(discriminant(&got), discriminant(wanted));
+        }
+    }
+}
+
+#[test]
+fn arrow_flyout_switches_views_and_preserves_shortcuts_and_native_tray() {
+    for height in [352., 546.] {
+        let ctx = test_context();
+        let mut flyout = crate::tray_apps::Flyout::default();
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(412., height));
+        let mut frame = |events: Vec<Event>| {
+            let mut action = None;
+            let output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(area),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    action = flyout.show(ui, true, true, true);
+                },
+            );
+            (action, output)
+        };
+        let mut click = |name| {
+            let bounds = button_bounds(&frame(vec![]).1, name);
+            assert!(area.contains_rect(bounds), "{name} outside the tray");
+            let pos = bounds.center();
+            frame(vec![Event::PointerMoved(pos)]);
+            frame(vec![pointer_button(pos, true)]);
+            frame(vec![pointer_button(pos, false)]).0
+        };
+        assert!(click("Windows Security").is_none());
+        assert!(click("Services").is_none());
+        assert!(click("Refresh").is_none());
+        assert!(matches!(
+            click("Desktop shortcuts"),
+            Some(Action::Shortcuts)
+        ));
+        assert!(click("Tray apps").is_none());
+        assert!(click("Windows Security").is_none());
+        if cfg!(windows) {
+            assert!(matches!(click("Windows tray"), Some(Action::WindowsTray)));
+        }
+        assert!(matches!(click("Close"), Some(Action::Dismiss)));
+    }
+}
+
+#[test]
+fn flyout_links_go_to_the_matching_settings_page() {
+    for (panel, name, id) in [
+        (Panel::Mixer, "Sound settings", "sound"),
+        (Panel::Network, "Network settings", "network"),
+    ] {
+        let ctx = test_context();
+        let mut center = crate::settings::Center::default();
+        let mut frame = |events: Vec<Event>| {
+            let mut action = None;
+            let output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(412., 576.))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    action = center.flyout(ui, panel, true);
+                },
+            );
+            (action, output)
+        };
+        let pos = button_center(&frame(vec![]).1, name);
+        frame(vec![Event::PointerMoved(pos)]);
+        frame(vec![pointer_button(pos, true)]);
+        assert!(
+            matches!(frame(vec![pointer_button(pos,false)]).0,Some(Action::SettingsPage(page)) if page==id)
+        );
+    }
+}
+
+#[test]
 fn compact_taskbar_controls_dispatch_their_own_pointer_actions() {
     let mut launcher = Launcher::new();
     launcher.pinned = true;
@@ -169,7 +335,9 @@ fn compact_taskbar_controls_dispatch_their_own_pointer_actions() {
         launcher.shared = shared;
         for (label, expected) in [
             ("Start", Action::Toggle),
-            ("Desktop shortcuts", Action::Shortcuts),
+            ("Tray apps and services", Action::TrayApps),
+            ("Network", Action::Network),
+            ("Audio mixer", Action::Mixer),
             ("Quick settings", Action::Quick),
             ("Calendar", Action::Calendar),
             ("Notifications", Action::Notifications),
@@ -178,11 +346,11 @@ fn compact_taskbar_controls_dispatch_their_own_pointer_actions() {
             let (_, output) = launcher.taskbar_frame(width, panel, []);
             let bounds = button_bounds(&output, label);
             assert!(
-                Rect::from_min_size(Pos2::ZERO, vec2(width, crate::BAR_H)).contains_rect(bounds)
+                Rect::from_min_size(Pos2::ZERO, vec2(width, crate::bar_h())).contains_rect(bounds)
             );
             if matches!(expected, Action::MinimizeAll) {
                 assert_eq!(bounds.right(), width);
-                assert_eq!(bounds.height(), crate::BAR_H);
+                assert_eq!(bounds.height(), crate::bar_h());
                 assert_eq!(bounds.width(), 12.0);
             }
             let point = bounds.center();
@@ -244,18 +412,18 @@ fn desktop_shortcuts_resolve_apps_and_expose_native_tools_only_when_shared() {
         let exit = if session {
             "Return to Windows"
         } else {
-            "Exit ShellWiz"
+            "Exit taskbar"
         };
         let mut actions = vec![
             ("FileWiz", None),
             (manager, None),
             ("KeyWiz", Some(Action::KeyWiz)),
             ("Snap layouts", Some(Action::SnapLayouts)),
-            ("Personalization", Some(Action::Settings)),
+            ("Settings", Some(Action::Settings)),
             (exit, Some(Action::Exit)),
         ];
         let (_, output) = frame(vec![]);
-        if shared {
+        if shared && cfg!(windows) {
             actions.push(("Windows tray", Some(Action::WindowsTray)));
             actions.push(("Snap settings", Some(Action::Multitasking)));
             assert!(find_button_bounds(&output, "Task Manager").is_none());
@@ -308,8 +476,11 @@ fn filtering_excludes_other_results_and_restores_keyboard_search() {
     assert!(find_button_bounds(&filtered, "Notepad").is_none());
     assert!(launcher.surfaces.file_query().is_empty());
     assert!(launcher.key(Key::Enter, Modifiers::NONE).is_none());
-    launcher.key(Key::Tab, Modifiers::CTRL | Modifiers::SHIFT);
-    launcher.frame(Modifiers::NONE, []);
+    // Over the settings to the apps.
+    for _ in 0..2 {
+        launcher.key(Key::Tab, Modifiers::CTRL | Modifiers::SHIFT);
+        launcher.frame(Modifiers::NONE, []);
+    }
     assert_launch(launcher.key(Key::Enter, Modifiers::NONE), "Notepad");
     assert!(launcher.surfaces.back_from_search());
     assert!(launcher.surfaces.query.is_empty());
@@ -423,7 +594,9 @@ fn dragging_a_start_pin_to_another_tile_requests_its_new_position() {
     launcher.pinned = true;
     let (_, output) = launcher.frame(Modifiers::NONE, []);
     let source = button_center(&output, "Notepad++");
-    let target = button_center(&output, "Notepad");
+    // Beside the middle of the tile, where a drop moves.
+    let tile = button_bounds(&output, "Notepad");
+    let target = tile.center() + vec2(tile.width() * 0.4, 0.0);
     launcher.frame(Modifiers::NONE, [Event::PointerMoved(source)]);
     assert!(
         launcher
@@ -446,201 +619,26 @@ fn dragging_a_start_pin_to_another_tile_requests_its_new_position() {
     );
 }
 
-struct Personalization {
-    context: Context,
-    model: Model,
-    size: egui::Vec2,
-}
-
-impl Personalization {
-    fn new() -> Self {
-        let context = test_context();
-        let mut model = Model::new(&context, true, true, true);
-        model.panel = Panel::Settings;
-        model.loaded = true;
-        model.file_search = true;
-        Self {
-            context,
-            model,
-            size: vec2(616.0, 460.0),
-        }
-    }
-
-    fn frame(&mut self, events: impl IntoIterator<Item = Event>) -> FullOutput {
-        let bounds = Rect::from_min_size(Pos2::ZERO, self.size);
-        self.context.run_ui(
-            RawInput {
-                screen_rect: Some(bounds),
-                events: events.into_iter().collect(),
-                ..RawInput::default()
-            },
-            |ui| {
-                let mut pane = crate::region(ui, bounds, "personalization");
-                let action = crate::desktop::options(&mut pane, &mut self.model);
-                assert!(action.is_none(), "Personalization triggered {action:?}");
-            },
-        )
-    }
-
-    fn click(&mut self, label: &str) {
-        let position = button_center(&self.frame([]), label);
-        self.frame([Event::PointerMoved(position)]);
-        self.frame([pointer_button(position, true)]);
-        self.frame([pointer_button(position, false)]);
-    }
-}
-
 #[test]
-fn compact_personalization_updates_start_alignment_and_search_mode() {
-    let mut settings = Personalization::new();
-    settings.click("Taskbar");
-    settings.click("Left");
-    assert!(settings.model.appearance.left);
-    settings.click("Center");
-    assert!(!settings.model.appearance.left);
-
-    for (label, mode) in [
-        ("Icon", SearchStyle::Icon),
-        ("Hidden", SearchStyle::Hidden),
-        ("Box", SearchStyle::Box),
-    ] {
-        settings.click(label);
-        assert_eq!(settings.model.appearance.search, mode);
-    }
-
-    for (label, mark) in [
-        ("Spark", StartMark::Spark),
-        ("Wiz", StartMark::Wiz),
-        ("Tiles", StartMark::Tiles),
-    ] {
-        settings.click(label);
-        assert_eq!(settings.model.appearance.start_mark, mark);
-    }
-}
-
-#[test]
-fn compact_personalization_updates_taskbar_and_desktop_toggles() {
-    let mut settings = Personalization::new();
-    settings.click("Taskbar");
-    settings.click("Show pinned apps");
-    assert!(!settings.model.appearance.show_pins);
-    settings.click("Clock");
-    settings.click("Show date");
-    assert!(!settings.model.appearance.show_date);
-    settings.click("12 hours");
-    assert!(settings.model.appearance.clock_12h);
-    settings.click("24 hours");
-    assert!(!settings.model.appearance.clock_12h);
-
-    settings.click("Desktop");
-    settings.click("Clock widget");
-    assert!(!settings.model.appearance.desktop_clock);
-    settings.click("Folder shortcuts");
-    assert!(!settings.model.appearance.desktop_shortcuts);
-    settings.click("Storage widget");
-    assert!(!settings.model.appearance.storage);
-    settings.click("More settings");
-    settings.click("SearchWiz file results");
-    assert!(!settings.model.indexed);
-    settings.click("SearchWiz file results");
-    assert!(settings.model.indexed);
-}
-
-#[test]
-fn compact_personalization_resets_appearance_and_pins_separately() {
-    let mut settings = Personalization::new();
-    settings.model.apps.push(Entry {
-        label: "Notepad".into(),
-        path: "notepad.exe".into(),
-        kind: Kind::App,
-    });
-    settings.click("Desktop");
-    settings.click("Dusk");
-    assert_eq!(settings.model.theme, 1);
-    settings.click("Taskbar");
-    settings.click("Left");
-    settings.click("Hidden");
-    settings.click("Clock");
-    settings.click("Show date");
-    settings.click("Desktop");
-    settings.click("Clock widget");
-    settings.click("More settings");
-    settings.click("SearchWiz file results");
-
-    settings.click("Restore pins");
-    assert_eq!(settings.model.pins, settings.model.apps);
-    assert_eq!(settings.model.appearance.search, SearchStyle::Hidden);
-    assert_eq!(settings.model.theme, 1);
-
-    settings.click("Reset appearance");
-    assert_eq!(settings.model.appearance, Appearance::default());
-    assert_eq!(settings.model.theme, 0);
-    assert_eq!(settings.model.pins, settings.model.apps);
-    assert!(!settings.model.indexed);
-}
-
-#[test]
-fn theme_settings_change_the_shell_and_reset_without_persisting_a_test_profile() {
-    let mut settings = Personalization::new();
-    for (name, product) in [
-        ("Rose", wiz_ui::Product::WatchWiz),
-        ("Mint", wiz_ui::Product::SpaceWiz),
-        ("Amber", wiz_ui::Product::CopyWiz),
-    ] {
-        settings.click(name);
-        assert_eq!(wiz_ui::theme::selected(&settings.context), Some(product));
-        assert_eq!(wiz_ui::palette(&settings.context), product.palette());
-    }
-    settings.click("Use each app’s original colors");
-    assert_eq!(wiz_ui::theme::selected(&settings.context), None);
-    settings.click("Reset appearance");
+fn dropping_a_start_pin_on_the_middle_of_another_asks_for_a_folder() {
+    use crate::model::folders::{self, FolderEdit};
+    let mut launcher = Launcher::new();
+    launcher.pinned = true;
+    let (_, output) = launcher.frame(Modifiers::NONE, []);
+    let source = button_center(&output, "Notepad++");
+    let target = button_center(&output, "Notepad");
+    launcher.frame(Modifiers::NONE, [Event::PointerMoved(source)]);
+    launcher.frame(Modifiers::NONE, [pointer_button(source, true)]);
+    launcher.frame(Modifiers::NONE, [Event::PointerMoved(target)]);
+    let action = launcher
+        .frame(Modifiers::NONE, [pointer_button(target, false)])
+        .0;
+    assert!(action.is_none(), "No order changes, got {action:?}");
+    let [app, onto] = ["Notepad++.exe", "Notepad.exe"].map(PathBuf::from);
     assert_eq!(
-        wiz_ui::theme::selected(&settings.context),
-        Some(wiz_ui::Product::CoreWiz)
+        folders::asked(&launcher.context),
+        [FolderEdit::Join { app, onto }]
     );
-}
-
-#[test]
-fn settings_search_reaches_shortcut_controls_and_recovers_from_an_empty_result() {
-    let mut settings = Personalization::new();
-    settings.click("Search settings");
-    let output = settings.frame([Event::Text("hotkey".into())]);
-    assert!(find_button_bounds(&output, "Open KeyWiz").is_some());
-    let empty = settings.frame([Event::Text("xyz".into())]);
-    assert!(find_button_bounds(&empty, "Open KeyWiz").is_none());
-    settings.click("Clear search");
-    settings.click("Themes");
-    assert!(find_button_bounds(&settings.frame([]), "Sky").is_some());
-}
-
-#[test]
-fn compact_personalization_updates_and_resets_window_styling() {
-    let mut settings = Personalization::new();
-    settings.model.session = false;
-    settings.click("Search settings");
-    let output = settings.frame([Event::Text("window caption".into())]);
-    assert!(find_button_bounds(&output, "Use Wiz title bars").is_some());
-    settings.click("Show Wiz window outlines");
-    assert!(!settings.model.chrome_settings.borders);
-    assert!(settings.model.chrome_settings.captions);
-    settings.click("Use Wiz title bars");
-    assert!(!settings.model.chrome_settings.captions);
-    settings.click("Reset window styling");
-    assert_eq!(settings.model.chrome_settings, Default::default());
-}
-
-#[test]
-fn window_styling_adds_and_removes_an_executable_exclusion() {
-    let mut settings = Personalization::new();
-    settings.model.session = false;
-    settings.size.y = 532.0;
-    settings.click("Windows");
-    settings.click("Executable name");
-    settings.frame([Event::Text("Notepad.EXE".into())]);
-    settings.click("Exclude app");
-    assert!(settings.model.chrome_settings.excluded("notepad.exe"));
-    settings.click("Remove notepad.exe");
-    assert!(!settings.model.chrome_settings.excluded("notepad.exe"));
 }
 
 fn button_center(output: &FullOutput, label: &str) -> Pos2 {
@@ -651,10 +649,17 @@ fn button_bounds(output: &FullOutput, label: &str) -> Rect {
     find_button_bounds(output, label).unwrap_or_else(|| panic!("{label} has no accessible bounds"))
 }
 
+/// Whether a control is called this, also when it goes on with its state.
+fn is_called(said: &str, name: &str) -> bool {
+    said.strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(", "))
+}
+
 fn find_button_bounds(output: &FullOutput, label: &str) -> Option<Rect> {
     let update = output.platform_output.accesskit_update.as_ref()?;
     let bounds = update.nodes.iter().find_map(|(_, node)| {
-        (node.label() == Some(label))
+        node.label()
+            .is_some_and(|said| is_called(said, label))
             .then(|| node.bounds())
             .flatten()
     })?;
@@ -671,4 +676,14 @@ fn pointer_button(position: Pos2, pressed: bool) -> Event {
         pressed,
         modifiers: Modifiers::NONE,
     }
+}
+
+#[test]
+fn a_sum_is_answered_first_and_enter_copies_it() {
+    let mut launcher = Launcher::new();
+    launcher.frame(Modifiers::NONE, []);
+    let out = launcher.type_text("15% of 80");
+    assert!(find_button_bounds(&out, "Copy 12").is_some());
+    let action = launcher.key(Key::Enter, Modifiers::NONE);
+    assert!(matches!(&action, Some(Action::Copy(answer)) if answer == "12"));
 }

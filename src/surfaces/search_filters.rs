@@ -5,6 +5,7 @@ pub(super) enum Scope {
     #[default]
     All,
     Apps,
+    Settings,
     Windows,
     Places,
     Files,
@@ -19,6 +20,7 @@ impl Scope {
         match self {
             Self::All => "All",
             Self::Apps => "Apps",
+            Self::Settings => "Settings",
             Self::Windows => "Windows",
             Self::Places => "Places",
             Self::Files => "Files",
@@ -29,11 +31,12 @@ impl Scope {
         const OPTIONS: &[Scope] = &[
             Scope::All,
             Scope::Apps,
+            Scope::Settings,
             Scope::Windows,
             Scope::Places,
             Scope::Files,
         ];
-        if files { OPTIONS } else { &OPTIONS[..4] }
+        if files { OPTIONS } else { &OPTIONS[..5] }
     }
 
     fn step(self, options: &[Self], delta: isize) -> Self {
@@ -59,6 +62,7 @@ impl Scope {
         let preferred = |scope: Scope| match scope {
             Scope::All => 46.,
             Scope::Apps => 59.,
+            Scope::Settings => 80.,
             Scope::Windows => 84.,
             Scope::Places => 65.,
             Scope::Files => 54.,
@@ -99,10 +103,13 @@ impl Scope {
                 },
                 Align::Center,
             );
-            response.on_hover_text(format!(
-                "Search {}  ·  Ctrl+Tab to switch",
-                scope.label().to_lowercase()
-            ));
+            response.on_hover_text(match scope {
+                Scope::All => "Search everything  ·  Ctrl+Tab to switch".to_owned(),
+                _ => format!(
+                    "Search only {}  ·  Ctrl+Tab to switch",
+                    scope.label().to_lowercase()
+                ),
+            });
         }
         if area.right() - x > 113.0 {
             text(

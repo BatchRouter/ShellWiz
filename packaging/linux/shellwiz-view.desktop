@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Viewer
+GenericName=Picture and PDF Viewer
+Comment=Look at pictures and PDF files
+Exec=shellwiz --view %f
+TryExec=shellwiz
+Icon=shellwiz-files
+Terminal=false
+Categories=Graphics;Viewer;
+MimeType=image/png;image/jpeg;application/pdf;
+StartupWMClass=filewiz-view

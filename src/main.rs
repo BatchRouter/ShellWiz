@@ -1,34 +1,229 @@
-#![windows_subsystem = "windows"]
-//! ShellWiz, an experimental Windows desktop with a shared Rust UI.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+// The Windows session, backdrop and installer paths have no Linux counterpart yet.
+#![cfg_attr(not(windows), allow(dead_code))]
+//! ShellWiz, an experimental desktop with a shared Rust UI.
+//!
+//! Screens and state are shared. Each module that talks to the operating
+//! system has one file per system with the same functions, so a missing
+//! piece is a compile error. Windows keeps its files in place and Linux has
+//! its versions in `src/linux`.
+mod access;
+mod app;
+#[cfg(target_os = "linux")]
+#[path = "linux/app_theme.rs"]
+mod app_theme;
 mod art;
+#[cfg(target_os = "linux")]
+#[path = "linux/autostart.rs"]
+mod autostart;
+mod bar_edge;
+mod bar_hide;
+mod bar_keys;
+mod bar_size;
+#[cfg_attr(target_os = "linux", path = "linux/bars.rs")]
 mod bars;
 mod bindings;
+mod calculator;
+#[cfg(windows)]
 mod chrome;
+mod civil;
+#[cfg(target_os = "linux")]
+#[path = "linux/cleanup.rs"]
+mod cleanup;
+mod codes;
+#[cfg(target_os = "linux")]
+#[path = "linux/qt_theme.rs"]
+mod qt_theme;
+// Other systems have only a few of the pages that use it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod center;
+mod clips;
+mod clock;
+mod commands;
+#[cfg(target_os = "linux")]
+#[path = "linux/control.rs"]
+mod control;
+#[cfg(any(target_os = "linux", windows))]
+mod corners;
+#[cfg_attr(target_os = "linux", path = "linux/current.rs")]
 mod current;
+#[cfg(target_os = "linux")]
+#[path = "linux/data_used.rs"]
+mod data_used;
+mod depth;
+#[cfg_attr(target_os = "linux", path = "linux/displays.rs")]
 mod displays;
+#[cfg(target_os = "linux")]
+mod emoji;
+mod file_windows;
+mod hover;
+mod keeper;
+mod layouts;
+mod learned;
+mod looks;
+mod machine;
+mod mark;
+mod mixer;
+mod motion;
+mod network;
+#[cfg_attr(not(windows), allow(dead_code))] // The window manager uses the rest.
+mod night;
+mod night_light;
 mod notices;
+mod settings;
+#[cfg(target_os = "linux")]
+mod shots;
+#[cfg_attr(target_os = "linux", path = "linux/snap.rs")]
 mod snap;
+#[cfg(windows)]
 mod snap_pref;
-use shellwiz::{catalog, files, log};
+#[cfg(target_os = "linux")]
+#[path = "linux/sound.rs"]
+mod sound;
+mod sounds;
+mod spring;
+#[cfg(not(target_os = "linux"))]
+mod system_controls;
+use shellwiz::{catalog, log};
+#[cfg(windows)]
+#[path = "windows/dates.rs"]
+mod dates;
+#[cfg(target_os = "linux")]
+#[path = "linux/deeds.rs"]
+mod deeds;
 mod desktop;
+#[cfg(target_os = "linux")]
+mod desktop_icons;
+#[cfg(target_os = "linux")]
+#[path = "linux/desktop_picture.rs"]
+mod desktop_picture;
+mod display_controls;
+#[cfg(windows)]
+#[path = "windows/elevate.rs"]
+mod elevate;
+mod events;
+#[cfg(target_os = "linux")]
+#[path = "linux/file_chooser.rs"]
+mod file_chooser;
+#[cfg(target_os = "linux")]
+#[path = "linux/input_settings.rs"]
+mod input_settings;
+#[cfg(target_os = "linux")]
+#[path = "linux/lock_news.rs"]
+mod lock_news;
 mod model;
+#[cfg_attr(target_os = "linux", path = "linux/native.rs")]
 mod native;
+#[cfg(target_os = "linux")]
+#[path = "linux/old_links.rs"]
+mod old_links;
+#[cfg(windows)]
 mod package_icon;
+#[cfg(target_os = "linux")]
+#[path = "linux/packages.rs"]
+mod packages;
+mod pages;
+#[cfg(target_os = "linux")]
+#[path = "linux/panel_guard.rs"]
+mod panel_guard;
+mod panels;
+mod pointer;
+#[cfg(target_os = "linux")]
+#[path = "linux/portal_setup.rs"]
+mod portal_setup;
+#[cfg(target_os = "linux")]
+#[path = "linux/power.rs"]
+mod power;
+#[cfg(not(windows))]
+mod power_menu;
+mod rainbow;
+#[cfg(target_os = "linux")]
+mod record;
+#[cfg(windows)]
+mod registry;
+#[cfg(windows)]
+#[path = "windows/renew.rs"]
+mod renew;
+#[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
+mod replacement;
+mod screen_keys;
+mod services;
+#[cfg_attr(target_os = "linux", path = "linux/session.rs")]
 mod session;
+#[cfg(target_os = "linux")]
+#[path = "linux/session_keys.rs"]
+mod session_keys;
+#[cfg_attr(target_os = "linux", path = "linux/show_desktop.rs")]
 mod show_desktop;
+mod sizes;
+mod sketch;
+#[cfg(not(windows))]
+mod snap_picker;
+mod sunset;
 mod surfaces;
+#[cfg(target_os = "linux")]
+#[path = "linux/swipes.rs"]
+mod swipes;
+#[cfg_attr(target_os = "linux", path = "linux/tasks.rs")]
 mod tasks;
+#[cfg(debug_assertions)]
+mod text_check;
+#[cfg(target_os = "linux")]
+#[path = "linux/themed_icon.rs"]
+mod themed_icon;
+mod tile;
+#[cfg(target_os = "linux")]
+mod timers;
 mod tray;
+mod tray_apps;
+#[cfg_attr(target_os = "linux", path = "linux/tray_guard.rs")]
+mod tray_guard;
+#[cfg(target_os = "linux")]
+#[path = "linux/trial.rs"]
+mod trial;
+#[cfg_attr(target_os = "linux", path = "linux/verify.rs")]
 mod verify;
+#[cfg(any(target_os = "linux", test))]
+mod video;
+#[cfg(target_os = "linux")]
+#[path = "linux/video.rs"]
+mod video_wall;
+mod wallpapers;
+#[cfg(target_os = "linux")]
+mod widgets;
+#[cfg_attr(target_os = "linux", path = "linux/win_key.rs")]
 mod win_key;
+mod window;
+mod window_sets;
+#[cfg(target_os = "linux")]
+#[path = "linux/wm.rs"]
+mod wm;
+mod zone_table;
+mod zones;
+#[cfg(windows)]
+use app::file_browser_command;
+use app::{App, launch_files, region};
 use eframe::egui::{self, Rect, Ui, UiBuilder, pos2, vec2};
 use model::{Action, Model, Panel, View};
 use std::time::{Duration, Instant};
 use std::{env, process::Command};
 
-const BAR_H: f32 = 48.0;
+const KEYWIZ: &str = if cfg!(windows) {
+    "KeyWiz.exe"
+} else {
+    "keywiz"
+};
+/// The height of the taskbar that was chosen.
+fn bar_h() -> f32 {
+    bar_size::chosen().measures().height
+}
 const MENU_H: f32 = 610.0;
 const MENU_W: f32 = 616.0;
+/// The part of the taskbar window above the bar, where panels open.
+const PANEL_ROOM: f32 = MENU_H + 22.0;
+/// The same beside a bar on the left or the right.
+#[cfg(target_os = "linux")]
+const SIDE_ROOM: f32 = MENU_W + 22.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
     Current,
@@ -59,9 +254,10 @@ impl Mode {
         self == Self::Shell || self.background()
     }
     fn handles_win(self, verify: bool, capture: bool, native_start: bool) -> bool {
-        self == Self::Current && !verify && !capture && !native_start
+        cfg!(windows) && self == Self::Current && !verify && !capture && !native_start
     }
 }
+#[cfg(windows)]
 fn report(err: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
     let text: Vec<u16> = err.encode_utf16().chain([0]).collect();
@@ -74,10 +270,13 @@ fn report(err: &str) {
         );
     }
 }
+#[cfg(not(windows))]
+fn report(err: &str) {
+    eprintln!("ShellWiz: {err}");
+}
 fn main() {
-    std::panic::set_hook(Box::new(|err| {
-        log(&format!("Startup/runtime panic: {err}"))
-    }));
+    keeper::begin();
+    std::panic::set_hook(Box::new(|err| log(&format!("Panic: {err}"))));
     if let Err(e) = dispatch() {
         log(&e);
         if matches!(
@@ -86,8 +285,10 @@ fn main() {
                 "--session"
                     | "--bar"
                     | "--current"
+                    | "--live"
                     | "--keep-snap-assist"
                     | "--native-start"
+                    | "--overlay"
                     | "--preview"
                     | "--desktop"
             )
@@ -97,24 +298,44 @@ fn main() {
         std::process::exit(1)
     }
 }
+/// The included file browser, in the given folder or the home folder.
 fn has(name: &str) -> bool {
-    env::args().any(|a| a == name)
+    env::args_os().any(|a| a == name)
 }
+fn is_preview_executable(path: &std::path::Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("ShellWiz-Preview.exe"))
+}
+
+#[cfg(windows)]
 fn dispatch() -> Result<(), String> {
     let arg = env::args().nth(1);
-    let standalone = arg.is_none()
-        && env::current_exe().ok().is_some_and(|path| {
-            path.file_name()
+    if arg.is_none()
+        && env::current_exe().is_ok_and(|exe| {
+            exe.file_name()
                 .is_some_and(|name| name.eq_ignore_ascii_case("ShellWiz-Window-Style.exe"))
-        });
-    if standalone || arg.as_deref() == Some("--window-style") {
+        })
+    {
         return chrome::preview();
     }
+    let offline_preview =
+        arg.is_none() && env::current_exe().is_ok_and(|exe| is_preview_executable(&exe));
     let mode = match arg.as_deref() {
+        Some("--window-style") => return chrome::preview(),
         Some("--verify-chrome") => return session::verify_chrome(),
         Some("--chrome-fixture") => return chrome::probe::fixture(),
         Some("--chrome-probe") => return chrome::probe::run(),
         Some("--snap-guard") => return snap_pref::run_guard(),
+        Some("--tray-guard") => return tray_guard::run_guard(),
+        // For setup, when everything of ours was ended by force before.
+        Some("--give-back") => {
+            return tray_guard::show_left().and(snap_pref::restore_saved());
+        }
+        Some(keeper::notice::OPTION) => return keeper::notice::show(),
+        Some(elevate::OPTION) => {
+            let rest: Vec<_> = env::args().skip(2).collect();
+            return pages::as_administrator(&rest);
+        }
         Some("--verify-current") => return current::read_only_check(),
         Some("--verify-attach") => return session::verify_attach(),
         Some("--attach-probe") => {
@@ -125,8 +346,15 @@ fn dispatch() -> Result<(), String> {
         Some("--capture-setup") => return session::companion("ShellWizSetup.exe", "--capture"),
         Some("--keys") => Mode::Keys,
         Some("--listen-win") => return win_key::run_listener(),
-        Some("--display-bar") => Mode::Secondary,
-        Some("--current" | "--keep-snap-assist" | "--native-start") => Mode::Current,
+        #[cfg(windows)]
+        Some("--listen-codes") => return codes::run_listener(),
+        Some("--display-bar") => {
+            if has("--verify-shell") {
+                session::ensure_probe_desktop()?;
+            }
+            Mode::Secondary
+        }
+        Some("--current" | "--keep-snap-assist" | "--native-start" | "--overlay") => Mode::Current,
         Some("--preflight") => {
             session::check_watchdog_job()?;
             log("Current job allows a session watchdog.");
@@ -135,11 +363,8 @@ fn dispatch() -> Result<(), String> {
         Some("--session-guard") => return session::run_guard(),
         Some("--session") => return session::run(false),
         Some("--timed-session") => return session::run_timed(),
-        Some("--files") => {
-            let folder = env::args_os().nth(2).ok_or("Missing folder")?;
-            native::init_dpi();
-            return files::run(folder.into());
-        }
+        Some("--files") => return file_windows::browse(),
+        Some("--view") => return file_windows::view(),
         Some("--verify-ops") => {
             session::ensure_probe_desktop()?;
             shellwiz::ops_probe::run()?;
@@ -151,6 +376,7 @@ fn dispatch() -> Result<(), String> {
             session::ensure_probe_desktop()?;
             Mode::Preview
         }
+        Some("--standalone-probe") => return session::standalone_probe(),
         Some("--verify-desktop") => return session::run_as_shell(true),
         Some("--desktop") => return session::run_as_shell(false),
         Some("--verify-session") => return session::run(true),
@@ -170,17 +396,78 @@ fn dispatch() -> Result<(), String> {
             Mode::Backdrop(hwnd, pid)
         }
         Some("--bar") => Mode::Bar,
+        None if offline_preview => Mode::Preview,
         None if native::shell_window() == 0 => return session::run_as_shell(false),
         None => Mode::Current,
-        Some("--preview" | "--compact") => Mode::Preview,
+        Some("--preview" | "--compact" | "--settings") => Mode::Preview,
         _ => {
             return Err(
-                "Unknown mode. Try --current, --preview, --session, --desktop or --bar.".into(),
+                "Unknown mode. Try --current, --overlay, --preview, --session, --desktop or --bar."
+                    .into(),
             );
         }
     };
-    let attach = arg.as_deref() == Some("--attach-probe");
+    start(
+        mode,
+        arg.as_deref() == Some("--attach-probe"),
+        offline_preview,
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn dispatch() -> Result<(), String> {
+    if let Some(followed) = old_links::follow() {
+        return followed;
+    }
+    // The name of a file can have bytes that are no text.
+    let text = |argument: std::ffi::OsString| argument.to_string_lossy().into_owned();
+    let arguments: Vec<_> = env::args_os().skip(1).map(text).collect();
+    let mode = match arguments.first().map(String::as_str) {
+        None | Some("--current" | "--live") => Mode::Current,
+        Some("--manage-windows") => return session::manage_windows(),
+        Some("--sign-in") => return session::sign_in(&arguments[1..]),
+        Some(session::SIGNED_OUT) => return session::signed_out(),
+        Some("--session") => {
+            session::join();
+            Mode::Current
+        }
+        Some("--files") => return file_windows::browse(),
+        Some("--view") => return file_windows::view(),
+        // The window for other apps, and what answers them without a taskbar.
+        Some("--open-save") => return file_windows::choose(),
+        Some("--old-file-window") => return file_chooser::old_window(),
+        Some(shots::OPTION) => return shots::run(&arguments[1..]),
+        Some(panel_guard::OPTION) => return panel_guard::run(),
+        Some(trial::OPTION) => trial::run(),
+        Some(trial::window::ASK) => return trial::window::ask(),
+        Some(trial::window::OVER) => return trial::window::over(),
+        Some(keeper::notice::OPTION) => return keeper::notice::show(),
+        Some("--display-bar") => Mode::Secondary,
+        Some("--backdrop") => {
+            if let Err(error) = desktop_icons::catch_signals() {
+                log(&format!("Closing after work on files: {error}"));
+            }
+            Mode::Backdrop(0, 0)
+        }
+        // KeyWiz asks for this when shortcuts should stay after ShellWiz closes.
+        Some("--keys") => {
+            return Err(
+                "Shortcuts work while ShellWiz is running. Keeping them after it is closed is not available on this system."
+                    .into(),
+            );
+        }
+        Some("--preview" | "--compact" | "--render") => Mode::Preview,
+        Some(_) => return current::remote(&arguments),
+    };
+    start(mode, false, false)
+}
+
+fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> {
+    if !attach && mode == Mode::Current && keeper::wanted() {
+        return keeper::keep();
+    }
     let instance = if !attach && matches!(mode, Mode::Current | Mode::Keys) {
+        #[cfg(windows)]
         if current::explorer_bar() == 0 {
             return Err(
                 "The shared taskbar needs Windows Explorer. Use --desktop on an empty desktop."
@@ -199,13 +486,23 @@ fn dispatch() -> Result<(), String> {
     };
     let verify = has("--verify-shell") || attach;
     let capture = has("--render");
+    // Asked before anything is saved or logged.
+    #[cfg(target_os = "linux")]
+    let welcome = mode == Mode::Current && !verify && !capture && pages::first_start();
     let compact = has("--compact");
     native::init_dpi();
+    keeper::crash_if_asked(match mode {
+        Mode::Secondary => "bar",
+        Mode::Backdrop(..) => "desktop",
+        _ => "taskbar",
+    });
     if verify || capture {
         log(&format!("Starting {mode:?}"))
     }
-    let (bars, display) = if mode.overlay() && !verify && !capture {
-        let (bars, display) = bars::Bars::new(mode == Mode::Secondary)?;
+    let standalone = (mode == Mode::Shell && has("--standalone"))
+        || (mode == Mode::Secondary && has(bars::STANDALONE_FLAG));
+    let (bars, display) = if (standalone || (mode.overlay() && !verify)) && !capture {
+        let (bars, display) = bars::Bars::new(mode == Mode::Secondary, standalone, verify)?;
         (Some(bars), display)
     } else {
         (None, None)
@@ -220,7 +517,7 @@ fn dispatch() -> Result<(), String> {
     );
     let mut viewport = egui::ViewportBuilder::default().with_icon(art::icon());
     let title = if mode.floating() {
-        let h = (BAR_H + MENU_H + 22.).min(height);
+        let h = (bar_h() + PANEL_ROOM).min(height);
         let b = if mode.overlay() || matches!(mode, Mode::Shell | Mode::Keys) {
             screen.bottom as f32 / px
         } else {
@@ -234,6 +531,12 @@ fn dispatch() -> Result<(), String> {
             .with_always_on_top()
             .with_taskbar(false)
             .with_active(false);
+        #[cfg(target_os = "linux")]
+        {
+            viewport = viewport
+                .with_transparent(true)
+                .with_window_type(egui::X11WindowType::Dock);
+        }
         "ShellWiz Taskbar"
     } else if mode.background() {
         viewport = viewport
@@ -244,6 +547,12 @@ fn dispatch() -> Result<(), String> {
             .with_window_level(egui::WindowLevel::AlwaysOnBottom)
             .with_taskbar(false)
             .with_active(false);
+        #[cfg(target_os = "linux")]
+        {
+            viewport = viewport
+                .with_transparent(true)
+                .with_window_type(egui::X11WindowType::Desktop);
+        }
         "ShellWiz Desktop"
     } else {
         let size = if compact {
@@ -265,19 +574,25 @@ fn dispatch() -> Result<(), String> {
         persist_window: false,
         ..Default::default()
     };
-    eframe::run_native(
+    wiz_ui::start::open(
         title,
         options,
         Box::new(move |cc| {
-            let isolated = verify || capture;
+            let isolated = verify || capture || offline_preview;
+            // In our own session it starts once the window manager is heard.
+            if cfg!(windows) && !isolated && matches!(mode, Mode::Current | Mode::Shell) {
+                night_light::start(&cc.egui_ctx);
+            }
             let mut theme_error = None;
-            if !isolated && matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) {
+            // Safe mode leaves out what most often breaks.
+            let safe = keeper::safe();
+            if !isolated && !safe && matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) {
                 theme_error = wiz_ui::theme::initialize(wiz_ui::Product::ShellWiz)
                     .and_then(|_| wiz_ui::theme::read())
                     .err()
                     .map(|error| format!("Couldn’t load colors. {error}"));
             }
-            shellwiz::configure_ui(&cc.egui_ctx, isolated);
+            shellwiz::configure_ui(&cc.egui_ctx, isolated || safe);
             if capture {
                 use wiz_ui::Product;
                 let palette = if has("--left") {
@@ -290,16 +605,24 @@ fn dispatch() -> Result<(), String> {
                 wiz_ui::theme::apply(&cc.egui_ctx, Product::ShellWiz, Some(palette));
             }
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+            cc.egui_ctx.add_plugin(access::Names);
+            #[cfg(target_os = "linux")]
+            native::wake_with(&cc.egui_ctx);
+            #[cfg(target_os = "linux")]
+            if mode.background() {
+                desktop_icons::when_asked(&cc.egui_ctx);
+            }
             let hwnd = native::hwnd(cc);
             let mut host = native::Host::new(
                 hwnd,
                 mode.floating(),
-                mode == Mode::Shell,
+                mode == Mode::Shell || standalone,
                 mode.background(),
-                !capture && !mode.background() && !verify,
-                mode.overlay() || mode == Mode::Keys,
+                !isolated && !mode.background() && mode != Mode::Secondary,
+                (mode.overlay() && !standalone) || mode == Mode::Keys,
                 display,
             );
+            #[cfg(windows)]
             if let Mode::Backdrop(parent, pid) = mode {
                 if !native::alive(parent, pid) {
                     return Err("Lost the ShellWiz taskbar before desktop registration.".into());
@@ -307,6 +630,7 @@ fn dispatch() -> Result<(), String> {
                 native::claim_desktop(hwnd)?;
                 log("Registered ShellWiz as the Windows shell desktop window");
             }
+            #[cfg(windows)]
             if mode == Mode::Shell && !verify {
                 native::monitor_shortcuts(&cc.egui_ctx, &host);
             }
@@ -316,11 +640,14 @@ fn dispatch() -> Result<(), String> {
             }
             let mut model = Model::new(
                 &cc.egui_ctx,
-                mode.session(),
+                mode.session() || standalone,
                 mode.background(),
-                verify || capture,
+                isolated,
             );
-            model.shared = mode.shared();
+            model.shared = mode.shared() && !standalone;
+            let replacement =
+                replacement::Controller::new(mode, standalone, isolated, has(bars::OVERLAY_FLAG));
+            model.shell_mode = replacement.status;
             model.theme_error = theme_error;
             model.hotkey = host.hotkey.into();
             let bindings = (mode.floating() && mode != Mode::Secondary && !verify)
@@ -337,12 +664,16 @@ fn dispatch() -> Result<(), String> {
             } else {
                 None
             };
-            if mode == Mode::Current
-                && !verify
-                && !has("--keep-snap-assist")
-                && let Err(e) = snap_pref::start_guard()
-            {
-                model.message(e);
+            #[cfg(windows)]
+            if mode == Mode::Current && !verify {
+                let guarded = if has("--keep-snap-assist") {
+                    snap_pref::restore_saved()
+                } else {
+                    snap_pref::start_guard()
+                };
+                if let Err(e) = guarded {
+                    model.message(e);
+                }
             }
             if capture && has("--left") {
                 model.appearance.left = true;
@@ -352,6 +683,9 @@ fn dispatch() -> Result<(), String> {
                 model.appearance.storage = false;
                 model.theme = 1;
             }
+            #[cfg(not(windows))]
+            let backdrop_pid = 0;
+            #[cfg(windows)]
             let backdrop_pid = if mode == Mode::Shell {
                 session::background(hwnd, verify)?
             } else {
@@ -360,19 +694,34 @@ fn dispatch() -> Result<(), String> {
             if mode == Mode::Bar && !host.reserved {
                 log("Appbar reservation unavailable, using work area.")
             }
+            #[cfg(target_os = "linux")]
+            if matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) && !verify && !capture {
+                if !safe {
+                    tray_apps::start(&cc.egui_ctx);
+                    // After a crash loop, apps keep the window from before.
+                    file_chooser::start();
+                }
+                notices::start(&cc.egui_ctx);
+                timers::start(&cc.egui_ctx);
+                data_used::start();
+                cleanup::start();
+            }
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();
-            Ok(Box::new(App {
-                window_style: (mode == Mode::Current && !verify && !capture)
-                    .then(chrome::Runtime::start)
-                    .transpose()?,
-                border: (mode == Mode::Preview && !capture)
-                    .then(|| wiz_ui::WindowBorder::install(cc))
-                    .flatten(),
+            #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+            let mut app = App {
+                #[cfg(windows)]
+                styling: (mode == Mode::Current && !isolated && !safe)
+                    .then(chrome::Styling::default),
+                replacement,
                 win_key,
                 bars,
                 return_focus: None,
+                opener: None,
+                enter_panel: false,
                 bindings,
                 current: Default::default(),
+                tiled: None,
+                waiting: Default::default(),
                 snap: Default::default(),
                 launch_tx,
                 launch_rx,
@@ -380,11 +729,43 @@ fn dispatch() -> Result<(), String> {
                 host,
                 mode,
                 model,
-                desktop: (!mode.floating()).then(|| desktop::Desktop::new(capture)),
+                desktop: (!mode.floating() && !(mode.background() && safe)).then(|| {
+                    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+                    let mut desktop = desktop::Desktop::new(capture);
+                    #[cfg(target_os = "linux")]
+                    {
+                        use eframe::glow::HasContext as _;
+                        desktop.slow = cc.gl.as_ref().is_some_and(|gl| {
+                            // SAFETY: the context is current while the app is made.
+                            let name = unsafe { gl.get_parameter_string(eframe::glow::RENDERER) };
+                            video::software(&name)
+                        });
+                    }
+                    desktop
+                }),
+                #[cfg(target_os = "linux")]
+                visit: Default::default(),
                 ui: Default::default(),
                 window_picker: None,
+                previews: None,
+                #[cfg(target_os = "linux")]
+                switcher: None,
+                #[cfg(target_os = "linux")]
+                window_menu: None,
+                #[cfg(target_os = "linux")]
+                glance_at: None,
+                #[cfg(target_os = "linux")]
+                keys: Default::default(),
+                app_menu: None,
+                #[cfg(target_os = "linux")]
+                popped_up: false,
+                hover: Default::default(),
                 tray: Default::default(),
+                tray_apps: Default::default(),
+                settings: Default::default(),
                 started: Instant::now(),
+                frames: app::frames::Frames::new(),
+                looks: looks::Follow::default(),
                 ready: false,
                 backdrop_pid,
                 backdrop: 0,
@@ -395,12 +776,33 @@ fn dispatch() -> Result<(), String> {
                 capture,
                 check: verify::Probe::new(),
                 last_wallpaper: None,
-            }))
+            };
+            #[cfg(target_os = "linux")]
+            if welcome {
+                app.open_settings(&cc.egui_ctx, Some("welcome"));
+            }
+            #[cfg(windows)]
+            if env::args().nth(1).as_deref() == Some("--settings") {
+                let page = env::args().nth(2).and_then(|page| pages::known(&page));
+                app.open_settings(&cc.egui_ctx, page);
+            }
+            #[cfg(target_os = "linux")]
+            if mode == Mode::Current && session::own() && !keeper::again() {
+                sounds::play(sounds::Event::Hello);
+            }
+            if let Some(page) = keeper::open_page().and_then(pages::known) {
+                app.open_settings(&cc.egui_ctx, Some(page));
+            }
+            Ok(Box::new(keeper::watch::Watch::new(app)))
         }),
-    )
-    .map_err(|e| format!("Could not start the Windows renderer. {e}"))?;
+    )?;
+    #[cfg(target_os = "linux")]
+    data_used::finish();
+    night_light::stop();
     drop(instance);
-    if mode == Mode::Current
+    // Only Windows has a process for the shortcuts alone.
+    if cfg!(windows)
+        && mode == Mode::Current
         && !verify
         && shellwiz::keywiz::Settings::read().is_ok_and(|s| s.apply_when_closed)
     {
@@ -411,761 +813,9 @@ fn dispatch() -> Result<(), String> {
     }
     Ok(())
 }
-type LaunchResult = Result<Option<std::process::Child>, String>;
 
-struct App {
-    window_style: Option<chrome::Runtime>,
-    border: Option<wiz_ui::WindowBorder>,
-    win_key: Option<win_key::Listener>,
-    bars: Option<bars::Bars>,
-    return_focus: Option<(isize, u32)>,
-    bindings: Option<bindings::Runtime>,
-    current: current::Desktop,
-    snap: snap::Snap,
-    launch_tx: std::sync::mpsc::Sender<(u64, LaunchResult)>,
-    launch_rx: std::sync::mpsc::Receiver<(u64, LaunchResult)>,
-    action_serial: u64,
-    tray: tray::Tray,
-    host: native::Host,
-    mode: Mode,
-    model: Model,
-    desktop: Option<desktop::Desktop>,
-    ui: surfaces::Surfaces,
-    window_picker: Option<surfaces::WindowPicker>,
-    started: Instant,
-    ready: bool,
-    backdrop_pid: u32,
-    backdrop: isize,
-    opened: Instant,
-    unfocused_start: Option<isize>,
-    show_desktop: show_desktop::ShowDesktop,
-    verify: bool,
-    capture: bool,
-    check: verify::Probe,
-    last_wallpaper: Option<usize>,
-}
-fn region(ui: &mut Ui, r: Rect, name: &str) -> Ui {
-    let mut child = ui.new_child(
-        UiBuilder::new()
-            .id_salt(name)
-            .max_rect(r)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
-    );
-    child.set_clip_rect(r.intersect(ui.clip_rect()));
-    child
-}
-fn layout(r: Rect, panel: Panel, left: bool) -> (Rect, Rect) {
-    let bar = Rect::from_min_max(
-        pos2(r.left(), (r.bottom() - BAR_H).max(r.top())),
-        r.right_bottom(),
-    );
-    let (width, height) = match panel {
-        Panel::Quick => (355f32, 260f32),
-        Panel::Shortcuts => (356., 252.),
-        Panel::Notifications => (366., 400.),
-        Panel::Calendar => (355., 394.),
-        Panel::Confirm => (MENU_W, 337.),
-        Panel::Settings => (744., 532.),
-        _ => (MENU_W, MENU_H),
-    };
-    let size = vec2(
-        width.min(r.width() - 24.),
-        height.min(bar.top() - r.top() - 20.),
-    );
-    let x = if matches!(
-        panel,
-        Panel::Calendar | Panel::Quick | Panel::Shortcuts | Panel::Notifications
-    ) {
-        r.right() - size.x - 12.
-    } else if left {
-        r.left() + 12.
-    } else {
-        (r.center().x - size.x / 2.).round()
-    };
-    let popup = Rect::from_min_size(pos2(x, bar.top() - 10. - size.y), size);
-    (bar, popup)
-}
-fn file_browser_command() -> std::io::Result<Command> {
-    let exe = env::current_exe()?;
-    let standalone = exe.with_file_name("FileWiz.exe");
-    if standalone.is_file() {
-        return Ok(Command::new(standalone));
-    }
-    // A copy of ShellWiz.exe on its own still includes the file browser.
-    let mut command = Command::new(exe);
-    command.arg("--files");
-    Ok(command)
-}
-fn launch_files(path: &std::path::Path) -> std::io::Result<std::process::Child> {
-    file_browser_command()?.arg(path).spawn()
-}
-fn open_entry(entry: &catalog::Entry) -> LaunchResult {
-    let files = entry.kind == catalog::Kind::App
-        && entry
-            .path
-            .file_name()
-            .is_some_and(|s| s.eq_ignore_ascii_case("explorer.exe"));
-    if entry.kind == catalog::Kind::Folder || files {
-        let path = if files {
-            std::path::PathBuf::from(env::var_os("USERPROFILE").ok_or("Home folder unavailable.")?)
-        } else {
-            entry.path.clone()
-        };
-        launch_files(&path)
-            .map(Some)
-            .map_err(|e| format!("Couldn’t open FileWiz: {e}"))
-    } else {
-        catalog::launch(entry).map(|_| None)
-    }
-}
-impl App {
-    fn panel_layout(&self, mut bounds: Rect) -> (Rect, Rect) {
-        if self.mode == Mode::Preview {
-            bounds.min.y += wiz_ui::header::HEIGHT;
-        }
-        let (bar, popup) = layout(bounds, self.model.panel, self.model.appearance.left);
-        if self.model.panel == Panel::Windows
-            && let Some(picker) = &self.window_picker
-        {
-            return (bar, picker.rect(bar, bounds, &self.model.view()));
-        }
-        (bar, popup)
-    }
-
-    fn panel(&mut self, new: Panel) {
-        if self.mode.overlay() && !self.verify && !self.capture {
-            if new == Panel::Closed {
-                if let Some((origin, pid)) = self.return_focus.take()
-                    && tasks::foreground() == self.host.handle
-                    && native::alive(origin, pid)
-                {
-                    native::focus(origin);
-                }
-            } else if self.model.panel == Panel::Closed {
-                let origin = tasks::foreground();
-                if origin != 0 && origin != self.host.handle {
-                    self.return_focus = Some((origin, native::owner(origin)));
-                }
-            }
-        }
-        if new != Panel::Windows {
-            self.window_picker = None;
-        }
-        self.model.panel = new;
-        self.ui.reset();
-        self.model.query("");
-        self.opened = Instant::now();
-        self.unfocused_start = None;
-        if self.mode.overlay() && new != Panel::Closed {
-            self.host.conceal(false);
-            self.host.raise_without_focus();
-        }
-        let activate = new != Panel::Closed && !self.verify && !self.capture;
-        if activate
-            && !native::focus(self.host.handle)
-            && self.mode.overlay()
-            && matches!(new, Panel::Start | Panel::Windows)
-        {
-            // Windows can refuse activation while a different application
-            // owns the foreground. Leave a clickable menu in that case.
-            self.unfocused_start = Some(tasks::foreground());
-        }
-    }
-    fn toggle_panel(&mut self, panel: Panel) {
-        self.panel(if self.model.panel == panel {
-            Panel::Closed
-        } else {
-            panel
-        });
-    }
-    fn action(&mut self, action: Action, ctx: &egui::Context) {
-        self.action_serial = self.action_serial.wrapping_add(1);
-        let menu_was_open = self.model.panel != Panel::Closed;
-        match action {
-            Action::Notifications if self.mode.shared() => {
-                self.panel(Panel::Closed);
-                self.current.notices();
-            }
-            Action::Notifications => self.toggle_panel(Panel::Notifications),
-            Action::WindowsTray => {
-                self.panel(Panel::Closed);
-                self.current.show_tray();
-            }
-            Action::Multitasking => {
-                self.panel(Panel::Closed);
-                if let Err(e) = current::multitasking() {
-                    self.model.message(e);
-                    self.panel(Panel::Start);
-                }
-            }
-            Action::KeyWiz => {
-                self.panel(Panel::Closed);
-                if let Err(e) = env::current_exe()
-                    .and_then(|p| Command::new(p.with_file_name("KeyWiz.exe")).spawn())
-                {
-                    self.model.message(format!("Couldn’t open KeyWiz. {e}"));
-                    self.panel(Panel::Start);
-                }
-            }
-            Action::SnapLayouts => self.snap_window(snap::Command::Picker),
-            Action::Quick => self.toggle_panel(Panel::Quick),
-            Action::Shortcuts => self.toggle_panel(Panel::Shortcuts),
-            Action::Calendar => self.toggle_panel(Panel::Calendar),
-            Action::Toggle => self.toggle_panel(Panel::Start),
-            Action::WindowGroup(key, center_x) => {
-                if self.window_picker.as_ref().is_some_and(|p| p.key() == key) {
-                    self.panel(Panel::Closed);
-                } else {
-                    self.window_picker = Some(surfaces::WindowPicker::new(key, center_x));
-                    self.panel(Panel::Windows);
-                }
-            }
-            Action::Dismiss => self.panel(Panel::Closed),
-            Action::Settings => {
-                if let Mode::Backdrop(parent, _) = self.mode {
-                    native::notify(parent, 2)
-                } else {
-                    self.panel(Panel::Settings)
-                }
-            }
-            Action::Exit => {
-                if !self
-                    .bars
-                    .as_ref()
-                    .is_some_and(|bars| bars.forward(bars::EXIT))
-                {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-            }
-            Action::Pin(entry) => self.model.pin(entry),
-            Action::MovePin(from, to) => self.model.move_pin(from, to),
-            Action::Session => {
-                if self.mode.session() {
-                    return;
-                }
-                if self.model.panel != Panel::Confirm {
-                    self.panel(Panel::Confirm);
-                    return;
-                }
-                self.panel(Panel::Closed);
-                let result =
-                    env::current_exe().and_then(|path| Command::new(path).arg("--session").spawn());
-                if let Err(e) = result {
-                    self.model.message(format!("Couldn’t open desktop: {e}"));
-                    self.panel(Panel::Start)
-                }
-            }
-            Action::Launch(entry) => {
-                self.panel(Panel::Closed);
-                // COM launch handlers can take an arbitrary amount of time. Keep
-                // the shell responsive and report failures on its own UI thread.
-                let tx = self.launch_tx.clone();
-                let serial = self.action_serial;
-                let wake = ctx.clone();
-                if let Err(e) = std::thread::Builder::new()
-                    .name("launch".into())
-                    .spawn(move || {
-                        let _ = tx.send((serial, open_entry(&entry)));
-                        wake.request_repaint();
-                    })
-                {
-                    self.model
-                        .message(format!("Couldn’t start a launch worker: {e}"));
-                    if !self.mode.background() {
-                        self.panel(Panel::Start);
-                    }
-                }
-            }
-            Action::Task(id) => {
-                self.panel(Panel::Closed);
-                let result = self
-                    .model
-                    .tasks
-                    .iter()
-                    .find(|task| task.id == id)
-                    .ok_or_else(|| "The window is no longer available.".to_owned())
-                    .and_then(|task| {
-                        tasks::switch_to(task, self.model.active == id && !menu_was_open)
-                    });
-                if let Err(e) = result {
-                    self.model.message(e);
-                    self.panel(Panel::Start)
-                }
-            }
-            Action::MinimizeAll => {
-                self.panel(Panel::Closed);
-                if self
-                    .bars
-                    .as_ref()
-                    .is_some_and(|bars| bars.forward(bars::SHOW_DESKTOP))
-                {
-                    return;
-                }
-                if let Err(message) = self
-                    .show_desktop
-                    .toggle(&self.model.tasks, self.model.active)
-                {
-                    self.model.message(message);
-                }
-            }
-        }
-        ctx.request_repaint();
-    }
-    fn desktop_area(&mut self, ui: &mut Ui, area: Rect) -> Option<Action> {
-        let d = self.desktop.as_mut()?;
-        d.prepare(ui.ctx(), self.model.theme);
-        let mut surface = area;
-        if self.mode.background() {
-            let v = native::virtual_screen();
-            let pri = native::primary();
-            let px = ui.ctx().pixels_per_point();
-            let origin = area.min + vec2(-v.left as f32, -v.top as f32) / px;
-            surface = Rect::from_min_size(origin, vec2(pri.right as f32, pri.bottom as f32) / px);
-            d.paint(ui, area);
-            d.paint(ui, surface);
-            surface.max.y -= BAR_H * native::dpi() / px;
-        } else {
-            d.paint(ui, area)
-        }
-        let mut layer = region(ui, surface, "wall");
-        let showing = self.model.panel != Panel::Closed;
-        if showing {
-            layer.disable()
-        }
-        let result = d.ui(&mut layer, surface, &self.model, self.mode.background());
-        if !showing { result } else { None }
-    }
-    fn snap_window(&mut self, command: snap::Command) {
-        self.panel(Panel::Closed);
-        if let Err(e) = self.snap.command(command) {
-            self.model.message(e);
-            self.panel(Panel::Start);
-        }
-    }
-    fn shortcut(&mut self, key: shellwiz::keywiz::Action, ctx: &egui::Context) {
-        use shellwiz::keywiz::Action as Key;
-        match key {
-            Key::Start => self.action(Action::Toggle, ctx),
-            Key::FileWiz | Key::TaskManager => {
-                let names = if key == Key::TaskManager {
-                    ["TaskWiz", "Task Manager"]
-                } else {
-                    ["FileWiz", "File Explorer"]
-                };
-                let item = names
-                    .iter()
-                    .find_map(|name| self.model.apps.iter().find(|e| e.label == *name))
-                    .cloned();
-                if let Some(item) = item {
-                    self.action(Action::Launch(item), ctx)
-                } else {
-                    self.model.message("The app isn’t available in Start yet.");
-                    self.panel(Panel::Start);
-                }
-            }
-            Key::ShowDesktop => self.action(Action::MinimizeAll, ctx),
-            Key::Settings => self.action(Action::Settings, ctx),
-            Key::Notifications => self.action(Action::Notifications, ctx),
-            Key::KeyWiz => self.action(Action::KeyWiz, ctx),
-            Key::SnapLayouts => self.action(Action::SnapLayouts, ctx),
-            Key::SnapLeft => self.snap_window(snap::Command::Left),
-            Key::SnapRight => self.snap_window(snap::Command::Right),
-            Key::Maximize => self.snap_window(snap::Command::Maximize),
-            Key::Restore => self.snap_window(snap::Command::Restore),
-        }
-    }
-    fn handle_background(&mut self, ctx: &egui::Context) {
-        if let Mode::Backdrop(hwnd, pid) = self.mode {
-            if !native::alive(hwnd, pid) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                return;
-            }
-            if !self.ready && self.desktop.as_ref().is_some_and(|d| d.loaded()) && self.model.loaded
-            {
-                self.ready = true;
-                native::wallpaper_ready(hwnd, self.host.handle);
-                log("Wallpaper rendered and shortcuts ready");
-            }
-        }
-        if self.mode == Mode::Shell {
-            let candidate = native::wallpaper_window();
-            // In standalone mode the controller starts both UI processes and
-            // independently validates the shell window against its child handle.
-            if self.backdrop_pid == 0 && candidate != 0 && candidate == native::shell_window() {
-                self.backdrop_pid = native::owner(candidate);
-            }
-            if candidate != 0 && native::alive(candidate, self.backdrop_pid) {
-                self.backdrop = candidate;
-            }
-            if self.backdrop != 0 && !native::alive(self.backdrop, self.backdrop_pid) {
-                log("The wallpaper closed unexpectedly, leaving the independent desktop.");
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                return;
-            }
-            if !self.ready
-                && self.backdrop != 0
-                && self.model.loaded
-                && self.started.elapsed() > Duration::from_millis(450)
-            {
-                if native::shell_window() != self.backdrop {
-                    log("Desktop registration was lost before startup.");
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    return;
-                }
-                if let Err(e) = session::signal_ready() {
-                    log(&e);
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    return;
-                }
-                self.ready = true;
-                self.check.reset_clock();
-                log("Shell ready on independent desktop");
-            }
-            let wallpaper = self.model.appearance.wallpaper_message(self.model.theme);
-            if self.backdrop != 0 && self.last_wallpaper != Some(wallpaper) {
-                native::notify(self.backdrop, wallpaper);
-                self.last_wallpaper = Some(wallpaper);
-            }
-            if !self.ready && self.started.elapsed() > Duration::from_secs(22) {
-                log("Timeout while waiting for the wallpaper and app catalog.");
-                std::process::exit(2)
-            }
-        }
-    }
-}
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
-        if let Some(border) = &mut self.border {
-            border.update(&ctx);
-        }
-        let r = ui.max_rect();
-        if self.win_key.as_mut().is_some_and(win_key::Listener::exited) {
-            self.win_key = None;
-            self.model
-                .message("Windows is handling Start. Use the Wiz Start shortcut.");
-        }
-        if self
-            .bars
-            .as_mut()
-            .is_some_and(|bars| !bars.poll(&mut self.host))
-        {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            return;
-        }
-        self.host
-            .check(self.mode.floating(), self.mode.background());
-        self.model.poll(&ctx, self.host.handle);
-        if let Some(style) = &mut self.window_style {
-            style.sync(&self.model.chrome_settings, wiz_ui::palette(&ctx));
-        }
-        if let Err(message) = self.show_desktop.poll() {
-            self.model.message(message);
-        }
-        if self.show_desktop.is_pending() {
-            ctx.request_repaint_after(Duration::from_millis(32));
-        }
-        if let Some(bindings) = &mut self.bindings {
-            if let Some(e) = bindings.poll() {
-                self.model.message(e);
-            }
-            if self.model.hotkey != bindings.start {
-                self.model.hotkey.clone_from(&bindings.start);
-            }
-            if self.mode == Mode::Keys
-                && (current::Instance::bar_running() || !bindings.background_enabled())
-            {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                return;
-            }
-        }
-        if (self.bindings.is_some() || self.mode == Mode::Secondary)
-            && let Some(e) = self.snap.update(&ctx, self.mode == Mode::Shell)
-        {
-            self.model.message(e);
-        }
-        if self.bindings.is_some()
-            && let Some(key) = bindings::pending()
-        {
-            self.shortcut(key, &ctx);
-        }
-        while let Ok((serial, result)) = self.launch_rx.try_recv() {
-            match result {
-                Ok(Some(child)) if self.verify => self.check.launched(child),
-                Err(message) => {
-                    self.model.message(message);
-                    // A slow launch can fail after the user has switched apps.
-                    // Keep the notice without pulling them back into Start.
-                    if serial == self.action_serial
-                        && !self.mode.background()
-                        && self.model.panel == Panel::Closed
-                        && tasks::foreground() == self.host.handle
-                    {
-                        self.panel(Panel::Start);
-                    }
-                }
-                _ => {}
-            }
-        }
-        if self.capture {
-            self.model.tasks.clear();
-            if self.model.panel == Panel::Windows {
-                for (i, title) in ["Projects", "Downloads", "Vacation photos"]
-                    .into_iter()
-                    .enumerate()
-                {
-                    self.model.tasks.push(tasks::Task {
-                        id: (i + 1) as isize,
-                        pid: 0,
-                        title: title.into(),
-                        app: "FileWiz".into(),
-                        icon: None,
-                        minimized: i == 1,
-                    });
-                }
-                self.model.active = 1;
-            }
-        }
-        if self.mode == Mode::Current && native::win_start_requested() {
-            self.action(Action::Toggle, &ctx);
-        }
-        match native::toggle_requested() {
-            code if self.mode == Mode::Current && code == bars::EXIT as i32 => {
-                self.action(Action::Exit, &ctx)
-            }
-            code if self.mode == Mode::Current && code == bars::SHOW_DESKTOP as i32 => {
-                self.action(Action::MinimizeAll, &ctx)
-            }
-            31 if self.mode == Mode::Shell => self.action(Action::Notifications, &ctx),
-            32 if self.mode == Mode::Shell => self.action(Action::SnapLayouts, &ctx),
-            33 if self.mode == Mode::Shell => self.snap_window(snap::Command::Left),
-            34 if self.mode == Mode::Shell => self.snap_window(snap::Command::Right),
-            35 if self.mode == Mode::Shell => self.snap_window(snap::Command::Maximize),
-            36 if self.mode == Mode::Shell => self.snap_window(snap::Command::Restore),
-            1 => self.action(Action::Toggle, &ctx),
-            2 => self.panel(Panel::Settings),
-            3 if self.mode == Mode::Shell => {
-                if let Some(home) = self.model.places.first().cloned() {
-                    self.action(Action::Launch(home), &ctx)
-                }
-            }
-            4 if self.mode == Mode::Shell => self.action(Action::MinimizeAll, &ctx),
-            6 if self.mode == Mode::Shell => self.panel(Panel::Settings),
-            t @ 0x100..=0x13f if self.mode.background() => {
-                self.model.theme = self.model.appearance.apply_wallpaper_message(t as usize);
-            }
-            _ => {}
-        }
-        if self.mode.shared()
-            && let Err(e) = self.current.poll(
-                &mut self.host,
-                &ctx,
-                self.mode == Mode::Keys,
-                self.model.panel == Panel::Closed,
-            )
-        {
-            self.model.message(e);
-            self.panel(Panel::Start);
-        }
-        if !self.mode.background()
-            && self.model.panel != Panel::Confirm
-            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma))
-        {
-            self.panel(Panel::Settings);
-        }
-        // Preview is an ordinary window. Shell and taskbar modes keep their native layout.
-        if self.mode == Mode::Preview {
-            let response = wiz_ui::Header::new(wiz_ui::Product::ShellWiz).show_inside(ui, |bar| {
-                bar.leading(|ui| ui.label("Desktop preview"));
-                bar.trailing(|ui| {
-                    ui.add(wiz_ui::Button::icon(
-                        wiz_ui::icons::Icon::Settings,
-                        "Settings (Ctrl+,)",
-                    ))
-                })
-            });
-            if response.clicked() {
-                self.panel(Panel::Settings);
-            }
-        }
-        let (bar, popup) = self.panel_layout(r);
-        let showing = self.model.panel != Panel::Closed;
-        if showing && !self.capture && !self.verify {
-            let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-                && !(self.model.panel == Panel::Start && self.ui.back_from_search());
-            let outside = ctx.input(|i| {
-                i.pointer.any_pressed()
-                    && i.pointer
-                        .interact_pos()
-                        .is_some_and(|p| !popup.contains(p) && !bar.contains(p))
-            });
-            let focused = ctx.input(|i| i.focused);
-            if focused {
-                self.unfocused_start = None;
-            }
-            let lost = !focused
-                && self.opened.elapsed() > Duration::from_millis(320)
-                && self.unfocused_start.is_none_or(|origin| {
-                    tasks::foreground() != origin || self.opened.elapsed() > Duration::from_secs(8)
-                });
-            if escape || outside || lost {
-                self.panel(Panel::Closed)
-            }
-        }
-        let mut action = None;
-        if self.mode.floating() {
-            if self.mode == Mode::Shell {
-                let active = tasks::foreground();
-                let app = self
-                    .model
-                    .tasks
-                    .iter()
-                    .any(|task| task.id == active && !task.minimized)
-                    .then_some(active);
-                self.host
-                    .yield_to_app(self.model.panel, app, ctx.pixels_per_point());
-            }
-        } else {
-            let area = if self.mode.background() {
-                r
-            } else {
-                Rect::from_min_max(
-                    pos2(r.min.x, r.min.y + wiz_ui::header::HEIGHT),
-                    bar.right_top(),
-                )
-            };
-            action = self.desktop_area(ui, area);
-        }
-        if !self.mode.background() {
-            let mut strip = region(ui, bar, "taskbar");
-            self.tray
-                .set_live_volume_wheel(self.mode.overlay() && !self.verify && !self.capture);
-            action = self
-                .ui
-                .bar(
-                    &mut strip,
-                    &self.model.view(),
-                    &mut self.tray,
-                    self.window_picker.as_mut(),
-                )
-                .or(action);
-            if self.model.panel != Panel::Closed {
-                if !self.mode.floating() {
-                    ui.painter().rect_filled(
-                        popup.expand(3.),
-                        15,
-                        egui::Color32::from_black_alpha(30),
-                    );
-                }
-                let mut pane = region(ui, popup, "popup");
-                if self.model.panel == Panel::Start {
-                    action = self.ui.menu(&mut pane, &self.model.view()).or(action);
-                    self.model.query(self.ui.file_query());
-                } else if self.model.panel == Panel::Windows {
-                    let selection = self
-                        .window_picker
-                        .as_mut()
-                        .map_or(Some(Action::Dismiss), |picker| {
-                            picker.show(&mut pane, &self.model.view())
-                        });
-                    action = action.or(selection);
-                } else if self.model.panel == Panel::Shortcuts {
-                    let mut view = self.model.view();
-                    // Render the shared bar's complete shortcuts in the capture harness.
-                    if self.capture {
-                        view.shared = true;
-                    }
-                    action = desktop::shortcuts(&mut pane, &view).or(action)
-                } else if self.model.panel == Panel::Notifications {
-                    self.model.notifications.show(&mut pane);
-                } else if self.model.panel == Panel::Quick {
-                    action = self.tray.quick(&mut pane).or(action)
-                } else if self.model.panel == Panel::Calendar {
-                    self.tray.calendar(&mut pane)
-                } else {
-                    action = desktop::options(&mut pane, &mut self.model).or(action)
-                }
-            }
-        }
-        if self.mode.floating() {
-            self.host.shape(
-                self.model.panel,
-                popup,
-                ctx.pixels_per_point(),
-                native::tooltip_bounds(&ctx),
-            );
-        }
-        if let Some(a) = action {
-            self.action(a, &ctx)
-        }
-        if self.mode.session() {
-            self.handle_background(&ctx)
-        }
-        if self.verify && self.mode == Mode::Current {
-            self.probe_attach(&ctx, bar, popup);
-        }
-        if (self.verify && self.mode == Mode::Shell) || self.capture {
-            self.probe(&ctx, bar, popup)
-        }
-        if self.mode == Mode::Shell && self.ready && has("--timed") {
-            self.demo(&ctx)
-        }
-        ctx.request_repaint_after(Duration::from_millis(if self.mode.background() {
-            700
-        } else if self.capture || self.verify {
-            70
-        } else if self.model.panel != Panel::Closed {
-            100
-        } else {
-            210
-        }));
-    }
-}
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn only_a_live_shared_taskbar_owns_the_windows_key() {
-        assert!(Mode::Current.handles_win(false, false, false));
-        assert!(!Mode::Current.handles_win(true, false, false));
-        assert!(!Mode::Current.handles_win(false, true, false));
-        assert!(!Mode::Current.handles_win(false, false, true));
-        for mode in [
-            Mode::Secondary,
-            Mode::Keys,
-            Mode::Preview,
-            Mode::Shell,
-            Mode::Bar,
-            Mode::Backdrop(1, 2),
-        ] {
-            assert!(!mode.handles_win(false, false, false));
-        }
-    }
-    #[test]
-    fn panels_fit_above_bar() {
-        for (w, h) in [(640., 510.), (820., 615.), (2560., 1440.), (3840., 2160.)] {
-            let r = Rect::from_min_size(pos2(0., 0.), vec2(w, h));
-            for p in [
-                Panel::Start,
-                Panel::Settings,
-                Panel::Confirm,
-                Panel::Quick,
-                Panel::Calendar,
-                Panel::Shortcuts,
-                Panel::Notifications,
-            ] {
-                let (bar, popup) = layout(r, p, false);
-                let (_, aligned) = layout(r, p, true);
-                assert!(r.contains_rect(aligned));
-                if p == Panel::Start {
-                    assert_eq!(aligned.left(), 12.);
-                }
-                assert!(r.contains_rect(popup) && r.contains_rect(bar));
-                assert!(bar.top() - popup.bottom() >= 9.9);
-            }
-        }
-    }
-}
+mod tests;
 
 #[cfg(test)]
 mod ui_tests;

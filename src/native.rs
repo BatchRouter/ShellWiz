@@ -11,7 +11,6 @@ use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
-    System::SystemInformation::GetLocalTime,
     UI::{HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
 
@@ -74,41 +73,9 @@ pub fn claim_desktop(hwnd: isize) -> Result<(), String> {
     }
     Ok(())
 }
-pub fn clock() -> (String, String, String) {
-    let mut t = SYSTEMTIME::default();
-    unsafe { GetLocalTime(&mut t) };
-    let month = [
-        "",
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ][t.wMonth as usize];
-    let day = [
-        "Sunday",
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-    ][t.wDayOfWeek as usize];
-    (
-        format!("{:02}:{:02}", t.wHour, t.wMinute),
-        format!("{}, {} {}", &day[..3], t.wDay, &month[..3]),
-        format!("{day}, {} {month}", t.wDay),
-    )
-}
 pub struct Disk {
-    pub letter: char,
+    pub name: String,
+    pub path: std::path::PathBuf,
     pub free: u64,
     pub total: u64,
 }
@@ -129,7 +96,8 @@ pub fn disks() -> Vec<Disk> {
         } && total > 0
         {
             data.push(Disk {
-                letter,
+                name: format!("{letter}:"),
+                path: format!("{letter}:\\").into(),
                 free,
                 total,
             });
@@ -192,6 +160,8 @@ pub fn win_start_requested() -> bool {
 }
 pub fn notify(hwnd: isize, num: usize) {
     unsafe {
+        // The other process may have to show a window for this.
+        AllowSetForegroundWindow(owner(hwnd));
         PostMessageW(hwnd as HWND, REQUEST, num, 0);
     }
 }
@@ -342,6 +312,9 @@ pub struct Host {
     shared: bool,
     hidden_by_app: bool,
     last_shape: Option<Shape>,
+    room: f32,
+    /// The height of the bar that the window was made for.
+    bar_h: f32,
 }
 impl Host {
     pub fn new(
@@ -410,6 +383,8 @@ impl Host {
             shared,
             hidden_by_app: false,
             last_shape: None,
+            room: crate::PANEL_ROOM,
+            bar_h: crate::bar_h(),
         };
         if floating {
             if !session && !shared && installed {
@@ -468,8 +443,47 @@ impl Host {
             self.reposition()
         }
     }
+    /// How much room panels need above the bar. The launcher needs all of it.
+    pub fn make_room(&mut self, room: f32) {
+        if self.room != room {
+            self.room = room;
+            self.reposition();
+        }
+    }
     pub fn conceal(&mut self, hidden: bool) {
         self.hidden_by_app = hidden;
+    }
+    /// Do not lease a Windows taskbar until we have placed and shaped our
+    /// window on this monitor. A deliberately empty fullscreen region is OK.
+    /// Where the window stands, in pixels of the whole desktop, and how many of
+    /// them a point has.
+    pub fn stands(&self, scale: f32) -> (egui::Pos2, f32) {
+        let area = positioned(self.handle);
+        (egui::pos2(area.left as f32, area.top as f32), scale)
+    }
+
+    pub fn placed(&self) -> bool {
+        let screen = self.location().0;
+        let window = positioned(self.handle);
+        self.last_shape.is_some()
+            && window.bottom == screen.bottom
+            && window.left == screen.left
+            && window.right == screen.right
+            && window.bottom > window.top
+    }
+    // Read coordinates without capture even when egui loses track of the
+    // mouse in the narrow gap between the taskbar and its preview.
+    pub fn pointer(&self, scale: f32) -> Option<egui::Pos2> {
+        let mut point = POINT::default();
+        let hwnd = self.handle as HWND;
+        if unsafe {
+            GetCursorPos(&mut point) == 0
+                || WindowFromPoint(point) != hwnd
+                || ScreenToClient(hwnd, &mut point) == 0
+        } {
+            return None;
+        }
+        Some(egui::pos2(point.x as f32 / scale, point.y as f32 / scale))
     }
     pub fn covering(&self, tray: isize) -> bool {
         // Walk from this monitor's Explorer tray towards the front of the z order.
@@ -499,11 +513,12 @@ impl Host {
         }
     }
     fn reposition(&mut self) {
+        self.bar_h = crate::bar_h();
         let px = self
             .display
             .as_ref()
             .map_or_else(dpi, |display| display.dpi as f32 / 96.);
-        let height = (crate::BAR_H * px).round() as i32;
+        let height = (crate::bar_h() * px).round() as i32;
         let mut r = if self.session || self.shared {
             self.display
                 .as_ref()
@@ -530,7 +545,7 @@ impl Host {
         } else {
             r.bottom - r.top
         };
-        let win_h = bar_window_height(px, available);
+        let win_h = bar_window_height(self.room, px, available);
         let z = if FULLSCREEN.load(Ordering::Relaxed) {
             HWND_BOTTOM
         } else {
@@ -551,12 +566,12 @@ impl Host {
     }
     // An Explorer-free desktop may have no reserved work area. Never change
     // SPI_SETWORKAREA for the user's other desktops. Yield to covering apps,
-    // with an edge reveal while the pointer is over the primary display.
+    // with an edge reveal on each bar's own display.
     pub fn yield_to_app(&mut self, panel: Panel, active: Option<isize>, px: f32) {
         let hidden = panel == Panel::Closed
             && active.is_some_and(|id| {
-                let screen = primary();
-                let height = (crate::BAR_H * px).round() as i32;
+                let screen = self.location().0;
+                let height = (crate::bar_h() * px).round() as i32;
                 let mut cursor = POINT::default();
                 let pointer = (unsafe { GetCursorPos(&mut cursor) } != 0).then_some(cursor);
                 should_hide_for_app(screen, positioned(id), height, pointer, self.hidden_by_app)
@@ -568,6 +583,9 @@ impl Host {
     }
 
     pub fn shape(&mut self, panel: Panel, popup: egui::Rect, px: f32, tip: Option<egui::Rect>) {
+        if self.bar_h != crate::bar_h() {
+            self.reposition();
+        }
         let (w, h) = dim(self.handle);
         if w < 1 || h < 1 {
             return;
@@ -575,7 +593,7 @@ impl Host {
         let top = if self.hidden_by_app && panel == Panel::Closed {
             h
         } else {
-            h - (crate::BAR_H * px).round() as i32
+            h - (crate::bar_h() * px).round() as i32
         };
         let pixels = |r: egui::Rect| {
             [r.left(), r.top(), r.right(), r.bottom()].map(|v| (v * px).round() as i32)
@@ -613,8 +631,8 @@ impl Host {
         }
     }
 }
-fn bar_window_height(px: f32, available: i32) -> i32 {
-    (((crate::MENU_H + crate::BAR_H + 22.0) * px).round() as i32).min(available.max(1))
+fn bar_window_height(room: f32, px: f32, available: i32) -> i32 {
+    (((room + crate::bar_h()) * px).round() as i32).min(available.max(1))
 }
 
 fn should_hide_for_app(
@@ -758,7 +776,10 @@ mod tests {
             (-243, 1677, 1., 680),
             (200, 800, 1.25, 600),
         ] {
-            assert_eq!(bar_window_height(scale, bottom - top), height);
+            assert_eq!(
+                bar_window_height(crate::PANEL_ROOM, scale, bottom - top),
+                height
+            );
         }
     }
     #[test]

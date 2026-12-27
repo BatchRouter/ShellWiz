@@ -1,0 +1,7 @@
+#!/bin/bash
+# Never runs anything: records what would have run as administrator.
+echo "pkexec $*" >> "$CALLS"
+D=$(dirname "$(dirname "$(readlink -f "$0")")")
+[ -e "$D/admin.refused" ] && exit 126
+[ -x "$D/admin_$PAGE.sh" ] && exec "$D/admin_$PAGE.sh" "$@"
+exit 0

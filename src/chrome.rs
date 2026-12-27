@@ -3,12 +3,11 @@
 mod detect;
 mod outline;
 pub(crate) mod probe;
-pub(crate) mod settings;
+use crate::pages::window_style::{self as settings, Settings};
 mod skin;
 
 use detect::Candidate;
 use eframe::egui;
-use settings::Settings;
 use std::{
     collections::{HashMap, HashSet},
     ptr::null_mut,
@@ -20,12 +19,54 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM},
     System::Threading::CreateMutexW,
     UI::WindowsAndMessaging::*,
 };
-use wiz_ui::{Palette, Product, WindowBorder, window_border};
+use wiz_ui::{Palette, Product};
+
+fn high_contrast() -> bool {
+    let size = size_of::<HIGHCONTRASTW>() as u32;
+    let mut state = HIGHCONTRASTW {
+        cbSize: size,
+        ..Default::default()
+    };
+    // A failed query should leave the original Windows colors in place.
+    unsafe {
+        SystemParametersInfoW(SPI_GETHIGHCONTRAST, size, (&raw mut state).cast(), 0) == 0
+            || state.dwFlags & HCF_HIGHCONTRASTON != 0
+    }
+}
+
+/// Follow the primary desktop only while at least one style is enabled.
+/// Dropping the worker also removes every window it created.
+#[derive(Default)]
+pub(crate) struct Styling {
+    runtime: Option<Runtime>,
+}
+
+impl Styling {
+    pub(crate) fn follow(&mut self, ctx: &egui::Context, settings: &Settings) {
+        if !settings.enabled() {
+            self.runtime = None;
+            return;
+        }
+        if self.runtime.is_none() {
+            match Runtime::start() {
+                Ok(runtime) => self.runtime = Some(runtime),
+                Err(error) => {
+                    shellwiz::log(&error);
+                    return;
+                }
+            }
+        }
+        if let Some(runtime) = &mut self.runtime {
+            runtime.sync(settings, wiz_ui::palette(ctx));
+        }
+    }
+}
 
 #[derive(Default)]
 struct Layers {
@@ -45,15 +86,19 @@ impl Layers {
             *self = Self::default();
             return;
         }
-        if settings.borders
-            && !candidate.maximized
-            && !window_border::has_native_border(candidate.hwnd)
-        {
+        if settings.borders && !candidate.maximized {
             if self.outline.is_none() {
                 self.outline = outline::Outline::new(candidate);
             }
             if self.outline.as_mut().is_some_and(|o| {
-                !o.update(candidate, window_border::border_color(palette, focused))
+                !o.update(
+                    candidate,
+                    if focused {
+                        palette.accent
+                    } else {
+                        palette.line
+                    },
+                )
             }) {
                 self.outline = None;
             }
@@ -105,7 +150,7 @@ struct Config {
     palette: Palette,
 }
 
-pub(crate) struct Runtime {
+struct Runtime {
     config: Arc<Mutex<Option<Config>>>,
     count: Arc<AtomicUsize>,
     worker: Option<thread::JoinHandle<()>>,
@@ -113,7 +158,7 @@ pub(crate) struct Runtime {
 }
 
 impl Runtime {
-    pub(crate) fn start() -> Result<Self, String> {
+    fn start() -> Result<Self, String> {
         let config = Arc::new(Mutex::new(None));
         let count = Arc::new(AtomicUsize::new(0));
         let shared = config.clone();
@@ -134,7 +179,7 @@ impl Runtime {
         })
     }
 
-    pub(crate) fn sync(&mut self, settings: &Settings, palette: Palette) {
+    fn sync(&mut self, settings: &Settings, palette: Palette) {
         if self
             .last
             .as_ref()
@@ -232,6 +277,14 @@ fn run(config: Arc<Mutex<Option<Config>>>, count: &AtomicUsize) {
             break;
         };
         let now = Instant::now();
+        if !cfg.settings.enabled() {
+            windows.clear();
+            lease = None;
+            count.store(0, Ordering::Relaxed);
+            while updates.try_recv().is_ok() {}
+            thread::park();
+            continue;
+        }
         if lease.is_none() {
             lease = Lease::claim();
             if lease.is_none() {
@@ -241,10 +294,10 @@ fn run(config: Arc<Mutex<Option<Config>>>, count: &AtomicUsize) {
             }
         }
         if now >= next_contrast {
-            contrast = window_border::high_contrast_enabled();
+            contrast = high_contrast();
             next_contrast = now + Duration::from_millis(500);
         }
-        if contrast || !(cfg.settings.captions || cfg.settings.borders) {
+        if contrast {
             windows.clear();
             count.store(0, Ordering::Relaxed);
             while updates.try_recv().is_ok() {}
@@ -304,10 +357,10 @@ fn run(config: Arc<Mutex<Option<Config>>>, count: &AtomicUsize) {
 
 pub(crate) fn preview() -> Result<(), String> {
     crate::native::init_dpi();
-    eframe::run_native(
+    wiz_ui::start::open(
         "ShellWiz · Window styling",
         eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default()
+            viewport: wiz_ui::frameless(egui::ViewportBuilder::default())
                 .with_icon(crate::art::icon())
                 .with_inner_size([548., 490.])
                 .with_min_inner_size([380., 360.]),
@@ -318,21 +371,16 @@ pub(crate) fn preview() -> Result<(), String> {
         Box::new(|cc| {
             shellwiz::configure_ui(&cc.egui_ctx, false);
             Ok(Box::new(Panel {
-                runtime: Runtime::start()?,
-                border: WindowBorder::install(cc),
-                frame: wiz_ui::WindowFrame::install(cc, &cc.egui_ctx),
+                runtime: Runtime::start().map_err(std::io::Error::other)?,
                 prefs: Settings::load(),
                 next_read: Instant::now(),
             }))
         }),
     )
-    .map_err(|e| e.to_string())
 }
 
 struct Panel {
     runtime: Runtime,
-    border: Option<WindowBorder>,
-    frame: Option<wiz_ui::WindowFrame>,
     prefs: Settings,
     next_read: Instant,
 }
@@ -340,35 +388,25 @@ struct Panel {
 impl eframe::App for Panel {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        if let Some(border) = &mut self.border {
-            border.update(&ctx);
-        }
+
         let now = Instant::now();
         if now >= self.next_read {
-            self.prefs.reload();
+            self.prefs = Settings::load();
             self.next_read = now + Duration::from_secs(1);
         }
         let p = wiz_ui::palette(&ctx);
-        let response = wiz_ui::WizTitleBar::new(Product::ShellWiz, wiz_ui::TitleBarMode::System)
-            .window_frame(self.frame.as_ref())
-            .show(ui, |ui| {
-                ui.label(egui::RichText::new("Window styling").color(p.muted));
-            });
-        if let Some(frame) = &self.frame {
-            frame.update(response.hit_rects, ctx.pixels_per_point());
-        }
+        wiz_ui::Header::new(Product::ShellWiz)
+            .title("Window styling")
+            .window()
+            .show_inside(ui, |_| {});
         egui::Panel::bottom("style_status")
             .frame(egui::Frame::new().fill(p.panel).inner_margin(14))
             .show_inside(ui, |ui| {
                 let count = self.runtime.count.load(Ordering::Relaxed);
                 let label = match count {
                     usize::MAX => "Managed by another ShellWiz window".to_owned(),
-                    _ if window_border::high_contrast_enabled() => {
-                        "Paused for Windows high contrast".to_owned()
-                    }
-                    _ if !self.prefs.borders && !self.prefs.captions => {
-                        "Window styling off".to_owned()
-                    }
+                    _ if high_contrast() => "Paused for Windows high contrast".to_owned(),
+                    _ if !self.prefs.enabled() => "Window styling off".to_owned(),
                     0 => "Waiting for a standard Windows app".to_owned(),
                     1 => "Styling 1 window".to_owned(),
                     n => format!("Styling {n} windows"),
@@ -376,7 +414,7 @@ impl eframe::App for Panel {
                 ui.label(egui::RichText::new(label).color(p.accent));
                 ui.label(
                     egui::RichText::new(
-                        "Close this preview to stop its overlays. Your choices are saved.",
+                        "Turn both options off to stop styling everywhere. Your choices are saved.",
                     )
                     .size(12.)
                     .color(p.muted),
@@ -385,7 +423,8 @@ impl eframe::App for Panel {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(p.bg).inner_margin(16))
             .show_inside(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| settings::controls(ui, &mut self.prefs));
+                egui::ScrollArea::vertical()
+                    .show(ui, |ui| settings::controls(ui, &mut self.prefs, true));
             });
         self.runtime.sync(&self.prefs, p);
         ctx.request_repaint_after(Duration::from_millis(500));
@@ -399,8 +438,16 @@ fn exercise(standard: isize, custom: isize) -> Result<(), String> {
     }
     let before = unsafe { GetForegroundWindow() };
     let mut layers = Layers::default();
-    let mut options = Settings::default();
     let palette = Product::ShellWiz.palette();
+    layers.draw(&candidate, &Settings::default(), &palette, true);
+    if layers.visible() {
+        return Err("Window styling must be off by default".into());
+    }
+    let mut options = Settings {
+        borders: true,
+        captions: true,
+        ..Default::default()
+    };
     layers.draw(&candidate, &options, &palette, true);
     pump();
     let border = layers.outline.as_ref().ok_or("No outline created")?.hwnd() as HWND;

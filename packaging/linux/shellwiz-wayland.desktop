@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ShellWiz (Wayland)
+Comment=Sign in to the ShellWiz desktop with its own window manager
+Exec=shellwiz --sign-in --wayland
+TryExec=wiz-windows
+Icon=shellwiz
+DesktopNames=Wiz;GNOME

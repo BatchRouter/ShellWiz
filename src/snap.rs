@@ -2,6 +2,9 @@
 //! title-bar drags when ShellWiz is running alongside Explorer.
 mod popup;
 
+pub use crate::layouts::Command;
+use crate::layouts::{self, Manner};
+use crate::window_sets;
 use std::collections::VecDeque;
 use std::mem::size_of;
 use std::ptr::null_mut;
@@ -26,7 +29,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetCursorPos, GetDesktopWindow, GetForegroundWindow, GetGUIThreadInfo,
     GetShellWindow, GetSystemMetrics, GetWindow, GetWindowLongW, GetWindowPlacement, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed,
-    MONITORINFOF_PRIMARY, SM_SWAPBUTTON, SW_MAXIMIZE, SW_RESTORE, SW_SHOWNORMAL,
+    MONITORINFOF_PRIMARY, SM_SWAPBUTTON, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL,
     SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPlacement,
     SetWindowPos, ShowWindowAsync, WINDOWPLACEMENT, WPF_ASYNCWINDOWPLACEMENT, WS_EX_APPWINDOW,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_THICKFRAME,
@@ -36,24 +39,6 @@ const RECENCY: Duration = Duration::from_secs(12);
 const AUTO_POLL: Duration = Duration::from_millis(32);
 const RELEASE_TIMEOUT: Duration = Duration::from_millis(220);
 const SAVED_LIMIT: usize = 64;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Command {
-    Picker,
-    Left,
-    Right,
-    TopLeft,
-    TopRight,
-    BottomLeft,
-    BottomRight,
-    LeftThird,
-    CenterThird,
-    RightThird,
-    WideLeft,
-    WideRight,
-    Maximize,
-    Restore,
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Target {
@@ -101,7 +86,7 @@ impl Monitor {
         // The standalone shell draws its bar on the primary display without
         // writing the shared system work area.
         if shell && info.dwFlags & MONITORINFOF_PRIMARY != 0 {
-            let bottom = info.rcMonitor.bottom - scaled(crate::BAR_H.round() as i32, dpi);
+            let bottom = info.rcMonitor.bottom - scaled(crate::bar_h().round() as i32, dpi);
             work.bottom = work.bottom.min(bottom).max(work.top + 1);
         }
         Some(Self {
@@ -176,6 +161,15 @@ struct Saved {
     fullscreen: Option<WINDOWPLACEMENT>,
 }
 
+/// Windows places new windows itself, so they are moved afterwards.
+pub fn keep_rules(_rules: &[window_sets::Rule]) -> bool {
+    false
+}
+
+pub fn expect(_app: &str, _manner: &Manner) -> bool {
+    false
+}
+
 #[derive(Default)]
 pub struct Snap {
     recent: Option<(Target, Instant)>,
@@ -187,7 +181,88 @@ pub struct Snap {
     saved: VecDeque<Saved>,
 }
 
+/// Where a window was, to bring it back there.
+pub type Place = WINDOWPLACEMENT;
+
 impl Snap {
+    /// The free part of the display that a window is on.
+    pub fn free_around(&self, id: isize, pid: u32) -> Option<layouts::Bounds> {
+        let window = Target { id, pid };
+        window.recheck().ok()?;
+        let work = Monitor::for_window(window, self.shell)?.work;
+        Some([work.left, work.top, work.right, work.bottom])
+    }
+
+    pub fn place_of(&self, id: isize, pid: u32) -> Option<Place> {
+        placement(Target { id, pid }.recheck().ok()?).ok()
+    }
+
+    pub fn fill(&self, id: isize, pid: u32, area: layouts::Bounds) -> Result<(), String> {
+        let window = Target { id, pid };
+        let hwnd = window.recheck()?;
+        let monitor = Monitor::for_window(window, self.shell)
+            .ok_or("Windows could not find the app’s display.")?;
+        let [left, top, right, bottom] = area;
+        let area = RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        place_rect(hwnd, monitor, area)
+    }
+
+    /// Only Windows itself knows which window is above which.
+    pub fn stack(&self) -> Vec<isize> {
+        Vec::new()
+    }
+
+    /// How this window would open again.
+    pub fn manner_of(&self, id: isize, pid: u32) -> Option<Manner> {
+        let hwnd = Target { id, pid }.recheck().ok()?;
+        let (minimized, maximized) = unsafe { (IsIconic(hwnd) != 0, IsZoomed(hwnd) != 0) };
+        let place = if minimized {
+            placement(hwnd).ok()?.rcNormalPosition
+        } else {
+            visible_rect(hwnd)?
+        };
+        let area = [place.left, place.top, place.right, place.bottom];
+        let free = self.free_around(id, pid);
+        let mut manner = window_sets::manner(area, free, &window_sets::screens());
+        if maximized {
+            (manner.maximized, manner.area, manner.part) = (true, None, None);
+        }
+        manner.minimized = minimized;
+        Some(manner)
+    }
+
+    /// Puts an open window where it belongs.
+    pub fn settle(&self, id: isize, pid: u32, manner: &Manner) -> Result<(), String> {
+        let hwnd = Target { id, pid }.recheck()?;
+        let now = visible_rect(hwnd).ok_or("Windows could not find the app window.")?;
+        let now = [now.left, now.top, now.right, now.bottom];
+        let (free, screens) = (self.free_around(id, pid), window_sets::screens());
+        if let Some(area) = window_sets::target(manner, now, free, &screens) {
+            self.fill(id, pid, area)?;
+        }
+        if manner.maximized {
+            show(hwnd, SW_MAXIMIZE)?;
+        }
+        if manner.minimized {
+            show(hwnd, SW_MINIMIZE)?;
+        }
+        Ok(())
+    }
+
+    /// Workspaces belong to Windows.
+    pub fn have_workspaces(&self, _count: usize) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn put_back(&self, id: isize, pid: u32, place: Place) -> Result<(), String> {
+        set_placement(Target { id, pid }.recheck()?, place)
+    }
+
     pub fn command(&mut self, command: Command) -> Result<(), String> {
         let foreground = unsafe { GetForegroundWindow() };
         let active = self
@@ -660,32 +735,14 @@ fn workspace_rect(rect: RECT, monitor: Monitor) -> RECT {
 }
 
 fn layout_rect(command: Command, work: RECT) -> Option<RECT> {
-    let (begin, end, divisions) = match command {
-        Command::Left | Command::TopLeft | Command::BottomLeft => (0, 1, 2),
-        Command::Right | Command::TopRight | Command::BottomRight => (1, 2, 2),
-        Command::LeftThird => (0, 1, 3),
-        Command::CenterThird => (1, 2, 3),
-        Command::RightThird => (2, 3, 3),
-        Command::WideLeft => (0, 2, 3),
-        Command::WideRight => (1, 3, 3),
-        Command::Maximize => return Some(work),
-        _ => return None,
-    };
-    let at = |units: i32| {
-        work.left + (i64::from(width(work)) * i64::from(units) / i64::from(divisions)) as i32
-    };
-    let mid_y = work.top + height(work) / 2;
-    let mut result = RECT {
-        left: at(begin),
-        right: at(end),
-        ..work
-    };
-    match command {
-        Command::TopLeft | Command::TopRight => result.bottom = mid_y,
-        Command::BottomLeft | Command::BottomRight => result.top = mid_y,
-        _ => {}
-    }
-    Some(result)
+    let [left, top, right, bottom] =
+        layouts::zone(command, [work.left, work.top, work.right, work.bottom])?;
+    Some(RECT {
+        left,
+        top,
+        right,
+        bottom,
+    })
 }
 
 fn in_top_band(point: POINT, screen: RECT, dpi: i32) -> bool {

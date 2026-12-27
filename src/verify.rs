@@ -77,17 +77,17 @@ impl Probe {
                 ""
             };
             if label == "desktop" {
-                let height =
-                    ((crate::BAR_H * ctx.pixels_per_point()).round() as usize).min(image.height());
+                let height = ((crate::bar_h() * ctx.pixels_per_point()).round() as usize)
+                    .min(image.height());
                 let bar =
                     image.region_by_pixels([0, image.height() - height], [image.width(), height]);
                 let path = format!("evidence/{prefix}taskbar.png");
-                if let Err(e) = shellwiz::save_screenshot(&path, &bar) {
+                if let Err(e) = wiz_ui::save_screenshot(&path, &bar) {
                     fail(&format!("Saving taskbar: {e}"))
                 }
             }
             let path = format!("evidence/{prefix}{label}.png");
-            if let Err(e) = shellwiz::save_screenshot(&path, &image) {
+            if let Err(e) = wiz_ui::save_screenshot(&path, &image) {
                 fail(&format!("Saving preview: {e}"))
             }
             log(&format!(
@@ -120,7 +120,7 @@ impl App {
             2 if t > 4700 => {
                 self.panel(Panel::Closed);
                 let path = std::env::current_dir().unwrap().join("src");
-                self.check.target = crate::launch_files(&path).ok();
+                self.check.target = crate::launch_files(&path).ok().flatten();
                 self.check.step = 3;
             }
             3 if t > 5900 => {
@@ -172,7 +172,7 @@ impl App {
         ctx.request_repaint_after(Duration::from_millis(60));
     }
     pub(super) fn probe_attach(&mut self, ctx: &egui::Context, bar: Rect, popup: Rect) {
-        if self.started.elapsed() > Duration::from_secs(18) {
+        if self.started.elapsed() > Duration::from_secs(28) {
             fail("Shared desktop verification timed out")
         }
         let Some(id) = std::env::args()
@@ -184,6 +184,19 @@ impl App {
         let Some(pid) = std::env::args().nth(3).and_then(|v| v.parse::<u32>().ok()) else {
             fail("Missing shared fixture PID")
         };
+        let Some(extra_pid) = std::env::args()
+            .nth(4)
+            .and_then(|v| v.parse::<u32>().ok())
+            .filter(|v| *v != pid)
+        else {
+            fail("Missing distinct secondary fixture PID")
+        };
+        let other = self
+            .model
+            .tasks
+            .iter()
+            .find(|t| t.pid == extra_pid && t.app == "FileWiz" && native::alive(t.id, t.pid))
+            .map(|t| t.id);
         if !self.model.loaded || self.check.at.elapsed() < Duration::from_millis(320) {
             return;
         }
@@ -239,12 +252,103 @@ impl App {
                 self.model.tasks.retain(|t| t.pid == pid && t.id == id);
                 self.action(crate::Action::MinimizeAll, ctx);
             }
-            6 if unsafe { IsIconic(id as HWND) } == 0 && !self.show_desktop.is_pending() => {
+            6 if unsafe { IsIconic(id as HWND) } == 0
+                && !self.show_desktop.is_pending()
+                && other.is_some() =>
+            {
                 log(
                     "PASS Show desktop minimized and restored the original shared FileWiz fixture.",
                 );
+                self.preview_windows("filewiz".into(), bar.center().x);
+            }
+            7 if self.model.panel == Panel::Previews && hit(popup.center()) && other.is_some() => {
+                let count = self.previews.as_ref().unwrap().live_count();
+                log(&format!(
+                    "PASS grouped preview panel has two FileWiz windows and {count} live DWM thumbnails on the non-input desktop."
+                ));
+                self.action(
+                    crate::Action::TaskMenu(
+                        "filewiz".into(),
+                        bar.center().x,
+                        Some((other.unwrap(), extra_pid)),
+                    ),
+                    ctx,
+                );
+            }
+            8 if self.model.panel == Panel::TaskMenu && hit(popup.center()) => {
+                if self.previews.is_some() || self.app_menu.is_none() {
+                    fail("Preview gallery survived the switch to a window menu");
+                }
+                let Some(other) = other else {
+                    fail("Second fixture was lost before Close window")
+                };
+                self.check.task_id = other;
+                self.action(
+                    crate::Action::WindowOp(crate::tasks::ops::Op::Close, other, extra_pid),
+                    ctx,
+                );
+            }
+            9 if self.model.panel == Panel::Closed
+                && !native::alive(self.check.task_id, extra_pid)
+                && native::alive(id, pid) =>
+            {
+                log(
+                    "PASS Close window closed only the requested FileWiz window after a preview-to-menu transition.",
+                );
                 log(
                     "PASS shared bar found the pre-existing FileWiz window, opened shortcuts, yielded the tray area and returned to Start.",
+                );
+                self.action(crate::Action::Settings, ctx);
+            }
+            10 if self.model.panel == Panel::Closed
+                && hit(bar.center())
+                && !hit(popup.center()) =>
+            {
+                let Some(settings) = self.model.tasks.iter().find(|t| {
+                    t.pid == std::process::id()
+                        && t.title == crate::settings::TITLE
+                        && t.id != self.host.handle
+                        && native::alive(t.id, t.pid)
+                }) else {
+                    return;
+                };
+                let hwnd = settings.id as HWND;
+                let required = WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+                let style = unsafe { GetWindowLongW(hwnd, GWL_STYLE) } as u32;
+                let ex = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32;
+                if style & required != required || ex & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST) != 0 {
+                    fail("Settings is not a resizable, ordinary desktop window.");
+                }
+                if tasks::ops::prepare_end(settings).is_ok() {
+                    fail("Settings must never offer to kill the shell.");
+                }
+                self.check.task_id = settings.id;
+                tasks::minimize(settings.id).unwrap_or_else(|e| fail(&e));
+            }
+            11 if unsafe { IsIconic(self.check.task_id as HWND) } != 0 => {
+                self.action(crate::Action::SettingsPage("mouse"), ctx);
+            }
+            12 if unsafe { IsIconic(self.check.task_id as HWND) } == 0 && self.settings.open => {
+                if !native::alive(self.check.task_id, std::process::id()) {
+                    fail("Lost the original Settings window.");
+                }
+                self.panel(Panel::Quick);
+            }
+            13 if self.model.panel == Panel::Quick && hit(popup.center()) => {
+                if !native::alive(self.check.task_id, std::process::id()) || !self.settings.open {
+                    fail("Opening a taskbar panel closed the settings window.");
+                }
+                unsafe {
+                    PostMessageW(self.check.task_id as HWND, WM_CLOSE, 0, 0);
+                }
+                self.panel(Panel::Closed);
+            }
+            14 if !native::alive(self.check.task_id, std::process::id())
+                && !self.settings.open
+                && hit(bar.center()) =>
+            {
+                log(
+                    "PASS Settings used a separate resizable window, minimized and restored the same HWND, remained open alongside Quick settings, and closed without exiting the bar.",
                 );
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
@@ -307,12 +411,54 @@ impl App {
                     self.model.settings.select("desktop");
                 }
                 10 if self.check.capture(ctx, "desktop-settings") => {
+                    self.model.settings.select("icons");
+                }
+                11 if self.check.capture(ctx, "icon-settings") => {
+                    // Render the live taskbar controls with a portable fixture.
+                    // Never query or capture the machine's applied policy or paths.
+                    self.model.shared = true;
+                    self.model.shell_mode = crate::replacement::Status::Active;
+                    self.model.signin = Some(shellwiz::signin::SignInStatus {
+                        install: Err("Install with ShellWiz Setup to configure sign-in.".into()),
+                        policy: Ok(shellwiz::signin::PolicyState::Unset),
+                    });
+                    self.model.settings.select("shell");
+                }
+                12 if self.check.capture(ctx, "shell-settings") => {
+                    self.model.shared = false;
+                    self.model.shell_mode = crate::replacement::Status::Preview;
+                    self.model.signin = None;
                     self.action(
                         crate::Action::WindowGroup("filewiz".into(), bar.center().x),
                         ctx,
                     );
                 }
-                11 if self.check.capture(ctx, "window-picker") => {
+                13 if self.check.capture(ctx, "window-picker") => {
+                    self.preview_windows("filewiz".into(), bar.center().x);
+                }
+                14 if self.check.capture(ctx, "hover-previews") => {
+                    self.action(
+                        crate::Action::TaskMenu("filewiz".into(), bar.center().x, None),
+                        ctx,
+                    );
+                }
+                15 if self.check.capture(ctx, "task-menu") => {
+                    self.panel(Panel::Mixer);
+                }
+                16 if self.check.capture(ctx, "audio-mixer") => {
+                    self.panel(Panel::Network);
+                }
+                17 if self.check.capture(ctx, "network") => {
+                    self.model.settings.select("home");
+                    self.panel(Panel::Settings);
+                }
+                18 if self.check.capture(ctx, "settings-home") => {
+                    self.panel(Panel::TrayApps);
+                }
+                19 if self.check.capture(ctx, "tray-apps") => {
+                    self.tray_apps.sample_services();
+                }
+                20 if self.check.capture(ctx, "services") => {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close)
                 }
                 _ => {}
@@ -448,7 +594,7 @@ impl App {
                 let fixture_pid = target.id();
                 let picker =
                     crate::snap::verify_picker_image().unwrap_or_else(|e| self.check.abort(&e));
-                shellwiz::save_screenshot("evidence/snap.png", &picker)
+                wiz_ui::save_screenshot("evidence/snap.png", &picker)
                     .unwrap_or_else(|e| self.check.abort(&e.to_string()));
                 crate::snap::verify_window(task.id, fixture_pid)
                     .unwrap_or_else(|e| self.check.abort(&e));
@@ -570,6 +716,15 @@ impl App {
                 );
                 self.check.next();
                 if crate::has("--standalone") {
+                    let secondary_count = self
+                        .bars
+                        .as_mut()
+                        .unwrap_or_else(|| fail("Missing standalone taskbar controller"))
+                        .verify_secondaries()
+                        .unwrap_or_else(|e| fail(&e));
+                    log(&format!(
+                        "PASS standalone shell has {secondary_count} verified secondary taskbars on the non-input desktop."
+                    ));
                     crate::session::verify_recovery().unwrap_or_else(|e| fail(&e));
                 } else {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close)

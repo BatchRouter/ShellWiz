@@ -1,0 +1,54 @@
+#!/usr/bin/python3 -I
+"""Pretend pactl. Devices are made up."""
+import json, os, sys, time
+calls = os.environ.get('CALLS', '/dev/null'); args = sys.argv[1:]
+path = os.path.join(os.path.dirname(calls), 'sound.json')
+state = json.load(open(path)) if os.path.isfile(path) else {
+    'sink': 'speakers', 'source': 'mic', 'mute': False, 'level': 60, 'out': [45875, 45875], 'profile': 'output:analog-stereo', 'stream': 1, 'record': 5}
+sinks = {'speakers': (1, 'Built-in speakers'), 'headset': (2, 'Example Headset')}
+sources = {'mic': (5, 'Built-in microphone'), 'headmic': (6, 'Headset microphone')}
+command = args[0]
+if command.startswith(('set-', 'move-')):
+    print('pactl', *args, file=open(calls, 'a'), flush=True)
+    if command == 'set-default-sink': state['sink'] = args[1]
+    if command == 'set-default-source': state['source'] = args[1]
+    if command == 'set-source-volume':
+        if args[1] == 'headmic': print('Failure: No such entity', file=sys.stderr); sys.exit(1)
+        state['level'] = int(args[2].rstrip('%'))
+    if command == 'set-source-mute': state['mute'] = args[2] == '1'
+    if command == 'set-sink-volume': state['out'] = [int(v) for v in args[2:]]
+    if command == 'set-card-profile': state['profile'] = args[2]
+    if command == 'move-sink-input': state['stream'] = sinks[args[2]][0]
+    if command == 'move-source-output': state['record'] = sources[args[2]][0]
+    json.dump(state, open(path, 'w'))
+elif command == 'subscribe':
+    stamp = None
+    while os.getppid() != 1:
+        now = os.path.getmtime(path) if os.path.isfile(path) else None
+        if now != stamp: print("Event 'change' on server #0", flush=True)
+        stamp = now; time.sleep(.2)
+elif command == 'get-default-sink': print(state['sink'])
+elif command == 'get-default-source': print(state['source'])
+elif args[:2] == ['list', 'short']:
+    if args[2] == 'sinks':
+        for name, (index, _) in sinks.items(): print(f'{index}\t{name}\tx\tx\tIDLE')
+    elif args[2] == 'sink-inputs': print(f"40\t{state['stream']}\t9\tx\tx")
+    elif args[2] == 'source-outputs': print(f"50\t{state['record']}\t9\tx\tx")
+elif args == ['list', 'sinks']:
+    for name, (index, label) in sinks.items():
+        left, right = state['out']
+        print(f'Sink #{index}\n\tName: {name}\n\tDescription: {label}\n\tChannel Map: front-left,front-right\n\tMute: no\n'
+              f'\tVolume: front-left: {left} /  {left*100//65536}% / 0 dB,   front-right: {right} /  {right*100//65536}% / 0 dB')
+elif args == ['list', 'cards']:
+    print('Card #0\n\tName: card0\n\tProperties:\n\t\tdevice.description = "Built-in audio"\n\tProfiles:\n'
+          '\t\toutput:analog-stereo: Analog stereo (sinks: 1, sources: 0, priority: 1, available: yes)\n'
+          '\t\toutput:hdmi-stereo: Digital stereo (HDMI) (sinks: 1, sources: 0, priority: 1, available: yes)\n'
+          f"\tActive Profile: {state['profile']}")
+elif args == ['list', 'sources']:
+    for name, (index, label) in sources.items():
+        level = state['level'] * 65536 // 100
+        print(f"Source #{index}\n\tName: {name}\n\tDescription: {label}\n\tMute: {'yes' if state['mute'] else 'no'}\n"
+              f"\tVolume: mono: {level} / {state['level']}% / 0 dB\n\tMonitor of Sink: n/a")
+elif args == ['list', 'sink-inputs']:
+    print(f"Sink Input #40\n\tSink: {state['stream']}\n\tMute: no\n\tVolume: mono: 65536 / 100% / 0 dB\n"
+          '\tProperties:\n\t\tapplication.name = "Music"')

@@ -1,12 +1,7 @@
 use std::io::Read;
-use std::os::windows::ffi::OsStringExt;
-use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde::Deserialize;
-use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 const OWNER: &str = "BatchRouter";
 const METADATA_LIMIT: u64 = 2 * 1024 * 1024;
@@ -18,7 +13,6 @@ pub struct Tool {
     pub name: &'static str,
     pub summary: &'static str,
     pub repo: Option<&'static str>,
-    pub launch_exe: Option<&'static str>,
     asset_pattern: &'static str,
 }
 
@@ -28,7 +22,6 @@ pub const TOOLS: &[Tool] = &[
         name: "DiskWiz",
         summary: "Inspect disks, review partitions, and plan new disk images.",
         repo: Some("DiskWiz"),
-        launch_exe: Some("diskwiz.exe"),
         asset_pattern: "diskwiz-{version}-x86_64-pc-windows-msvc.zip",
     },
     Tool {
@@ -36,7 +29,6 @@ pub const TOOLS: &[Tool] = &[
         name: "SearchWiz",
         summary: "Index and find files and folders by name.",
         repo: Some("SearchWiz"),
-        launch_exe: Some("searchwiz.exe"),
         asset_pattern: "searchwiz-windows-x64-portable.zip",
     },
     Tool {
@@ -44,7 +36,6 @@ pub const TOOLS: &[Tool] = &[
         name: "SpaceWiz",
         summary: "Visualize disk usage and find large files and folders.",
         repo: Some("SpaceWiz"),
-        launch_exe: Some("spacewiz.exe"),
         asset_pattern: "spacewiz-x86_64-pc-windows-msvc.zip",
     },
     Tool {
@@ -52,7 +43,6 @@ pub const TOOLS: &[Tool] = &[
         name: "ZipWiz",
         summary: "Browse, create, and extract archives.",
         repo: Some("ZipWiz"),
-        launch_exe: Some("zipwiz-desktop.exe"),
         asset_pattern: "zipwiz-windows-x64-portable.zip",
     },
     Tool {
@@ -60,48 +50,56 @@ pub const TOOLS: &[Tool] = &[
         name: "ApiWiz",
         summary: "Compose HTTP requests and inspect API responses.",
         repo: Some("ApiWiz"),
-        launch_exe: Some("apiwiz.exe"),
         asset_pattern: "apiwiz-{version}-x86_64-pc-windows-msvc.zip",
     },
     Tool {
         id: "copywiz",
         name: "CopyWiz",
-        summary: "Copy files and verify their contents in a terminal.",
+        summary: "Copy files and verify their contents.",
         repo: Some("CopyWiz"),
-        launch_exe: None,
         asset_pattern: "copywiz-windows-x64.zip",
     },
     Tool {
         id: "watchwiz",
         name: "WatchWiz",
-        summary: "Monitor filesystem events from the command line.",
+        summary: "Monitor filesystem events.",
         repo: Some("WatchWiz"),
-        launch_exe: None,
         asset_pattern: "watchwiz-{version}-x86_64-pc-windows-msvc.zip",
     },
     Tool {
         id: "grepwiz",
         name: "GrepWiz",
-        summary: "Search text and preview replacements in a terminal.",
+        summary: "Search text and preview replacements.",
         repo: Some("GrepWiz"),
-        launch_exe: None,
         asset_pattern: "grepwiz-{version}-x86_64-pc-windows-msvc.zip",
     },
     Tool {
         id: "hashwiz",
         name: "HashWiz",
-        summary: "Hash files and check duplicates in a terminal.",
+        summary: "Hash files and find duplicates.",
         repo: Some("HashWiz"),
-        launch_exe: None,
         asset_pattern: "hashwiz-{version}-x86_64-pc-windows-msvc.zip",
+    },
+    Tool {
+        id: "benchwiz",
+        name: "BenchWiz",
+        summary: "Benchmark commands and file I/O.",
+        repo: Some("BenchWiz"),
+        asset_pattern: "benchwiz-{version}-x86_64-pc-windows-msvc.zip",
+    },
+    Tool {
+        id: "mcpwiz",
+        name: "McpWiz",
+        summary: "Connect MCP clients to the Wiz tools and check their setup.",
+        repo: Some("McpWiz"),
+        asset_pattern: "mcpwiz-{version}-x86_64-pc-windows-msvc.zip",
     },
     Tool {
         id: "taskwiz",
         name: "TaskWiz",
-        summary: "No public BatchRouter release is available.",
-        repo: None,
-        launch_exe: None,
-        asset_pattern: "",
+        summary: "Monitor running processes and system resource usage.",
+        repo: Some("TaskWiz"),
+        asset_pattern: "taskwiz-{version}-x86_64-pc-windows-msvc.zip",
     },
 ];
 
@@ -134,7 +132,7 @@ struct GitHubAsset {
 pub fn discover(tool: &Tool) -> Result<Release, String> {
     let repo = repository(tool)?;
     let url = format!("https://api.github.com/repos/{OWNER}/{repo}/releases/latest");
-    let mut child = curl(&url, METADATA_LIMIT, 20)?
+    let mut child = shellwiz::fetched::curl(&url, METADATA_LIMIT, 20)?
         .args(["--header", "Accept: application/vnd.github+json"])
         .stdout(Stdio::piped())
         .spawn()
@@ -237,43 +235,6 @@ fn expected_asset(tool: &Tool, tag: &str) -> Result<String, String> {
     Ok(tool.asset_pattern.replace("{version}", version))
 }
 
-pub(super) fn curl(url: &str, limit: u64, seconds: u32) -> Result<Command, String> {
-    let mut directory = [0; 260];
-    let length = unsafe { GetSystemDirectoryW(directory.as_mut_ptr(), directory.len() as u32) };
-    if length == 0 || length as usize >= directory.len() {
-        return Err("Windows could not locate its system directory.".into());
-    }
-    let curl = PathBuf::from(std::ffi::OsString::from_wide(&directory[..length as usize]))
-        .join("curl.exe");
-    let mut command = Command::new(curl);
-    command
-        .creation_flags(CREATE_NO_WINDOW)
-        .args([
-            "--disable",
-            "--silent",
-            "--fail",
-            "--globoff",
-            "--proto",
-            "=https",
-            "--proto-redir",
-            "=https",
-            "--tlsv1.2",
-            "--connect-timeout",
-            "10",
-            "--max-time",
-            &seconds.to_string(),
-            "--max-filesize",
-            &limit.to_string(),
-            "--user-agent",
-            "ShellWiz-Setup",
-            "--url",
-            url,
-        ])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null());
-    Ok(command)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,6 +261,20 @@ mod tests {
         let mut release = disk_release();
         release.assets.remove(0);
         assert!(select(&TOOLS[0], release).is_err());
+    }
+
+    #[test]
+    fn taskwiz_resolves_its_stable_windows_archive() {
+        let tool = TOOLS.iter().find(|tool| tool.id == "taskwiz").unwrap();
+        let mut metadata = disk_release();
+        metadata.assets[0].name = "taskwiz-0.1.0-x86_64-pc-windows-msvc.zip".into();
+        metadata.assets[0].browser_download_url = format!(
+            "https://github.com/BatchRouter/TaskWiz/releases/download/v0.1.0/{}",
+            metadata.assets[0].name
+        );
+        let release = select(tool, metadata).unwrap();
+        assert_eq!(release.tag, "v0.1.0");
+        assert_eq!(release.sha256, "a".repeat(64));
     }
 
     #[test]

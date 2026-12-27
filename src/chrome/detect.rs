@@ -131,7 +131,7 @@ fn detect_window(hwnd: HWND, probe: bool) -> Option<Candidate> {
     {
         return None;
     }
-    let exe = process_executable(pid)?;
+    let exe = process_executable(pid, probe)?;
     if !probe && (excluded_app(&class, &exe) || !on_current_virtual_desktop(hwnd)) {
         return None;
     }
@@ -354,7 +354,7 @@ fn excluded_app(class: &str, exe: &str) -> bool {
         )
 }
 
-fn process_executable(pid: u32) -> Option<String> {
+fn process_executable(pid: u32, probe: bool) -> Option<String> {
     let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if raw.is_null() {
         return None;
@@ -366,7 +366,9 @@ fn process_executable(pid: u32) -> Option<String> {
     {
         return None;
     }
-    if !ordinary_process_token(&process) {
+    // Only the two fixture classes on the private test desktop can come
+    // from an elevated controller. The live scan always checks the token.
+    if !probe && !ordinary_process_token(&process) {
         return None;
     }
 

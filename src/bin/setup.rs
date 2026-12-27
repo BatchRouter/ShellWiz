@@ -1,49 +1,59 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[cfg(windows)]
 #[path = "../setup/catalog.rs"]
 mod catalog;
+#[cfg(windows)]
 #[path = "../setup/download.rs"]
 mod download;
+#[cfg(windows)]
+#[path = "../setup/listed.rs"]
+mod listed;
+#[cfg(windows)]
 #[path = "../setup/local.rs"]
 mod local;
+#[cfg(windows)]
+#[allow(dead_code, reason = "setup needs a part of it")]
+#[path = "../registry.rs"]
+mod registry;
+#[cfg(windows)]
+#[path = "../setup/remove.rs"]
+mod remove;
+#[cfg(windows)]
+#[path = "../setup/running.rs"]
+mod running;
+#[cfg(windows)]
 #[path = "../setup/ui.rs"]
 mod ui;
+#[cfg(windows)]
+#[path = "../setup/update.rs"]
+mod update;
 
+#[cfg(windows)]
 use std::env;
 
+#[cfg(windows)]
 fn verify_downloads() -> Result<(), String> {
-    let disk = catalog::TOOLS
-        .iter()
-        .find(|tool| tool.id == "diskwiz")
-        .ok_or("DiskWiz is missing from Setup's catalog.")?;
-    let task = catalog::TOOLS
-        .iter()
-        .find(|tool| tool.id == "taskwiz")
-        .ok_or("TaskWiz is missing from Setup's catalog.")?;
-    if task.repo.is_none() && catalog::discover(task).is_ok() {
-        return Err("The unavailable TaskWiz entry unexpectedly resolved to a download.".into());
-    }
-    let release = catalog::discover(disk)?;
-    for tool in catalog::TOOLS
-        .iter()
-        .filter(|t| t.repo.is_some() && t.id != disk.id)
-    {
-        let candidate = catalog::discover(tool)?;
+    for tool in catalog::TOOLS.iter().filter(|tool| tool.repo.is_some()) {
+        let release = catalog::discover(tool)?;
         shellwiz::log(&format!(
             "Setup verified release metadata for {} {} ({}).",
-            tool.name, candidate.tag, candidate.asset_name
+            tool.name, release.tag, release.asset_name
         ));
+        if matches!(tool.id, "diskwiz" | "taskwiz") {
+            local::with_fixture("download-check", |scratch| {
+                download::verify_download(tool, &release, scratch)
+            })?;
+            shellwiz::log(&format!(
+                "Setup download verification passed for {} {} ({}).",
+                tool.name, release.tag, release.asset_name
+            ));
+        }
     }
-    local::with_fixture("download-check", |scratch| {
-        download::verify_download(disk, &release, scratch)
-    })?;
-    shellwiz::log(&format!(
-        "Setup download verification passed for {} {} ({}).",
-        disk.name, release.tag, release.asset_name
-    ));
     Ok(())
 }
 
+#[cfg(windows)]
 fn run(mode: Option<&str>) -> Result<(), String> {
     match mode {
         Some("--verify-setup") => {
@@ -54,6 +64,10 @@ fn run(mode: Option<&str>) -> Result<(), String> {
             return Ok(());
         }
         Some("--verify-downloads") => return verify_downloads(),
+        Some(shellwiz::renew::OPTION) => return update::run(),
+        Some(remove::OPTION) => {
+            return remove::run(env::args().nth(2).as_deref() == Some(remove::QUIET));
+        }
         Some("--capture") | None => {}
         Some(_) => return Err("Unknown ShellWiz Setup option.".into()),
     }
@@ -66,6 +80,13 @@ fn run(mode: Option<&str>) -> Result<(), String> {
     ui::run(source, mode == Some("--capture"))
 }
 
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("ShellWiz Setup installs the Windows version only.");
+    std::process::exit(1);
+}
+
+#[cfg(windows)]
 fn main() {
     let mode = env::args_os().nth(1);
     let result = match mode.as_deref() {

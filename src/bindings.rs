@@ -2,30 +2,56 @@
 use shellwiz::keywiz::{Action, Settings, Shortcut};
 use std::{
     path::PathBuf,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
-use windows_sys::Win32::{Foundation::HWND, UI::Input::KeyboardAndMouse::*};
+#[cfg_attr(target_os = "linux", path = "linux/hotkeys.rs")]
+mod hotkeys;
+use hotkeys::Hotkeys;
 const BASE: usize = 0x2a20;
 static PENDING: AtomicUsize = AtomicUsize::new(0);
+/// When the last shortcut came.
+static CAME: Mutex<Option<Instant>> = Mutex::new(None);
+/// Ctrl+Shift+Esc. Windows keeps it for its own task manager.
+#[cfg(target_os = "linux")]
+const TASKS: Shortcut = Shortcut {
+    ctrl: true,
+    alt: false,
+    shift: true,
+    key: 0x1b,
+};
 
 pub fn accept(id: usize) -> bool {
     if !(BASE..BASE + Action::ALL.len()).contains(&id) {
         return false;
     }
+    *CAME.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
     PENDING.store(id, Ordering::Release);
     true
 }
 fn action(id: usize) -> Option<Action> {
     Action::ALL.get(id.checked_sub(BASE)?).copied()
 }
+/// Runs an action as if its shortcut was pressed.
+#[cfg(not(windows))]
+pub fn request(action: Action) {
+    if let Some(index) = Action::ALL.iter().position(|&other| other == action) {
+        accept(BASE + index);
+    }
+}
 pub fn pending() -> Option<Action> {
     action(PENDING.swap(0, Ordering::AcqRel))
 }
+/// When the shortcut came that was handled last.
+pub fn came() -> Option<Instant> {
+    *CAME.lock().unwrap_or_else(PoisonError::into_inner)
+}
 pub struct Runtime {
-    hwnd: isize,
+    hotkeys: Hotkeys,
     settings: Option<Settings>,
-    registered: Vec<i32>,
     next: Instant,
     report: Option<PathBuf>,
     report_value: String,
@@ -35,43 +61,31 @@ pub struct Runtime {
 impl Runtime {
     pub fn new(hwnd: isize, shared: bool) -> Self {
         Self {
-            hwnd,
+            hotkeys: Hotkeys::new(hwnd),
             settings: None,
-            registered: vec![],
             next: Instant::now(),
-            report: if shared {
-                std::env::var_os("LOCALAPPDATA")
-                    .map(|dir| PathBuf::from(dir).join("KeyWiz/runtime.txt"))
-            } else {
-                None
-            },
+            report: shellwiz::native::settings_base()
+                .filter(|_| shared)
+                .map(|dir| dir.join("KeyWiz/runtime.txt")),
             report_value: String::new(),
             start: String::new(),
             failed: false,
         }
     }
-    fn clear(&mut self) {
-        for id in self.registered.drain(..) {
-            unsafe {
-                UnregisterHotKey(self.hwnd as HWND, id);
-            }
-        }
-        self.start.clear();
-    }
-    fn try_chord(&mut self, id: i32, c: Shortcut) -> bool {
-        if unsafe {
-            RegisterHotKey(
-                self.hwnd as HWND,
-                id,
-                c.windows_modifiers() | MOD_NOREPEAT,
-                c.key as u32,
-            )
-        } == 0
+    /// The keys people know from elsewhere, unless they belong to something.
+    #[cfg(target_os = "linux")]
+    fn register_usual(&mut self, chosen: &Settings) {
+        let place = Action::ALL.iter().position(|a| *a == Action::TaskManager);
+        if let Some(place) = place
+            && chosen.bindings().all(|(_, other)| other != TASKS)
         {
-            return false;
+            // Another program may have them, which is as good.
+            let _ = self.hotkeys.register((BASE + place) as i32, TASKS);
         }
-        self.registered.push(id);
-        true
+    }
+    fn clear(&mut self) {
+        self.hotkeys.clear();
+        self.start.clear();
     }
     pub fn background_enabled(&self) -> bool {
         self.settings.as_ref().is_some_and(|s| s.apply_when_closed)
@@ -93,7 +107,7 @@ impl Runtime {
                 return first.then(|| format!("KeyWiz could not reload shortcuts. {e}"));
             }
         };
-        if self.settings.as_ref() == Some(&s) {
+        if self.settings.as_ref() == Some(&s) && !self.hotkeys.outdated() {
             return None;
         }
         self.clear();
@@ -103,7 +117,7 @@ impl Runtime {
             let Some(chord) = s.binding(a) else { continue };
             let id = (BASE + i) as i32;
             let mut used = chord;
-            let ok = self.try_chord(id, chord)
+            let ok = self.hotkeys.register(id, chord)
                 || (a == Action::Start
                     && chord == a.default_shortcut()
                     && b"WJ".iter().copied().any(|key| {
@@ -115,7 +129,7 @@ impl Runtime {
                             return false;
                         }
                         used = alt;
-                        self.try_chord(id, alt)
+                        self.hotkeys.register(id, alt)
                     }));
             if ok && a == Action::Start {
                 self.start = used.label();
@@ -131,6 +145,8 @@ impl Runtime {
             };
             lines.push(format!("{}    {label}    {status}", a.label()));
         }
+        #[cfg(target_os = "linux")]
+        self.register_usual(&s);
         self.settings = Some(s);
         if let Some(path) = &self.report {
             self.report_value = lines.join("\n");

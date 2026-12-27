@@ -1,0 +1,4 @@
+#!/bin/bash
+# The real locale tool, unless a case says it is missing.
+[[ $1 == -a ]] && grep -qxF locale "${CALLS%/*}/missing" 2>/dev/null && exit 127
+exec /usr/bin/locale "$@"

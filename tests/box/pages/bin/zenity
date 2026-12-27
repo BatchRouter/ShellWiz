@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "zenity $*" >> "$CALLS"
+echo "$HOME/Pictures/my holiday & sun.jpg"
