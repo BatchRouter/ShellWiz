@@ -1,7 +1,8 @@
-# The switches are in one list, with the switch itself at x 1385.
-"$XT" click 1385 435 sleep 1.5; picture 3-refused
-"$XT" click 1385 487 sleep 1 click 1385 591 sleep 1 click 1385 643 sleep 1.5; picture 4-switched
-"$XT" click 1354 768 sleep 1.5; picture 5-paused
+# The switches are in one list, with the switch itself at x 1385. The panel
+# grows upwards by 24 while it says that something was refused.
+"$XT" click 1385 334 sleep 1.5; picture 3-refused
+"$XT" click 1385 362 sleep 1 click 1385 490 sleep 1 click 1385 542 sleep 1.5; picture 4-switched
+"$XT" click 1354 668 sleep 1.5; picture 5-paused
 "$XT" click 1353 815 sleep .8; picture 6-edit
 "$XT" click 1200 435 sleep .4 key Control_L+Down sleep .8; picture 7-keyboard
 "$XT" key Delete sleep .8; picture 8-removed
