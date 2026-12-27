@@ -37,7 +37,7 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
 
 ## Layout
 
-- Group options in cards with `settings_card`. A card has a short title and one subject. Put what people change most in the first card.
+- Group options in cards with `settings_card`. A card has a short title and one subject. It draws no box: the space below holds it apart, so do not add frames or lines of your own. Put what people change most in the first card.
 - One option is one row: its name on the left, one control on the right. Use `center::row` with a second, quieter line where the name alone is not clear.
 - Rows are 32 points high, or 42 with a second line. Cards have 16 points of padding, controls are 8 apart and sections 24. The numbers are in `wiz_ui::metrics`. Do not invent others.
 - Put what few people need behind `center::more`.

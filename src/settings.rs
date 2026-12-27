@@ -3,9 +3,11 @@
 use crate::{
     Action, App, Mode, Model, Panel, art, desktop, mixer::Mixer, native, network::Network,
 };
-use eframe::egui::{self, Align2, Context, Rect, Ui, ViewportCommand, ViewportId, pos2, vec2};
+use eframe::egui::{
+    self, Align, Align2, Context, Rect, Ui, ViewportCommand, ViewportId, pos2, vec2,
+};
 use std::time::Instant;
-use wiz_ui::{Icon, Product, fonts, icons};
+use wiz_ui::{Button, Icon, Product, fonts, icons};
 
 pub const TITLE: &str = "Settings";
 /// The name of the settings window among the running apps.
@@ -198,7 +200,7 @@ impl Center {
         let r = ui.max_rect();
         let c = wiz_ui::theme::current(Product::ShellWiz);
         let footer = r.bottom() - 54.;
-        crate::tray::draw_surface(ui.painter(), r, footer);
+        crate::tray::draw_surface(ui.painter(), r);
         let center = pos2(r.left() + 28., r.top() + 29.);
         icons::paint(
             ui.painter(),
@@ -239,10 +241,15 @@ impl Center {
         }
         let left = Rect::from_min_size(pos2(r.left() + 14., footer + 10.), vec2(142., 34.));
         let right = Rect::from_min_size(pos2(r.right() - 185., footer + 10.), vec2(171., 34.));
-        if desktop::control(ui, left, "Quick settings", Icon::Back, false) {
+        if desktop::place(
+            ui,
+            left,
+            Align::Min,
+            Button::quiet(Icon::Back, "Quick settings"),
+        ) {
             return Some(Action::Quick);
         }
-        if desktop::control(ui, right, link, Icon::Settings, false) {
+        if desktop::place(ui, right, Align::Max, Button::quiet(Icon::Settings, link)) {
             return Some(Action::SettingsPage(page));
         }
         None

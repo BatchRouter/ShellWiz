@@ -82,12 +82,12 @@ impl Probe {
                 let bar =
                     image.region_by_pixels([0, image.height() - height], [image.width(), height]);
                 let path = format!("evidence/{prefix}taskbar.png");
-                if let Err(e) = shellwiz::save_screenshot(&path, &bar) {
+                if let Err(e) = wiz_ui::save_screenshot(&path, &bar) {
                     fail(&format!("Saving taskbar: {e}"))
                 }
             }
             let path = format!("evidence/{prefix}{label}.png");
-            if let Err(e) = shellwiz::save_screenshot(&path, &image) {
+            if let Err(e) = wiz_ui::save_screenshot(&path, &image) {
                 fail(&format!("Saving preview: {e}"))
             }
             log(&format!(
@@ -594,7 +594,7 @@ impl App {
                 let fixture_pid = target.id();
                 let picker =
                     crate::snap::verify_picker_image().unwrap_or_else(|e| self.check.abort(&e));
-                shellwiz::save_screenshot("evidence/snap.png", &picker)
+                wiz_ui::save_screenshot("evidence/snap.png", &picker)
                     .unwrap_or_else(|e| self.check.abort(&e.to_string()));
                 crate::snap::verify_window(task.id, fixture_pid)
                     .unwrap_or_else(|e| self.check.abort(&e));

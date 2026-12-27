@@ -73,7 +73,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | T-15 | Done on Linux with made-up networks for all five states |
 | T-16 | Partly. The meters for processor, memory and network work. Nobody has seen the one for graphics on a computer that reports it, and the others cost under 0.2 % of one core in a finished build |
 | T-18 | Done on Linux with a made-up player |
-| Q-01 | Done. Tiles can be added, removed and moved. Tested with made-up services |
+| Q-01 | Done. Switches can be added, removed and moved. Tested with made-up services |
 | Q-02 | Done on Linux |
 | Q-03 | Done on Linux |
 | Q-04 | Done on Linux: groups by app, actions and replies also from the list |
@@ -140,11 +140,13 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | T-12 | Done on Linux, with the choice of windows for each bar. Two displays were only tried as two halves of one X11 screen. Windows has a bar on each display, without the choice |
 | T-17 | Done on Linux, on X11 and in our own window manager. Windows keeps the taskbar at the bottom and does not show the two options. |
 | X-06 | Done on Linux. Every page, panel and widget was looked at in light and in high contrast. Windows can also follow the system. That part compiles and has not been tried |
+| G-04 | Done on Linux. Three drafts of each were drawn and the calm one was chosen. Start, search and quick settings are built: no boxes around things, one list of switches, volume and brightness at the top. Brightness is Linux only. Settings has a list of pages with pictures and groups without boxes |
 | G-05 | Done on Linux: a soft copy of the desktop picture shines through the taskbar, panels, menus and pop-ups, and panels have a shadow. It stays plain in high contrast, or when another program draws the desktop. On Windows the picture shines through as well, but without a shadow, and that was only built |
 | G-06 | Done on Linux. On Windows a look keeps the colors, the taskbar and Start, but not the picture, and cannot be sent as a file yet |
 | G-07 | Done on Linux, with a color of one's own beside it. Not tried on Windows |
 | G-08 | Mostly done. The shared set has the bell, alarm, calendar, printer, pin and other icons that were missing. A few signs in the tray are still drawn by the taskbar itself |
-| G-09 | Partly, on Linux. Text size and room between things are on the Themes page. A case in the test box lists every text that does not fit, on every page at very large text. Still cut: some names in the list of pages, one radio button, long addresses and file kinds. The file window does not follow, and the shared rows and cards keep their height |
+| G-09 | Partly, on Linux. Text size and room between things are on the Themes page. A case in the test box lists every text that does not fit, on every page at very large text. No page cuts a name of an option or of a page. Still cut: technical names of file kinds and long addresses. The file window does not follow, and the shared rows and cards keep their height |
+| G-02 | Mostly done. Buttons in panels, the Power menu and the switches in quick settings are the shared controls. The lists of keys and of file kinds draw their own rows, since the shared one has no columns |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
 | G-10 | Done for notifications, desktop icons, widgets and apps on the taskbar, and for workspaces in our own window manager. They keep the speed of the hand and go too far at most once |
 | G-12 | Done on Linux, tested in the box with made-up players and through libXcursor. Built for Windows and not used there yet. In our own session, plugging in a device has no sound yet. macOS has no official way |

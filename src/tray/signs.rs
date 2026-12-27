@@ -233,7 +233,7 @@ enum Press {
 
 pub fn panel(ui: &mut Ui) -> Option<Action> {
     let surface = ui.max_rect();
-    draw_surface(ui.painter(), surface, surface.bottom());
+    draw_surface(ui.painter(), surface);
     let inside = surface.shrink2(vec2(18., 14.));
     let mut pressed = None;
     let state = state();
