@@ -33,6 +33,9 @@ static KEPT_HERE: AtomicBool = AtomicBool::new(false);
 static SAFE_HERE: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "linux")]
 static AGAIN_HERE: AtomicBool = AtomicBool::new(false);
+/// Setup started this version and watches it.
+#[cfg(windows)]
+static TRIED_HERE: AtomicBool = AtomicBool::new(false);
 static OPEN_PAGE: OnceLock<String> = OnceLock::new();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +63,8 @@ pub fn begin() {
     let set = |name| std::env::var_os(name).is_some();
     KEPT_HERE.store(set(KEPT), Ordering::Release);
     SAFE_HERE.store(set(SAFE), Ordering::Release);
+    #[cfg(windows)]
+    TRIED_HERE.store(set(shellwiz::renew::TRIED), Ordering::Release);
     if let Ok(page) = std::env::var(PAGE) {
         let _ = OPEN_PAGE.set(page);
     }
@@ -96,6 +101,11 @@ pub fn again() -> bool {
 /// Whether this process starts with less, after it crashed again and again.
 pub fn safe() -> bool {
     SAFE_HERE.load(Ordering::Acquire) || std::env::args_os().any(|argument| argument == "--safe")
+}
+
+#[cfg(windows)]
+pub fn tried() -> bool {
+    TRIED_HERE.load(Ordering::Acquire)
 }
 
 pub fn set_safe(on: bool) {

@@ -10,6 +10,37 @@ pub const TRIED: &str = "SHELLWIZ_TRIED";
 /// How setup is asked to install what waits.
 pub const OPTION: &str = "--update";
 
+/// Held by setup while it installs and watches. There is only one of it.
+#[cfg(windows)]
+pub struct Turn(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Turn {
+    /// Nothing when another setup has it.
+    pub fn take() -> Option<Self> {
+        use windows_sys::Win32::{
+            Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
+            System::Threading::CreateMutexW,
+        };
+        let name = windows_sys::core::w!(r"Local\BatchRouter.ShellWiz.Update");
+        // SAFETY: the name is a constant, and the handle is closed once.
+        unsafe {
+            let handle = CreateMutexW(std::ptr::null(), 0, name);
+            let there = GetLastError() == ERROR_ALREADY_EXISTS;
+            let turn = (!handle.is_null()).then(|| Self(handle))?;
+            (!there).then_some(turn)
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Turn {
+    fn drop(&mut self) {
+        // SAFETY: nothing else closes it.
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
     /// Fetched and checked, to be installed at the next start.
@@ -95,6 +126,15 @@ pub fn verdict(state: Option<State>, ended: Option<bool>, looks: u32) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn only_one_setup_has_its_turn() {
+        let first = Turn::take().unwrap();
+        assert!(Turn::take().is_none());
+        drop(first);
+        assert!(Turn::take().is_some());
+    }
 
     #[test]
     fn only_plain_newer_versions_count() {

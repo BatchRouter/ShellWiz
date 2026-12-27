@@ -1,5 +1,5 @@
 //! Hands over to setup when a new version waits, and tells it that this one holds.
-use shellwiz::renew::{self, OPTION, State, TRIED};
+use shellwiz::renew::{self, OPTION, State, Turn};
 use std::{process::Command, sync::Once, time::Duration};
 
 /// How long a new version has to stay after it drew something.
@@ -11,7 +11,7 @@ pub fn hand_over() -> bool {
         .skip(1)
         .all(|argument| argument == "--current");
     // Without Explorer no version would start, and the new one would look broken.
-    if !plain || std::env::var_os(TRIED).is_some() || crate::current::explorer_bar() == 0 {
+    if !plain || crate::keeper::tried() || crate::current::explorer_bar() == 0 {
         return false;
     }
     let Some(folder) = renew::folder() else {
@@ -21,6 +21,10 @@ pub fn hand_over() -> bool {
         return false;
     };
     if !matches!(record.state, State::Waiting | State::Trying) || !installed() {
+        return false;
+    }
+    // Setup that is at work already started this one.
+    if Turn::take().is_none() {
         return false;
     }
     let setup =
@@ -59,7 +63,7 @@ fn installed() -> bool {
 
 /// Whether this version is new and can still be taken back.
 pub fn trying() -> bool {
-    std::env::var_os(TRIED).is_some()
+    crate::keeper::tried()
         && renew::folder()
             .and_then(|folder| renew::read(&folder))
             .is_some_and(|record| record.state == State::Trying)

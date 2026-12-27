@@ -1,7 +1,7 @@
 //! Installs a version that was fetched, watches it, and puts the one before
 //! back when it does not hold. It runs from the folder of the new version.
 use super::local::{self, Placed};
-use shellwiz::renew::{self, LOOK, Record, State, TRIED, Verdict};
+use shellwiz::renew::{self, LOOK, Record, State, TRIED, Turn, Verdict};
 use std::{
     ffi::OsString,
     os::windows::ffi::OsStringExt,
@@ -26,6 +26,7 @@ use windows_sys::Win32::{
 const CLOSING: u32 = 40;
 
 pub fn run() -> Result<(), String> {
+    let _turn = Turn::take().ok_or("An update is already on its way.")?;
     let folder = renew::folder().ok_or("The settings folder is not known.")?;
     let record = renew::read(&folder).ok_or("No update waits.")?;
     let source = renew::staged(&folder, &record.version).ok_or("The version is not known.")?;

@@ -82,6 +82,9 @@ try {
     Wait-State 'Kept' 150
     Test-That ((Get-State) -eq 'Kept' -and (Get-Installed) -eq '1.0.3') 'the next start goes on'
     Test-That (Test-Clean) 'and cleans up'
+    # One that waits and one that shows the taskbar, for each display.
+    $count = @(Get-Process ShellWiz -ErrorAction SilentlyContinue).Count
+    Test-That ($count -ge 1 -and $count -le 6) "there are $count processes"
 } finally {
     Stop-All
     $log = Join-Path ([IO.Path]::GetTempPath()) 'ShellWiz-prototype.log'
