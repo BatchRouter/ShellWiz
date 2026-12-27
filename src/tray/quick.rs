@@ -75,7 +75,8 @@ impl Tray {
         // Why a switch was refused stays in sight above the footer, wherever
         // the tiles are scrolled to.
         let notice = self.tiles.notice().filter(|_| !self.batteries.viewing);
-        let bottom = footer - if notice.is_some() { NOTICE } else { 0.0 };
+        let said = if notice.is_some() { NOTICE } else { 0.0 };
+        let bottom = footer - said;
         if let Some(notice) = notice {
             let color = ui.visuals().warn_fg_color;
             let place = pos2(left, footer - NOTICE * 0.5);
@@ -136,7 +137,7 @@ impl Tray {
                 });
             content = scroll.content_size.y;
         });
-        let height = header + content + PAD + FOOTER;
+        let height = header + content + PAD + said + FOOTER;
         if (height - self.quick_content).abs() > 0.5 {
             self.quick_content = height;
             ui.ctx().request_repaint();
