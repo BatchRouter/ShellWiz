@@ -46,7 +46,7 @@ impl Vpn {
         if self.change.busy() {
             center::waiting(ui, self.doing);
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         ui.add_enabled_ui(!self.change.busy(), |ui| {
             self.vpn_card(ui);
@@ -96,7 +96,7 @@ impl Vpn {
         settings_card(ui, "VPN", None, |ui| {
             let list = match list {
                 Ok(list) => list,
-                Err(error) => return center::muted(ui, &error),
+                Err(error) => return center::caution(ui, &error),
             };
             if list.is_empty() {
                 center::muted(ui, "No VPN has been added yet.");
@@ -193,7 +193,7 @@ impl Vpn {
         settings_card(ui, "Proxy", None, |ui| {
             let saved = match proxy {
                 Ok(saved) => saved,
-                Err(error) => return center::muted(ui, &error),
+                Err(error) => return center::caution(ui, &error),
             };
             let mut draft = self.draft.clone().unwrap_or_else(|| saved.clone());
             ui.horizontal_wrapped(|ui| {

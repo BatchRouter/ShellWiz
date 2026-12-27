@@ -62,7 +62,7 @@ impl Page {
         self.update(ui);
         let status = match &self.status {
             None => return center::waiting(ui, "Reading how the computer starts"),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             Some(Ok(status)) => status.clone(),
         };
         let mut choice = self.choice.clone().unwrap_or(status.choice.clone());
@@ -213,7 +213,7 @@ impl Page {
     /// The buttons and sentences below the choices.
     fn saving(&self, ui: &mut Ui, changed: bool, act: &mut Option<Act>) {
         if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         if self.save.busy() {
             center::waiting(

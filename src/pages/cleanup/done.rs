@@ -88,7 +88,7 @@ impl Done {
             Ok((rows, unreadable)) => (rows.clone(), *unreadable),
             Err(message) => {
                 ui.add_space(8.);
-                center::warning(ui, message);
+                center::caution(ui, message);
                 return;
             }
         };
@@ -111,7 +111,7 @@ impl Done {
                 say(ui, said);
             }
             if unreadable > 0 {
-                center::warning(
+                center::caution(
                     ui,
                     "An earlier clean-up could not be read. Its files were left alone.",
                 );
@@ -204,7 +204,7 @@ impl Done {
 fn say(ui: &mut Ui, said: &Result<String, String>) {
     match said {
         Ok(text) => center::muted(ui, text),
-        Err(text) => center::warning(ui, text),
+        Err(text) => center::failed(ui, text),
     }
 }
 

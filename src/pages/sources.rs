@@ -74,7 +74,7 @@ impl Page {
                 return false;
             }
             Some(Err(error)) => {
-                center::warning(ui, error);
+                center::caution(ui, error);
                 return false;
             }
             Some(Ok(setup)) => setup.clone(),
@@ -166,7 +166,7 @@ impl Page {
             return;
         }
         if let Some(error) = self.error.as_ref().filter(|_| !self.adding) {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         if self.changed {
             center::muted(ui, "Changed. New apps show after a search for updates.");
@@ -249,7 +249,7 @@ impl Page {
             center::waiting(ui, "Measuring servers. This takes a few seconds.");
         }
         match &self.speeds {
-            Some(Err(error)) => center::warning(ui, error),
+            Some(Err(error)) => center::failed(ui, error),
             Some(Ok(speeds)) => {
                 for (url, speed) in speeds {
                     let now = *url == family.current;
@@ -345,7 +345,7 @@ impl Page {
                 center::waiting(ui, WORKING);
             }
             if let Some(error) = self.error.as_ref().filter(|_| self.adding) {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             if !self.needs_key {
                 return;

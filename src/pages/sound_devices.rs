@@ -58,7 +58,7 @@ impl SoundDevices {
             self.microphone(ui, &state, &mut act);
             self.more_options(ui, &state, &mut act);
             if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
         });
         if let Some(act) = act {

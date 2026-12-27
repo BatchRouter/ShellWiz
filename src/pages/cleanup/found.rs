@@ -193,7 +193,7 @@ impl Found {
         }
         match &self.result {
             Some(Ok(text)) => center::muted(ui, text),
-            Some(Err(text)) => center::warning(ui, text),
+            Some(Err(text)) => center::failed(ui, text),
             None => {}
         }
         if self.look.busy() {

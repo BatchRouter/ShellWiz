@@ -36,7 +36,7 @@ impl Look {
         let mut change = None;
         settings_card(ui, "Other apps", None, |ui| {
             if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             let mut matching = status.matching;
             switch_row(ui, "Use these colors in other apps", &mut matching);

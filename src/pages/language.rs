@@ -43,13 +43,13 @@ impl Language {
         self.update(ui);
         let status = match &self.status {
             Some(Ok(status)) => status.clone(),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Reading the installed languages"),
         };
         if self.change.busy() {
             center::waiting(ui, "Saving. The system may ask for your password.");
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         if !native::CHANGES {
             return self.shown(ui, &status);

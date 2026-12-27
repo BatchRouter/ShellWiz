@@ -144,7 +144,7 @@ impl Connections {
             match &mut details.loaded {
                 None => center::waiting(ui, "Reading this connection"),
                 Some(Err(error)) => {
-                    center::warning(ui, error);
+                    center::caution(ui, error);
                     close = ui.add(Button::quiet(Icon::Back, "Back")).clicked();
                 }
                 Some(Ok(loaded)) => {

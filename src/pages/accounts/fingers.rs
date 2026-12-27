@@ -155,7 +155,7 @@ impl Fingers {
             }
         };
         settings_card(ui, "Fingerprints", Some(hint), |ui| match &info {
-            Err(why) => center::warning(ui, why),
+            Err(why) => center::caution(ui, why),
             Ok(info) if self.running.is_some() => self.waiting(ui, info),
             Ok(info) => self.idle(ui, info),
         });
@@ -203,7 +203,7 @@ impl Fingers {
     fn idle(&mut self, ui: &mut Ui, info: &Info) {
         match &self.said {
             Some(Ok(text)) => center::muted(ui, text),
-            Some(Err(why)) => center::warning(ui, why),
+            Some(Err(why)) => center::failed(ui, why),
             None => {}
         }
         let mut want = None;

@@ -105,10 +105,10 @@ impl Firewall {
                 logging,
             }) => (on, incoming, outgoing, logging),
             Some(Status::Missing) => {
-                return center::muted(ui, "No firewall that can be set up here is installed.");
+                return center::info(ui, "No firewall that can be set up here is installed.");
             }
             Some(Status::Other) => {
-                return center::muted(
+                return center::info(
                     ui,
                     "This system uses firewalld, so change the firewall with its own app.",
                 );
@@ -118,7 +118,7 @@ impl Firewall {
         if self.change.busy() {
             center::waiting(ui, "Waiting for the system. It may ask for your password.");
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         ui.add_enabled_ui(!self.change.busy(), |ui| {
             self.main_card(ui, on, incoming);

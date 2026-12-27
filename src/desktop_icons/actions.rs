@@ -168,28 +168,12 @@ impl Icons {
                 "Empty Trash",
             ),
         };
-        let mut answer = None;
-        let frame = egui::Frame::popup(ui.style()).inner_margin(20);
-        let modal = egui::Modal::new(ui.id().with("question")).frame(frame);
-        let dialog = modal.show(ui.ctx(), |ui| {
-            ui.set_width(380.);
-            ui.label(fonts::heading(ui.ctx(), title).size(18.));
-            ui.add_space(6.);
-            ui.label(detail);
-            ui.add_space(12.);
-            ui.horizontal(|ui| {
-                if ui.button(yes).clicked() {
-                    answer = Some(true);
-                }
-                if ui.button("Cancel").clicked() {
-                    answer = Some(false);
-                }
-            });
-        });
-        if answer.is_none() && dialog.should_close() {
-            answer = Some(false);
-        }
-        let Some(answer) = answer else { return };
+        // Both lose something or start something unknown, so Cancel has the
+        // keyboard.
+        let dialog = wiz_ui::Dialog::new(title, &detail).yes(yes).danger();
+        let Some(answer) = dialog.show(ui.ctx()) else {
+            return;
+        };
         let question = self.question.take();
         if !answer {
             return;

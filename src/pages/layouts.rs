@@ -41,14 +41,14 @@ impl Layouts {
         settings_card(ui, "Keyboard layouts", None, |ui| {
             let status = match &self.status {
                 Some(Ok(status)) => status.clone(),
-                Some(Err(error)) => return center::muted(ui, error),
+                Some(Err(error)) => return center::caution(ui, error),
                 None => return center::waiting(ui, "Reading the keyboard settings"),
             };
             if std::mem::take(&mut self.reveal) {
                 ui.scroll_to_cursor(Some(Align::TOP));
             }
             if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             let mut change = None;
             ui.add_enabled_ui(!self.change.busy(), |ui| {

@@ -70,7 +70,7 @@ impl Backup {
         });
 
         if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         match self.setup.clone() {
             None => center::waiting(ui, "Reading the backup settings"),
@@ -111,7 +111,7 @@ impl Backup {
             if let Some(doing) = state.doing {
                 center::waiting(ui, doing);
             } else if let Some(error) = &state.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             ui.add_enabled_ui(state.doing.is_none(), |ui| {
                 ui.horizontal(|ui| {

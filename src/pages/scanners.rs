@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use wiz_ui::{Button, Icon, settings::settings_card};
+use wiz_ui::{Button, Empty, Icon, settings::settings_card};
 use work::Done;
 
 pub const PAGE: super::Page = super::Page {
@@ -264,14 +264,25 @@ impl Scanners {
         let devices = match &self.devices {
             None => return center::waiting(ui, "Looking for scanners. This can take a minute."),
             Some(Err(error)) => {
-                center::warning(ui, error);
+                center::caution(ui, error);
                 return self.again(ui);
             }
             Some(Ok(devices)) => devices,
         };
         if devices.is_empty() {
-            center::muted(ui, "No scanner was found. Turn it on and look again.");
-            return self.again(ui);
+            let empty = Empty::new(
+                Icon::Scan,
+                "No scanner was found",
+                "Turn it on and look again.",
+            );
+            if empty
+                .button("Look again")
+                .show(ui)
+                .is_some_and(|button| button.clicked())
+            {
+                self.look_again(ui);
+            }
+            return;
         }
         let devices: Vec<_> = devices
             .iter()
@@ -310,7 +321,7 @@ impl Scanners {
         let options = match self.options.take() {
             None => return center::waiting(ui, "Asking the scanner what it can do"),
             Some(Err(error)) => {
-                center::warning(ui, &error);
+                center::caution(ui, &error);
                 self.options = Some(Err(error));
                 return;
             }
@@ -444,7 +455,7 @@ impl Scanners {
             return center::waiting(ui, "Saving");
         }
         if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         let ready = !self.ask.busy();
         let count = self.pages.len();

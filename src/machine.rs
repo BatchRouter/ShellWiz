@@ -190,7 +190,7 @@ impl Machine {
             _ => {}
         }
         if let Some(message) = self.error {
-            ui.label(message);
+            crate::center::failed(ui, message);
         }
     }
 
@@ -262,7 +262,7 @@ impl Machine {
                     ui.label("No displays found.");
                 }
                 Err(message) => {
-                    ui.label(message.as_str());
+                    crate::center::caution(ui, message);
                 }
             }
         });

@@ -71,7 +71,7 @@ impl OwnBars {
                 "These apps can have the same title bar as other windows. This changes the setting that each app has for it.",
             );
             if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             for app in &apps {
                 center::row(ui, app.name, &detail(app), |ui| {
