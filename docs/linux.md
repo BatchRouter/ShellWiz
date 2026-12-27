@@ -285,6 +285,18 @@ How the sign gets into the app:
 
 Nothing is typed while the screen is locked, and never into a window of the shell itself, which may show a password field: the sign is copied instead. Windows and macOS have panels of their own (Windows key and period, or Control, Command and Space), so ours is not offered there.
 
+## Short codes
+
+**Settings → Shortcuts → Short codes** keeps codes such as `;mail` and the text each becomes. Typing a code in another app replaces it at once. `{date}`, `{time}`, `{clipboard}` and `{cursor}` are filled in, a text has at most 2,000 characters, and a code has 2 to 32 characters without spaces. A code that would be replaced before a longer one is finished cannot be saved. With no codes, or with **Replace codes** off, nothing listens. The codes are saved in `short-codes.json` in the settings folder, which only your account can read.
+
+What is typed is kept in memory only, never more characters than the longest code, and is overwritten when another window comes into use, on a click, on an arrow, Home, End, Enter, Escape, Tab, Delete or a shortcut, after five seconds without a key, after a key was held long enough to repeat, when the screen locks and when codes are turned off. There can be 200 codes.
+
+- On X11 the taskbar reads raw XInput2 key events on a connection of its own. It asks the accessibility service whether a password field has the keyboard. When nothing answers, the list of apps decides. When the app answers but is too large to search in 0.4 seconds, and no field with the keyboard was found, the code stays. It also stays while another program holds the keyboard, which it asks by taking the keyboard for a moment. It takes the code back with Backspace and types the text through XTEST, as emoji are typed, also the line breaks, which are Enter. The keys it borrows for that are given back once the app has answered a `_NET_WM_PING`, which it does after it has read them. It never types through the clipboard.
+- In our own window manager the codes are matched and replaced by the window manager, which never tells the shell what was typed. It only replaces in an app that takes text (`text-input-v3`) and only when the field does not call itself a password, hidden, sensitive or a terminal. It waits until the app says that the code is right before the cursor, and then lets the app put the text in its place in one step. An app that does not tell what is before the cursor keeps the code, and so do X11 apps in that session.
+- Other Wayland desktops keep the keys of their apps to themselves, so there are no codes there.
+
+Codes stay off in terminals, password managers and remote desktops from the start, by the name of the app, and in the shell's own windows. The list can be changed. A dead key makes the usual accented letters. After the compose key nothing matches until the next space. Keys pressed on the on-screen keyboard never make a code, because each of them is also a click.
+
 ## Touch and the on-screen keyboard
 
 `on-screen-keyboard` is an action, and **Settings → Mouse & touchpad → Touch** can put a button for it on the taskbar and make the keys a small window that can be dragged. The keys follow the keyboard layout in use. On X11 they are pressed through XTEST. In our own window manager the taskbar asks the window manager to press them. On other Wayland desktops there is no on-screen keyboard.

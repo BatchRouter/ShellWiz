@@ -99,6 +99,7 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | S-10 | Done on Linux. Touch was not tried. Windows and macOS have not been looked at |
 | S-11 | Done on Linux. On other systems `kill` finds programs with a window and asks those windows to close |
 | S-13 | Done on Linux, with the list under Privacy. Other systems have it on the Taskbar page and have not been looked at |
+| S-14 | Partly. Codes are replaced on X11 and, in our own session, in apps that take text from the desktop. On Windows they were tried in a small app on a machine of GitHub. Other Wayland desktops and macOS do not have it |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
 | D-01 | Done on Linux. Not tried with two displays |
 | D-02 | Done on Linux. Weather, player, photos and tasks were tried in the test box with made-up services. No real player, folder window or weather answer was tried |

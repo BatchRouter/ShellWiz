@@ -100,6 +100,7 @@ impl Default for Keeper {
 impl State {
     /// Locks the screen. Everyone hears of it once all apps are out of sight.
     pub fn lock_screen(&mut self) {
+        self.codes.wipe();
         if self.locked.as_ref().is_some_and(Locked::hidden) {
             self.tell_locked();
         }

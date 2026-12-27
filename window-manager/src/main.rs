@@ -13,6 +13,8 @@ mod capture;
 mod clipboard;
 mod closing;
 #[cfg(target_os = "linux")]
+mod codes;
+#[cfg(target_os = "linux")]
 mod corners;
 #[cfg(target_os = "linux")]
 mod desk;
