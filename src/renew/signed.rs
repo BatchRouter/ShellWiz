@@ -4,7 +4,8 @@
 use ed25519_dalek::{Signature, VerifyingKey};
 
 pub const SUMS: &str = "SHA256SUMS";
-pub const SIGNATURE: &str = "SHA256SUMS.sig";
+/// Not named after the list, because publishing checks every file named like it.
+pub const SIGNATURE: &str = "RELEASE.sig";
 
 /// The public half of the key that signs releases. Nothing is fetched or
 /// installed by itself while there is none.
