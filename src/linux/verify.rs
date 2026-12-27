@@ -60,7 +60,7 @@ impl App {
         });
         if let Some(image) = image {
             let name = format!("evidence/linux-{panel:?}.png").to_lowercase();
-            if let Err(error) = shellwiz::save_screenshot(&name, &image) {
+            if let Err(error) = wiz_ui::save_screenshot(&name, &image) {
                 log(&format!("Saving {name}: {error}"));
             }
             self.check = Probe {
