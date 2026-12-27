@@ -372,8 +372,7 @@ pub(crate) fn preview() -> Result<(), String> {
             shellwiz::configure_ui(&cc.egui_ctx, false);
             Ok(Box::new(Panel {
                 runtime: Runtime::start().map_err(std::io::Error::other)?,
-                prefs: Settings::load(),
-                next_read: Instant::now(),
+                prefs: settings::Profile::new(&cc.egui_ctx, true),
             }))
         }),
     )
@@ -381,19 +380,20 @@ pub(crate) fn preview() -> Result<(), String> {
 
 struct Panel {
     runtime: Runtime,
-    prefs: Settings,
-    next_read: Instant,
+    prefs: settings::Profile,
 }
 
 impl eframe::App for Panel {
+    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.prefs.refresh();
+        self.runtime.sync(&self.prefs.current, wiz_ui::palette(ctx));
+        if ctx.input(|input| input.viewport().minimized) != Some(true) {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-
-        let now = Instant::now();
-        if now >= self.next_read {
-            self.prefs = Settings::load();
-            self.next_read = now + Duration::from_secs(1);
-        }
         let p = wiz_ui::palette(&ctx);
         wiz_ui::Header::new(Product::ShellWiz)
             .title("Window styling")
@@ -406,7 +406,7 @@ impl eframe::App for Panel {
                 let label = match count {
                     usize::MAX => "Managed by another ShellWiz window".to_owned(),
                     _ if high_contrast() => "Paused for Windows high contrast".to_owned(),
-                    _ if !self.prefs.enabled() => "Window styling off".to_owned(),
+                    _ if !self.prefs.current.enabled() => "Window styling off".to_owned(),
                     0 => "Waiting for a standard Windows app".to_owned(),
                     1 => "Styling 1 window".to_owned(),
                     n => format!("Styling {n} windows"),
@@ -423,11 +423,10 @@ impl eframe::App for Panel {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(p.bg).inner_margin(16))
             .show_inside(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .show(ui, |ui| settings::controls(ui, &mut self.prefs, true));
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    settings::controls(ui, &mut self.prefs.current, true)
+                });
             });
-        self.runtime.sync(&self.prefs, p);
-        ctx.request_repaint_after(Duration::from_millis(500));
     }
 }
 

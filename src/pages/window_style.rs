@@ -26,6 +26,40 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     shown.model.window_style_controls(ui);
 }
 
+/// The desktop, settings and standalone preview can all be open separately.
+/// The file watcher wakes each window on a change, including when minimized.
+#[derive(Default)]
+pub(crate) struct Profile {
+    pub(crate) current: Settings,
+    watch: Option<(PathBuf, wiz_ui::watch::Files)>,
+}
+
+impl Profile {
+    pub(crate) fn new(ctx: &egui::Context, persist: bool) -> Self {
+        if persist && let Ok(path) = profile_path() {
+            return Self::watch(ctx, path);
+        }
+        Self::default()
+    }
+
+    fn watch(ctx: &egui::Context, path: PathBuf) -> Self {
+        let watch = wiz_ui::watch::Files::new(ctx, vec![path.clone()]);
+        let current = Settings::read(&path).unwrap_or_default();
+        Self {
+            current,
+            watch: Some((path, watch)),
+        }
+    }
+
+    pub(crate) fn refresh(&mut self) {
+        if let Some((path, watch)) = &self.watch
+            && watch.changed()
+        {
+            self.current = Settings::read(path).unwrap_or_default();
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct Settings {
@@ -35,13 +69,7 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
-    pub(crate) const FILE: &'static str = "window-chrome.json";
-
-    pub(crate) fn load() -> Self {
-        profile_path()
-            .and_then(|path| Self::read(&path))
-            .unwrap_or_default()
-    }
+    const FILE: &'static str = "window-chrome.json";
 
     pub(crate) fn enabled(&self) -> bool {
         self.borders || self.captions
@@ -273,6 +301,30 @@ mod tests {
         ] {
             assert!(basename(invalid).is_none());
         }
+    }
+
+    #[test]
+    fn window_style_owners_follow_changes_without_drawing_a_settings_page() {
+        let path =
+            std::env::temp_dir().join(format!("window-style-watch-{}.json", std::process::id()));
+        let mut owner = Profile::watch(&egui::Context::default(), path.clone());
+        let wait_for = |owner: &mut Profile, expected: Settings| {
+            let start = std::time::Instant::now();
+            while owner.current != expected {
+                owner.refresh();
+                assert!(start.elapsed() < std::time::Duration::from_secs(10));
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        };
+        let enabled = Settings::update(&path, Edit::Captions(true)).unwrap();
+        wait_for(&mut owner, enabled);
+        let excluded = Settings::update(&path, Edit::Exclude("notepad.exe".into())).unwrap();
+        wait_for(&mut owner, excluded);
+        Settings::update(&path, Edit::Reset).unwrap();
+        wait_for(&mut owner, Settings::default());
+        drop(owner);
+        fs::remove_file(path.with_extension("lock")).unwrap();
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

@@ -174,7 +174,7 @@ pub struct Model {
     pub settings: wiz_ui::settings::SettingsState,
     pub theme_error: Option<String>,
     #[cfg(windows)]
-    pub(crate) window_style: crate::pages::window_style::Settings,
+    pub(crate) window_style: crate::pages::window_style::Profile,
     pub apps: Vec<Entry>,
     pub places: Vec<Entry>,
     pub pins: Vec<Entry>,

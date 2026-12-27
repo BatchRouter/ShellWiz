@@ -304,13 +304,13 @@ fn window_styling_is_opt_in_and_reset_removes_both_layers() {
     let mut settings = Personalization::new();
     settings.model.session = false;
     settings.open("Window styling");
-    assert!(!settings.model.window_style.borders);
-    assert!(!settings.model.window_style.captions);
+    assert!(!settings.model.window_style.current.borders);
+    assert!(!settings.model.window_style.current.captions);
     settings.click("Show Wiz window outlines");
-    assert!(settings.model.window_style.borders);
-    assert!(!settings.model.window_style.captions);
+    assert!(settings.model.window_style.current.borders);
+    assert!(!settings.model.window_style.current.captions);
     settings.click("Use Wiz title bars");
-    assert!(settings.model.window_style.captions);
+    assert!(settings.model.window_style.current.captions);
     settings.click("Reset window styling");
-    assert_eq!(settings.model.window_style, Default::default());
+    assert_eq!(settings.model.window_style.current, Default::default());
 }

@@ -282,11 +282,7 @@ impl Model {
             signin: None,
             theme_error: None,
             #[cfg(windows)]
-            window_style: if verify || session {
-                Default::default()
-            } else {
-                crate::pages::window_style::Settings::load()
-            },
+            window_style: crate::pages::window_style::Profile::new(ctx, !verify && !session),
             event_rx,
             query_tx,
             query_id: 0,

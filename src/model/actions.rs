@@ -110,35 +110,22 @@ impl Model {
     }
 
     pub(super) fn refresh_preferences(&mut self, ctx: &egui::Context) {
+        #[cfg(windows)]
+        self.window_style.refresh();
         if !self.persist || !(self.shared || self.session) {
             return;
         }
         let Some(path) = config_path() else { return };
         // Another window or program can change them.
-        let watch = || {
-            let paths = vec![path.clone()];
-            #[cfg(windows)]
-            let paths = if self.session {
-                paths
-            } else {
-                let mut paths = paths;
-                paths.push(path.with_file_name(crate::pages::window_style::Settings::FILE));
-                paths
-            };
-            wiz_ui::watch::Files::new(ctx, paths)
-        };
+        let watch = || wiz_ui::watch::Files::new(ctx, vec![path.clone()]);
         self.prefs_due |= self.prefs_file.get_or_insert_with(watch).changed();
         if !self.prefs_due {
             return;
         }
-        #[cfg(windows)]
-        if !self.session {
-            self.window_style = crate::pages::window_style::Settings::load();
-        }
-        self.prefs_due = false;
         let Some(bytes) = Preferences::load(&path).ok().flatten() else {
             return;
         };
+        self.prefs_due = false;
         if self.prefs_bytes.as_ref() == Some(&bytes) {
             return;
         }
@@ -308,7 +295,7 @@ impl Model {
         if self.session {
             ui.weak("Window styling is available when ShellWiz runs on your Windows desktop.");
         } else {
-            window_style::controls(ui, &mut self.window_style, self.persist);
+            window_style::controls(ui, &mut self.window_style.current, self.persist);
         }
     }
 }
