@@ -53,7 +53,7 @@ impl Cards {
         if self.saving.busy() {
             center::waiting(ui, "Saving. It may ask for your password.");
         } else if let Some(error) = &self.option_error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         ui.add_enabled_ui(!self.saving.busy(), |ui| {
             self.automatic_card(ui, &options);
@@ -232,7 +232,7 @@ impl Cards {
         let apps = match &self.app_list {
             Some(Ok(apps)) if !apps.is_empty() => apps,
             Some(Err(error)) => {
-                return settings_card(ui, "App updates", None, |ui| center::muted(ui, error));
+                return settings_card(ui, "App updates", None, |ui| center::caution(ui, error));
             }
             // Nothing left to list, but how the update ended is still news.
             _ => {
@@ -354,7 +354,7 @@ pub(super) fn outcome(ui: &mut Ui, state: &State, place: Place) {
     progress(ui, &state.activity);
     match &state.failure {
         Some(Failure::Busy) => {
-            center::warning(ui, "Another program is installing software.");
+            center::caution(ui, "Another program is installing software.");
             if ui
                 .add(Button::secondary(Icon::Refresh, "Try again"))
                 .clicked()
@@ -362,7 +362,7 @@ pub(super) fn outcome(ui: &mut Ui, state: &State, place: Place) {
                 native::check();
             }
         }
-        Some(Failure::Other(text)) => center::warning(ui, text),
+        Some(Failure::Other(text)) => center::failed(ui, text),
         None => {}
     }
     if let Some(done) = state.done {

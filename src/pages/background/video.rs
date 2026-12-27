@@ -138,9 +138,9 @@ impl Video {
         let Some(trouble) = trouble else {
             return;
         };
-        center::warning(ui, trouble.sentence());
+        center::caution(ui, trouble.sentence());
         if let Some(failed) = &self.failed {
-            center::warning(ui, failed);
+            center::failed(ui, failed);
         }
         if !packages(trouble).is_empty() {
             let button = Button::secondary(Icon::Extract, "Install it");

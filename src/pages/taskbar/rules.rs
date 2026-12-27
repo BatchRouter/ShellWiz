@@ -48,8 +48,7 @@ fn list(ui: &mut Ui, title: &'static str, none: &str, button: &str, rows: Vec<(S
             ui.label(RichText::new(none).color(muted));
         }
         if let Some(Some(error)) = ui.data(|data| data.get_temp::<Option<String>>(failed())) {
-            let warn = ui.visuals().warn_fg_color;
-            ui.label(RichText::new(error).color(warn));
+            crate::center::failed(ui, &error);
         }
         for (number, (name, undo)) in rows.into_iter().enumerate() {
             ui.push_id(number, |ui| {

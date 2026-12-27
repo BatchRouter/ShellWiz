@@ -3,9 +3,8 @@
 use std::{
     fs, io,
     io::Write,
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, AtomicU32, Ordering},
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 /// Counters since the computer started.
@@ -90,24 +89,8 @@ pub fn file(name: &str) -> Option<PathBuf> {
 
 /// The old file stays whole until the new one is on the disk.
 pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    static DRAFT: AtomicU32 = AtomicU32::new(0);
-    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    fs::create_dir_all(folder)?;
-    let number = DRAFT.fetch_add(1, Ordering::Relaxed);
-    let draft = path.with_extension(format!("{}-{number}.tmp", std::process::id()));
-    let written = fs::File::options()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        // Notes are only for the person who wrote them.
-        .mode(0o600)
-        .open(&draft)
-        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_data()))
-        .and_then(|()| fs::rename(&draft, path));
-    if written.is_err() {
-        let _ = fs::remove_file(&draft);
-    }
-    written
+    // Notes are only for the person who wrote them.
+    crate::looks::save_private(path, |file| file.write_all(bytes))
 }
 
 static EDIT: AtomicBool = AtomicBool::new(false);

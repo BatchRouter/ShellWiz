@@ -19,28 +19,18 @@ pub fn path() -> Option<PathBuf> {
 
 /// Each entry is its kind, its length and its bytes.
 pub fn save(path: &Path, pinned: &[Content]) -> io::Result<()> {
-    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    fs::create_dir_all(folder)?;
-    let beside = path.with_extension("new");
-    // One that was left over could have other rights.
-    let _ = fs::remove_file(&beside);
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&beside)?;
-    for content in pinned {
-        let (kind, bytes) = match content {
-            Content::Text(text) => (TEXT, text.as_bytes()),
-            Content::Picture(picture) => (PNG, picture.png.as_slice()),
-        };
-        file.write_all(&[kind])?;
-        file.write_all(&(bytes.len() as u32).to_le_bytes())?;
-        file.write_all(bytes)?;
-    }
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&beside, path)
+    crate::looks::save_private(path, |file| {
+        for content in pinned {
+            let (kind, bytes) = match content {
+                Content::Text(text) => (TEXT, text.as_bytes()),
+                Content::Picture(picture) => (PNG, picture.png.as_slice()),
+            };
+            file.write_all(&[kind])?;
+            file.write_all(&(bytes.len() as u32).to_le_bytes())?;
+            file.write_all(bytes)?;
+        }
+        Ok(())
+    })
 }
 
 /// What can be read of it. A damaged end is left out.

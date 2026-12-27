@@ -70,13 +70,13 @@ impl Printers {
         self.collect(ui);
         let state = match &self.state {
             Some(Ok(state)) => state.clone(),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Looking for printers"),
         };
         if self.change.busy() {
             center::waiting(ui, "Talking to the printing service");
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         } else if let Some(note) = self.note {
             center::muted(ui, note);
         }
@@ -255,7 +255,7 @@ impl Printers {
             }
             let found = match &self.found {
                 Some(Ok(found)) => found,
-                Some(Err(error)) => return center::warning(ui, error),
+                Some(Err(error)) => return center::failed(ui, error),
                 None => return,
             };
             let mut none = true;

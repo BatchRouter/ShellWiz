@@ -49,7 +49,7 @@ impl Card {
                 self.forget.start(ui, native::forget);
             }
             if let Some(error) = &self.failed {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             if !*on {
                 return;

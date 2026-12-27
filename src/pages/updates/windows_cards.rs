@@ -56,7 +56,7 @@ pub(super) fn outcome(ui: &mut Ui, state: &State, _: Place) {
         center::waiting(ui, "Checking for updates");
     }
     if let Some(failure) = &state.failure {
-        center::warning(ui, failure);
+        center::failed(ui, failure);
     }
     if let Some(done) = state.done {
         center::muted(ui, done);

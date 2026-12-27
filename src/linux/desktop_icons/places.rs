@@ -23,12 +23,7 @@ pub fn positions() -> HashMap<String, Saved> {
 
 pub fn save_positions(cells: &HashMap<String, Saved>) -> std::io::Result<()> {
     let file = positions_file().ok_or_else(|| std::io::Error::other("no settings folder"))?;
-    if let Some(folder) = file.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let draft = file.with_extension("json.new");
-    fs::write(&draft, write(cells))?;
-    fs::rename(draft, file)
+    crate::looks::save(&file, &write(cells))
 }
 
 /// `[column, row]`, or the same with the display it is on. Every entry is read

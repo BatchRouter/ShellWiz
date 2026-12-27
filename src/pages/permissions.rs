@@ -104,7 +104,7 @@ impl Page {
             return center::waiting(ui, "Looking at the apps");
         };
         if let Some(error) = &self.failed {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         let uses = self.uses.as_deref().unwrap_or_default();
         if self.uses.is_some() {

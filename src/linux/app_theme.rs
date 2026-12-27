@@ -73,14 +73,16 @@ fn write(theme: &Path, palette: &Palette, frame: Frame) -> io::Result<()> {
     for (folder, base) in bases(palette) {
         let folder = theme.join(folder);
         fs::create_dir_all(&folder)?;
-        // Another session of the same user may be reading the old file.
-        let draft = folder.join(format!(".gtk-{}.css", std::process::id()));
-        fs::write(&draft, css(base, palette, frame))?;
         for (name, picture) in marks(palette) {
             fs::write(folder.join(name), picture)?;
         }
         fs::write(folder.join(DARK), "@import url(\"gtk.css\");\n")?;
-        fs::rename(draft, folder.join("gtk.css"))?;
+        // Last, and whole at once: another session of the same user may be
+        // reading the old file.
+        wiz_base::save::replace(
+            &folder.join("gtk.css"),
+            css(base, palette, frame).as_bytes(),
+        )?;
     }
     Ok(())
 }

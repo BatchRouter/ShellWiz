@@ -11,6 +11,7 @@ mod view;
 use crate::center::{self, Job};
 use devices::Tablet;
 use eframe::egui::Ui;
+use wiz_ui::{Empty, Icon};
 
 pub const PAGE: super::Page = super::Page {
     id: "tablet",
@@ -81,14 +82,14 @@ impl Page {
         }
         let found = match &mut self.found {
             None => return center::waiting(ui, "Looking for the tablet"),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             Some(Ok(found)) => found,
         };
         if let Some(error) = &self.failed {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         if found.tablets.is_empty() {
-            center::muted(ui, "No drawing tablet is connected.");
+            Empty::new(Icon::Edit, "No drawing tablet is connected", "").show(ui);
         }
         let mut changed = None;
         for settings in &mut found.tablets {

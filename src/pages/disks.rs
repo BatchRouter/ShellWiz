@@ -27,6 +27,7 @@ use eframe::egui::Ui;
 use erase::{Answer, Erase};
 use shellwiz::catalog::Entry;
 use types::{Disks, Password, What};
+use wiz_ui::{Empty, Icon};
 
 pub const PAGE: super::Page = super::Page {
     id: "disks",
@@ -83,16 +84,16 @@ impl Page {
         self.update(ui);
         let disks = match &self.found {
             None => return center::waiting(ui, "Reading the drives"),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             Some(Ok(disks)) => disks,
         };
         if let Some((drive, error)) = &self.failed
             && disks.drive(drive).is_none()
         {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         if disks.drives.is_empty() {
-            center::muted(ui, "No drive was found.");
+            Empty::new(Icon::Drive, "No drive was found", "").show(ui);
         }
         let busy = self.change.busy();
         let mut pressed = None;

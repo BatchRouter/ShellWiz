@@ -242,19 +242,12 @@ fn jobs(text: &str) -> Vec<Waiting> {
                 id: id.to_owned(),
                 printer: printer.to_owned(),
                 number: number.parse().ok()?,
-                size: size(bytes),
+                size: wiz_base::size::size(bytes),
                 since: words.collect::<Vec<_>>().join(" "),
                 paused: None,
             })
         })
         .collect()
-}
-
-fn size(bytes: u64) -> String {
-    match bytes {
-        0..1_000_000 => format!("{} kB", bytes.div_ceil(1000)),
-        _ => format!("{:.1} MB", bytes as f64 / 1e6),
-    }
 }
 
 /// Names come from the system, but must never look like an option.
@@ -503,7 +496,7 @@ mod tests {
         );
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].printer, "Front-Desk");
-        assert_eq!((found[0].number, found[0].size.as_str()), (12, "3 kB"));
+        assert_eq!((found[0].number, found[0].size.as_str()), (12, "2 kB"));
         assert_eq!(found[0].since, "Thu 24 Dec 2026 10:00");
         assert_eq!(found[1].size, "2.5 MB");
     }

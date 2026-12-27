@@ -67,7 +67,7 @@ fn learning(ui: &mut eframe::egui::Ui, shown: &mut super::Shown<'_>) {
         );
         match &state.said {
             Some(Ok(())) => center::muted(ui, "Forgotten."),
-            Some(Err(error)) => center::warning(ui, error),
+            Some(Err(error)) => center::failed(ui, error),
             None => {}
         }
         forget = ui
@@ -118,7 +118,7 @@ fn weather(ui: &mut eframe::egui::Ui, shown: &mut super::Shown<'_>) {
             "The place you choose is sent to met.no, the Norwegian weather service, about once an hour. Off, nothing is sent, and the place and what was fetched are removed.",
         );
         if let Some(error) = &state.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
     });
     if on != state.on && !state.read.busy() {

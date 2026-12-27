@@ -38,7 +38,7 @@ pub fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         });
         status(ui, &view, &mut chosen, twelve);
         if let Some(unable) = view.unable {
-            center::warning(ui, unable);
+            center::caution(ui, unable);
         }
     });
     // A new choice ends "until tomorrow".

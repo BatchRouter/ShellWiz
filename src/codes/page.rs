@@ -39,7 +39,7 @@ impl Card {
             }
             match super::saved() {
                 Ok(saved) => self.contents(ui, &saved),
-                Err(why) => crate::center::warning(ui, why),
+                Err(why) => crate::center::caution(ui, why),
             }
         });
     }
@@ -47,7 +47,7 @@ impl Card {
     fn contents(&mut self, ui: &mut Ui, saved: &Saved) {
         crate::center::muted(ui, PASSWORDS);
         if let Some(problem) = super::problem() {
-            crate::center::warning(ui, problem);
+            crate::center::failed(ui, problem);
         }
         if !saved.codes.is_empty() {
             let mut on = saved.on;
