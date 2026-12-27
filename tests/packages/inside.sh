@@ -62,12 +62,18 @@ done
 sleep 4
 kill -0 $program || fail "it ended after the start"
 xwd -root -silent -out /out/window.xwd
-kill $program
-wait $program || true
+# The program starts more of its kind, and not every image has pkill.
+for signal in TERM KILL; do
+    for folder in /proc/[0-9]*; do
+        [ "$(stat -c %U "$folder" 2>/dev/null)" != person ] || kill -s $signal "${folder#/proc/}" 2>/dev/null || true
+    done
+    sleep 1
+done
+echo "It is closed."
 chmod -R a+rwX /out
 
 remove
-userdel --remove person 2>/dev/null
+userdel --remove person 2>/dev/null || fail "something of the program still runs"
 left=
 while read -r path; do
     if [ -e "$path" ] && ! grep -qxF "$path" /tmp/before && ! owned "$path" >/dev/null 2>&1; then left="$left $path"; fi

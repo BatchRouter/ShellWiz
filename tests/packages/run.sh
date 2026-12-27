@@ -14,7 +14,8 @@ try() {
         timeout 120 docker pull --quiet "$image" && break
         [ $again != 3 ] || return 1
     done
-    timeout 420 docker run --rm --volume "$packages/$file:/try/$file:ro" \
+    # With --init a signal reaches the script, so the time limit works.
+    timeout --kill-after=10 300 docker run --rm --init --volume "$packages/$file:/try/$file:ro" \
         --volume "$here/inside.sh:/try/inside.sh:ro" --volume "$output/$name:/out" \
         "$image" sh /try/inside.sh "/try/$file"
 }
