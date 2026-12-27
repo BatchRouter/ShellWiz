@@ -32,7 +32,10 @@ tools
 every() { find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /tmp -o -path /try -o -path /out \) -prune -o -print | LC_ALL=C sort; }
 every > /tmp/before
 install
-listed | grep '^/.' | LC_ALL=C sort -u > /tmp/listed
+# With the folders above each file, which an RPM does not have to name.
+listed | grep '^/[^.]' | while read -r path; do
+    while [ "$path" != / ]; do echo "$path"; path=$(dirname "$path"); done
+done | LC_ALL=C sort -u > /tmp/listed
 grep -qx /usr/bin/shellwiz /tmp/listed || fail "the program is not in the package"
 while read -r path; do [ -e "$path" ] || fail "$path is not there"; done < /tmp/listed
 for program in shellwiz wiz-windows wiz-lock; do

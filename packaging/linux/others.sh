@@ -21,9 +21,9 @@ fi
 summary='Taskbar, Start and desktop session from the Wiz family'
 site=https://github.com/BatchRouter/ShellWiz
 
-# Folders that other packages have too stay out of the list.
+# A folder goes with the last package that names it, so all of them are named.
 (cd "$root" && find . ! -type d -printf '/%P\n' | sed -E 's|^(/etc/.*)$|%config(noreplace) \1|'
-    find ./usr/share/doc/shellwiz -type d -printf '%%dir /usr/share/doc/shellwiz/%P\n') > "$work/files"
+    find ./usr/share -mindepth 1 -type d -printf '%%dir /%p\n' | sed 's|/\./|/|') > "$work/files"
 cat > "$work/shellwiz.spec" <<SPEC
 Name: shellwiz
 Version: $version
