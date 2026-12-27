@@ -94,11 +94,12 @@ fn default_applications_keep_their_order() {
 fn search_output_is_filtered() {
     let results = parse_search_results(
         br#"{"results":[{"kind":"file","path":"/a/b.txt"},{"kind":"file","path":"rel"},{"kind":"other","path":"/x"},{"kind":"directory","path":"/a"},{"kind":"file","path":"/a/b.txt"}]}"#,
+        &[],
     )
     .unwrap();
     let labels: Vec<_> = results.iter().map(|e| (e.label.as_str(), e.kind)).collect();
     assert_eq!(labels, [("b.txt", Kind::File), ("a", Kind::Folder)]);
-    assert!(parse_search_results(b"no").is_err());
+    assert!(parse_search_results(b"no", &[]).is_err());
     for noisy in [
         "/h/.config/a",
         "/h/x/.hidden",
@@ -110,6 +111,22 @@ fn search_output_is_filtered() {
     assert!(!is_noise(b"/h/Documents/cache notes.txt"));
     assert_eq!(locate_pattern("report"), "report");
     assert_eq!(locate_pattern("a[1]"), r"*a\[1\]*");
+}
+
+#[test]
+fn the_state_of_the_index_is_read() {
+    let output = br#"{"background_running":false,"database":{"path":"/x"},"entries":3,"indexed_roots":1,"roots":2}
+"#;
+    let status = parse_status(output).expect("status");
+    assert_eq!((status.roots, status.indexed_roots), (2, 1));
+    assert!(!status.background_running);
+    assert_eq!(parse_status(&output[..20]), None);
+    assert_eq!(parse_status(b"SearchWiz: no"), None);
+    let roots = ["/h/Documents", "/h", "/data"].map(std::path::PathBuf::from);
+    assert_eq!(
+        outermost(roots.into()),
+        ["/h", "/data"].map(std::path::PathBuf::from)
+    );
 }
 
 #[test]

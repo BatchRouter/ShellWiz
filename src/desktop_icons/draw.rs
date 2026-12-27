@@ -1,6 +1,7 @@
 //! Drawing one icon, its name field and the message at the bottom.
 
 use super::*;
+use crate::motion;
 
 impl Icons {
     pub(super) fn icon(
@@ -9,6 +10,7 @@ impl Icons {
         index: usize,
         cell: Rect,
         sunset: bool,
+        window: isize,
         acts: &mut Vec<Act>,
     ) {
         let item = self.items[index].clone();
@@ -25,6 +27,15 @@ impl Icons {
                 &item.entry.label,
             )
         });
+        if response.gained_focus() {
+            self.selected = HashSet::from([key.clone()]);
+        }
+        // One Enter opens, where the mouse takes two clicks.
+        if response.has_focus()
+            && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter))
+        {
+            acts.push(Act::Open(item.clone()));
+        }
         let several = ui.input(|input| input.modifiers.command);
         if response.clicked() || response.secondary_clicked() || response.drag_started() {
             self.finish_rename(ui);
@@ -38,8 +49,12 @@ impl Icons {
         }
         if response.drag_started() {
             self.drag = ui.input(|input| input.pointer.press_origin());
+            self.out = DragOut::start(ui.ctx(), self.chosen(), window);
         }
-        if response.clicked() && !several {
+        // A stack opens and closes with one click.
+        if response.clicked() && !several && matches!(item.origin, Origin::Stack(_)) {
+            acts.push(Act::Open(item.clone()));
+        } else if response.clicked() && !several {
             let last = self.clicked.replace((key.clone(), Instant::now()));
             if last.is_some_and(|(last, at)| last == key && at.elapsed() < DOUBLE_CLICK) {
                 self.clicked = None;
@@ -53,6 +68,8 @@ impl Icons {
             pointer.is_some_and(|pointer| hit.contains(pointer))
         };
         let painter = ui.painter().clone();
+        let at = motion::spring(ui.ctx(), travel(&key), hit.min.to_vec2());
+        let at = Rect::from_min_size(at.to_pos2(), hit.size());
         let hover = ui
             .ctx()
             .animate_bool(id.with("hover"), response.hovered() || response.has_focus());
@@ -66,7 +83,7 @@ impl Icons {
                 line,
                 StrokeKind::Inside,
             );
-        } else if selected && !dragged {
+        } else if (selected || self.opened(&item)) && !dragged {
             let line = Stroke::new(1.0_f32, accent.gamma_multiply(0.7));
             painter.rect(
                 hit,
@@ -80,7 +97,7 @@ impl Icons {
         }
         let renaming = self.rename.as_ref().is_some_and(|name| name.key == key);
         let opacity = if dragged { 0.35 } else { 1. };
-        let cut = self.draw(&painter, &item, hit, sunset, opacity, !renaming);
+        let cut = self.draw(&painter, &item, at, sunset, opacity, !renaming);
         if renaming {
             self.name_field(ui, hit);
         } else if cut {
@@ -101,10 +118,24 @@ impl Icons {
     ) -> bool {
         let mut painter = painter.clone();
         painter.multiply_opacity(opacity);
+        let edge = view::measures(self.look.icon_size).1;
         let at = Rect::from_center_size(
-            pos2(rect.center().x, rect.top() + 7. + ICON * 0.5),
-            Vec2::splat(ICON),
+            pos2(rect.center().x, rect.top() + 7. + edge * 0.5),
+            Vec2::splat(edge),
         );
+        if matches!(item.origin, Origin::Stack(_)) {
+            // Two sheets that stick out behind say there is more than one.
+            for behind in [8., 4.] {
+                let sheet = at.translate(vec2(behind, -behind * 0.6)).shrink(3.);
+                painter.rect(
+                    sheet,
+                    5,
+                    colors().panel,
+                    Stroke::new(1.0_f32, colors().line),
+                    StrokeKind::Inside,
+                );
+            }
+        }
         let art = self.art.get(&item.key()).map(|(_, art)| art);
         let drawn = match (art, item.origin) {
             (Some(art), _) if item.thumbnail => {
@@ -112,8 +143,7 @@ impl Icons {
                 true
             }
             (None, Origin::Trash) => {
-                let full = native::trash_has_files();
-                let id = if full {
+                let id = if self.trash.count > 0 {
                     "recycle-bin-full"
                 } else {
                     "recycle-bin-empty"
@@ -137,21 +167,26 @@ impl Icons {
         if !item.trusted {
             let mark = Rect::from_center_size(at.right_bottom() - vec2(6., 6.), Vec2::splat(18.));
             painter.circle_filled(mark.center(), 10., colors().panel);
-            let ink = Color32::from_rgb(255, 190, 90);
+            let ink = colors().warning;
             wiz_ui::icons::paint(&painter, mark.shrink(2.), Icon::Warning, ink, ink);
         }
         let top = pos2(rect.center().x, at.bottom() + 5.);
         let font = font(painter.ctx(), 12.5, LABEL);
-        label && text(&painter, top, &item.entry.label, rect.width() - 6., font)
+        let mut name = item.entry.label.clone();
+        if item.origin == Origin::Trash && self.trash.count > 0 {
+            name = format!("{name}\n{}", wiz_base::size::size(self.trash.bytes));
+        }
+        label && text(&painter, top, &name, rect.width() - 6., font)
     }
 
     fn name_field(&mut self, ui: &mut Ui, rect: Rect) {
         let Some(rename) = &mut self.rename else {
             return;
         };
+        let edge = view::measures(self.look.icon_size).1;
         let field = Rect::from_min_max(
-            pos2(rect.left() - 20., rect.top() + ICON + 10.),
-            pos2(rect.right() + 20., rect.top() + ICON + 38.),
+            pos2(rect.left() - 20., rect.top() + edge + 10.),
+            pos2(rect.right() + 20., rect.top() + edge + 38.),
         );
         let response = ui.put(
             field,
@@ -230,8 +265,8 @@ impl Icons {
 /// Gives the new name the place of the old one. Not when the name is taken: the
 /// rename is refused then, and the other file keeps its own place. Returns
 /// whether anything changed.
-fn keep_place(cells: &mut HashMap<String, Cell>, key: &str, path: &Path, name: &str) -> bool {
-    let cell = cells.get(key).copied();
+fn keep_place(cells: &mut HashMap<String, Saved>, key: &str, path: &Path, name: &str) -> bool {
+    let cell = cells.get(key).cloned();
     match cell.filter(|_| path.with_file_name(name).symlink_metadata().is_err()) {
         Some(cell) => {
             cells.insert(name.to_owned(), cell);
@@ -267,11 +302,18 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("shellwiz-rename-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("b"), "b").unwrap();
-        let mut cells = HashMap::from([("a".to_owned(), (0, 0)), ("b".to_owned(), (1, 1))]);
+        let saved = |cell| Saved {
+            display: String::new(),
+            cell,
+        };
+        let mut cells = HashMap::from([
+            ("a".to_owned(), saved((0, 0))),
+            ("b".to_owned(), saved((1, 1))),
+        ]);
         assert!(!keep_place(&mut cells, "a", &folder.join("a"), "b"));
-        assert_eq!(cells["b"], (1, 1));
+        assert_eq!(cells["b"], saved((1, 1)));
         assert!(keep_place(&mut cells, "a", &folder.join("a"), "c"));
-        assert_eq!(cells["c"], (0, 0));
+        assert_eq!(cells["c"], saved((0, 0)));
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

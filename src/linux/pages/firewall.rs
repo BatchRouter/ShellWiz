@@ -100,11 +100,6 @@ fn logging(text: &str) -> Option<&'static str> {
     LOG_LEVELS.into_iter().find(|known| *known == level)
 }
 
-/// Whether the person uses this computer from another one right now.
-pub fn remote_session() -> bool {
-    std::env::var_os("SSH_CONNECTION").is_some()
-}
-
 pub fn turn(on: bool) -> Result<(), String> {
     let arguments: &[&str] = if on {
         &["--force", "enable"]

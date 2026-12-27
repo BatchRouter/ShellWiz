@@ -30,6 +30,14 @@ const FORMATS: [&str; 9] = [
     "LC_IDENTIFICATION",
 ];
 
+/// The page changes the language and the formats itself.
+pub const CHANGES: bool = true;
+
+/// Nothing on this system is left to a page elsewhere.
+pub fn open_page() -> Result<(), String> {
+    Ok(())
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Locale {
     /// Such as `sv_SE.UTF-8`.
@@ -72,6 +80,8 @@ pub struct Status {
     /// `None` without the system's locale service.
     pub system: Option<Choice>,
     pub preview: Option<Preview>,
+    /// The formats name the region here.
+    pub region: Option<String>,
 }
 
 /// `sv_SE.utf8` and `sv_SE.UTF-8` are the same. Only plain names pass, because
@@ -406,6 +416,7 @@ pub fn read() -> Result<Status, String> {
         system: system(),
         preview,
         mine,
+        region: None,
     })
 }
 

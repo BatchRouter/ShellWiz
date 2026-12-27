@@ -1,5 +1,6 @@
 //! The calendar and its dates.
 use super::*;
+use crate::model::Appearance;
 pub(super) const MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -15,8 +16,56 @@ pub(super) const MONTHS: [&str; 12] = [
     "December",
 ];
 
+/// How many other cities have a clock below the calendar.
+pub const CITIES: usize = 4;
+/// The calendar alone, and the line of one city.
+const HEIGHT: f32 = 394.0;
+const CITY: f32 = 24.0;
+const WEEK_ROOM: f32 = 24.0;
+/// Where the events and timers begin.
+const EXTRAS: f32 = 348.0;
+
+/// The room of so many cities.
+fn cities_height(count: usize) -> f32 {
+    match count.min(CITIES) {
+        0 => 0.0,
+        count => count as f32 * CITY + 12.0,
+    }
+}
+
+/// The cities that get a clock. With a context the list is read again when it
+/// is old.
+#[cfg(target_os = "linux")]
+fn cities(look: &Appearance, ctx: Option<&Context>) -> Vec<String> {
+    use crate::widgets::cities;
+    let known = look.calendar_cities.then(|| match ctx {
+        Some(ctx) => cities::latest(ctx),
+        None => cities::peek(),
+    });
+    let mut list = known.flatten().unwrap_or_default();
+    list.truncate(CITIES);
+    list
+}
+
+/// The world clock is only there on Linux so far.
+#[cfg(not(target_os = "linux"))]
+fn cities(_: &Appearance, _: Option<&Context>) -> Vec<String> {
+    Vec::new()
+}
+
+/// How many days of the month before are shown in the first week.
+fn leading(month: Month, rules: week::Rules) -> usize {
+    (month.first_weekday() + 7 - usize::from(rules.first_day)) % 7
+}
+
 impl Tray {
-    pub fn calendar(&mut self, ui: &mut Ui) {
+    pub fn calendar_height(&self, look: &Appearance) -> f32 {
+        HEIGHT + cities_height(cities(look, None).len()) + self.extra_content
+    }
+
+    pub fn calendar(&mut self, ui: &mut Ui, look: &Appearance) {
+        let rules = week::rules(ui.ctx());
+        let cities = cities(look, Some(ui.ctx()));
         let now = shellwiz::native::local_time();
         let today = Date {
             month: Month {
@@ -38,8 +87,10 @@ impl Tray {
             );
             memory.has_focus(grid_focus)
         });
+        // In a text field below, Home belongs to the text.
+        let typing = ui.ctx().text_edit_focused();
         ui.ctx().input_mut(|input| {
-            if input.consume_key(Modifiers::NONE, Key::Home) {
+            if !typing && input.consume_key(Modifiers::NONE, Key::Home) {
                 selected = today;
             } else if grid_focused {
                 for (key, days) in [
@@ -65,7 +116,8 @@ impl Tray {
         let right = surface.right() - 18.0;
         let top = surface.top();
         let footer = surface.bottom() - 42.0;
-        draw_surface(ui.painter(), surface, footer);
+        let below = footer - cities_height(cities.len());
+        draw_surface(ui.painter(), surface);
 
         let time = format!("{:02}:{:02}", now.hour, now.minute);
         let date = format!(
@@ -100,12 +152,6 @@ impl Tray {
             fonts::REGULAR,
             colors().muted,
         );
-        ui.painter().hline(
-            surface.shrink(1.0).x_range(),
-            top + 82.0,
-            Stroke::new(1.0_f32, colors().line),
-        );
-
         let previous = at(right - 69.0, top + 94.0, 32.0, 30.0);
         let next = at(right - 32.0, top + 94.0, 32.0, 30.0);
         let jump = at(right - 74.0, footer + 6.0, 74.0, 29.0);
@@ -131,25 +177,45 @@ impl Tray {
             colors().text,
         );
 
-        let cell_width = (right - left) / 7.0;
-        for (index, label) in WEEKDAYS.iter().enumerate() {
-            let x = left + (index as f32 + 0.5) * cell_width;
+        let weeks = if look.calendar_weeks { WEEK_ROOM } else { 0.0 };
+        let cell_width = (right - left - weeks) / 7.0;
+        let grid = left + weeks;
+        for index in 0..7 {
+            let label = WEEKDAYS[(usize::from(rules.first_day) + index) % 7];
+            let x = grid + (index as f32 + 0.5) * cell_width;
             text(
                 ui.painter(),
                 pos2(x, top + 144.0),
                 Align2::CENTER_CENTER,
-                *label,
+                label,
                 11.5,
                 fonts::LABEL,
                 colors().muted,
             );
         }
-        let leading = month.first_weekday() as i32;
+        let leading = leading(month, rules) as i32;
+        let first_shown =
+            crate::civil::days(month.year, u32::from(month.month), 1) - i64::from(leading);
+        let loaded = self.events.follow(ui.ctx(), first_shown);
+        if look.calendar_weeks {
+            let first = week::day_number(month.year, month.month, 1) - i64::from(leading);
+            for row in 0..6 {
+                text(
+                    ui.painter(),
+                    pos2(left + 7.0, top + 172.0 + row as f32 * 31.0),
+                    Align2::CENTER_CENTER,
+                    week::number(first + row * 7, rules).to_string(),
+                    10.5,
+                    fonts::REGULAR,
+                    colors().muted,
+                );
+            }
+        }
         let days = i32::from(month.days());
         let previous_days = i32::from(month.shift(-1).days());
         let mut selected_day = selected;
         for index in 0..42 {
-            let x = left + ((index % 7) as f32 + 0.5) * cell_width;
+            let x = grid + ((index % 7) as f32 + 0.5) * cell_width;
             let y = top + 172.0 + (index / 7) as f32 * 31.0;
             let center = pos2(x, y);
             let day = index + 1 - leading;
@@ -171,9 +237,15 @@ impl Tray {
                     (grid_focus.with(day), Sense::CLICK)
                 };
                 let response = ui.interact(cell, id, sense);
+                let number = first_shown + i64::from(index);
+                let events = loaded.events.iter().filter(|event| event.on(number));
                 let mut label = date.label();
                 if is_today {
-                    label.push_str(" · Today");
+                    label.push_str(", today");
+                }
+                let events = events.count();
+                if events > 0 {
+                    label.push_str(&format!(", {}", crate::access::counted(events, "event")));
                 }
                 response.widget_info(|| {
                     WidgetInfo::selected(WidgetType::SelectableLabel, true, active, &label)
@@ -214,8 +286,79 @@ impl Tray {
                 fonts::REGULAR,
                 color,
             );
+            let day = first_shown + i64::from(index);
+            if let Some(event) = loaded.events.iter().find(|event| event.on(day)) {
+                // On the filled circle the dot takes the color of the number.
+                let dot = if color == colors().ink {
+                    color
+                } else {
+                    crate::events::list::color(event)
+                };
+                ui.painter()
+                    .circle_filled(center + vec2(0.0, 9.5), 2.0, dot);
+            }
         }
         self.calendar_selection = (selected_day != today).then_some(selected_day);
+        let extras = Rect::from_min_max(pos2(left, top + EXTRAS), pos2(right, below - 2.0));
+        let day = crate::civil::days(
+            selected_day.month.year,
+            u32::from(selected_day.month.month),
+            u32::from(selected_day.day),
+        );
+        let heading = if selected_day == today {
+            "Today".to_owned()
+        } else {
+            selected_day.label()
+        };
+        let here = crate::civil::days(now.year, u32::from(now.month), u32::from(now.day))
+            * crate::civil::DAY
+            + i64::from(now.hour) * 3600
+            + i64::from(now.minute) * 60;
+        let mut child = ui.new_child(UiBuilder::new().max_rect(extras).id_salt("extras"));
+        child.set_clip_rect(extras.intersect(ui.clip_rect()));
+        let drawn = egui::ScrollArea::vertical()
+            .id_salt("calendar-extras")
+            .show(&mut child, |ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+                crate::events::list::show(ui, loaded, &heading, day, here, look.clock_12h);
+                #[cfg(target_os = "linux")]
+                if crate::timers::serving() {
+                    self.timers.show(ui, look.clock_12h);
+                }
+            });
+        let content = drawn.content_size.y;
+        let content = if content > 0.0 { content + 6.0 } else { 0.0 };
+        if (content - self.extra_content).abs() > 0.5 {
+            self.extra_content = content;
+            ui.ctx().request_discard("The calendar got its height");
+        }
+        if !cities.is_empty() {
+            ui.painter().hline(
+                surface.shrink(1.0).x_range(),
+                below,
+                Stroke::new(1.0_f32, colors().line),
+            );
+            #[cfg(target_os = "linux")]
+            let times = self.clocks.of(ui.ctx(), &cities, look.clock_12h);
+            #[cfg(not(target_os = "linux"))]
+            let times: [(String, String); 0] = [];
+            for (row, (city, time)) in times.iter().enumerate() {
+                let y = below + 6.0 + (row as f32 + 0.5) * CITY;
+                let put = |x, align, value: &str, color| {
+                    text(
+                        ui.painter(),
+                        pos2(x, y),
+                        align,
+                        value,
+                        12.5,
+                        fonts::REGULAR,
+                        color,
+                    );
+                };
+                put(left, Align2::LEFT_CENTER, city, colors().text);
+                put(right, Align2::RIGHT_CENTER, time, colors().muted);
+            }
+        }
         if selected_day != today {
             text(
                 ui.painter(),

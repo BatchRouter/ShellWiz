@@ -28,8 +28,7 @@ pub struct Installed {
 /// Every app in the menu, with its icon drawn `edge` pixels large.
 pub fn installed(edge: u32) -> Vec<Installed> {
     let env = Environment::current();
-    let own = shellwiz::native::absolute("XDG_DATA_HOME")
-        .or_else(|| shellwiz::native::absolute("HOME").map(|home| home.join(".local/share")));
+    let own = own_data();
     let mut seen = HashSet::new();
     let mut apps: Vec<_> = desktop_entry::index()
         .entries
@@ -58,6 +57,17 @@ fn comment(path: &Path, env: &Environment) -> String {
         .or_else(|| keys.get("Comment"))
         .map(|value| unescape(value))
         .unwrap_or_default()
+}
+
+/// Whether the page can remove this app at all. Reads no file.
+pub fn can_remove(path: &Path) -> bool {
+    let own = own_data();
+    catalog::own_page(path).is_none() && source(path, "", own.as_deref()) != Source::Other
+}
+
+fn own_data() -> Option<PathBuf> {
+    shellwiz::native::absolute("XDG_DATA_HOME")
+        .or_else(|| shellwiz::native::absolute("HOME").map(|home| home.join(".local/share")))
 }
 
 pub(super) fn source(path: &Path, program: &str, own: Option<&Path>) -> Source {
@@ -201,4 +211,46 @@ fn reason(failure: Failure) -> String {
         }
         Failure::Other(text) => text,
     }
+}
+
+pub fn removable(source: &Source) -> bool {
+    *source != Source::Other
+}
+
+/// Packages can take others with them, so the system is asked first.
+pub fn needs_plan(source: &Source) -> bool {
+    *source == Source::System
+}
+
+/// What is said before an app without a plan goes.
+pub fn note(source: &Source) -> &'static str {
+    match source {
+        Source::Launcher => {
+            "This moves only its menu entry to the Trash. The program itself stays."
+        }
+        _ => "Your own files from this app stay.",
+    }
+}
+
+/// The names of what else goes, and of what else changes.
+pub fn others(plan: &Plan) -> (String, String) {
+    let names = |gone: bool| {
+        plan.changes
+            .iter()
+            .skip(1)
+            .filter(|change| (change.kind == ChangeKind::Remove) == gone)
+            .map(|change| change.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    (names(true), names(false))
+}
+
+pub fn remove(path: &Path, source: &Source, plan: Option<Plan>) -> Result<bool, String> {
+    match source {
+        Source::Flatpak { id, own } => remove_flatpak(id, *own),
+        Source::Launcher => remove_launcher(path),
+        _ => remove_package(&plan.ok_or("This app cannot be removed from here.")?),
+    }
+    .map(|()| true)
 }

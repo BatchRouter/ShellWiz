@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Ui};
-use wiz_ui::fonts;
+use wiz_ui::{Dropdown, fonts};
 
 #[cfg_attr(target_os = "linux", path = "linux/mixer_audio.rs")]
 mod audio;
@@ -426,32 +426,26 @@ fn output_picker(ui: &mut Ui, view: &OutputView, snapshot: &Snapshot) -> Option<
         OutputView::Default => default.as_str(),
         OutputView::Device(id) => output_name(id).unwrap_or("Unavailable output"),
     };
-    let mut choice = None;
+    let mut options = vec![(OutputView::Default, default.as_str())];
+    options.extend(
+        snapshot
+            .outputs
+            .iter()
+            .map(|output| (OutputView::Device(output.id.clone()), output.name.as_str())),
+    );
+    // The one that is shown may have gone, and needs an entry to have words.
+    if !options.iter().any(|(output, _)| output == view) {
+        options.push((view.clone(), selected));
+    }
     let palette = wiz_ui::palette(ui.ctx());
     let label =
         ui.label(fonts::weight(ui.ctx(), "Output to mix", fonts::LABEL).color(palette.text));
-    egui::ComboBox::from_id_salt("mixer_output")
-        .width(ui.available_width())
-        .truncate()
-        .selected_text(selected)
-        .show_ui(ui, |ui| {
-            if ui
-                .selectable_label(*view == OutputView::Default, &default)
-                .clicked()
-            {
-                choice = Some(OutputView::Default);
-            }
-            for output in &snapshot.outputs {
-                let is_selected = matches!(view, OutputView::Device(id) if *id == output.id);
-                if ui.selectable_label(is_selected, &output.name).clicked() {
-                    choice = Some(OutputView::Device(output.id.clone()));
-                }
-            }
-        })
-        .response
+    let mut choice = view.clone();
+    let width = ui.available_width();
+    ui.add(Dropdown::new("Output to mix", &mut choice, &options).width(width))
         .labelled_by(label.id)
         .on_hover_text(selected);
-    choice.filter(|choice| choice != view)
+    (choice != *view).then_some(choice)
 }
 
 /// The end of a volume slider that now shows `volume`. A level from somewhere
@@ -496,7 +490,8 @@ fn volume_card(
                     .on_hover_text(name);
                 ui.horizontal(|ui| {
                     // Wide enough for "100%" and "Unmute".
-                    let (percent_width, mute_width) = (42.0, 80.0);
+                    let larger = crate::sizes::text(ui.ctx()).max(1.0);
+                    let (percent_width, mute_width) = (42.0 * larger, 80.0 * larger);
                     let width = ui.available_width()
                         - percent_width
                         - mute_width

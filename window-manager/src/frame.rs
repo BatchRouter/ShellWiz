@@ -1,17 +1,28 @@
 //! The header and the line around a window, drawn with the code of our apps.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
+    time::{Duration, Instant},
+};
 
 use egui::{
     Context, Event, PointerButton, Pos2, RawInput, Rect, TextureHandle, ViewportCommand, vec2,
 };
 use smithay::{
     backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
-    utils::{Point, Rectangle, Size, Transform},
+    reexports::calloop::ping::Ping,
+    utils::{Logical, Point, Rectangle, Size, Transform},
 };
-use wiz_ui::{Header, Product, header::HEIGHT};
+use wiz_ui::{Header, Product, header::HEIGHT, raster::Raster};
 
-use crate::{icons, layout::LINE, raster::Raster};
+use crate::{
+    edge::{self, Edge},
+    icons,
+    layout::LINE,
+};
 
 /// Everything a header shows.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,11 +49,16 @@ pub enum Command {
 
 /// So long the pointer rests on the maximize button before the layouts show.
 const REST: Duration = Duration::from_millis(450);
+/// Wakes the window manager when the person chose another look.
+pub static WAKE: OnceLock<Ping> = OnceLock::new();
 
 pub struct Frame {
     context: Context,
     raster: Raster,
     picture: MemoryRenderBuffer,
+    /// The line in the lower corners, left and right, and what it was made for.
+    corners: [MemoryRenderBuffer; 2],
+    cornered: Option<(Edge, f32)>,
     size: [usize; 2],
     shown: Option<Look>,
     icon: Option<TextureHandle>,
@@ -54,17 +70,28 @@ pub struct Frame {
     rested: Option<Instant>,
     /// When egui wants to draw again, for a button that changes its color.
     again: Option<Instant>,
+    /// egui wants to draw at once, also when nothing happened to the window.
+    asked: Arc<AtomicBool>,
     start: Instant,
 }
 
 impl Frame {
     pub fn new() -> Self {
         let context = Context::default();
+        let asked = Arc::<AtomicBool>::default();
+        let ask = asked.clone();
+        context.set_request_repaint_callback(move |wanted| {
+            if wanted.delay.is_zero() && !ask.swap(true, Relaxed) {
+                WAKE.get().inspect(|wake| wake.ping());
+            }
+        });
         wiz_ui::configure_product(&context, Product::ShellWiz);
         Self {
             context,
             raster: Raster::default(),
             picture: empty_picture(),
+            corners: [empty_picture(), empty_picture()],
+            cornered: None,
             size: [0; 2],
             shown: None,
             icon: None,
@@ -73,6 +100,7 @@ impl Frame {
             events: Vec::new(),
             rested: None,
             again: None,
+            asked,
             start: Instant::now(),
         }
     }
@@ -81,10 +109,42 @@ impl Frame {
         &self.picture
     }
 
+    /// All of the picture, in its own pixels.
+    pub fn whole(&self) -> Rectangle<f64, Logical> {
+        Rectangle::from_size((self.size[0] as f64, self.size[1] as f64).into())
+    }
+
+    /// The line in the lower corners, left and right.
+    pub fn corners(&self) -> &[MemoryRenderBuffer; 2] {
+        &self.corners
+    }
+
+    /// The corners and the line that the person chose. A window that fills the
+    /// screen has neither.
+    pub fn edge(&self) -> Edge {
+        let shown = self.shown.as_ref();
+        let chosen = wiz_ui::theme::look(&self.context).frame;
+        let active = shown.is_some_and(|shown| shown.active);
+        let color = wiz_ui::window::outline(&wiz_ui::palette(&self.context), active);
+        let filled = shown.is_some_and(|shown| shown.maximized);
+        Edge {
+            radius: if filled {
+                0
+            } else {
+                chosen.corners.radius().into()
+            },
+            line: if filled {
+                LINE
+            } else {
+                chosen.line.width() as i32
+            },
+            color: color.to_array(),
+        }
+    }
+
     /// The color of the line around the window.
     pub fn line(&self) -> [f32; 4] {
-        let color = wiz_ui::palette(&self.context).line;
-        [color.r(), color.g(), color.b(), color.a()].map(|part| f32::from(part) / 255.0)
+        self.edge().color.map(|part| f32::from(part) / 255.0)
     }
 
     /// The color of the places that are offered to a dragged window.
@@ -117,6 +177,15 @@ impl Frame {
         let end = (shown.width + 2 * LINE) as f32 - wiz_ui::header::WINDOW_MARGIN;
         let button = wiz_ui::window::CONTROLS_WIDTH / 3.0;
         (end - 2.0 * button..end - button).contains(&at.x) && (8.0..HEIGHT - 8.0).contains(&at.y)
+    }
+
+    /// Whether the pointer is on the buttons of the window.
+    pub fn over_buttons(&self) -> bool {
+        let (Some(at), Some(shown)) = (self.pointer, &self.shown) else {
+            return false;
+        };
+        let end = (shown.width + 2 * LINE) as f32 - wiz_ui::header::WINDOW_MARGIN;
+        at.x >= end - wiz_ui::window::CONTROLS_WIDTH
     }
 
     /// The left button went down at the place of the pointer.
@@ -167,7 +236,9 @@ impl Frame {
             return (commands, new);
         }
         let same = self.shown.as_ref() == Some(look);
-        if same && self.events.is_empty() && self.again.is_none_or(|again| again > now) {
+        let asked = self.asked.swap(false, Relaxed);
+        let due = self.again.is_some_and(|again| again <= now);
+        if same && self.events.is_empty() && !asked && !due {
             return (Vec::new(), false);
         }
         if self
@@ -214,6 +285,13 @@ impl Frame {
     }
 
     fn paint(&mut self, shapes: &[egui::ClippedPrimitive], size: [usize; 2], scale: f32) {
+        let edge = self.edge();
+        let round = edge.pixels(scale);
+        if self.cornered.replace((edge, scale)) != Some((edge, scale)) {
+            for (right, corner) in self.corners.iter_mut().enumerate() {
+                draw_corner(corner, edge, round, scale, right == 1);
+            }
+        }
         let pixels: Size<i32, smithay::utils::Buffer> = (size[0] as i32, size[1] as i32).into();
         let mut picture = self.picture.render();
         if size != self.size {
@@ -224,11 +302,32 @@ impl Frame {
         let whole = Rectangle::new(Point::default(), pixels);
         let drawn: Result<(), std::convert::Infallible> = picture.draw(|out| {
             raster.draw(out, size, scale, shapes);
+            for (y, row) in out.chunks_exact_mut(size[0] * 4).take(round).enumerate() {
+                for x in 0..round.min(size[0] / 2) {
+                    for at in [x, size[0] - 1 - x] {
+                        edge.cut(&mut row[at * 4..at * 4 + 4], (x, y), scale);
+                    }
+                }
+            }
             Ok(vec![whole])
         });
         drawn.unwrap_or_else(|never| match never {});
-        picture.update_opaque_regions(Some(vec![whole]));
+        picture.update_opaque_regions(Some(edge::solid(pixels, round as i32)));
     }
+}
+
+fn draw_corner(corner: &mut MemoryRenderBuffer, edge: Edge, side: usize, scale: f32, right: bool) {
+    if side == 0 {
+        return;
+    }
+    let pixels: Size<i32, smithay::utils::Buffer> = (side as i32, side as i32).into();
+    let mut picture = corner.render();
+    picture.resize(pixels);
+    let drawn: Result<(), std::convert::Infallible> = picture.draw(|out| {
+        out.copy_from_slice(&edge.corner(side, scale, right));
+        Ok(vec![Rectangle::from_size(pixels)])
+    });
+    drawn.unwrap_or_else(|never| match never {});
 }
 
 fn empty_picture() -> MemoryRenderBuffer {
@@ -243,11 +342,17 @@ fn header(ui: &mut egui::Ui, look: &Look, icon: Option<&TextureHandle>) {
     if !look.maximized {
         // The line of the sides goes on along the header.
         let area = ui.ctx().viewport_rect();
-        let pen = egui::Stroke::new(1.0_f32, palette.line);
+        let line = wiz_ui::window::outline(&palette, look.active);
+        let chosen = wiz_ui::theme::look(ui.ctx()).frame;
+        let (thick, radius) = (chosen.line.width(), f32::from(chosen.corners.radius()));
+        let pen = egui::Stroke::new(thick, line);
+        let half = thick / 2.0;
+        // The corners get theirs when they are cut.
+        let sides = egui::Rangef::new(area.top() + radius, area.bottom());
         let painter = ui.ctx().debug_painter();
-        painter.hline(area.x_range(), area.top() + 0.5, pen);
-        painter.vline(area.left() + 0.5, area.y_range(), pen);
-        painter.vline(area.right() - 0.5, area.y_range(), pen);
+        painter.hline(area.x_range().shrink(radius), area.top() + half, pen);
+        painter.vline(area.left() + half, sides, pen);
+        painter.vline(area.right() - half, sides, pen);
     }
 }
 

@@ -1,6 +1,11 @@
 //! The display service of the window manager, and the brightness keys' service.
 //! Cinnamon and GNOME offer the same calls under their own names.
-use crate::control;
+use crate::{
+    control,
+    pages::keep::{self, Undo},
+};
+#[path = "monitors/backlight.rs"]
+mod backlight;
 use std::{collections::HashMap, time::Duration};
 use zbus::blocking::{Connection, connection::Builder};
 use zbus::zvariant::{OwnedValue, Value};
@@ -180,9 +185,23 @@ fn find(bus: &Connection) -> Result<Found, Problem> {
 mod own;
 
 /// Ends the trial of a new layout.
-pub fn keep(on: bool) {
-    if let Some(ours) = crate::wm::ours::get() {
-        let _ = ours.ask(&crate::wm::ours::Ask::KeepDisplays { on });
+fn answer(on: bool) -> Result<(), String> {
+    let ours = crate::wm::ours::get().ok_or("The window manager is gone.")?;
+    ours.ask(&crate::wm::ours::Ask::KeepDisplays { on })
+}
+
+/// Asks about the layout that was just applied. Other desktops have a question
+/// of their own, so only our window manager needs ours.
+pub fn confirm() {
+    if crate::wm::ours::get().is_some() {
+        keep::start(
+            Undo::new(
+                "displays",
+                "The old display layout could not be put back.",
+                || answer(false),
+            )
+            .and_keep(|| answer(true)),
+        );
     }
 }
 
@@ -388,7 +407,11 @@ pub fn brightness(light: Light) -> Option<u8> {
     if let Ok(reply) = asked {
         return reply.body().deserialize::<u32>().ok().map(percent);
     }
-    let values = control::properties(&bus, gnome.0, gnome.1, &light.interface(gnome.0)).ok()?;
+    let values = match control::properties(&bus, gnome.0, gnome.1, &light.interface(gnome.0)) {
+        Ok(values) => values,
+        Err(error) if control::missing(&error) => return backlight::read(light),
+        Err(_) => return None,
+    };
     // GNOME says -1 when there is no such light.
     u32::try_from(value::<i32>(&values, "Brightness")?)
         .ok()
@@ -423,7 +446,10 @@ pub fn set_brightness(light: Light, level: u8) -> Result<(), String> {
         ),
         set => set,
     };
-    set.map(drop).map_err(|error| control::refused(&error))
+    match set {
+        Err(error) if control::missing(&error) => backlight::set(light, level),
+        set => set.map(drop).map_err(|error| control::refused(&error)),
+    }
 }
 
 #[cfg(test)]

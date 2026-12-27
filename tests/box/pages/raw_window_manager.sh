@@ -2,7 +2,7 @@
 # drawing (Wayland), an old X11 app, and an app that draws its own header.
 size
 windows=$S/../../window-manager/target/debug/wiz-windows
-"$windows" --window "$SIZE" >"$T/windows.log" 2>&1 &
+env LD_LIBRARY_PATH="${LABWC_ROOT:+$LABWC_ROOT/usr/lib/$(uname -m)-linux-gnu}" "$windows" --window "$SIZE" >"$T/windows.log" 2>&1 &
 for _ in $(seq 100); do grep -q "^DISPLAY=" "$T/windows.log" && break; sleep .1; done
 inner() {
     env "WAYLAND_DISPLAY=$(sed -n 's/^WAYLAND_DISPLAY=//p' "$T/windows.log")" \

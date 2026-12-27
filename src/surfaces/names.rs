@@ -10,22 +10,25 @@ const READABLE: f32 = 100.0;
 const NAME_ROOM: f32 = 40.0;
 
 /// The buttons of the bar and how wide each one is. `room` is what the row of
-/// apps may take, and `pitch` the width of a button with just an icon.
+/// apps may take, and `pitch` the width of a button with just an icon. In a
+/// column, `narrow`, no button has its name.
 pub(super) fn buttons<'a>(
     apps: &[BarApp<'a>],
     grouping: Grouping,
     room: f32,
     pitch: f32,
+    narrow: bool,
 ) -> (Vec<BarApp<'a>>, Vec<f32>) {
     let windows: usize = apps.iter().map(|app| app.windows.len()).sum();
     let alone = apps.iter().filter(|app| app.windows.is_empty()).count();
     let each = (room - alone as f32 * pitch) / windows.max(1) as f32;
     let named = match grouping {
         Grouping::Always => false,
-        Grouping::WhenFull => each >= READABLE,
+        Grouping::WhenFull => each >= if narrow { pitch } else { READABLE },
         Grouping::Never => true,
     };
-    let width = each.clamp(pitch, NAMED.max(pitch)).floor();
+    let widest = if narrow { pitch } else { NAMED.max(pitch) };
+    let width = each.clamp(pitch, widest).floor();
     let mut found = (Vec::new(), Vec::new());
     for app in apps {
         let button = |only: Option<&'a Task>| BarApp {
@@ -85,15 +88,16 @@ pub(super) fn chosen(app: &BarApp<'_>, active: isize) -> Option<Action> {
         .or_else(|| app.pin.map(|entry| Action::Launch(entry.clone())))
 }
 
-/// Where the icon of a button goes, and whether a name fits beside it.
-pub(super) fn icon_place(rect: Rect, icon: f32, named: bool) -> (Pos2, bool) {
+/// Where the icon of a button goes, and whether a name fits beside it. It
+/// leaves room for the line at the screen edge, toward `out`.
+pub(super) fn icon_place(rect: Rect, icon: f32, named: bool, out: Vec2) -> (Pos2, bool) {
     let named = named && rect.width() >= icon + NAME_ROOM;
     let x = if named {
         rect.left() + 6.0 + icon * 0.5
     } else {
         rect.center().x
     };
-    (pos2(x, rect.center().y - 2.0), named)
+    (pos2(x, rect.center().y) - out * 2.0, named)
 }
 
 pub(super) fn name(painter: &Painter, rect: Rect, icon: f32, title: &str) {
@@ -163,7 +167,7 @@ mod tests {
             .map(|id| task(id, "Editor"))
             .collect();
         let data = data(&pins, &tasks);
-        buttons(&bar_apps(&data), grouping, room, 42.0).1
+        buttons(&bar_apps(&data), grouping, room, 42.0, false).1
     }
 
     #[test]
@@ -194,7 +198,7 @@ mod tests {
         let tasks = [task(1, "Editor"), task(2, "Editor"), task(3, "Paint")];
         let data = data(&pins, &tasks);
         let apps = bar_apps(&data);
-        let (mut all, widths) = buttons(&apps, Grouping::Never, 900.0, 42.0);
+        let (mut all, widths) = buttons(&apps, Grouping::Never, 900.0, 42.0, false);
         number(&mut all, 0x3ff);
         let numbers: Vec<_> = all.iter().map(|button| button.number).collect();
         assert_eq!(numbers, [Some(1), None, Some(2), Some(3)]);

@@ -32,6 +32,15 @@ else
     libraries= config=/etc/xdg
 fi
 
+# Without a graphics card everything is drawn by the processor.
+if compgen -G '/dev/dri/renderD*' >/dev/null; then
+    renderer=${WLR_RENDERER:-gles2}
+else
+    renderer=${WLR_RENDERER:-pixman}
+fi
+software= graphics=(--dev-bind-try /dev/dri /dev/dri)
+[ "$renderer" != pixman ] || { software=1 graphics=(); }
+
 out=${BOX_OUT:-$root/target/box}/$name
 mkdir -p "$out"
 out=$(readlink -f "$out")
@@ -44,19 +53,22 @@ chmod 700 "$out/run"
 timeout $((limit + 10)) bwrap --ro-bind / / --tmpfs /tmp \
     --ro-bind "$root" "$root" --ro-bind "$(dirname "$program")" "$(dirname "$program")" \
     ${LABWC_ROOT:+--ro-bind "$LABWC_ROOT" "$LABWC_ROOT"} --bind "$out" /tmp/box \
-    --dev /dev --dev-bind-try /dev/dri /dev/dri --proc /proc --tmpfs /run --dir /tmp/.X11-unix \
+    --dev /dev ${graphics[@]+"${graphics[@]}"} --proc /proc --tmpfs /run --dir /tmp/.X11-unix \
     --unshare-pid --unshare-net --die-with-parent --clearenv \
     --setenv PATH "$PATH" --setenv LANG "${LANG:-C.UTF-8}" --setenv HOME "/tmp/box/home" \
     --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/nonexistent \
     --setenv S "$box" --setenv T /tmp/box --setenv OUT /tmp/box --setenv PAGE "$name" \
     --setenv XT "$box/xt.py" --setenv BIN "$program" --setenv SCREEN "$display" \
-    --setenv SIZE "${SIZE:-1440x900}" --setenv CALLS /tmp/box/calls \
+    --setenv LOOK "${LOOK:-}" --setenv PART "${PART:-}" --setenv SIZE "${SIZE:-1440x900}" --setenv CALLS /tmp/box/calls \
     --setenv XDG_RUNTIME_DIR /tmp/box/run --setenv XDG_CONFIG_HOME "/tmp/box/home/.config" \
     --setenv XDG_CACHE_HOME "/tmp/box/home/.cache" --setenv XDG_DATA_HOME "/tmp/box/home/.local/share" \
     --setenv GTK_USE_PORTAL 0 --setenv NO_AT_BRIDGE 1 --setenv GIO_USE_VFS local \
-    --setenv WLR_BACKENDS headless --setenv WLR_RENDERER gles2 --setenv XDG_CONFIG_DIRS "$config" \
+    --setenv WLR_BACKENDS headless --setenv WLR_RENDERER "$renderer" \
+    ${software:+--setenv LIBGL_ALWAYS_SOFTWARE 1} --setenv SOFTWARE "$software" --setenv XDG_CONFIG_DIRS "$config" \
     --setenv LD_LIBRARY_PATH "$libraries" --setenv LABWC_ROOT "${LABWC_ROOT:-}" -- \
     timeout "$limit" dbus-run-session --config-file="$box/bus.conf" -- \
     "$labwc" -s "$box/inside.sh" >"$out/labwc.log" 2>&1
+[ $? = 124 ] && late=1
 cat "$out/out.txt" 2>/dev/null
 echo "Pictures and logs: $out"
+[ -z "${late:-}" ] || { echo "NOT OK: stopped after $limit seconds. LIMIT=... gives it more." >&2; exit 1; }

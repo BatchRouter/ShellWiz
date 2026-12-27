@@ -3,6 +3,9 @@ use super::*;
 struct Personalization {
     context: Context,
     model: Model,
+    /// Kept between frames, as the window does. Without it a page would start
+    /// reading again in every frame.
+    views: crate::settings::Views,
 }
 
 impl Personalization {
@@ -12,7 +15,11 @@ impl Personalization {
         model.panel = Panel::Settings;
         model.loaded = true;
         model.file_search = true;
-        Self { context, model }
+        Self {
+            context,
+            model,
+            views: Default::default(),
+        }
     }
 
     fn frame(&mut self, events: impl IntoIterator<Item = Event>) -> FullOutput {
@@ -25,13 +32,32 @@ impl Personalization {
             },
             |ui| {
                 let mut pane = crate::region(ui, bounds, "personalization");
-                let action = crate::desktop::options(&mut pane, &mut self.model);
+                let action = crate::desktop::settings(&mut pane, &mut self.model, &mut self.views);
                 assert!(action.is_none(), "Personalization triggered {action:?}");
             },
         )
     }
 
+    /// Waits until the page has read what it shows. The answer can move what is
+    /// below it, and not between finding a control and clicking it.
+    fn settle(&mut self) {
+        let start = std::time::Instant::now();
+        while self.busy() {
+            assert!(start.elapsed().as_secs() < 20, "the page still loads");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    fn busy(&mut self) -> bool {
+        let update = self.frame([]).platform_output.accesskit_update;
+        let nodes = update.expect("a tree for screen readers").nodes;
+        nodes
+            .iter()
+            .any(|(_, node)| node.role() == egui::accesskit::Role::ProgressIndicator)
+    }
+
     fn click(&mut self, label: &str) {
+        self.settle();
         let mut position = button_center(&self.frame([]), label);
         // Scroll to controls outside the visible part of a long page.
         let outside = !(130.0..340.0).contains(&position.y);

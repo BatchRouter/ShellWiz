@@ -26,49 +26,168 @@ The wave says when it can start. Wave 0 comes first, because everything after it
 | F-04 | Done. The gallery in `wiz-ui` shows every movement |
 | F-05 | Done. `tests/box/run.sh` |
 | F-06 | Done. `tests/box/compare.sh` |
-| F-07 | Partly. Shortcuts, the command line and search use the list in `src/commands.rs`. Gestures and screen corners do not exist yet |
+| F-07 | Done. Shortcuts, the command line, search, the corners of the screen and, in our own session, swipes on the touchpad use the list in `src/commands.rs`. The case `corners` shows it. Nobody has tried the swipes with a real touchpad, and the corners on Windows are only built |
 | H-01 | Done. Checked on Linux. Nobody has looked at it on a real Windows or macOS screen |
 | H-02 | Done. Every Wiz app has the same bar |
 | H-03 | Done |
 | H-04 | Done in our own window manager |
 | H-05 | Done. Smithay, for the reasons in [linux.md](linux.md#wayland-and-our-own-window-manager) |
 | H-06 | Works in the test box and on a small virtual computer. Not yet used as a real session |
-| H-10 | Partly. One command compares the bars. It does not run on every change yet |
-| M-05 | Partly. "More options" opens smoothly on every page. Questions still appear at once |
+| H-07 | Done on Linux for five browsers and three editors. Tried in the test box with a real Firefox and with made-up settings of Chrome and Visual Studio Code. Windows and macOS have no such list yet |
+| H-10 | Done for the bars of Settings, the file window and three made-up apps on X11: every run of the checks measures them in front of the other windows |
+| H-11 | Partly. Colors and bar height match GTK apps in the test box, with Qt 5 and Qt 6.4 without Qt's own GTK part. With that part, as on Mint and Ubuntu, Qt 5 and Qt 6 up to 6.4 keep their own colors. Not tried: Qt 6.5 and newer, a real session, Wayland, KDE apps, GNOME |
+| H-12 | Done for every app in our own window manager. On other desktops, Windows and macOS only our own apps have it, and nobody has looked at it on Windows and macOS |
+| M-01 | Done on Linux. Start rises, fades in and leaves faster. A finished build has drawn it 9 ms after the key on a laptop, and 25 ms the first time. In the test box it was seen after about 75 ms, because two window managers there draw with the processor. The case `start_time` fails above 50 ms for our own part. Not measured on a real screen, on Windows or on macOS |
+| M-02 | Done. The case `panel_motion` films it |
+| M-03 | Done |
+| M-04 | Done. A settings page comes in from the side it is on in the list. The case `page_motion` films it |
+| M-05 | Done for "More options" and the questions on settings pages |
+| C-05 | Done on Linux where `ubuntu-drivers` is there. The Updates page shows the driver each device runs with, installs another one and goes back to the one of the system. Not tried on a computer with a graphics card that needs one |
+| C-11 | Partly. Add, test and remove are on the Accounts page, tried with a made-up service. Never tried with a real reader. The service open-fprintd cannot remove a single finger, and the page says so |
+| C-19 | Done on Linux. Displays in our own window manager, addresses, touchpad, main button and the layout in use come back after 15 seconds. Wi-Fi, airplane mode and the firewall only do so for someone who uses the computer from another one, because anyone else can switch them back. Not tried with real displays or from another computer |
+| C-22 | Done on Linux with the pretend device of the scanning library. Not tried with a real scanner or a paper feeder |
 | M-06 | Done. The case `bar_motion` films ten apps that open and close |
 | M-07 | Done |
 | M-08 | Done. Dragging, Escape and the order after a restart are tested in the box |
+| M-09 | Done |
+| M-10 | Done on Linux with made-up apps. Swiping was tried with the mouse, not with a finger |
+| M-11 | Done in the shared library. An app gets it when it moves to the new version, so far this one, KeyWiz and FileWiz |
 | M-12 | Done |
+| M-13 | Done on Linux. Filmed with and without animations and with 100 icons |
+| M-14 | Done in our own window manager, for volume, brightness, the microphone, Caps Lock, Num Lock and the layout. Other desktops show their own bar |
+| M-15 | Done in our own window manager, also for apps that end without a word and for old X11 apps. The case `window_motion` films it |
+| M-16 | Done in our own window manager. Workspaces slide and follow three or four fingers, and a short swipe goes back. Tested with a made-up touchpad on a small virtual computer |
+| M-17 | Partly. The line in the log that counts pictures also says how many came late while something moved, and the case `smooth` fails when anything still moves after Start is closed. Late pictures do not fail it, because the test box draws with the processor. Numbers from built-in graphics are missing |
 | T-01 | Done on Linux. Windows keeps its own way of hiding the taskbar |
 | T-02 | Done: 40, 48 or 56 high |
 | T-03 | Done. Windows of one app share a button always, only when it gets tight, or never |
+| T-04 | Done on Linux with made-up apps |
 | T-05 | Done. Middle click and the wheel can be changed under Taskbar |
 | T-06 | Done on Linux, for the numbers that the desktop does not use itself. In our own window manager the numbers do not show while Super is held |
-| Q-01 | Done. Tiles can be added, removed and moved. Tested with made-up services |
+| T-08 | Done on Linux with X11. Dropping files on the bar under Wayland is not tried |
+| T-09 | Done on Linux. Turned off together with recent files |
+| T-10 | Done. The date has six ways to be written and one of your own |
+| T-11 | Done. Two batteries count as one, as the system reports them. Not tried on a computer with two |
+| T-13 | Done on Linux, on X11 where no other tray is there and in our own session. Tried with a GTK 3 icon and a bare X11 window, not yet with a Wine or Java app. The short messages that such an icon can send are not shown |
+| T-14 | Done on Linux. Icons begin behind the arrow and can be dragged onto the bar |
+| T-15 | Done on Linux with made-up networks for all five states |
+| T-16 | Partly. The meters for processor, memory and network work. Nobody has seen the one for graphics on a computer that reports it, and the others cost under 0.2 % of one core in a finished build |
+| T-18 | Done on Linux with a made-up player |
+| Q-01 | Done. Switches can be added, removed and moved. Tested with made-up services |
 | Q-02 | Done on Linux |
 | Q-03 | Done on Linux |
 | Q-04 | Done on Linux: groups by app, actions and replies also from the list |
 | Q-05 | Done on Linux |
-| Q-08 | Partly. Batteries, time left and the power mode are there. What uses the most is missing |
+| Q-06 | Done on Linux with a made-up calendar service and made-up files. Not tried on a real calendar or online account. Windows and macOS read chosen files, without a reminder, and have not been looked at |
+| Q-07 | Done on Linux. Windows counts weeks the ISO way |
+| Q-08 | Done on Linux. Batteries, time left, the power mode and the three apps that keep the processor busiest. A battery does not say which app uses it |
+| Q-09 | Done on Linux with a made-up disk service. Not tried on real drives |
+| Q-10 | Partly. Signs, names and muting work with a made-up sound service. Sharing of the screen cannot be stopped, and nothing was tried on a real one |
+| Q-11 | Done on Linux. Sound was tried with a made-up player only, and waking from sleep not at all. An alarm cannot wake the computer. Windows and macOS do not have it |
 | S-01 | Done on Linux, in Start and inside Settings. The name of a page also lists its options, and results can be narrowed to settings. On Windows only the options of our own pages are known |
 | S-15 | Done. Linux is tested in the box, and Windows with pictures of the built program |
 | S-02 | Done. Time zones come from the files on Linux and from Windows itself |
-| S-08 | Partly. Lock, sleep and mute work, and ending the session has to be picked. Dark and Trash are missing |
+| S-03 | Done. `>` starts a program with its arguments, also in a terminal. Nothing is given to a shell |
+| S-04 | Done on Linux. New means the menu file changed in the last seven days, so an updated app can show as New too. Windows and macOS show no list |
+| S-05 | Done on Linux. Windows and macOS build the same code and have not been looked at |
+| S-06 | Done. Uninstall leads to the question on the Apps page, and to the list of apps on Windows. Opening as administrator is there on Windows, not tried yet. On Linux an app asks for the rights itself |
+| S-07 | Partly. Names come from SearchWiz once it has an index, and Start offers to make one. With a million made-up names a finished build had the name on screen 102 ms after the key (median, worst 136, animations off) and 244 ms with animations: the goal of 100 ms is just missed. Two letters take SearchWiz alone about half a second |
+| S-12 | Partly. Done on Linux with GrepWiz for plain text, Word, Excel and OpenDocument files, and PDF where `pdftotext` is installed. Windows and macOS do not search inside files yet |
+| A-11 | Done on Linux. Ctrl+Shift+Esc opens TaskWiz, or the task manager of the system, unless something else has these keys. Windows keeps them for its own |
+| S-08 | Done on Linux. Windows has lock, sleep and mute. Emptying the Trash and ending the session have to be picked |
+| S-09 | Done on Linux, with a switch under Privacy. Off on Windows, which has no Privacy page yet |
+| S-10 | Done on Linux. Touch was not tried. Windows and macOS have not been looked at |
+| S-11 | Done on Linux. On other systems `kill` finds programs with a window and asks those windows to close |
+| S-13 | Done on Linux, with the list under Privacy. Other systems have it on the Taskbar page and have not been looked at |
+| S-14 | Partly. Codes are replaced on X11 and, in our own session, in apps that take text from the desktop. On Windows they were tried in a small app on a machine of GitHub. Other Wayland desktops and macOS do not have it |
 | T-19 | Done on Linux. The Windows part compiles and has not been tried on a real taskbar yet |
+| D-01 | Done on Linux. Not tried with two displays |
+| D-02 | Done on Linux. Weather, player, photos and tasks were tried in the test box with made-up services. No real player, folder window or weather answer was tried |
+| D-03 | Partly. Works on X11, tried with a GTK window and the taskbar. A browser and FileWiz are not tried, and Wayland is missing |
+| D-04 | Done on Linux. Every display keeps its own places. In an automatic order and with stacks the icons stay on the main display. Tried on X11 with one screen cut in two, not with two real displays. A screen that comes back on another connector counts as a new one |
+| D-05 | Done on Linux. Pictures for several displays are not tried |
+| D-06 | Done on Linux |
+| D-07 | Done on Linux. Trash folders of other drives are only covered by unit tests |
+| D-08 | Done on Linux. Icons and widgets of a display that is gone show on the main one, and go back with it. Turning is covered by a test of the calculation only, and no real display was unplugged |
+| D-09 | Partly. On Linux a video plays behind the icons with GStreamer. In the test box it stood still when covered, in full screen, on battery, in power saving and with animations off and went on afterwards, on X11 and in our own session. Not tried with a graphics card, a real battery, more than one display or another format than WebM. Our own pictures do not move. Not on Windows or macOS |
 | W-01, W-02, W-03, W-04, W-07, W-09, W-10, W-11 | Built in our own window manager and tested in the box. Not yet used in a real session |
+| W-02 on X11 | The overview and the previews over the taskbar have live pictures, tested in the box with the case `previews_x11`. Not tried on a real desktop or with many large windows. Alt+Tab is still the one of the desktop there |
+| W-05, W-08 | Built for every system. Shown in the box with our own window manager and on X11. Not tried on Windows or with two displays |
 | W-06 | Built in our own window manager. The decisions are tested, plugging displays in and out is not |
 | W-12 | Done in our own window manager. The case `together` shows it |
+| C-18 | Partly. The old windows are gone from Start and search, "More tools" is empty in Cinnamon and in our own session, and there a link to an old window opens our page. Links that go through D-Bus instead of a program are not caught. GNOME and KDE Plasma still have entries in "More tools" and were not looked at |
+| C-03 | Done on Linux with a made-up account service. Signing in opens the window of the system. No real account was added, changed or removed |
 | C-01 | Done on Linux with a made-up disk service. Not tried on real drives yet |
 | C-02 | Partly. Erasing says what is lost, asks for the name of the drive and refuses drives of the system. Changing parts is left to DiskWiz |
+| C-04 | Done on computers with apt. The script behind the page is tried with the real apt: wrong and unsigned sources are refused, and every change can be undone |
+| C-06 | Done with Timeshift. A small virtual computer went back and started again. Not where the list of drives names them by label |
+| C-07, C-08, C-09 | Done on Linux with made-up devices. Not tried with real ones |
+| C-10 | Done for computers that start with GRUB, tested on a made-up one and with the real tools on a server of GitHub, where a copy of the drive started from the new list. A new list replaces the old one only after it was looked over. Nobody has restarted their own computer with it yet. Other start programs, such as systemd-boot, are not covered |
+| C-12 | Done on Linux with a made-up store and made-up apps. "Last use" only exists for location, and camera and microphone show "In use now". Ordinary packages cannot be limited. Not tried on real apps |
+| C-13 | Done on Linux |
+| C-14 | Done on Linux |
+| C-15 | Done on Linux. The power mode, the colors and the switch for animations are not listed yet |
+| C-16 | Done on Linux. Own commands and sound files are left out |
+| C-17 | Done on Linux. It opens by itself when the settings folder is empty and there is no log. On Windows and macOS it only opens from About |
+| C-20 | Partly. Apps, Printers, Updates, Bluetooth, Language & region, Accounts and Power & sleep are on Windows and were looked at on a test machine of GitHub. No change was tried on a real computer, and Bluetooth has not been tried with an adapter. A battery and a lid have not been tried. See [windows.md](windows.md) |
+| C-24 | Partly. Per network and day on Linux, tested with made-up counters, not yet compared over a real day. Nothing gives numbers per app without administrator rights, so that part is left out |
+| C-23 | Partly. Built for our own window manager and for Windows; Cinnamon and GNOME keep their own. The calculations and what is written to a display are unit tested. Writing and restoring is tried on the virtual display of the kernel. Never tried on a real display, and Windows never on a real computer. macOS has its own |
 | L-01 | Built, and tested on a small virtual computer. Off until someone outside has reviewed it |
+| L-02 | Done in our own window manager with a made-up player and made-up apps. The text of a message is hidden until it is allowed |
+| L-08 | Done on Linux with a made-up keyring of GNOME Keyring. KWallet, the question for a keyring with its own password, and Windows are not tried |
+| L-03 | Built, and tested on a small virtual computer. The package of LoginWiz sets it up and brings back the old screen when ours fails. Off until someone outside has reviewed it |
+| T-07 | Done in our own session: the other windows fade while the pointer rests on a preview. Other window managers do not let us fade them |
+| T-12 | Done on Linux, with the choice of windows for each bar. Two displays were only tried as two halves of one X11 screen. Windows has a bar on each display, without the choice |
+| T-17 | Done on Linux, on X11 and in our own window manager. Windows keeps the taskbar at the bottom and does not show the two options. |
+| X-06 | Done on Linux. Every page, panel and widget was looked at in light and in high contrast. Windows can also follow the system. That part compiles and has not been tried |
+| G-04 | Done on Linux. Three drafts of each were drawn and the calm one was chosen. Start, search and quick settings are built: no boxes around things, one list of switches, volume and brightness at the top. Brightness is Linux only. Settings has a list of pages with pictures and groups without boxes |
+| G-05 | Done on Linux: a soft copy of the desktop picture shines through the taskbar, panels, menus and pop-ups, and panels have a shadow. It stays plain in high contrast, or when another program draws the desktop. On Windows the picture shines through as well, but without a shadow, and that was only built |
+| G-06 | Done on Linux. On Windows a look keeps the colors, the taskbar and Start, but not the picture, and cannot be sent as a file yet |
+| G-07 | Done on Linux, with a color of one's own beside it. Not tried on Windows |
+| G-08 | Mostly done. The shared set has the bell, alarm, calendar, printer, pin and other icons that were missing. A few signs in the tray are still drawn by the taskbar itself |
+| G-09 | Partly, on Linux. Text size and room between things are on the Themes page. A case in the test box lists every text that does not fit, on every page at very large text. No page cuts a name of an option or of a page. Still cut: technical names of file kinds and long addresses. The file window does not follow, and the shared rows and cards keep their height |
+| G-02 | Mostly done. Buttons in panels, the Power menu and the switches in quick settings are the shared controls. The lists of keys and of file kinds draw their own rows, since the shared one has no columns |
 | G-03 | Started. The gallery has the buttons, switches, fields and movements |
+| G-10 | Done for notifications, desktop icons, widgets and apps on the taskbar, and for workspaces in our own window manager. They keep the speed of the hand and go too far at most once |
+| G-12 | Done on Linux, tested in the box with made-up players and through libXcursor. Built for Windows and not used there yet. In our own session, plugging in a device has no sound yet. macOS has no official way |
+| G-11 | Done on Linux: ten pictures in light and dark, drawn at the size of each display. One for 2560 x 1440 took between 0.13 and 0.6 s on a laptop, also in a build for development. Two displays were only tried as two parts of one X11 screen. On Windows the separate desktop has them, which compiles and has not been tried |
+| G-13 | Done: [How a page is made](design.md). Its pictures come from the case `design` in the test box |
 | G-14 | Mostly done. The taskbar, desktop icons, widgets, date, background size, title bar buttons, place of new windows and Alt+Tab have them |
 | A-01 | Done on Linux, also for the desktop icons. On Windows, CopyWiz copies when no question has to be asked. Windows still does the rest |
+| A-02 | Partly. The Trash is a folder in FileWiz on Linux, with put back, delete forever and empty. Network places, phones and cloud folders are missing |
+| A-03 | Done in FileWiz on Linux when ZipWiz is installed. Tried with ZIP archives in the window. Windows compiles and has not been tried |
+| A-04 | Done in FileWiz. PDF pages, videos and the length of sounds only on Linux. Only PNG and JPEG show as pictures. The window on Windows was not looked at |
+| A-05 | Done on Linux, on X11, in the test box. Portals before 1.21 need the installed package. Wayland apps get a window that does not belong to theirs. Only apps that use the desktop portal show it |
+| A-06 | Done on Linux, on X11 and in our own window manager. Not tried with two displays or a scaled screen. Windows and macOS keep their own |
+| A-07 | Done on Linux, on X11 and in our own window manager, in the test box with test tones instead of sound. Not tried with a real sound service, a microphone, two real displays, a scaled screen, real sleep or a real sign-out. No sound or video outside WebM, and no pause. Windows and macOS keep their own |
+| A-08 | Done on Linux on X11 and in our own window manager, tested with made-up programs. In our own window manager a Wayland app cannot paste large things straight from an X11 program. Built for Windows, text and PNG pictures only, not tried there. It does not paste by itself |
+| A-09 | Done on Linux. Typed into a GTK field on X11 in the test box. In our own window manager only apps with `text-input-v3` are typed into, others get it on the clipboard. It opens where the clipboard history does, not at the text cursor. Windows and macOS keep their own panels |
+| A-16 | Done in FileWiz on Linux: "Used by…" in the menu, and by itself when the system says that something is in use. Tried with made-up programs. Windows compiles and has not been tried |
+| A-10 | Done on Linux. The color picker, and "Copy text from the screen" with Tesseract, in the language of the person with help from English. Tested in the box with a made-up letter in English and Swedish, not with photos or other alphabets. Windows and macOS have their own |
+| A-14 | Done on X11 desktops and in our own session. A page of 3,000 rows comes out with every row once, also with a header, a footer and a line at the edge that GTK draws. Tried with a GTK 3 window only, not with a browser. Not on Windows and not on other Wayland desktops |
+| A-15 | Done on Linux |
+| A-17 | Done on Linux, tested with a made-up home folder only. Nobody has run it on a real one. Windows and macOS do not show it |
 | A-12 | Partly. StoreWiz installs and updates Wiz apps. System packages and Flatpak are not in it |
+| A-13 | Done. A window shows PNG, JPEG and PDF, and the arrow keys go through the folder. A photo of 12 million pixels took 2 s in a build for development, and nobody has measured a finished one yet. On Windows it was only built |
+| X-01 | Done on Linux. The case `raw_crash` kills the taskbar and the desktop and times their return. On Windows the same code was not run, and the `--session` desktop only returns to the usual one |
+| X-02 | Partly. Safe mode leaves out the colors, tray icons and our desktop. The size and parts of the taskbar stay as saved. `raw_crash_loop` |
+| X-08 | Partly. 100, 125, 150 and 200 % are tried on X11 in the test box. At 150 % and more on a 1080p screen the desktop menu now stays above the taskbar. X11 has one scale for all displays. Two displays of different scale in our own window manager are not tried |
+| X-13 | Done on Linux with `shellwiz --try`, tested in the box with a pretend Cinnamon. The case `raw_trial` compares every file before and after. Nothing like it on Windows yet, where `--preview` shows a window |
+| X-03 | Partly. The taskbar and the desktop wake up when something changes instead of looking about ten times a second. A development build counts its pictures and notes the reasons in the log once a minute, and so does a finished one with `SHELLWIZ_FRAMES` set to a number of seconds. The case `idle` fails above two a second. In the test box a finished build used about 0.4 % of a processor for the taskbar and 0.2 % for the desktop. Memory and the start have no limit yet |
+| X-04 | Partly. The taskbar, Start, search, quick settings, the calendar and the desktop are used with keys alone in the case `raw_keyboard`. Shift+F10 and the menu key open the menus, and Ctrl+arrows move things. `raw_keyboard_pages` goes through all pages of Settings with Tab, and the page follows. On Windows no key brings the keyboard to the desktop. Dragging tray icons and grouping in Start still want a mouse or a right-click menu. Not tried on a real computer with the mouse unplugged |
+| X-05 | Partly. The controls of the taskbar, the desktop, the panels and the settings pages have names, checked in the box by `raw_access`. Every window can be read, with a changed copy of the drawing library in `third-party/eframe`. Nobody has listened with a real screen reader. Windows and macOS were not tried |
+| X-12 | Done on Linux: the Problems page, tested with made-up logs. A name in the middle of a sentence cannot always be recognized |
+| X-14 | Done on Linux with a program that always crashes, in `raw_crash_loop` with a pretend Cinnamon. On Windows only the decision is tested, and nobody has run it |
+| R-01 | Partly. Every pull request is built and tested for Linux and Windows, the window manager is tested, and on Linux the screens are looked at (`tests/box/screens.sh`). Mac builds are off, and no picture test runs on Windows or macOS. Which checks a merge requires is a setting of the repository |
+| R-02 | Done for the taskbar. The DEB, the RPM and the Arch package are installed, opened and removed in clean containers of Ubuntu, Debian, Fedora and Arch for every change, and nothing stays behind. Signing in to the desktop is tried on the small virtual computer with the programs alone, not with an installed package. The ExeWiz file starts without installing. None of them is in a release yet |
+| R-04 | Partly. On Windows a version that waits is installed at the next start, and one that crashes or shows nothing goes back to the one before by itself. Tried with real programs on a machine of GitHub. Fetching a signed version is there too, and stays off until there is a key. On Linux the packages of the system do this |
+| R-07 | Partly. On Windows one setup installs, updates and removes, and removing brings the Windows desktop back. On Linux each system has its own package, and removing it leaves the other desktops as they were. There is nothing for macOS |
+| R-06 | Done: [every item on each system](systems.md). A test fails when an item is missing from it. What is in the table comes from the code and this table, and nothing was tried on Windows or a Mac for it |
+| R-09 | Done for Linux: [help pages](help/README.md), with pictures that `tests/box/help.sh` makes anew. The pictures are not remade on every change, and there are none of Windows |
 
 ## Already there
 
-On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 34 pages. Changes from Settings go straight to the system. All of this is a preview and waits for review.
+On Linux today: the taskbar, Start with search, the tray, notifications, the calendar, quick settings, sound per app, the desktop with icons, wallpaper and widgets, window previews, and Settings with 49 pages, three of them only when the device is there. Changes from Settings go straight to the system. All of this is a preview and waits for review.
 
 ## One header everywhere, without hacks
 

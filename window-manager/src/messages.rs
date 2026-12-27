@@ -5,6 +5,9 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::layouts::Manner;
+pub use crate::night::Night;
+
 /// Names the socket. Programs started by the window manager find it here.
 pub const SOCKET: &str = "WIZ_WINDOWS";
 
@@ -24,6 +27,9 @@ pub struct Desk {
     pub workspaces: usize,
     /// The lock screen covers everything.
     pub locked: bool,
+    /// The screen is dark because nobody is there.
+    #[serde(default)]
+    pub dark: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -48,6 +54,11 @@ pub struct Window {
     pub workspace: Option<usize>,
     /// The app does not answer any more.
     pub stuck: bool,
+    /// It is a dialog of another window.
+    pub dialog: bool,
+    /// Its app takes text from others, so it can be typed for it.
+    #[serde(default)]
+    pub takes_text: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -119,6 +130,22 @@ pub enum News {
     },
     /// The Super key was pressed and released with nothing in between.
     Super,
+    /// The keyboard layout in use and the locks that are on. The first one says
+    /// how it is, and the others that something changed.
+    Keyboard(Keyboard),
+    /// Each key with its symbols: plain, with Shift, with AltGr and with both.
+    /// 0 is nothing.
+    Keymap {
+        keys: Vec<(u8, [u32; 4])>,
+    },
+    /// A finger touched a place where text is written.
+    TextTouched,
+    /// A finger was drawn in from this edge of the screen, and whether it
+    /// started on its lower half.
+    Edge {
+        from: Side,
+        low: bool,
+    },
     /// The picture is in this file, which the shell deletes. It starts with
     /// the width and the height, and then has four bytes for every pixel.
     Captured {
@@ -155,6 +182,18 @@ pub enum News {
         at: [i32; 2],
         layouts: bool,
     },
+    /// The pointer rests in this corner of the screen.
+    Corner {
+        corner: usize,
+    },
+    /// One of the swipes that do something. The number is its place in `Ask`.
+    Swiped {
+        way: usize,
+    },
+    /// The answer to `Night`: the displays that cannot change their colors.
+    Tint {
+        unable: Vec<String>,
+    },
 }
 
 /// One step on the way to another window. It starts with Alt and Tab, and ends
@@ -187,6 +226,185 @@ pub struct Key {
     pub logo: bool,
 }
 
+/// A shortcut as the settings write it, such as `<Super>space`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Written {
+    pub id: i32,
+    pub keys: String,
+    /// It is pressed again and again while the key is held.
+    pub repeats: bool,
+    /// It also works on the lock screen.
+    pub locked: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Keyboard {
+    pub layout: String,
+    pub caps: bool,
+    pub num: bool,
+}
+
+/// What people are used to do with windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Habits {
+    pub choosing: Choosing,
+    /// The window that the pointer picks also comes to the front.
+    pub raise: bool,
+    pub double: OnHeader,
+    pub middle: OnHeader,
+    pub right: OnHeader,
+    pub drag_with: DragWith,
+}
+
+impl Default for Habits {
+    fn default() -> Self {
+        Self {
+            choosing: Choosing::Click,
+            raise: false,
+            double: OnHeader::Size,
+            middle: OnHeader::Nothing,
+            right: OnHeader::Menu,
+            drag_with: DragWith::Nothing,
+        }
+    }
+}
+
+/// Which window gets the keyboard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Choosing {
+    /// The one that is clicked.
+    #[default]
+    Click,
+    /// The one under the pointer. Over the desktop it stays the same.
+    Pointer,
+    /// The one under the pointer, or none.
+    Always,
+}
+
+/// What a click on a header does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnHeader {
+    Nothing,
+    /// Maximizes the window, or gives it its size back.
+    Size,
+    Wide,
+    Tall,
+    Minimize,
+    /// Puts it behind the others.
+    Behind,
+    Menu,
+}
+
+/// The key that lets a window be dragged from anywhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DragWith {
+    Nothing,
+    Super,
+    Alt,
+    Ctrl,
+}
+
+/// Where new windows open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Opening {
+    /// In the middle, each one a step further.
+    #[default]
+    Middle,
+    /// Where they cover the least of the others.
+    Room,
+    Pointer,
+}
+
+/// How the keyboard types.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Typing {
+    /// Such as `se` or `us+intl`. Without any, the one of the system is used.
+    pub layouts: Vec<String>,
+    pub model: String,
+    /// Such as `compose:ralt`.
+    pub options: Vec<String>,
+    /// Milliseconds until a held key repeats, and between two of them.
+    pub repeat: Option<(u32, u32)>,
+    /// Shortcuts for the next layout and the one before, written like
+    /// `<Super>space`.
+    pub next: Vec<String>,
+    pub back: Vec<String>,
+}
+
+/// What a mouse and a touchpad have in common.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Pointing {
+    /// From -1 to 1.
+    pub speed: f64,
+    /// Whether the pointer goes as far when the hand moves fast. `None` is
+    /// what suits the device.
+    pub even: Option<bool>,
+    pub left_handed: bool,
+    /// What is on the screen follows the fingers.
+    pub natural: bool,
+    /// Left and right together are the middle button.
+    pub middle: bool,
+}
+
+/// How a touchpad works on top of that.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pad {
+    pub pointing: Pointing,
+    pub on: PadOn,
+    pub tap: bool,
+    /// Tap and hold to drag.
+    pub drag: bool,
+    /// It rests while somebody types.
+    pub rest: bool,
+    pub scroll: Scroll,
+    /// How to click with the right button. `None` is what suits the device.
+    pub click: Option<PadClick>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PadOn {
+    Always,
+    WithoutMouse,
+    Never,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scroll {
+    TwoFingers,
+    Edge,
+    Off,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PadClick {
+    Corner,
+    TwoFingers,
+}
+
+impl Default for Pad {
+    fn default() -> Self {
+        Self {
+            pointing: Pointing {
+                natural: true,
+                ..Pointing::default()
+            },
+            on: PadOn::Always,
+            tap: true,
+            drag: true,
+            rest: true,
+            scroll: Scroll::TwoFingers,
+            click: None,
+        }
+    }
+}
+
 /// A place for something that belongs to an app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spot {
@@ -194,6 +412,17 @@ pub struct Spot {
     pub id: u64,
     /// Counted from the corner of the shell's window.
     pub area: Bounds,
+}
+
+/// The edge of its screen that a bar is on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    #[default]
+    Bottom,
+    Top,
+    Left,
+    Right,
 }
 
 /// How the shell shows one of its own windows.
@@ -209,12 +438,42 @@ pub enum Role {
     Bar,
     /// In front of everything, for as long as it is open.
     Panel,
+    /// In front of everything for a moment. It never gets the keyboard, and
+    /// clicks go to what is behind it.
+    Glance,
+    /// Keys on the screen: in front of everything, takes clicks and touch, and
+    /// never the keyboard.
+    Keys,
 }
+
+/// Swipes that can start something.
+pub const SWIPES: usize = 6;
 
 /// What the shell asks for.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "do")]
 pub enum Ask {
+    /// The short codes with the text that each becomes, the apps where they
+    /// are off, and the seconds that the clock of this place is ahead of
+    /// Greenwich. Without any code, nothing that is typed is looked at.
+    Codes {
+        codes: Vec<(String, String)>,
+        off: Vec<String>,
+        offset: i64,
+    },
+    /// Shows only this window until it is asked to stop, or the one who asks
+    /// is gone. Nothing about the windows themselves changes.
+    Peek {
+        id: Option<u64>,
+    },
+    /// What is on the keys now. The answer is `News::Keymap`.
+    Keymap,
+    /// Presses these keys in this order and lets them go in the other, as if
+    /// they were typed. The numbers are those Linux has for keys. Only our own
+    /// shell is heard, and not while the screen is locked.
+    Stroke {
+        codes: Vec<u8>,
+    },
     Activate {
         id: u64,
     },
@@ -257,6 +516,17 @@ pub enum Ask {
     Workspaces {
         count: usize,
     },
+    /// Types this into that window as soon as it has the keyboard again.
+    Type {
+        id: u64,
+        text: String,
+    },
+    /// Turns the wheel down over this place of the desktop. Without clicks, the
+    /// pointer goes there. With clicks nothing happens when it has left since.
+    Scroll {
+        at: [i32; 2],
+        clicks: u32,
+    },
     /// Closes all apps, then ends the session.
     SignOut,
     /// Locks the screen. `Locked` answers.
@@ -278,12 +548,14 @@ pub enum Ask {
         on: bool,
     },
     /// The asking program's window with this title gets a role and a place.
-    /// A bar with `reserve` keeps so many units of its edge free.
+    /// A bar with `reserve` keeps so many units of its `edge` free.
     Dress {
         title: String,
         role: Role,
         area: Option<Bounds>,
         reserve: i32,
+        #[serde(default)]
+        edge: Side,
     },
     /// Only these parts of that window take clicks, counted from its corner.
     Shape {
@@ -328,32 +600,64 @@ pub enum Ask {
         snap: bool,
         stick: i32,
     },
+    Opening {
+        at: Opening,
+    },
+    Habits(Habits),
+    /// How all windows of these apps open. Apps are named like in `Window`.
+    Manners {
+        apps: Vec<(String, Manner)>,
+    },
+    /// How the next window of this app opens, when it comes within a minute.
+    Expect {
+        app: String,
+        manner: Manner,
+    },
+    /// Puts an open window where it belongs, above all others.
+    Settle {
+        id: u64,
+        manner: Manner,
+    },
+    Typing(Typing),
+    Mouse(Pointing),
+    Touchpad(Pad),
     /// The shortcuts that this program wants to hear about, instead of those
     /// it named before.
     Keys {
         keys: Vec<Key>,
     },
+    /// The same for those from the settings.
+    Written {
+        keys: Vec<Written>,
+    },
+    /// The corners of the screen that do something, left and right at the top
+    /// and then at the bottom, and for how many milliseconds the pointer has
+    /// to rest there.
+    Corners {
+        on: [bool; 4],
+        rest: u64,
+    },
+    /// Whether fingers that go sideways change the workspace, and which of the
+    /// other swipes do something: up and down with three fingers, then up,
+    /// down, left and right with four.
+    Swipes {
+        workspaces: bool,
+        on: [bool; SWIPES],
+    },
+    /// Which edges of a touch screen do something: left, right, bottom and
+    /// top. A finger at the others is the app's.
+    Edges {
+        on: [bool; 4],
+    },
+    /// The theme of the mouse pointer and its size.
+    Pointer {
+        theme: String,
+        size: u32,
+    },
+    /// The night light, for all displays. `Tint` answers.
+    Night(Night),
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_words_stay_the_same() {
-        let ask = Ask::Maximize { id: 7, on: true };
-        let text = r#"{"do":"maximize","id":7,"on":true}"#;
-        assert_eq!(serde_json::to_string(&ask).unwrap(), text);
-        assert_eq!(serde_json::from_str::<Ask>(text).unwrap(), ask);
-        let text = r#"{"do":"dress","title":"Bar","role":"bar","area":[0,0,8,4],"reserve":4}"#;
-        assert!(matches!(
-            serde_json::from_str(text).unwrap(),
-            Ask::Dress {
-                role: Role::Bar,
-                area: Some([0, 0, 8, 4]),
-                ..
-            }
-        ));
-        assert!(serde_json::from_str::<Ask>(r#"{"do":"format"}"#).is_err());
-    }
-}
+#[path = "message_words.rs"]
+mod tests;

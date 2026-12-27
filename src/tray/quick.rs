@@ -1,19 +1,23 @@
 //! Quick settings.
 use super::*;
+use wiz_ui::Row;
 
-const HEADER: f32 = 45.0;
-const FOOTER: f32 = 47.0;
-/// The network and volume cards with the space between them.
-const CARDS: f32 = 154.0;
+/// The title and a button, while the batteries or the edit mode are shown.
+const HEADER: f32 = 50.0;
+/// The space above the first line when there is no title.
+const TOP: f32 = 16.0;
+const FOOTER: f32 = 52.0;
+/// A line with a slider.
+const LINE: f32 = 36.0;
 /// The space under the last thing above the footer.
-const PAD: f32 = 14.0;
+const PAD: f32 = 8.0;
 /// The line that says why a switch was refused.
 const NOTICE: f32 = 24.0;
 
 impl Tray {
     /// How high the panel wants to be.
     pub fn quick_height(&self) -> f32 {
-        self.quick_content.max(HEADER + CARDS + PAD + FOOTER)
+        self.quick_content.max(TOP + LINE + PAD + FOOTER)
     }
 
     pub fn quick_closed(&mut self) {
@@ -39,31 +43,40 @@ impl Tray {
         let right = surface.right() - 18.0;
         let top = surface.top();
         let footer = surface.bottom() - FOOTER;
-        draw_surface(ui.painter(), surface, footer);
-        text(
-            ui.painter(),
-            pos2(left, top + 23.0),
-            Align2::LEFT_CENTER,
-            if self.batteries.viewing {
-                "Battery"
-            } else {
-                "Quick settings"
-            },
-            17.0,
-            fonts::LABEL,
-            colors().text,
-        );
-        let right_end = if self.batteries.viewing {
-            back_button(ui, &mut self.batteries, right)
-        } else {
-            edit_button(ui, &mut self.tiles, right)
+        draw_surface(ui.painter(), surface);
+        let title = match (self.batteries.viewing, self.tiles.editing) {
+            (true, _) => Some("Battery"),
+            (_, true) => Some("Choose what is shown"),
+            _ => None,
         };
-        badge(ui, &mut self.batteries, status.battery, right_end);
+        let header = title.map_or(TOP, |_| HEADER);
+        if let Some(title) = title {
+            text(
+                ui.painter(),
+                pos2(left, top + 25.0),
+                Align2::LEFT_CENTER,
+                title,
+                17.0,
+                fonts::LABEL,
+                colors().text,
+            );
+            let label = if self.batteries.viewing {
+                "Back"
+            } else {
+                "Done"
+            };
+            if header_button(ui, right, label).clicked() {
+                self.batteries.viewing = false;
+                self.tiles.editing = false;
+                ui.ctx().request_repaint();
+            }
+        }
 
         // Why a switch was refused stays in sight above the footer, wherever
         // the tiles are scrolled to.
         let notice = self.tiles.notice().filter(|_| !self.batteries.viewing);
-        let bottom = footer - if notice.is_some() { NOTICE } else { 0.0 };
+        let said = if notice.is_some() { NOTICE } else { 0.0 };
+        let bottom = footer - said;
         if let Some(notice) = notice {
             let color = ui.visuals().warn_fg_color;
             let place = pos2(left, footer - NOTICE * 0.5);
@@ -78,7 +91,7 @@ impl Tray {
             );
         }
         let area = Rect::from_min_max(
-            pos2(surface.left(), top + HEADER),
+            pos2(surface.left(), top + header),
             pos2(surface.right(), bottom),
         );
         let inside = area.shrink2(vec2(18.0, 0.0));
@@ -98,22 +111,33 @@ impl Tray {
                         self.batteries.show(ui);
                         return;
                     }
-                    let origin = ui.cursor().min;
-                    let cards = Rect::from_min_size(origin, vec2(inside.width(), CARDS));
-                    ui.allocate_rect(cards, Sense::hover());
-                    // Its parts are placed by hand, which would move the cursor back.
-                    let mut inner = ui.new_child(UiBuilder::new().max_rect(cards));
-                    action = cards_of(&mut inner, cards, worker, &mut status);
-                    self.players.show(ui);
+                    if self.tiles.editing {
+                        self.tiles.show(ui);
+                        return;
+                    }
+                    action = volume(ui, worker, &mut status);
+                    #[cfg(target_os = "linux")]
+                    brightness(ui, &mut self.lights);
+                    rule(ui);
+                    let network = Row::new("Network")
+                        .line(&status.network.label())
+                        .icon(Icon::Network)
+                        .clickable()
+                        .show(ui);
+                    if network.clicked() {
+                        action = Some(Action::Network);
+                    }
                     if self.tiles.any() {
-                        ui.add_space(6.0);
                         action = self.tiles.show(ui).or(action.take());
-                        ui.add_space(10.0);
+                    }
+                    if self.players.any() {
+                        rule(ui);
+                        self.players.show(ui);
                     }
                 });
             content = scroll.content_size.y;
         });
-        let height = HEADER + content + PAD + FOOTER;
+        let height = header + content + PAD + said + FOOTER;
         if (height - self.quick_content).abs() > 0.5 {
             self.quick_content = height;
             ui.ctx().request_repaint();
@@ -121,63 +145,34 @@ impl Tray {
         if action.is_some() {
             return action;
         }
-        let mixer = at(left, footer + 8.0, 120.0, 31.0);
-        let audio = button(ui, mixer, "tray_mixer", "Audio mixer");
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(mixer.left_center() + vec2(18., 0.), vec2(16., 16.)),
-            Icon::Audio,
-            colors().accent,
-            colors().accent,
-        );
-        text(
-            ui.painter(),
-            mixer.left_center() + vec2(34., 0.),
-            Align2::LEFT_CENTER,
-            "Audio mixer",
-            12.5,
-            fonts::LABEL,
-            colors().text,
-        );
-        if audio.clicked() {
-            return Some(Action::Mixer);
+        let line = at(left, footer + 8.0, right - left, 34.0);
+        battery_line(ui, &mut self.batteries, status.battery, line);
+        let mut place = at(line.right() - 34.0, line.top(), 34.0, 34.0);
+        if icon_button(ui, place, "tray_settings", "Settings", Icon::Settings).clicked() {
+            return Some(Action::Settings);
         }
-        let settings = at(right - 104.0, footer + 8.0, 104.0, 31.0);
-        let response = button(ui, settings, "tray_settings", "Settings");
-        let center = settings.left_center() + vec2(18.0, 0.0);
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(center, vec2(16.0, 16.0)),
-            Icon::Settings,
-            colors().accent,
-            colors().accent,
-        );
-        text(
-            ui.painter(),
-            settings.left_center() + vec2(34.0, 0.0),
-            Align2::LEFT_CENTER,
-            "Settings",
-            12.5,
-            fonts::LABEL,
-            colors().text,
-        );
-        response.clicked().then_some(Action::Settings)
+        place = place.translate(vec2(-40.0, 0.0));
+        if self.tiles.any()
+            && title.is_none()
+            && icon_button(
+                ui,
+                place,
+                "tray_edit_tiles",
+                "Choose what is shown",
+                Icon::Edit,
+            )
+            .clicked()
+        {
+            self.tiles.editing = true;
+            ui.ctx().request_repaint();
+        }
+        None
     }
 }
 
-/// The button that starts and ends changing the tiles. Returns where the
-/// badge of the battery ends.
-fn edit_button(ui: &mut Ui, tiles: &mut Tiles, right: f32) -> f32 {
-    if !tiles.any() {
-        return right;
-    }
-    let top = ui.max_rect().top();
-    let rect = at(right - 62.0, top + 8.0, 62.0, 30.0);
-    let label = if tiles.editing { "Done" } else { "Edit" };
-    if button(ui, rect, "tray_edit_tiles", label).clicked() {
-        tiles.editing = !tiles.editing;
-        ui.ctx().request_repaint();
-    }
+fn header_button(ui: &Ui, right: f32, label: &str) -> Response {
+    let rect = at(right - 62.0, ui.max_rect().top() + 10.0, 62.0, 30.0);
+    let response = button(ui, rect, "tray_header", label);
     text(
         ui.painter(),
         rect.center(),
@@ -187,50 +182,53 @@ fn edit_button(ui: &mut Ui, tiles: &mut Tiles, right: f32) -> f32 {
         fonts::LABEL,
         colors().accent,
     );
-    right - 70.0
+    response
 }
 
-fn back_button(ui: &mut Ui, batteries: &mut Batteries, right: f32) -> f32 {
-    let top = ui.max_rect().top();
-    let rect = at(right - 62.0, top + 8.0, 62.0, 30.0);
-    if button(ui, rect, "tray_battery_back", "Back").clicked() {
-        batteries.viewing = false;
-        ui.ctx().request_repaint();
-    }
-    text(
-        ui.painter(),
-        rect.center(),
-        Align2::CENTER_CENTER,
-        "Back",
-        12.5,
-        fonts::LABEL,
-        colors().accent,
-    );
-    right - 70.0
+fn icon_button(ui: &Ui, rect: Rect, id: &str, label: &str, icon: Icon) -> Response {
+    let response = button(ui, rect, id, label);
+    let place = Rect::from_center_size(rect.center(), vec2(18.0, 18.0));
+    icons::paint(ui.painter(), place, icon, colors().accent, colors().accent);
+    response
+}
+
+/// A thin line with room around it, between two groups.
+fn rule(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 17.0), Sense::hover());
+    let line = Stroke::new(1.0_f32, colors().line);
+    ui.painter().hline(rect.x_range(), rect.center().y, line);
 }
 
 /// The computer's charge, or a sign that other things have a battery. It opens
 /// the battery view where there is more to show.
-fn badge(ui: &mut Ui, batteries: &mut Batteries, own: Option<Battery>, right: f32) {
+fn battery_line(ui: &Ui, batteries: &mut Batteries, own: Option<Battery>, line: Rect) {
     let more = batteries.any();
     if own.is_none() && !more {
         return;
     }
-    let top = ui.max_rect().top();
-    let rect = at(right - 66.0, top + 11.0, 66.0, 24.0);
-    let sense = if more { Sense::click() } else { Sense::hover() };
-    let response = ui.interact(rect, ui.make_persistent_id("tray_battery"), sense);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, more, "Battery"));
-    let lit = more && (response.hovered() || response.has_focus());
-    let fill = if lit {
-        colors().active
+    let words = own.map_or_else(|| "Batteries".to_owned(), Battery::detail);
+    let size = 13.0;
+    let font = fonts::font(ui.ctx(), size, fonts::REGULAR);
+    let wide = ui
+        .painter()
+        .layout_no_wrap(words.clone(), font, colors().text)
+        .size()
+        .x;
+    let rect = line.with_max_x((line.left() + wide + 42.0).min(line.right() - 80.0));
+    if more {
+        if button(ui, rect, "tray_battery", &words).clicked() {
+            batteries.viewing = !batteries.viewing;
+            ui.ctx().request_repaint();
+        }
     } else {
-        colors().surface
-    };
-    ui.painter().rect_filled(rect, 7.0, fill);
+        // With nothing more to see it is only read, and not a button.
+        let response = ui.interact(rect, ui.make_persistent_id("tray_battery"), Sense::hover());
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &words));
+    }
     let shown = own.unwrap_or(Battery {
         percent: None,
         power: BatteryPower::Unknown,
+        minutes: None,
     });
     battery_icon(
         ui.painter(),
@@ -238,130 +236,134 @@ fn badge(ui: &mut Ui, batteries: &mut Batteries, own: Option<Battery>, right: f3
         17.0,
         shown,
     );
-    let label = own
-        .and_then(|battery| battery.percent)
-        .map_or_else(|| "—".to_owned(), |value| format!("{value}%"));
     text(
-        ui.painter(),
-        rect.right_center() - vec2(8.0, 0.0),
-        Align2::RIGHT_CENTER,
-        label,
-        12.0,
-        fonts::LABEL,
+        &ui.painter().with_clip_rect(rect),
+        rect.left_center() + vec2(32.0, 0.0),
+        Align2::LEFT_CENTER,
+        words,
+        size,
+        fonts::REGULAR,
         colors().text,
     );
-    if response.clicked() {
-        batteries.viewing = !batteries.viewing;
-        ui.ctx().request_repaint();
-    }
-    response.on_hover_text(own.map_or_else(|| "Batteries".to_owned(), Battery::detail));
 }
 
-/// The network and the volume, in a place as high as `CARDS`.
-fn cards_of(
+/// The parts of a line with a slider: its button, the slider and the words.
+struct Line {
+    sign: Rect,
+    track: Rect,
+    /// The right end of the words.
+    words: Pos2,
+    more: Rect,
+}
+
+fn slider_line(ui: &mut Ui) -> Line {
+    let size = vec2(ui.available_width(), LINE);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let larger = crate::sizes::text(ui.ctx()).max(1.0);
+    let more = at(rect.right() - 28.0, rect.top() + 4.0, 28.0, 28.0);
+    let words = pos2(more.left() - 4.0, rect.center().y);
+    let from = rect.left() + 44.0;
+    let track = at(
+        from,
+        rect.top() + 4.0,
+        words.x - 42.0 * larger - from,
+        LINE - 8.0,
+    );
+    Line {
+        sign: at(rect.left(), rect.top(), 36.0, LINE),
+        track,
+        words,
+        more,
+    }
+}
+
+/// Draws the slider and its percent. The name is only for a screen reader.
+fn slide(
     ui: &mut Ui,
-    place: Rect,
-    worker: &StatusWorker,
-    status: &mut status::Status,
-) -> Option<Action> {
-    let (left, right, top) = (place.left(), place.right(), place.top());
-    let network = at(left, top, right - left, 62.0);
-    let audio = at(left, top + 72.0, right - left, 82.0);
-    for card in [network, audio] {
-        ui.painter().rect_filled(card, 8.0, colors().surface);
-        ui.painter().rect_stroke(
-            card,
-            8.0,
-            Stroke::new(1.0_f32, colors().line),
-            StrokeKind::Inside,
-        );
-    }
-    let details = button(ui, network, "tray_network", "Network manager");
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(network.right_center() - vec2(20., 0.), vec2(16., 16.)),
-        Icon::ChevronRight,
-        colors().muted,
-        colors().muted,
-    );
-    if details.clicked() {
-        return Some(Action::Network);
-    }
-    let network_center = network.left_center() + vec2(28.0, 0.0);
-    ui.painter()
-        .circle_filled(network_center, 17.0, colors().bg);
-    network_icon(ui.painter(), network_center, 19.0, status.network);
+    line: &Line,
+    name: &str,
+    value: &mut u8,
+    range: std::ops::RangeInclusive<u8>,
+    enabled: bool,
+) -> bool {
+    let builder = UiBuilder::new().max_rect(line.track).id_salt(name);
+    let mut child = ui.new_child(builder);
+    child.spacing_mut().interact_size.y = line.track.height();
+    let slider = wiz_ui::Slider::new(value, range).width(line.track.width());
+    let response = child.add_enabled(enabled, slider);
+    let shown = f64::from(*value);
+    response.widget_info(|| WidgetInfo::slider(enabled, shown, name));
+    let words = if enabled {
+        format!("{value}%")
+    } else {
+        "None".to_owned()
+    };
     text(
         ui.painter(),
-        pos2(left + 54.0, top + 21.0),
-        Align2::LEFT_CENTER,
-        "Network",
-        13.5,
-        fonts::LABEL,
-        colors().text,
-    );
-    text(
-        ui.painter(),
-        pos2(left + 54.0, top + 42.0),
-        Align2::LEFT_CENTER,
-        status.network.label(),
+        line.words,
+        Align2::RIGHT_CENTER,
+        words,
         12.0,
         fonts::REGULAR,
         colors().muted,
     );
+    response.changed()
+}
 
-    let mute = at(left + 9.0, top + 96.0, 36.0, 36.0);
+fn volume(ui: &mut Ui, worker: &StatusWorker, status: &mut status::Status) -> Option<Action> {
+    let line = slider_line(ui);
     if let Some(audio) = status.audio {
         let label = if audio.muted { "Unmute" } else { "Mute" };
-        if button(ui, mute, "tray_mute", label).clicked() {
+        if button(ui, line.sign, "tray_mute", label).clicked() {
             worker.set_mute(!audio.muted);
             *status = worker.snapshot();
         }
     }
-    speaker_icon(ui.painter(), mute.center(), 20.0, status.audio);
-
-    let mut volume = status.audio.map_or(0, |audio| audio.volume);
-    let loudest = crate::mixer::loudest(volume);
-    let track = at(left + 54.0, top + 101.0, right - left - 73.0, 28.0);
-    let response = ui
-        .scope_builder(UiBuilder::new().max_rect(track), |ui| {
-            ui.spacing_mut().interact_size.y = track.height();
-            ui.add_enabled(
-                status.audio.is_some(),
-                wiz_ui::Slider::new(&mut volume, 0..=loudest).width(track.width()),
-            )
-        })
-        .inner;
-    let volume_label = if status.audio.is_some() {
-        format!("{volume}%")
-    } else {
-        "Unavailable".to_owned()
-    };
-    let label = ui
-        .scope_builder(
-            UiBuilder::new()
-                .max_rect(at(left + 54.0, top + 80.0, 100.0, 18.0))
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            |ui| {
-                ui.label(
-                    fonts::weight(ui.ctx(), "Volume", fonts::LABEL)
-                        .size(13.5)
-                        .color(colors().text),
-                )
-            },
-        )
-        .inner;
-    if response.labelled_by(label.id).changed() {
-        let _ = worker.update_volume(|_| volume);
+    speaker_icon(ui.painter(), line.sign.center(), 20.0, status.audio);
+    let mut level = status.audio.map_or(0, |audio| audio.volume);
+    let range = 0..=crate::mixer::loudest(level);
+    if slide(
+        ui,
+        &line,
+        "Volume",
+        &mut level,
+        range,
+        status.audio.is_some(),
+    ) {
+        let _ = worker.update_volume(|_| level);
     }
-    text(
+    let mixer = button(ui, line.more, "tray_mixer", "Audio mixer");
+    icons::paint(
         ui.painter(),
-        pos2(right - 14.0, top + 89.0),
-        Align2::RIGHT_CENTER,
-        volume_label,
-        12.0,
-        fonts::REGULAR,
+        line.more.shrink(6.0),
+        Icon::ChevronRight,
+        colors().muted,
         colors().muted,
     );
-    None
+    mixer.clicked().then_some(Action::Mixer)
+}
+
+#[cfg(target_os = "linux")]
+fn brightness(ui: &mut Ui, lights: &mut crate::pages::monitors::Lights) {
+    // Tests draw the panel without asking this computer anything.
+    if cfg!(test) {
+        return;
+    }
+    lights.follow(ui);
+    let Some(mut level) = lights.screen() else {
+        return;
+    };
+    let line = slider_line(ui);
+    let place = Rect::from_center_size(line.sign.center(), vec2(20.0, 20.0));
+    icons::paint(
+        ui.painter(),
+        place,
+        Icon::Sun,
+        colors().accent,
+        colors().accent,
+    );
+    // At nothing the screen would be black.
+    if slide(ui, &line, "Brightness", &mut level, 1..=100, true) {
+        lights.set_screen(ui, level);
+    }
 }

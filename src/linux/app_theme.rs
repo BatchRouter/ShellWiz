@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock, mpsc},
 };
-use wiz_ui::{Palette, Product};
+use wiz_ui::{Frame, Look, Palette, Product};
 
 pub const NAME: &str = "ShellWiz";
 /// GTK reads its theme name from this variable first.
@@ -24,8 +24,10 @@ pub const VARIABLE: &str = "GTK_THEME";
 /// Apps keep a theme they have read, so each set of colors gets its own name.
 pub const SHARED: &str = "Wiz-";
 const KEY: &str = "gtk-theme";
+/// The theme from before ours, in the settings folder.
+const BEFORE: &str = "app-theme-before";
 
-fn data() -> io::Result<PathBuf> {
+pub fn data() -> io::Result<PathBuf> {
     shellwiz::native::absolute("XDG_DATA_HOME")
         .or_else(|| shellwiz::native::absolute("HOME").map(|home| home.join(".local/share")))
         .ok_or_else(|| io::Error::other("there is no home folder"))
@@ -53,29 +55,34 @@ pub fn title_bars() -> io::Result<PathBuf> {
 /// Saves the theme in the colors chosen in ShellWiz. Apps read it when they
 /// start.
 pub fn save() -> io::Result<()> {
-    write(&data()?.join("themes").join(NAME), &palette())
+    write(&data()?.join("themes").join(NAME), &palette(), frame())
 }
 
-fn palette() -> Palette {
-    wiz_ui::theme::read()
-        .ok()
-        .flatten()
-        .unwrap_or(Product::ShellWiz)
-        .palette()
+/// The corners and the line that the person chose for windows.
+fn frame() -> Frame {
+    wiz_ui::theme::read_look().unwrap_or_default().frame
 }
 
-fn write(theme: &Path, palette: &Palette) -> io::Result<()> {
-    for (folder, base) in BASES {
+pub fn palette() -> Palette {
+    let product = wiz_ui::theme::read().ok().flatten();
+    let look = wiz_ui::theme::read_look().unwrap_or_default();
+    look.palette(product.unwrap_or(Product::ShellWiz))
+}
+
+fn write(theme: &Path, palette: &Palette, frame: Frame) -> io::Result<()> {
+    for (folder, base) in bases(palette) {
         let folder = theme.join(folder);
         fs::create_dir_all(&folder)?;
-        // Another session of the same user may be reading the old file.
-        let draft = folder.join(format!(".gtk-{}.css", std::process::id()));
-        fs::write(&draft, css(base, palette))?;
         for (name, picture) in marks(palette) {
             fs::write(folder.join(name), picture)?;
         }
         fs::write(folder.join(DARK), "@import url(\"gtk.css\");\n")?;
-        fs::rename(draft, folder.join("gtk.css"))?;
+        // Last, and whole at once: another session of the same user may be
+        // reading the old file.
+        wiz_base::save::replace(
+            &folder.join("gtk.css"),
+            css(base, palette, frame).as_bytes(),
+        )?;
     }
     Ok(())
 }
@@ -173,7 +180,7 @@ fn schema() -> Option<&'static str> {
 
 /// The theme from before, which also tells that the look was turned on once.
 fn before() -> Option<PathBuf> {
-    shellwiz::settings_dir().map(|folder| folder.join("app-theme-before"))
+    shellwiz::settings_dir().map(|folder| folder.join(BEFORE))
 }
 
 /// Whether other apps use the look now. `None` when this desktop keeps its
@@ -201,16 +208,33 @@ pub fn set_matching(on: bool) -> Result<(), String> {
         fs::write(before, &chosen).map_err(save)?;
     }
     let palette = palette();
+    if let Err(error) = crate::qt_theme::refresh(&palette) {
+        crate::log(&format!("Qt apps: {error}"));
+    }
     let mut colors = DefaultHasher::new();
-    BASES.map(|(_, base)| css(base, &palette)).hash(&mut colors);
+    bases(&palette)
+        .map(|(_, base)| css(base, &palette, frame()))
+        .hash(&mut colors);
     let name = format!("{SHARED}{:08x}", colors.finish() as u32);
     if name == chosen {
         return Ok(());
     }
     let themes = data().map_err(save)?.join("themes");
     remove_old(&themes, [&chosen, &name]);
-    write(&themes.join(&name), &palette).map_err(save)?;
+    write(&themes.join(&name), &palette, frame()).map_err(save)?;
     control::set(schema, KEY, &control::text(&name))
+}
+
+/// Asks websites and apps that have both to be light or dark.
+fn set_scheme(light: bool) -> Result<(), String> {
+    const KEY: &str = "color-scheme";
+    let schemas = ["org.x.apps.portal", "org.gnome.desktop.interface"];
+    let mut schemas = schemas.into_iter();
+    let Some(schema) = schemas.find(|schema| control::has_key(schema, KEY)) else {
+        return Ok(());
+    };
+    let value = if light { "prefer-light" } else { "prefer-dark" };
+    control::set(schema, KEY, &control::text(value))
 }
 
 /// Removes themes for colors that are no longer in use.
@@ -228,7 +252,7 @@ fn remove_old(themes: &Path, keep: [&str; 2]) {
             continue;
         }
         // Only what `write` made, so nothing else can be lost.
-        for (folder, _) in BASES {
+        for folder in FOLDERS {
             let folder = theme.path().join(folder);
             for name in ["gtk.css".to_owned(), DARK.to_owned()]
                 .into_iter()
@@ -244,23 +268,47 @@ fn remove_old(themes: &Path, keep: [&str; 2]) {
 
 /// Keeps the look in the current colors. The first call turns it on once, and
 /// after that the choice in the settings counts.
-pub fn follow(colors: Option<Product>) {
-    static WORKER: OnceLock<mpsc::Sender<()>> = OnceLock::new();
-    static LAST: Mutex<Option<Option<Product>>> = Mutex::new(None);
-    {
+pub fn follow(colors: Option<Product>, look: Look) {
+    // Whether it became dark or light, which is not known at first.
+    static WORKER: OnceLock<mpsc::Sender<Option<bool>>> = OnceLock::new();
+    static LAST: Mutex<Option<(Option<Product>, Look)>> = Mutex::new(None);
+    let turned = {
         let mut last = LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if last.replace(colors) == Some(colors) {
+        let before = last.replace((colors, look));
+        if before == Some((colors, look)) {
             return;
         }
-    }
+        before
+            .is_some_and(|(_, before)| before.light != look.light)
+            .then_some(look.light)
+    };
     let worker = WORKER.get_or_init(|| {
         let (sender, changes) = mpsc::channel();
         std::thread::spawn(move || {
-            for () in changes {
-                let first = before().is_some_and(|before| !before.exists());
+            for turned in changes {
+                if crate::session::own() {
+                    // Apps that start from now on read it.
+                    if let Err(error) = save() {
+                        crate::log(&format!("App windows: {error}"));
+                    }
+                    if let Err(error) = crate::qt_theme::save(&palette()) {
+                        crate::log(&format!("Qt apps: {error}"));
+                    }
+                    continue;
+                }
+                // A trial leaves other apps alone until somebody asks for it.
+                let trial = shellwiz::native::trial().is_some();
+                let first = !trial && before().is_some_and(|before| !before.exists());
                 if (first || matching() == Some(true))
                     && schema().is_some()
                     && let Err(error) = set_matching(true)
+                {
+                    crate::log(&format!("App windows: {error}"));
+                }
+                // Websites and apps with a look of their own turn with ours.
+                if let Some(light) = turned
+                    && matching() == Some(true)
+                    && let Err(error) = set_scheme(light)
                 {
                     crate::log(&format!("App windows: {error}"));
                 }
@@ -268,16 +316,37 @@ pub fn follow(colors: Option<Product>) {
         });
         sender
     });
-    let _ = worker.send(());
+    let _ = worker.send(turned);
 }
 
-/// The folder of each GTK version and the built-in theme the rules build on.
-const BASES: [(&str, &str); 2] = [
-    ("gtk-3.0", "Adwaita/gtk-contained-dark.css"),
-    ("gtk-4.0", "Default/Default-dark.css"),
-];
+/// Gives other apps their theme back when it was changed during a trial, which
+/// kept its settings in this folder.
+pub fn end_trial(settings: &Path) -> Result<(), String> {
+    let (Ok(before), Some(schema)) = (fs::read_to_string(settings.join(BEFORE)), schema()) else {
+        return Ok(());
+    };
+    let chosen = control::get(schema, KEY)?;
+    if chosen.starts_with(SHARED) {
+        control::set(schema, KEY, &control::text(&before))?;
+        let themes = data().map_err(|error| error.to_string())?.join("themes");
+        remove_old(&themes, ["", &before]);
+    }
+    Ok(())
+}
 
-fn css(base: &str, palette: &Palette) -> String {
+const FOLDERS: [&str; 2] = ["gtk-3.0", "gtk-4.0"];
+
+/// The folder of each GTK version and the built-in theme the rules build on.
+fn bases(palette: &Palette) -> [(&'static str, &'static str); 2] {
+    let bases = if palette.light {
+        ["Adwaita/gtk-contained.css", "Default/Default-light.css"]
+    } else {
+        ["Adwaita/gtk-contained-dark.css", "Default/Default-dark.css"]
+    };
+    [(FOLDERS[0], bases[0]), (FOLDERS[1], bases[1])]
+}
+
+fn css(base: &str, palette: &Palette, frame: Frame) -> String {
     let mut css = format!("@import url(\"resource:///org/gtk/libgtk/theme/{base}\");\n");
     for (names, color) in [
         ("wiz_bg theme_base_color content_view_bg", palette.bg),
@@ -290,12 +359,45 @@ fn css(base: &str, palette: &Palette) -> String {
         ("wiz_ink theme_selected_fg_color", palette.ink),
         ("wiz_hover", palette.hover),
         ("wiz_active", palette.active),
+        ("wiz_edge", wiz_ui::window::outline(palette, true)),
     ] {
         for name in names.split(' ') {
             let _ = writeln!(css, "@define-color {name} {};", hex(color));
         }
     }
-    css + include_str!("app_theme.css") + &mark_rules()
+    css + include_str!("app_theme.css") + &edge_rules(frame) + &mark_rules()
+}
+
+/// The corners of windows and the line around them. The built-in theme has
+/// longer rules for some of it, so these name the same things. With `ssd` the
+/// window manager draws the bar and the shadow, and only the bar can be cut.
+fn edge_rules(frame: Frame) -> String {
+    let (radius, line) = (frame.corners.radius(), frame.line.width());
+    format!(
+        "decoration {{ border-radius: {radius}px; \
+         box-shadow: 0 0 0 {line}px @wiz_edge, 0 8px 24px rgba(0, 0, 0, 0.45); }}\n\
+         decoration:backdrop {{ \
+         box-shadow: 0 0 0 {line}px @wiz_line, 0 8px 24px rgba(0, 0, 0, 0.45); }}\n\
+         window.csd {{ border-radius: {radius}px; }}\n\
+         .ssd decoration {{ border-radius: {radius}px {radius}px 0 0; \
+         box-shadow: 0 0 0 {line}px @wiz_edge; }}\n\
+         .ssd decoration:backdrop {{ box-shadow: 0 0 0 {line}px @wiz_line; }}\n\
+         headerbar, .titlebar, .titlebar:backdrop, headerbar:backdrop, \
+         headerbar.default-decoration, .default-decoration.titlebar:not(headerbar), \
+         window headerbar, window headerbar:backdrop, \
+         .background .titlebar, .background .titlebar:backdrop {{ \
+         border-radius: {radius}px {radius}px 0 0; }}\n\
+         window headerbar:first-child:not(:last-child), \
+         window headerbar:first-child:not(:last-child):backdrop {{ \
+         border-radius: {radius}px 0 0 0; }}\n\
+         window headerbar:last-child:not(:first-child), \
+         window headerbar:last-child:not(:first-child):backdrop {{ \
+         border-radius: 0 {radius}px 0 0; }}\n\
+         .maximized decoration, .fullscreen decoration, \
+         window.maximized, window.fullscreen, .maximized headerbar, .maximized .titlebar, \
+         .fullscreen headerbar, .maximized headerbar:first-child:not(:last-child), \
+         .maximized headerbar:last-child:not(:first-child) {{ border-radius: 0; }}\n"
+    )
 }
 
 #[cfg(test)]
@@ -313,7 +415,7 @@ mod tests {
             "Wiz-mine",
             "Mint",
         ] {
-            write(&themes.join(name), &palette).unwrap();
+            write(&themes.join(name), &palette, Frame::default()).unwrap();
         }
         fs::write(themes.join("Wiz-00000003/notes"), "mine").unwrap();
         remove_old(&themes, ["Mint-Y", "Wiz-00000002"]);
@@ -328,8 +430,25 @@ mod tests {
     }
 
     #[test]
+    fn windows_of_other_apps_have_the_corners_and_the_line_of_ours() {
+        use wiz_ui::{Corners, Line};
+        for (corners, line) in [
+            (Corners::Square, Line::Thin),
+            (Corners::Small, Line::Thick),
+            (Corners::Round, Line::Thin),
+        ] {
+            let css = css("x", &Product::ShellWiz.palette(), Frame { corners, line });
+            let (radius, line) = (corners.radius(), line.width());
+            assert!(css.contains(&format!("decoration {{ border-radius: {radius}px;")));
+            assert!(css.contains(&format!("0 0 0 {line}px @wiz_edge, 0 8px")));
+            assert!(css.contains(&format!("0 0 0 {line}px @wiz_edge; }}")));
+            assert!(css.contains(&format!("border-radius: {radius}px {radius}px 0 0;")));
+        }
+    }
+
+    #[test]
     fn every_color_the_rules_use_is_defined() {
-        let css = css("base.css", &Product::ShellWiz.palette());
+        let css = css("base.css", &Product::ShellWiz.palette(), Frame::default());
         let end = |c: char| !c.is_ascii_alphanumeric() && c != '_';
         let mut used = 0;
         for name in css.split('@').skip(1).map(|rest| rest.split(end).next()) {

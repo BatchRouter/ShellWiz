@@ -1,3 +1,6 @@
 #!/bin/bash
 if [ "$1" = list ]; then echo 'nvidia-driver-550, (kernel modules provided by linux-modules-nvidia-550-generic)'; exit; fi
-printf '== /sys/devices/x ==\nvendor   : Example Maker\nmodel    : Graphics 3000\ndriver   : nvidia-driver-550 - distro non-free recommended\ndriver   : nvidia-driver-470 - distro non-free\ndriver   : xserver-xorg-video-nouveau - distro free builtin\n'
+# The folder of any device here that has a driver, so that there is a name to show.
+place=$(for d in /sys/bus/pci/devices/*; do [ -e "$d/driver" ] && readlink -f "$d" && break; done)
+printf "== ${place:-/sys/devices/x} ==\n"
+printf 'vendor   : Example Maker\nmodel    : Graphics 3000\ndriver   : nvidia-driver-550 - distro non-free recommended\ndriver   : nvidia-driver-470 - distro non-free\ndriver   : xserver-xorg-video-nouveau - distro free builtin\n'

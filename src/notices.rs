@@ -10,12 +10,15 @@ mod server;
 #[cfg(target_os = "linux")]
 pub use {
     cards::banners,
-    server::{Quiet, change_quiet, plain, problem, quiet_choices, serving, start},
+    server::{
+        Arrived, Quiet, change_quiet, filled, order, plain, post, problem, quiet_choices, serving,
+        since, start, take_more_asked, tall_stack, there,
+    },
 };
 
+use eframe::egui::Ui;
 #[cfg(windows)]
-use eframe::egui::RichText;
-use eframe::egui::{self, Ui};
+use eframe::egui::{self, RichText};
 use std::collections::VecDeque;
 #[cfg(windows)]
 use wiz_ui::fonts;
@@ -114,7 +117,9 @@ impl History {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if ui.button("×").on_hover_text("Dismiss").clicked() {
+                                            let cross = ui.button("×");
+                                            let cross = crate::access::button(cross, "Dismiss");
+                                            if cross.on_hover_text("Dismiss").clicked() {
                                                 remove = Some(i);
                                             }
                                         },
@@ -133,13 +138,7 @@ impl History {
 }
 fn gui_background(ui: &Ui) {
     let p = wiz_ui::palette(ui.ctx());
-    ui.painter().rect(
-        ui.max_rect(),
-        12,
-        p.panel,
-        egui::Stroke::new(1.0_f32, p.line),
-        egui::StrokeKind::Inside,
-    );
+    crate::depth::panel(ui.painter(), ui.max_rect(), 12, p.panel, p.line);
 }
 #[cfg(test)]
 mod tests {

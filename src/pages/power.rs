@@ -16,6 +16,8 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
         shown.state::<super::batteries::Batteries>().show(ui);
         shown.options(ui);
     }
+    #[cfg(windows)]
+    shown.state::<super::batteries::Batteries>().show(ui);
     #[cfg(not(target_os = "linux"))]
     shown.system(ui, crate::system_controls::Section::Power);
 }

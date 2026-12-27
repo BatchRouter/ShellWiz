@@ -5,6 +5,9 @@ use crate::panels::MODES;
 use wiz_ui::Icon;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
+mod busy;
+pub use busy::Watch;
+
 const SERVICE: &str = "org.freedesktop.UPower";
 
 fn devices() -> zbus::Result<Vec<Properties>> {

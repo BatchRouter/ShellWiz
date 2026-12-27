@@ -150,10 +150,7 @@ pub(super) fn startup_name(file: &str) -> Result<&str, String> {
 fn write_startup(file: &str, text: &str) -> Result<(), String> {
     let folder = own_startup().ok_or("There is no settings folder.")?;
     let path = folder.join(startup_name(file)?);
-    let draft = path.with_extension("desktop.new");
-    std::fs::create_dir_all(&folder)
-        .and_then(|()| std::fs::write(&draft, text))
-        .and_then(|()| std::fs::rename(&draft, &path))
+    crate::looks::save(&path, text.as_bytes())
         .map_err(|error| format!("The startup app could not be saved. {error}"))
 }
 

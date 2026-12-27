@@ -301,6 +301,9 @@ impl Server {
                 .number(window, self.atoms._NET_WM_DESKTOP)
                 .filter(|&number| number != EVERYWHERE)
                 .map(|number| number as usize),
+            dialog: self
+                .number(window, AtomEnum::WM_TRANSIENT_FOR.into())
+                .is_some_and(|owner| owner != 0 && owner != self.root),
         })
     }
 

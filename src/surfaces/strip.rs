@@ -72,6 +72,10 @@ pub(super) fn bar_apps<'a>(data: &View<'a>) -> Vec<BarApp<'a>> {
         }
     }
     for task in data.tasks {
+        #[cfg(target_os = "linux")]
+        if !crate::bars::shows(task.id) {
+            continue;
+        }
         let key = app_key(&task.app);
         let existing = if key.is_empty() || key == "application" {
             None
@@ -155,13 +159,37 @@ pub(super) fn bar_app(
     } else {
         Sense::click()
     };
+    let in_use = app.windows.iter().any(|window| window.id == data.active);
+    let said = spoken(label, app.windows.len(), in_use);
     let response = match app.only {
-        None => control_with_sense(ui, rect, ("app_group", &app.key), label, sense),
+        None => control_with_sense(ui, rect, ("app_group", &app.key), &said, sense),
         Some(window) => {
             let id = ("app_window", &app.key, window.id);
             control_with_sense(ui, rect, id, &window.title, sense)
         }
     };
+    let pinned_step = app.pin.filter(|_| response.has_focus()).and_then(|_| {
+        let arrows = if Dock::of(&data.appearance).vertical() {
+            [Key::ArrowUp, Key::ArrowDown]
+        } else {
+            [Key::ArrowLeft, Key::ArrowRight]
+        };
+        ui.input_mut(|input| {
+            let back = input.consume_key(Modifiers::CTRL, arrows[0]);
+            let on = input.consume_key(Modifiers::CTRL, arrows[1]);
+            (back || on).then_some(if back { -1 } else { 1 })
+        })
+    });
+    if let Some(step) = pinned_step {
+        let pins = bar_apps(data);
+        let pins: Vec<_> = pins.iter().take_while(|app| app.pin.is_some()).collect();
+        let from = pins.iter().position(|other| other.key == app.key);
+        if let Some((from, to)) =
+            from.and_then(|from| Some((from, neighbor(from, step, pins.len())?)))
+        {
+            return Some(drag::bar_move(from, to));
+        }
+    }
     if app.pin.is_some()
         && response.is_pointer_button_down_on()
         && let Some(origin) = ui.input(|input| {
@@ -175,7 +203,8 @@ pub(super) fn bar_app(
         return None;
     }
     let real = rect;
-    let rect = rect.translate(vec2(look.shift, 0.0));
+    let dock = Dock::of(&data.appearance);
+    let rect = rect.translate(dock.way(look.shift));
     let mut painter = ui.painter().clone();
     painter.multiply_opacity(look.shown);
     let painter = &painter;
@@ -204,9 +233,23 @@ pub(super) fn bar_app(
             colors().line.gamma_multiply(shown),
         );
     }
+    let badge = data
+        .appearance
+        .icon_counts
+        // One of several buttons of an app is enough.
+        .then(|| badges::shown().badge(&badges::ids(app)))
+        .filter(|_| app.only.is_none_or(|only| app.windows[0].id == only.id))
+        .unwrap_or_default();
+    if badge.urgent {
+        badges::paint_urgent(painter, rect);
+    }
     focus_ring(painter, rect, &response);
     let icon = data.appearance.bar_size.measures().icon;
-    let (center, named) = names::icon_place(rect, icon, app.only.is_some());
+    let (center, named) = {
+        // A column has no room for names.
+        let named = app.only.is_some() && !dock.vertical();
+        names::icon_place(rect, icon, named, dock.out())
+    };
     let held = response.is_pointer_button_down_on();
     let press = motion::number(
         ui.ctx(),
@@ -235,17 +278,26 @@ pub(super) fn bar_app(
     if named && let Some(window) = window {
         names::name(&lit, rect, icon, &window.title);
     }
-    if !app.windows.is_empty() {
+    if let Some(part) = badge.progress {
+        badges::paint_progress(painter, rect, part, dock);
+    } else if !app.windows.is_empty() {
         let multiple = app.only.is_none() && app.windows.len() > 1;
-        running_indicator(painter, rect, response.id, active, multiple);
+        running_indicator(painter, rect, response.id, active, multiple, dock);
+    }
+    if let Some(count) = badge.count {
+        badges::paint_count(painter, square(center, icon), count);
     }
     if let Some(number) = app.number {
         names::badge(painter, square(center, icon), number);
     }
-    let anchor = real.intersect(ui.clip_rect()).center().x;
+    let anchor = dock.along(real.intersect(ui.clip_rect()).center());
     let target = app.only.map(|window| (window.id, window.pid));
     if moves.drag.moving() {
         return None;
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(action) = drop_files::on(ui, rect, app, data) {
+        return Some(action);
     }
     if data.appearance.scroll_windows && response.hovered() && !app.windows.is_empty() {
         let turned = ui.input(wheel::turned);
@@ -268,16 +320,18 @@ pub(super) fn bar_app(
     if response.secondary_clicked() {
         return Some(Action::TaskMenu(app.key.clone(), anchor, target));
     }
+    // One window is enough where there are buttons to show under it.
+    let player = !app.windows.is_empty() && badges::shown().has_player(&badges::ids(app));
     if matches!(data.panel, Panel::Closed | Panel::Previews)
-        && app.windows.len() > 1
+        && (app.windows.len() > 1 || player)
         && response.hovered()
         && !ui.input(|i| i.pointer.any_down())
     {
         *hovered = Some((app.key.clone(), anchor));
     }
-    let alone = app.only.is_some() || app.windows.len() <= 1;
+    let alone = !player && (app.only.is_some() || app.windows.len() <= 1);
     let response = if data.panel == Panel::Closed && alone && !look.lifted {
-        response.on_hover_text(window.map_or(label, |task| task.title.as_str()))
+        dock.tip(response, window.map_or(label, |task| task.title.as_str()))
     } else {
         response
     };
@@ -311,7 +365,14 @@ fn middle_click(app: &BarApp<'_>, data: &View<'_>) -> Option<Action> {
     }
 }
 
-fn running_indicator(painter: &Painter, rect: Rect, id: Id, active: bool, multiple: bool) {
+fn running_indicator(
+    painter: &Painter,
+    rect: Rect,
+    id: Id,
+    active: bool,
+    multiple: bool,
+    dock: Dock,
+) {
     let width = if active {
         17.0
     } else if multiple {
@@ -327,23 +388,28 @@ fn running_indicator(painter: &Painter, rect: Rect, id: Id, active: bool, multip
     } else {
         colors().muted
     };
-    painter.rect_filled(
-        at(
-            rect.center().x - width * 0.5,
-            rect.bottom() - 3.0,
-            width,
-            2.0,
-        ),
-        1.0,
-        color,
-    );
+    let middle = dock.along(rect.center());
+    painter.rect_filled(dock.line(rect, middle, width, 1.0, 2.0), 1.0, color);
     if multiple {
-        painter.circle_filled(
-            pos2(rect.center().x + width * 0.5 + 3.5, rect.bottom() - 2.0),
-            1.0,
-            colors().accent,
-        );
+        let dot = dock.line(rect, middle + width * 0.5 + 3.5, 2.0, 1.0, 2.0);
+        painter.circle_filled(dot.center(), 1.0, colors().accent);
     }
+}
+
+/// The name of an app's button: how many windows it has, and whether one of
+/// them is in use.
+fn spoken(label: &str, windows: usize, in_use: bool) -> String {
+    if windows == 0 {
+        return label.to_owned();
+    }
+    let windows = crate::access::counted(windows, "window");
+    let in_use = if in_use { ", in use" } else { "" };
+    format!("{label}, {windows}{in_use}")
+}
+
+/// The place one step away, if there is one.
+pub(super) fn neighbor(at: usize, step: isize, count: usize) -> Option<usize> {
+    at.checked_add_signed(step).filter(|to| *to < count)
 }
 
 #[cfg(test)]
@@ -377,5 +443,15 @@ mod tests {
         let close = press(MiddleClick::Close);
         assert!(matches!(close, Some(Action::WindowOp(Op::Close, 2, 1))));
         assert!(press(MiddleClick::Nothing).is_none());
+    }
+
+    #[test]
+    fn a_button_says_its_windows() {
+        assert_eq!(spoken("Firefox", 0, false), "Firefox");
+        assert_eq!(spoken("Firefox", 1, false), "Firefox, 1 window");
+        assert_eq!(spoken("Firefox", 2, true), "Firefox, 2 windows, in use");
+        assert_eq!(neighbor(0, -1, 3), None);
+        assert_eq!(neighbor(1, 1, 3), Some(2));
+        assert_eq!(neighbor(2, 1, 3), None);
     }
 }

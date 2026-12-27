@@ -1,11 +1,19 @@
 //! Small drawings of the desktop that show what an option does. They are drawn
 //! from the options themselves, so a picture always fits what will happen.
+#[cfg(not(windows))]
+mod dock;
+#[cfg(target_os = "linux")]
+mod icons;
 #[cfg(target_os = "linux")]
 mod scenes;
+mod sizes;
+#[cfg(target_os = "linux")]
+mod taskbar;
+pub use sizes::{letters, rows, window};
 
 use crate::{
     art, desktop,
-    model::{Appearance, BarSize, Grouping, HideBar, Launcher, SearchStyle},
+    model::{Appearance, BarSize, Grouping, HideBar, Launcher, SearchStyle, StartSize},
 };
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, Mesh, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2,
@@ -13,6 +21,8 @@ use eframe::egui::{
 };
 use wiz_ui::{Palette, fonts, palette::blend};
 
+#[cfg(target_os = "linux")]
+pub use icons::choice;
 #[cfg(target_os = "linux")]
 pub use scenes::Scene;
 
@@ -38,6 +48,21 @@ pub enum Part {
     Hide,
     /// Buttons with names.
     Names,
+    /// The corners that do something.
+    #[cfg(any(target_os = "linux", windows))]
+    Corners,
+    /// The edge and the shape of the taskbar.
+    #[cfg(not(windows))]
+    Dock,
+    /// Size, order and stacks of the desktop icons.
+    #[cfg(target_os = "linux")]
+    Icons,
+    /// Only one window shows.
+    #[cfg(target_os = "linux")]
+    Peek,
+    /// The taskbars of two displays.
+    #[cfg(target_os = "linux")]
+    Displays,
 }
 
 /// The size of the drawing before it is scaled to its place.
@@ -118,10 +143,26 @@ impl Pen<'_> {
         );
     }
 
-    fn background(&self) {
+    fn background(&self, ground: Ground) {
+        let accent = match ground {
+            Ground::Theme => self.colors.accent,
+            Ground::Shades(color) => color,
+            #[cfg(target_os = "linux")]
+            Ground::Plain(color) => {
+                self.painter.rect_filled(self.place, 0.0, color);
+                return;
+            }
+            #[cfg(target_os = "linux")]
+            Ground::Picture(texture) => {
+                let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+                self.painter
+                    .image(texture, self.place, whole, Color32::WHITE);
+                return;
+            }
+        };
         let (top, bottom) = (
-            blend(self.colors.bg, self.colors.accent, 0.24),
-            blend(self.colors.bg, self.colors.accent, 0.06),
+            blend(self.colors.bg, accent, 0.24),
+            blend(self.colors.bg, accent, 0.06),
         );
         let mut mesh = Mesh::default();
         let place = self.place;
@@ -268,6 +309,28 @@ impl Pen<'_> {
         self.fill(edge, 0.0, self.ink(Part::Hide));
     }
 
+    #[cfg(any(target_os = "linux", windows))]
+    fn corners(&self, look: &Appearance) {
+        let place = self.place;
+        let corners = [
+            place.left_top(),
+            place.right_top(),
+            place.left_bottom(),
+            place.right_bottom(),
+        ];
+        for (at, starts) in corners.into_iter().zip(crate::corners::chosen(look)) {
+            if starts.0.is_some() {
+                let glow = self.colors.accent.gamma_multiply(0.3);
+                self.painter.circle_filled(at, 13.0 * self.scale(), glow);
+                let radius = 7.0 * self.scale();
+                self.painter.circle_filled(at, radius, self.colors.accent);
+            } else {
+                let calm = Stroke::new(1.0_f32, self.colors.muted);
+                self.painter.circle_stroke(at, 7.0 * self.scale(), calm);
+            }
+        }
+    }
+
     fn glass(&self, x: f32, y: f32, color: Color32) {
         let line = Stroke::new((0.9 * self.scale()).max(1.0), color);
         let center = self.at(x, y);
@@ -284,22 +347,54 @@ impl Pen<'_> {
 
     /// Start above the taskbar, with its apps.
     fn start(&self, first: f32, look: &Appearance) {
-        let (width, height) = (58.0, 60.0);
-        let x = if look.left {
+        let full = look.start_size == StartSize::Full;
+        let (width, height, columns, rows) = match look.start_size {
+            StartSize::Compact => (40.0, 48.0, 3, 2),
+            StartSize::Normal => (58.0, 60.0, 4, 3),
+            StartSize::Full => (SCREEN.x, SCREEN.y - bar_height(look), 6, 3),
+        };
+        let x = if full {
+            0.0
+        } else if look.left {
             first
         } else {
             (SCREEN.x - width) * 0.5
         };
-        let y = SCREEN.y - bar_height(look) - 4.0 - height;
-        self.card((x, y, width, height), 4.0, Part::Apps);
-        self.fill((x + 5.0, y + 5.0, width - 10.0, 7.0), 3.5, self.colors.bg);
-        self.glass(x + 9.5, y + 8.5, self.colors.accent);
-        for index in 0..12 {
-            let (column, row) = ((index % 4) as f32, (index / 4) as f32);
-            let place = (x + 6.5 + column * 12.0, y + 17.0 + row * 11.0, 8.0, 8.0);
+        let y = if full {
+            0.0
+        } else {
+            SCREEN.y - bar_height(look) - 4.0 - height
+        };
+        self.card(
+            (x, y, width, height),
+            if full { 0.0 } else { 4.0 },
+            Part::Apps,
+        );
+        let search = if full { 60.0 } else { width - 10.0 };
+        let middle = x + width * 0.5;
+        self.fill(
+            (middle - search * 0.5, y + 5.0, search, 7.0),
+            3.5,
+            self.colors.bg,
+        );
+        self.glass(middle - search * 0.5 + 4.5, y + 8.5, self.colors.accent);
+        let (pitch, side) = if full { (17.0, 11.0) } else { (12.0, 8.0) };
+        let left = middle - (columns as f32 * pitch - (pitch - side)) * 0.5;
+        for index in 0..columns * rows {
+            let (column, row) = ((index % columns) as f32, (index / columns) as f32);
+            let down = if full { 21.0 } else { 17.0 };
+            let place = (
+                left + column * pitch,
+                y + down + row * (side + 3.0),
+                side,
+                side,
+            );
             self.fill(place, 2.0, self.app(index));
         }
-        self.line_of_text(x + 6.0, y + height - 6.0, 14.0, self.ink(Part::Row));
+        if look.start_size != StartSize::Compact {
+            let line = if full { left } else { x + 6.0 };
+            self.line_of_text(line, y + height - 6.0, 14.0, self.ink(Part::Row));
+        }
     }
 
     /// The launcher in the middle, with a few results.
@@ -340,7 +435,8 @@ impl Pen<'_> {
             } else {
                 blend(self.colors.panel, self.colors.text, 0.75)
             };
-            let font = fonts::font(self.painter.ctx(), 13.0 * self.scale(), fonts::HEADING);
+            let size = 13.0 * self.scale() / crate::sizes::text(self.painter.ctx());
+            let font = fonts::font(self.painter.ctx(), size, fonts::HEADING);
             let at = self.at(SCREEN.x - 7.0, 5.0);
             self.painter
                 .text(at, Align2::RIGHT_TOP, "10:30", font, color);
@@ -413,6 +509,12 @@ impl Part {
             Self::Clock => (1.4, vec2(1.0, 0.0)),
             Self::Files | Self::Shortcuts => (1.4, vec2(0.0, 0.0)),
             Self::Load | Self::Storage | Self::Calendar => (1.4, vec2(1.0, 1.0)),
+            #[cfg(any(target_os = "linux", windows))]
+            Self::Corners => (1.0, Vec2::ZERO),
+            #[cfg(not(windows))]
+            Self::Dock => (1.0, Vec2::ZERO),
+            #[cfg(target_os = "linux")]
+            Self::Icons | Self::Peek | Self::Displays => (1.0, Vec2::ZERO),
         }
     }
 }
@@ -420,16 +522,55 @@ impl Part {
 /// Draws the desktop as it is with these options. It covers all of `place`, and
 /// what lies outside has to be cut off by the painter.
 pub fn paint(painter: &Painter, place: Rect, look: &Appearance, part: Part) {
+    paint_with(wiz_ui::palette(painter.ctx()), painter, place, look, part);
+}
+
+/// The same in colors that are not used now.
+pub fn paint_with(colors: Palette, painter: &Painter, place: Rect, look: &Appearance, part: Part) {
+    paint_on(Ground::Theme, colors, painter, place, look, part);
+}
+
+/// What the drawing has behind the icons.
+#[derive(Clone, Copy)]
+pub enum Ground {
+    /// Shades of the accent color.
+    Theme,
+    Shades(Color32),
+    #[cfg(target_os = "linux")]
+    Plain(Color32),
+    #[cfg(target_os = "linux")]
+    Picture(egui::TextureId),
+}
+
+pub fn paint_on(
+    ground: Ground,
+    colors: Palette,
+    painter: &Painter,
+    place: Rect,
+    look: &Appearance,
+    part: Part,
+) {
     let (closer, side) = part.view(look);
     let size = (place.size() / SCREEN).max_elem() * closer * SCREEN;
     let place = Rect::from_min_size(place.min + (place.size() - size) * side, size);
     let pen = Pen {
         painter,
         place,
-        colors: wiz_ui::palette(painter.ctx()),
+        colors,
         part,
     };
-    pen.background();
+    pen.background(ground);
+    #[cfg(not(windows))]
+    if part == Part::Dock {
+        return pen.dock(look);
+    }
+    #[cfg(target_os = "linux")]
+    match part {
+        Part::Icons => return pen.icons(look),
+        Part::Peek => return pen.peek(look),
+        Part::Displays => return pen.displays(look),
+        _ => {}
+    }
     // A close look at the bar, or what is open, has no room for the rest.
     if closer < 1.5 && part != Part::Apps {
         pen.widgets(look);
@@ -439,6 +580,10 @@ pub fn paint(painter: &Painter, place: Rect, look: &Appearance, part: Part) {
         return;
     }
     let first = pen.bar(look);
+    #[cfg(any(target_os = "linux", windows))]
+    if part == Part::Corners {
+        pen.corners(look);
+    }
     if part == Part::Apps {
         match look.launcher {
             Launcher::Start => pen.start(first, look),
@@ -547,6 +692,23 @@ mod tests {
             ..start
         };
         assert_ne!(painted(start, Part::Apps), painted(middle, Part::Apps));
+    }
+
+    #[test]
+    fn each_start_size_has_its_own_picture() {
+        let sizes = [StartSize::Compact, StartSize::Normal, StartSize::Full];
+        let [compact, normal, full] = sizes.map(|start_size| {
+            let look = Appearance {
+                start_size,
+                ..Appearance::default()
+            };
+            let (accent, others) = painted(look, Part::Apps);
+            accent + others
+        });
+        assert!(
+            compact < normal && normal < full,
+            "{compact} {normal} {full}"
+        );
     }
 
     #[test]

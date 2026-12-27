@@ -7,6 +7,7 @@
 //! system has one file per system with the same functions, so a missing
 //! piece is a compile error. Windows keeps its files in place and Linux has
 //! its versions in `src/linux`.
+mod access;
 mod app;
 #[cfg(target_os = "linux")]
 #[path = "linux/app_theme.rs"]
@@ -15,6 +16,7 @@ mod art;
 #[cfg(target_os = "linux")]
 #[path = "linux/autostart.rs"]
 mod autostart;
+mod bar_edge;
 mod bar_hide;
 mod bar_keys;
 mod bar_size;
@@ -22,26 +24,53 @@ mod bar_size;
 mod bars;
 mod bindings;
 mod calculator;
+mod civil;
 #[cfg(target_os = "linux")]
+#[path = "linux/cleanup.rs"]
+mod cleanup;
+mod codes;
+#[cfg(target_os = "linux")]
+#[path = "linux/qt_theme.rs"]
+mod qt_theme;
+// Other systems have only a few of the pages that use it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod center;
+mod clips;
 mod clock;
 mod commands;
 #[cfg(target_os = "linux")]
 #[path = "linux/control.rs"]
 mod control;
+#[cfg(any(target_os = "linux", windows))]
+mod corners;
 #[cfg_attr(target_os = "linux", path = "linux/current.rs")]
 mod current;
+#[cfg(target_os = "linux")]
+#[path = "linux/data_used.rs"]
+mod data_used;
+mod depth;
 #[cfg_attr(target_os = "linux", path = "linux/displays.rs")]
 mod displays;
+#[cfg(target_os = "linux")]
+mod emoji;
+mod file_windows;
 mod hover;
+mod keeper;
 mod layouts;
+mod learned;
+mod looks;
 mod machine;
 mod mark;
 mod mixer;
 mod motion;
 mod network;
+#[cfg_attr(not(windows), allow(dead_code))] // The window manager uses the rest.
+mod night;
+mod night_light;
 mod notices;
 mod settings;
+#[cfg(target_os = "linux")]
+mod shots;
 #[cfg_attr(target_os = "linux", path = "linux/snap.rs")]
 mod snap;
 #[cfg(windows)]
@@ -49,9 +78,17 @@ mod snap_pref;
 #[cfg(target_os = "linux")]
 #[path = "linux/sound.rs"]
 mod sound;
+mod sounds;
+mod spring;
 #[cfg(not(target_os = "linux"))]
 mod system_controls;
-use shellwiz::{catalog, files, log};
+use shellwiz::{catalog, log};
+#[cfg(windows)]
+#[path = "windows/dates.rs"]
+mod dates;
+#[cfg(target_os = "linux")]
+#[path = "linux/deeds.rs"]
+mod deeds;
 mod desktop;
 #[cfg(target_os = "linux")]
 mod desktop_icons;
@@ -59,9 +96,25 @@ mod desktop_icons;
 #[path = "linux/desktop_picture.rs"]
 mod desktop_picture;
 mod display_controls;
+#[cfg(windows)]
+#[path = "windows/elevate.rs"]
+mod elevate;
+mod events;
+#[cfg(target_os = "linux")]
+#[path = "linux/file_chooser.rs"]
+mod file_chooser;
+#[cfg(target_os = "linux")]
+#[path = "linux/input_settings.rs"]
+mod input_settings;
+#[cfg(target_os = "linux")]
+#[path = "linux/lock_news.rs"]
+mod lock_news;
 mod model;
 #[cfg_attr(target_os = "linux", path = "linux/native.rs")]
 mod native;
+#[cfg(target_os = "linux")]
+#[path = "linux/old_links.rs"]
+mod old_links;
 #[cfg(windows)]
 mod package_icon;
 #[cfg(target_os = "linux")]
@@ -72,44 +125,78 @@ mod pages;
 #[path = "linux/panel_guard.rs"]
 mod panel_guard;
 mod panels;
+mod pointer;
+#[cfg(target_os = "linux")]
+#[path = "linux/portal_setup.rs"]
+mod portal_setup;
 #[cfg(target_os = "linux")]
 #[path = "linux/power.rs"]
 mod power;
 #[cfg(not(windows))]
 mod power_menu;
 mod rainbow;
+#[cfg(target_os = "linux")]
+mod record;
+#[cfg(windows)]
+mod registry;
+#[cfg(windows)]
+#[path = "windows/renew.rs"]
+mod renew;
 #[cfg_attr(target_os = "linux", path = "linux/replacement.rs")]
 mod replacement;
+mod screen_keys;
 mod services;
 #[cfg_attr(target_os = "linux", path = "linux/session.rs")]
 mod session;
+#[cfg(target_os = "linux")]
+#[path = "linux/session_keys.rs"]
+mod session_keys;
 #[cfg_attr(target_os = "linux", path = "linux/show_desktop.rs")]
 mod show_desktop;
+mod sizes;
 mod sketch;
 #[cfg(not(windows))]
 mod snap_picker;
 mod sunset;
 mod surfaces;
+#[cfg(target_os = "linux")]
+#[path = "linux/swipes.rs"]
+mod swipes;
 #[cfg_attr(target_os = "linux", path = "linux/tasks.rs")]
 mod tasks;
+#[cfg(debug_assertions)]
+mod text_check;
 #[cfg(target_os = "linux")]
 #[path = "linux/themed_icon.rs"]
 mod themed_icon;
 mod tile;
+#[cfg(target_os = "linux")]
+mod timers;
 mod tray;
 mod tray_apps;
 #[cfg_attr(target_os = "linux", path = "linux/tray_guard.rs")]
 mod tray_guard;
+#[cfg(target_os = "linux")]
+#[path = "linux/trial.rs"]
+mod trial;
 #[cfg_attr(target_os = "linux", path = "linux/verify.rs")]
 mod verify;
+#[cfg(any(target_os = "linux", test))]
+mod video;
+#[cfg(target_os = "linux")]
+#[path = "linux/video.rs"]
+mod video_wall;
+mod wallpapers;
 #[cfg(target_os = "linux")]
 mod widgets;
 #[cfg_attr(target_os = "linux", path = "linux/win_key.rs")]
 mod win_key;
 mod window;
+mod window_sets;
 #[cfg(target_os = "linux")]
 #[path = "linux/wm.rs"]
 mod wm;
+mod zone_table;
 mod zones;
 #[cfg(windows)]
 use app::file_browser_command;
@@ -132,6 +219,9 @@ const MENU_H: f32 = 610.0;
 const MENU_W: f32 = 616.0;
 /// The part of the taskbar window above the bar, where panels open.
 const PANEL_ROOM: f32 = MENU_H + 22.0;
+/// The same beside a bar on the left or the right.
+#[cfg(target_os = "linux")]
+const SIDE_ROOM: f32 = MENU_W + 22.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
     Current,
@@ -183,9 +273,8 @@ fn report(err: &str) {
     eprintln!("ShellWiz: {err}");
 }
 fn main() {
-    std::panic::set_hook(Box::new(|err| {
-        log(&format!("Startup/runtime panic: {err}"))
-    }));
+    keeper::begin();
+    std::panic::set_hook(Box::new(|err| log(&format!("Panic: {err}"))));
     if let Err(e) = dispatch() {
         log(&e);
         if matches!(
@@ -208,17 +297,8 @@ fn main() {
     }
 }
 /// The included file browser, in the given folder or the home folder.
-fn browse() -> Result<(), String> {
-    let folder = env::args_os()
-        .nth(2)
-        .map(Into::into)
-        .or_else(env::home_dir)
-        .ok_or("Missing folder")?;
-    native::init_dpi();
-    files::run(folder)
-}
 fn has(name: &str) -> bool {
-    env::args().any(|a| a == name)
+    env::args_os().any(|a| a == name)
 }
 fn is_preview_executable(path: &std::path::Path) -> bool {
     path.file_name()
@@ -233,6 +313,15 @@ fn dispatch() -> Result<(), String> {
     let mode = match arg.as_deref() {
         Some("--snap-guard") => return snap_pref::run_guard(),
         Some("--tray-guard") => return tray_guard::run_guard(),
+        // For setup, when everything of ours was ended by force before.
+        Some("--give-back") => {
+            return tray_guard::show_left().and(snap_pref::restore_saved());
+        }
+        Some(keeper::notice::OPTION) => return keeper::notice::show(),
+        Some(elevate::OPTION) => {
+            let rest: Vec<_> = env::args().skip(2).collect();
+            return pages::as_administrator(&rest);
+        }
         Some("--verify-current") => return current::read_only_check(),
         Some("--verify-attach") => return session::verify_attach(),
         Some("--attach-probe") => {
@@ -243,6 +332,8 @@ fn dispatch() -> Result<(), String> {
         Some("--capture-setup") => return session::companion("ShellWizSetup.exe", "--capture"),
         Some("--keys") => Mode::Keys,
         Some("--listen-win") => return win_key::run_listener(),
+        #[cfg(windows)]
+        Some("--listen-codes") => return codes::run_listener(),
         Some("--display-bar") => {
             if has("--verify-shell") {
                 session::ensure_probe_desktop()?;
@@ -258,7 +349,8 @@ fn dispatch() -> Result<(), String> {
         Some("--session-guard") => return session::run_guard(),
         Some("--session") => return session::run(false),
         Some("--timed-session") => return session::run_timed(),
-        Some("--files") => return browse(),
+        Some("--files") => return file_windows::browse(),
+        Some("--view") => return file_windows::view(),
         Some("--verify-ops") => {
             session::ensure_probe_desktop()?;
             shellwiz::ops_probe::run()?;
@@ -293,7 +385,7 @@ fn dispatch() -> Result<(), String> {
         None if offline_preview => Mode::Preview,
         None if native::shell_window() == 0 => return session::run_as_shell(false),
         None => Mode::Current,
-        Some("--preview" | "--compact") => Mode::Preview,
+        Some("--preview" | "--compact" | "--settings") => Mode::Preview,
         _ => {
             return Err(
                 "Unknown mode. Try --current, --overlay, --preview, --session, --desktop or --bar."
@@ -310,17 +402,32 @@ fn dispatch() -> Result<(), String> {
 
 #[cfg(target_os = "linux")]
 fn dispatch() -> Result<(), String> {
-    let arguments: Vec<_> = env::args().skip(1).collect();
+    if let Some(followed) = old_links::follow() {
+        return followed;
+    }
+    // The name of a file can have bytes that are no text.
+    let text = |argument: std::ffi::OsString| argument.to_string_lossy().into_owned();
+    let arguments: Vec<_> = env::args_os().skip(1).map(text).collect();
     let mode = match arguments.first().map(String::as_str) {
         None | Some("--current" | "--live") => Mode::Current,
         Some("--manage-windows") => return session::manage_windows(),
         Some("--sign-in") => return session::sign_in(&arguments[1..]),
+        Some(session::SIGNED_OUT) => return session::signed_out(),
         Some("--session") => {
             session::join();
             Mode::Current
         }
-        Some("--files") => return browse(),
+        Some("--files") => return file_windows::browse(),
+        Some("--view") => return file_windows::view(),
+        // The window for other apps, and what answers them without a taskbar.
+        Some("--open-save") => return file_windows::choose(),
+        Some("--old-file-window") => return file_chooser::old_window(),
+        Some(shots::OPTION) => return shots::run(&arguments[1..]),
         Some(panel_guard::OPTION) => return panel_guard::run(),
+        Some(trial::OPTION) => trial::run(),
+        Some(trial::window::ASK) => return trial::window::ask(),
+        Some(trial::window::OVER) => return trial::window::over(),
+        Some(keeper::notice::OPTION) => return keeper::notice::show(),
         Some("--display-bar") => Mode::Secondary,
         Some("--backdrop") => {
             if let Err(error) = desktop_icons::catch_signals() {
@@ -342,6 +449,9 @@ fn dispatch() -> Result<(), String> {
 }
 
 fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> {
+    if !attach && mode == Mode::Current && keeper::wanted() {
+        return keeper::keep();
+    }
     let instance = if !attach && matches!(mode, Mode::Current | Mode::Keys) {
         #[cfg(windows)]
         if current::explorer_bar() == 0 {
@@ -362,8 +472,16 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
     };
     let verify = has("--verify-shell") || attach;
     let capture = has("--render");
+    // Asked before anything is saved or logged.
+    #[cfg(target_os = "linux")]
+    let welcome = mode == Mode::Current && !verify && !capture && pages::first_start();
     let compact = has("--compact");
     native::init_dpi();
+    keeper::crash_if_asked(match mode {
+        Mode::Secondary => "bar",
+        Mode::Backdrop(..) => "desktop",
+        _ => "taskbar",
+    });
     if verify || capture {
         log(&format!("Starting {mode:?}"))
     }
@@ -442,19 +560,25 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
         persist_window: false,
         ..Default::default()
     };
-    eframe::run_native(
+    wiz_ui::start::open(
         title,
         options,
         Box::new(move |cc| {
             let isolated = verify || capture || offline_preview;
+            // In our own session it starts once the window manager is heard.
+            if cfg!(windows) && !isolated && matches!(mode, Mode::Current | Mode::Shell) {
+                night_light::start(&cc.egui_ctx);
+            }
             let mut theme_error = None;
-            if !isolated && matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) {
+            // Safe mode leaves out what most often breaks.
+            let safe = keeper::safe();
+            if !isolated && !safe && matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) {
                 theme_error = wiz_ui::theme::initialize(wiz_ui::Product::ShellWiz)
                     .and_then(|_| wiz_ui::theme::read())
                     .err()
                     .map(|error| format!("Couldn’t load colors. {error}"));
             }
-            shellwiz::configure_ui(&cc.egui_ctx, isolated);
+            shellwiz::configure_ui(&cc.egui_ctx, isolated || safe);
             if capture {
                 use wiz_ui::Product;
                 let palette = if has("--left") {
@@ -467,6 +591,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 wiz_ui::theme::apply(&cc.egui_ctx, Product::ShellWiz, Some(palette));
             }
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+            cc.egui_ctx.add_plugin(access::Names);
             #[cfg(target_os = "linux")]
             native::wake_with(&cc.egui_ctx);
             #[cfg(target_os = "linux")]
@@ -557,18 +682,29 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             }
             #[cfg(target_os = "linux")]
             if matches!(mode, Mode::Current | Mode::Shell | Mode::Bar) && !verify && !capture {
-                tray_apps::start(&cc.egui_ctx);
+                if !safe {
+                    tray_apps::start(&cc.egui_ctx);
+                    // After a crash loop, apps keep the window from before.
+                    file_chooser::start();
+                }
                 notices::start(&cc.egui_ctx);
+                timers::start(&cc.egui_ctx);
+                data_used::start();
+                cleanup::start();
             }
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();
-            Ok(Box::new(App {
+            #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+            let mut app = App {
                 replacement,
                 win_key,
                 bars,
                 return_focus: None,
+                opener: None,
+                enter_panel: false,
                 bindings,
                 current: Default::default(),
                 tiled: None,
+                waiting: Default::default(),
                 snap: Default::default(),
                 launch_tx,
                 launch_rx,
@@ -576,7 +712,22 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 host,
                 mode,
                 model,
-                desktop: (!mode.floating()).then(|| desktop::Desktop::new(capture)),
+                desktop: (!mode.floating() && !(mode.background() && safe)).then(|| {
+                    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+                    let mut desktop = desktop::Desktop::new(capture);
+                    #[cfg(target_os = "linux")]
+                    {
+                        use eframe::glow::HasContext as _;
+                        desktop.slow = cc.gl.as_ref().is_some_and(|gl| {
+                            // SAFETY: the context is current while the app is made.
+                            let name = unsafe { gl.get_parameter_string(eframe::glow::RENDERER) };
+                            video::software(&name)
+                        });
+                    }
+                    desktop
+                }),
+                #[cfg(target_os = "linux")]
+                visit: Default::default(),
                 ui: Default::default(),
                 window_picker: None,
                 previews: None,
@@ -584,12 +735,20 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 switcher: None,
                 #[cfg(target_os = "linux")]
                 window_menu: None,
+                #[cfg(target_os = "linux")]
+                glance_at: None,
+                #[cfg(target_os = "linux")]
+                keys: Default::default(),
                 app_menu: None,
+                #[cfg(target_os = "linux")]
+                popped_up: false,
                 hover: Default::default(),
                 tray: Default::default(),
                 tray_apps: Default::default(),
                 settings: Default::default(),
                 started: Instant::now(),
+                frames: app::frames::Frames::new(),
+                looks: looks::Follow::default(),
                 ready: false,
                 backdrop_pid,
                 backdrop: 0,
@@ -600,10 +759,29 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 capture,
                 check: verify::Probe::new(),
                 last_wallpaper: None,
-            }))
+            };
+            #[cfg(target_os = "linux")]
+            if welcome {
+                app.open_settings(&cc.egui_ctx, Some("welcome"));
+            }
+            #[cfg(windows)]
+            if env::args().nth(1).as_deref() == Some("--settings") {
+                let page = env::args().nth(2).and_then(|page| pages::known(&page));
+                app.open_settings(&cc.egui_ctx, page);
+            }
+            #[cfg(target_os = "linux")]
+            if mode == Mode::Current && session::own() && !keeper::again() {
+                sounds::play(sounds::Event::Hello);
+            }
+            if let Some(page) = keeper::open_page().and_then(pages::known) {
+                app.open_settings(&cc.egui_ctx, Some(page));
+            }
+            Ok(Box::new(keeper::watch::Watch::new(app)))
         }),
-    )
-    .map_err(|e| format!("Could not start the renderer. {e}"))?;
+    )?;
+    #[cfg(target_os = "linux")]
+    data_used::finish();
+    night_light::stop();
     drop(instance);
     // Only Windows has a process for the shortcuts alone.
     if cfg!(windows)

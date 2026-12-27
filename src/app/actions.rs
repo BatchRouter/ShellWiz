@@ -1,5 +1,6 @@
 //! What happens when something is chosen, by pointer or by keys.
 use super::*;
+use crate::model::Brightness;
 
 impl App {
     pub(crate) fn action(&mut self, action: Action, ctx: &egui::Context) {
@@ -47,12 +48,90 @@ impl App {
                 self.panel(Panel::Closed);
                 self.work(ctx, move || session::power(power).map(|()| None));
             }
+            #[cfg(not(windows))]
+            Action::PowerMenu => {
+                crate::power_menu::open(ctx);
+                self.panel(Panel::Start);
+            }
+            #[cfg(target_os = "linux")]
+            Action::Deed(deed) => {
+                if matches!(deed, crate::deeds::Deed::Shot(_)) {
+                    // Otherwise the menu it was chosen in is in the picture.
+                    self.panel(Panel::Closed);
+                }
+                crate::deeds::ask(deed);
+            }
+            Action::Taskbar => self.enter_taskbar(ctx),
+            #[cfg(target_os = "linux")]
+            Action::DesktopKeys => self.call_desktop(ctx),
             Action::Quick => self.toggle_panel(Panel::Quick),
             Action::Network => self.toggle_panel(Panel::Network),
             Action::Mixer => self.toggle_panel(Panel::Mixer),
             Action::TrayApps => self.toggle_panel(Panel::TrayApps),
             Action::Shortcuts => self.toggle_panel(Panel::Shortcuts),
             Action::Calendar => self.toggle_panel(Panel::Calendar),
+            // Only the first taskbar listens, so it has the list.
+            #[cfg(target_os = "linux")]
+            Action::Clipboard if self.mode == Mode::Secondary => {
+                self.panel(Panel::Closed);
+                let ask = ["--do".to_owned(), "clipboard".to_owned()];
+                // The answer can take a moment, so do not wait while drawing.
+                std::thread::spawn(move || {
+                    if let Err(error) = current::remote(&ask) {
+                        crate::log(&error);
+                    }
+                });
+            }
+            Action::Clipboard => {
+                crate::clips::opened();
+                self.toggle_panel(Panel::Clipboard);
+            }
+            // Only the first taskbar has the keys.
+            #[cfg(target_os = "linux")]
+            Action::ScreenKeys if self.mode == Mode::Secondary => {
+                self.panel(Panel::Closed);
+                let ask = ["--do".to_owned(), "on-screen-keyboard".to_owned()];
+                std::thread::spawn(move || {
+                    if let Err(error) = current::remote(&ask) {
+                        crate::log(&error);
+                    }
+                });
+            }
+            #[cfg(target_os = "linux")]
+            Action::ScreenKeys => {
+                self.panel(Panel::Closed);
+                self.toggle_screen_keys();
+            }
+            #[cfg(windows)]
+            Action::ScreenKeys => {
+                self.panel(Panel::Closed);
+                if let Err(sentence) = crate::screen_keys::open_of_windows() {
+                    self.model.message(sentence);
+                    self.panel(Panel::Notifications);
+                }
+            }
+            #[cfg(not(any(windows, target_os = "linux")))]
+            Action::ScreenKeys => {
+                self.model
+                    .message("There is no on-screen keyboard here on a Mac.".into());
+                self.panel(Panel::Start);
+            }
+            #[cfg(target_os = "linux")]
+            Action::Emoji => {
+                crate::emoji::opened();
+                self.toggle_panel(Panel::Emoji);
+            }
+            #[cfg(not(target_os = "linux"))]
+            Action::Emoji => {
+                self.model.message(if cfg!(windows) {
+                    "Press the Windows key and the period key for emoji and symbols."
+                } else {
+                    "Press Control, Command and Space for emoji and symbols."
+                });
+                self.panel(Panel::Start);
+            }
+            #[cfg(target_os = "linux")]
+            Action::Signs => self.toggle_panel(Panel::Signs),
             Action::Toggle => self.toggle_panel(Panel::Start),
             Action::TaskMenu(key, center_x, target) => {
                 self.app_menu = Some(surfaces::AppMenu::new(key, center_x, target));
@@ -155,9 +234,56 @@ impl App {
                 self.panel(Panel::Closed);
                 self.work(ctx, move || open_entry(&entry));
             }
+            #[cfg(target_os = "linux")]
+            Action::OpenWith(entry, files) => {
+                self.panel(Panel::Closed);
+                // Here the sentence must be seen: the bar has no focus after a
+                // drop, so a background launch would only keep it in the list.
+                if let Err(message) = catalog::open_files(&entry, &files) {
+                    self.model.message(message);
+                    self.panel(Panel::Notifications);
+                }
+            }
+            #[cfg(target_os = "linux")]
+            Action::AppTask(entry, task) => {
+                self.panel(Panel::Closed);
+                if let Err(message) = catalog::run_task(&entry, &task) {
+                    self.model.message(message);
+                    self.panel(Panel::Notifications);
+                }
+            }
+            #[cfg(target_os = "linux")]
+            Action::Uninstall(entry) => {
+                self.settings.ask_to_remove(entry.path);
+                self.open_settings(ctx, Some("apps"));
+            }
+            #[cfg(windows)]
+            Action::Uninstall(entry) => {
+                self.panel(Panel::Closed);
+                if !crate::machine::open_page("appsfeatures") {
+                    let label = &entry.label;
+                    self.model.message(format!(
+                        "Windows could not open its list of apps to remove {label}."
+                    ));
+                }
+            }
+            #[cfg(windows)]
+            Action::OpenAsAdmin(entry) => {
+                self.panel(Panel::Closed);
+                self.work(ctx, move || catalog::launch_as_admin(&entry).map(|()| None));
+            }
             Action::Copy(text) => {
                 self.panel(Panel::Closed);
                 ctx.copy_text(text);
+            }
+            Action::Light(light) => {
+                self.panel(Panel::Closed);
+                self.model.appearance.brightness = if light {
+                    Brightness::Light
+                } else {
+                    Brightness::Dark
+                };
+                self.model.follow_brightness(ctx);
             }
             Action::Task(id) => {
                 self.panel(Panel::Closed);
@@ -185,6 +311,14 @@ impl App {
                     Err(message) => self.model.message(message),
                 }
             }
+            Action::Windows(wish) => {
+                if !self.settings.open {
+                    self.panel(Panel::Closed);
+                }
+                self.windows_wish(ctx, wish);
+            }
+            #[cfg(target_os = "linux")]
+            Action::Overview => self.show_overview(ctx),
             Action::TileUndo => {
                 self.panel(Panel::Closed);
                 if let Some(tiled) = self.tiled.take() {

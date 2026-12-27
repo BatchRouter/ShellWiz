@@ -42,6 +42,12 @@ impl StoredPin {
 pub(super) struct Preferences {
     #[serde(default)]
     pub(super) pins: Vec<StoredPin>,
+    #[serde(
+        default,
+        deserialize_with = "folders::lenient",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub(super) folders: Vec<Folder>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) taskbar_pins: Option<Vec<StoredPin>>,
     #[serde(default)]
@@ -63,25 +69,8 @@ impl Preferences {
     }
 
     pub(super) fn store(&self, path: &Path) -> io::Result<Vec<u8>> {
-        let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
-        fs::create_dir_all(parent)?;
         let bytes = serde_json::to_vec_pretty(self)?;
-        let (tmp, mut handle) = loop {
-            let id = NEXT_PREFS_TEMP.fetch_add(1, Ordering::Relaxed);
-            let tmp = path.with_extension(format!("{}-{id}.tmp", std::process::id()));
-            match fs::File::create_new(&tmp) {
-                Ok(handle) => break (tmp, handle),
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error),
-            }
-        };
-        let result = handle.write_all(&bytes).and_then(|_| handle.sync_data());
-        drop(handle);
-        let finish = result.and_then(|_| fs::rename(&tmp, path));
-        if finish.is_err() {
-            let _ = fs::remove_file(tmp);
-        }
-        finish.map(|()| bytes)
+        crate::looks::save(path, &bytes).map(|()| bytes)
     }
 
     pub(super) fn load(path: &Path) -> io::Result<Option<Vec<u8>>> {
@@ -94,6 +83,13 @@ impl Preferences {
 
     pub(super) fn entries(&self) -> Vec<Entry> {
         self.pins.iter().filter_map(StoredPin::entry).collect()
+    }
+
+    /// The folders without what is no longer a pinned app.
+    pub(super) fn shown_folders(&self) -> Vec<Folder> {
+        let mut folders = self.folders.clone();
+        folders::normalize(&mut folders, &self.entries());
+        folders
     }
 
     pub(super) fn settings(&self) -> DesktopSettings {
@@ -135,6 +131,7 @@ impl Preferences {
         for edit in edits.pins {
             edit.apply(&mut latest, edits.apps);
         }
+        latest.folders = latest.shown_folders();
         let bytes = latest.store(path)?;
         Ok((latest, bytes))
     }
@@ -182,6 +179,7 @@ pub(super) enum PinEdit {
         anchor: PathBuf,
         after: bool,
     },
+    Folder(FolderEdit),
     Reset,
 }
 
@@ -226,7 +224,19 @@ impl PinEdit {
                     pins.insert(anchor_index + usize::from(*after), pin);
                 }
             }
+            Self::Folder(edit) => {
+                if let Some((path, anchor)) = folders::apply(&mut prefs.folders, edit) {
+                    let after = false;
+                    Self::Move {
+                        path,
+                        anchor,
+                        after,
+                    }
+                    .apply(prefs, apps);
+                }
+            }
             Self::Reset => {
+                prefs.folders.clear();
                 *pins = stored_defaults(apps);
                 prefs.taskbar_pins = None;
             }

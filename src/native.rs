@@ -455,6 +455,13 @@ impl Host {
     }
     /// Do not lease a Windows taskbar until we have placed and shaped our
     /// window on this monitor. A deliberately empty fullscreen region is OK.
+    /// Where the window stands, in pixels of the whole desktop, and how many of
+    /// them a point has.
+    pub fn stands(&self, scale: f32) -> (egui::Pos2, f32) {
+        let area = positioned(self.handle);
+        (egui::pos2(area.left as f32, area.top as f32), scale)
+    }
+
     pub fn placed(&self) -> bool {
         let screen = self.location().0;
         let window = positioned(self.handle);

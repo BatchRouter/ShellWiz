@@ -13,6 +13,8 @@ mod view;
 
 /// Charge changes slowly.
 const EVERY: Duration = Duration::from_secs(5);
+/// The first look at the apps only starts the count, so the next comes soon.
+const SOON: Duration = Duration::from_millis(1500);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
@@ -22,6 +24,14 @@ pub struct Device {
     pub percent: u8,
     /// What it does now and for how long, or nothing.
     pub state: String,
+}
+
+/// An app and its part of what the processor can do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub struct Busy {
+    pub name: String,
+    pub percent: u8,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -36,6 +46,8 @@ pub struct Read {
 #[derive(Default)]
 struct Shared {
     read: Read,
+    /// The busiest apps, once they were counted.
+    busy: Option<Vec<Busy>>,
     wanted: Option<&'static str>,
     notice: Option<String>,
 }
@@ -116,6 +128,8 @@ impl Battery {
 
 fn work(shared: &Mutex<Shared>, requests: &Receiver<Request>, ctx: &Context) {
     let mut open = false;
+    let mut watch = native::Watch::default();
+    let mut counting = false;
     let publish = |read: Read| {
         let mut shared = lock(shared);
         if shared.read != read {
@@ -126,7 +140,7 @@ fn work(shared: &Mutex<Shared>, requests: &Receiver<Request>, ctx: &Context) {
     publish(native::read());
     loop {
         let request = if open {
-            requests.recv_timeout(EVERY)
+            requests.recv_timeout(if counting { SOON } else { EVERY })
         } else {
             requests.recv().map_err(|_| RecvTimeoutError::Disconnected)
         };
@@ -142,6 +156,22 @@ fn work(shared: &Mutex<Shared>, requests: &Receiver<Request>, ctx: &Context) {
         }
         if open {
             publish(native::read());
+            // Without a battery nobody sees them.
+            if lock(shared).read.devices.is_empty() {
+                continue;
+            }
+            let busy = watch.look();
+            counting = busy.is_none() && !counting;
+            let mut shared = lock(shared);
+            if shared.busy != busy {
+                shared.busy = busy;
+                ctx.request_repaint();
+            }
+        } else {
+            // What was busy in between is old news.
+            watch = native::Watch::default();
+            lock(shared).busy = None;
+            counting = false;
         }
     }
 }

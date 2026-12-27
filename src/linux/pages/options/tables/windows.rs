@@ -34,6 +34,25 @@ pub(super) const SHELL: &[Card] = &[card(
     ],
 )];
 
+/// What our own window manager does of this. The edges of the screen and where
+/// windows open are options of ours.
+const OWN_WINDOWS: &[&str] = &[
+    "mouse-button-modifier",
+    "action-double-click-titlebar",
+    "action-middle-click-titlebar",
+    "action-right-click-titlebar",
+    "focus-mode",
+    "auto-raise",
+    "num-workspaces",
+];
+
+/// Whether a row makes a difference in our own session.
+pub fn works_here(page: &str, row: &Row) -> bool {
+    // Night light has a card of its own here, and nobody reads these settings.
+    let night = page == "display" && row.key.starts_with("night-light");
+    !night && (page != "multitasking" || OWN_WINDOWS.contains(&row.key))
+}
+
 pub(super) const SOUND_PAGE: &[Card] = &[card(
     "Sounds for",
     &[
@@ -344,8 +363,9 @@ pub(super) const WINDOW_PAGE: &[Card] = &[
             Switch,
         ),
     ]),
+    // Only while one of them does something. See `Page::idle`.
     card(
-        "Screen corners",
+        "Corners of this desktop",
         &[
             row("Top left", CINNAMON, "hotcorner-layout", Corner(0)),
             row("Top right", CINNAMON, "hotcorner-layout", Corner(1)),
@@ -359,7 +379,9 @@ pub(super) const WINDOW_PAGE: &[Card] = &[
             ),
         ],
     )
-    .note("Move the pointer into a corner to start something."),
+    .note(
+        "These come from the desktop itself. Turn them off to use only the screen corners above.",
+    ),
     card(
         "Effects",
         &[

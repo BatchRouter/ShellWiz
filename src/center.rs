@@ -1,10 +1,14 @@
 //! Pieces shared by the pages of the control panel.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod question;
 use eframe::egui::{self, Align, Label, Layout, Response, RichText, Sense, Ui, vec2};
+#[cfg_attr(not(target_os = "linux"), allow(unused_imports))]
+pub use question::question;
 use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
     thread,
 };
-use wiz_ui::{Button, CONTROL_HEIGHT, Icon, fonts, motion, palette};
+use wiz_ui::{Button, CONTROL_HEIGHT, Icon, Notice, fonts, motion, palette};
 
 /// Work that must not hold up the window, such as a question to a system
 /// service or a change that waits for a password.
@@ -46,7 +50,9 @@ impl<T: Send + 'static> Job<T> {
 /// The last control added is the leftmost one.
 pub fn row<R>(ui: &mut Ui, name: &str, detail: &str, controls: impl FnOnce(&mut Ui) -> R) -> R {
     let muted = palette(ui.ctx()).muted;
-    let height = CONTROL_HEIGHT + if detail.is_empty() { 0. } else { 10. };
+    let room = crate::sizes::room(ui.ctx());
+    let height = (CONTROL_HEIGHT + if detail.is_empty() { 0. } else { 10. }) * room;
+    let line = ui.text_style_height(&eframe::egui::TextStyle::Body);
     let drawn = ui.allocate_ui_with_layout(
         vec2(ui.available_width(), height),
         Layout::right_to_left(Align::Center),
@@ -56,7 +62,7 @@ pub fn row<R>(ui: &mut Ui, name: &str, detail: &str, controls: impl FnOnce(&mut 
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 1.;
                 if detail.is_empty() {
-                    ui.add_space((height - 18.) / 2.);
+                    ui.add_space(((height - line) / 2.).max(0.));
                     ui.add(title);
                 } else {
                     ui.add_space(2.);
@@ -74,7 +80,8 @@ pub fn row<R>(ui: &mut Ui, name: &str, detail: &str, controls: impl FnOnce(&mut 
 /// A switch for the end of a `row`, which already says what it is for.
 pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(56., CONTROL_HEIGHT), Sense::hover());
-    wiz_ui::switch_at(ui, rect, value, label);
+    // It is drawn 4 points inside, and other controls end at the edge.
+    wiz_ui::switch_at(ui, rect.translate(vec2(4., 0.)), value, label);
 }
 
 pub fn muted(ui: &mut Ui, text: &str) {
@@ -83,6 +90,24 @@ pub fn muted(ui: &mut Ui, text: &str) {
 
 pub fn warning(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).color(ui.visuals().warn_fg_color));
+}
+
+// The next three are about a whole page or card of Settings. A line about one
+// field or row is `warning` or `muted`.
+
+/// Something that was asked for did not work.
+pub fn failed(ui: &mut Ui, text: &str) {
+    Notice::error(text).show(ui);
+}
+
+/// Something to know before going on, also when this computer lacks a thing.
+pub fn caution(ui: &mut Ui, text: &str) {
+    Notice::warning(text).show(ui);
+}
+
+/// Why there is nothing to set here.
+pub fn info(ui: &mut Ui, text: &str) {
+    Notice::info(text).show(ui);
 }
 
 /// Rarely needed things behind a button. The rest of the page moves along when
@@ -101,6 +126,18 @@ pub fn more_button(ui: &mut Ui, open: bool) -> Response {
         (Icon::ChevronRight, "More options")
     };
     ui.add(Button::quiet(icon, label))
+}
+
+/// How long something is past, in words.
+pub fn ago(seconds: u64) -> String {
+    let (value, unit) = match seconds {
+        0..60 => return "just now".into(),
+        60..3600 => (seconds / 60, "minute"),
+        3600..86_400 => (seconds / 3600, "hour"),
+        _ => (seconds / 86_400, "day"),
+    };
+    let s = if value == 1 { "" } else { "s" };
+    format!("{value} {unit}{s} ago")
 }
 
 /// Shown while something takes a moment.

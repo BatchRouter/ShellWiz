@@ -110,10 +110,7 @@ pub fn read(folder: &Path) -> Quiet {
 }
 
 pub fn write(folder: &Path, quiet: &Quiet) -> std::io::Result<()> {
-    std::fs::create_dir_all(folder)?;
-    let next = folder.join("quiet.tmp");
-    std::fs::write(&next, serde_json::to_vec_pretty(quiet)?)?;
-    std::fs::rename(next, folder.join(FILE))
+    crate::looks::save(&folder.join(FILE), &serde_json::to_vec_pretty(quiet)?)
 }
 
 static FAILED: Mutex<bool> = Mutex::new(false);

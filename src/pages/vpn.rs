@@ -46,7 +46,7 @@ impl Vpn {
         if self.change.busy() {
             center::waiting(ui, self.doing);
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         ui.add_enabled_ui(!self.change.busy(), |ui| {
             self.vpn_card(ui);
@@ -96,7 +96,7 @@ impl Vpn {
         settings_card(ui, "VPN", None, |ui| {
             let list = match list {
                 Ok(list) => list,
-                Err(error) => return center::muted(ui, &error),
+                Err(error) => return center::caution(ui, &error),
             };
             if list.is_empty() {
                 center::muted(ui, "No VPN has been added yet.");
@@ -156,9 +156,16 @@ impl Vpn {
         if remove {
             self.removing = Some(vpn.uuid.clone());
         }
-        if self.removing.as_ref() != Some(&vpn.uuid) {
-            return;
-        }
+        let asked = self.removing.as_ref() == Some(&vpn.uuid);
+        center::question(ui, ("remove", &vpn.uuid), asked, |ui| {
+            if asked {
+                self.ask_remove(ui, vpn);
+            }
+        });
+    }
+
+    fn ask_remove(&mut self, ui: &mut Ui, vpn: &Connection) {
+        let uuid = vpn.uuid.clone();
         center::warning(
             ui,
             &format!(
@@ -186,7 +193,7 @@ impl Vpn {
         settings_card(ui, "Proxy", None, |ui| {
             let saved = match proxy {
                 Ok(saved) => saved,
-                Err(error) => return center::muted(ui, &error),
+                Err(error) => return center::caution(ui, &error),
             };
             let mut draft = self.draft.clone().unwrap_or_else(|| saved.clone());
             ui.horizontal_wrapped(|ui| {

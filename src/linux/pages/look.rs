@@ -1,7 +1,8 @@
-//! The themes of other apps: windows, icons and the pointer.
+//! The themes of other apps: windows and icons.
 use crate::{
     app_theme,
     control::{self, Desktop},
+    qt_theme,
 };
 use std::{collections::BTreeSet, fs, path::PathBuf};
 
@@ -13,7 +14,6 @@ pub struct Status {
     pub matching: bool,
     pub apps: Choice,
     pub icons: Choice,
-    pub pointer: Choice,
     /// `None` on desktops without this choice.
     pub scheme: Option<String>,
 }
@@ -28,7 +28,6 @@ pub enum Change {
     Matching(bool),
     Apps(String),
     Icons(String),
-    Pointer(String),
     Scheme(&'static str),
 }
 
@@ -74,10 +73,6 @@ pub fn read() -> Option<Status> {
                 })
             }),
         ),
-        pointer: choice(
-            "cursor-theme",
-            names("icons", |theme| theme.join("cursors").is_dir()),
-        ),
         scheme: scheme().and_then(|schema| control::get(schema, SCHEME).ok()),
     })
 }
@@ -102,14 +97,15 @@ fn names(kind: &str, usable: impl Fn(&PathBuf) -> bool) -> Vec<String> {
 pub fn apply(change: Change) -> Result<(), String> {
     let schema = schema().ok_or("This desktop keeps its themes somewhere else.")?;
     match change {
-        Change::Matching(on) => app_theme::set_matching(on),
+        Change::Matching(on) => {
+            app_theme::set_matching(on).and_then(|()| qt_theme::set_matching(on))
+        }
         Change::Apps(name) => control::set(schema, "gtk-theme", &control::text(&name)),
         Change::Icons(name) => {
             control::set(schema, "icon-theme", &control::text(&name))?;
             shellwiz::catalog::icon_theme::forget();
             Ok(())
         }
-        Change::Pointer(name) => control::set(schema, "cursor-theme", &control::text(&name)),
         Change::Scheme(value) => control::set(
             scheme().ok_or("This desktop has no such choice.")?,
             SCHEME,

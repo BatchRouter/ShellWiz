@@ -105,7 +105,8 @@ impl Accounts {
 
     fn group_row(&mut self, ui: &mut Ui, group: &str, act: &mut Option<Act>) {
         let mut next = None;
-        match &mut self.form {
+        let asked = matches!(&self.form, Form::RemoveGroup(name) if name == group);
+        center::question(ui, ("group", group), asked, |ui| match &mut self.form {
             Form::RenameGroup(old, new) if old == group => {
                 ui.horizontal(|ui| {
                     wiz_ui::text_edit(ui, new)
@@ -144,7 +145,7 @@ impl Accounts {
                     next = Some(Form::RenameGroup(group.into(), group.into()));
                 }
             }),
-        }
+        });
         if let Some(form) = next {
             self.form = form;
         }

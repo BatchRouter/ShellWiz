@@ -10,7 +10,10 @@ use eframe::egui::{
     Align2, ComboBox, FontId, Rect, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, pos2,
     vec2,
 };
+#[cfg(test)]
+pub(crate) use native::actions;
 use native::{CATEGORIES, Change, Data, Heard, OWN, Place, Recorder, Row};
+pub(crate) use native::{load, places};
 use std::{sync::Arc, time::Duration};
 use wiz_ui::{Button, Icon, palette, settings::settings_card};
 
@@ -87,7 +90,7 @@ impl Shortcuts {
 
         let data = match &self.data {
             Some(Ok(data)) => Arc::clone(data),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Reading your shortcuts"),
         };
         self.hear(ui, &data);
@@ -96,7 +99,7 @@ impl Shortcuts {
             .desired_width(ui.available_width().min(360.))
             .show(ui);
         if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         if !data.can_record {
             center::muted(
@@ -322,28 +325,31 @@ impl Shortcuts {
             self.missing = row.broken.clone();
         }
         self.form(ui);
-        if self.confirm_delete.as_ref() == Some(id) {
-            center::warning(
-                ui,
-                &format!("Remove \"{}\", its command and its keys?", row.name),
-            );
-            ui.horizontal(|ui| {
-                if ui.add(Button::primary(Icon::Trash, "Remove")).clicked() {
-                    self.confirm_delete = None;
-                    self.open = None;
-                    self.draft = None;
-                    self.start(ui, Change::Delete(id.clone()));
-                }
-                if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
-                    self.confirm_delete = None;
-                }
-            });
-        } else if ui
-            .add(Button::secondary(Icon::Trash, "Remove this shortcut"))
-            .clicked()
-        {
-            self.confirm_delete = Some(id.clone());
-        }
+        let asked = self.confirm_delete.as_ref() == Some(id);
+        center::question(ui, "remove", asked, |ui| {
+            if asked {
+                center::warning(
+                    ui,
+                    &format!("Remove \"{}\", its command and its keys?", row.name),
+                );
+                ui.horizontal(|ui| {
+                    if ui.add(Button::primary(Icon::Trash, "Remove")).clicked() {
+                        self.confirm_delete = None;
+                        self.open = None;
+                        self.draft = None;
+                        self.start(ui, Change::Delete(id.clone()));
+                    }
+                    if ui.add(Button::secondary(Icon::Close, "Cancel")).clicked() {
+                        self.confirm_delete = None;
+                    }
+                });
+            } else if ui
+                .add(Button::secondary(Icon::Trash, "Remove this shortcut"))
+                .clicked()
+            {
+                self.confirm_delete = Some(id.clone());
+            }
+        });
     }
 
     fn new_own(&mut self, ui: &mut Ui) {
@@ -433,15 +439,20 @@ impl Shortcuts {
             self.confirm_reset = false;
             return;
         }
-        if !self.confirm_reset {
-            if ui
+        let asked = self.confirm_reset;
+        center::question(ui, "reset", asked, |ui| {
+            if asked {
+                self.ask_reset(ui, changed);
+            } else if ui
                 .add(Button::secondary(Icon::Refresh, "Put all back to default"))
                 .clicked()
             {
                 self.confirm_reset = true;
             }
-            return;
-        }
+        });
+    }
+
+    fn ask_reset(&mut self, ui: &mut Ui, changed: Vec<Place>) {
         let count = changed.len();
         center::warning(
             ui,

@@ -4,17 +4,24 @@ use std::{collections::HashMap, ffi::OsString, sync::Arc, time::Instant};
 
 use smithay::{
     desktop::{PopupManager, Window, layer_map_for_output, utils::output_update},
-    input::{Seat, SeatState, keyboard::XkbConfig, pointer::CursorImageStatus},
+    input::{
+        Seat, SeatState,
+        keyboard::{Keycode, XkbConfig},
+        pointer::CursorImageStatus,
+    },
     reexports::{
-        calloop::LoopHandle,
+        calloop::{LoopHandle, RegistrationToken},
         wayland_server::{DisplayHandle, Resource, protocol::wl_surface::WlSurface},
     },
-    utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size},
+    utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER},
     wayland::{
         compositor::CompositorState,
         output::OutputManagerState,
         seat::WaylandFocus,
-        selection::{data_device::DataDeviceState, primary_selection::PrimarySelectionState},
+        selection::{
+            data_device::DataDeviceState, ext_data_control::DataControlState,
+            primary_selection::PrimarySelectionState,
+        },
         shell::{
             wlr_layer::WlrLayerShellState,
             xdg::{XdgShellState, decoration::XdgDecorationState},
@@ -26,9 +33,15 @@ use smithay::{
 };
 
 use crate::{
-    capture,
+    capture, clipboard,
+    closing::Closing,
+    corners::Corners,
+    devices::Devices,
     displays::Displays,
     frame::Command,
+    gamma_control,
+    gestures::{Swipe, Swipes},
+    habits::Chosen,
     handlers::Focus,
     input::Drag,
     input::Hint,
@@ -38,13 +51,16 @@ use crate::{
     link::Link,
     list::List,
     login::Login,
-    messages::Role,
+    manners::Manners,
+    messages::{Role, Side},
     monitors::Monitor,
     motion::Motion,
+    peek::Peek,
     pointers::Pointers,
     protocols::{Locked, Protocols},
     screen::Screen,
     snap::{self, Moving},
+    tint::Tint,
     windows::{Dress, Managed, Mode},
 };
 
@@ -54,6 +70,8 @@ pub struct State {
     pub running: bool,
     /// Alt is held to choose another window.
     pub switching: bool,
+    /// The key of a shortcut that repeats while it is held.
+    pub repeating: Option<(Keycode, RegistrationToken)>,
     /// When the person asked to sign out.
     pub leaving: Option<std::time::Instant>,
     pub desktop: crate::session::Shell,
@@ -72,6 +90,7 @@ pub struct State {
     pub seats: SeatState<State>,
     pub data_device: DataDeviceState,
     pub primary: PrimarySelectionState,
+    pub data_control: DataControlState,
     pub xwayland_shell: XWaylandShellState,
     pub popups: PopupManager,
     pub seat: Seat<State>,
@@ -82,9 +101,14 @@ pub struct State {
     pub keeper: Keeper,
     pub login: Login,
     pub displays: Displays,
+    pub devices: Devices,
+    /// Night light.
+    pub tint: Tint,
 
     /// From the lowest to the one on top.
     pub windows: Vec<Managed>,
+    /// Windows that are on their way out because their app has closed them.
+    pub closing: Vec<Closing>,
     /// Menus and tooltips of old X11 apps, which place themselves.
     pub loose: Vec<X11Surface>,
     pub xwm: Option<X11Wm>,
@@ -94,6 +118,10 @@ pub struct State {
     pub pictures: Vec<capture::Pending>,
     pub next_file: u64,
     pub link: Link,
+    /// Short codes that the shell told of.
+    pub codes: crate::codes::Codes,
+    /// The only window that shows for now.
+    pub peek: Option<Peek>,
     /// The Super key that is held down with nothing else, and since when.
     pub tapped: Option<(u32, u32)>,
     /// The workspace on the screens, counted from 0.
@@ -102,14 +130,21 @@ pub struct State {
     /// What the shell said about its own windows, by program and title.
     dresses: HashMap<(u32, String), Dress>,
     pub moving: Moving,
+    pub chosen: Chosen,
+    pub corners: Corners,
+    pub manners: Manners,
 
     /// Where the dragged window goes when it is let go.
     pub hint: Option<Hint>,
+    pub fingers: crate::touch::Fingers,
     /// The windows that made room for the desktop.
     put_aside: Vec<u64>,
     pub focus: Option<Focus>,
     pub drag: Option<Drag>,
     pub pointer: Point<f64, Logical>,
+    /// Fingers that are on their way over the touchpad.
+    pub swipe: Option<Swipe>,
+    pub swipes: Swipes,
     pub cursor: CursorImageStatus,
     pub pointers: Pointers,
     /// The scale of screens that have no other one set.
@@ -129,7 +164,11 @@ impl State {
         let mut seat = seats.new_wl_seat(&display, "seat0");
         seat.add_keyboard(XkbConfig::default(), 400, 30)?;
         seat.add_pointer();
+        seat.add_touch();
         capture::offer(&display);
+        gamma_control::offer(&display);
+        let primary = PrimarySelectionState::new::<Self>(&display);
+        let link = Link::default();
         let others = (
             OutputManagerState::new_with_xdg_output::<Self>(&display),
             XdgDecorationState::new::<Self>(&display),
@@ -140,7 +179,8 @@ impl State {
             layers: WlrLayerShellState::new::<Self>(&display),
             shm: ShmState::new::<Self>(&display, Vec::new()),
             data_device: DataDeviceState::new::<Self>(&display),
-            primary: PrimarySelectionState::new::<Self>(&display),
+            data_control: clipboard::offer(&display, &primary, link.listed.clone()),
+            primary,
             xwayland_shell: XWaylandShellState::new::<Self>(&display),
             list: List::new(&display),
             seats,
@@ -151,10 +191,13 @@ impl State {
             keeper,
             login: Login::default(),
             displays: Displays::default(),
+            devices: Devices::default(),
+            tint: Tint::default(),
             display,
             handle,
             running: true,
             switching: false,
+            repeating: None,
             leaving: None,
             desktop: Default::default(),
             unanswered: Vec::new(),
@@ -164,19 +207,28 @@ impl State {
             monitors: Vec::new(),
             popups: PopupManager::default(),
             windows: Vec::new(),
+            closing: Vec::new(),
+            swipe: None,
+            swipes: Swipes::default(),
             loose: Vec::new(),
             xwm: None,
             next_id: 0,
             pictures: Vec::new(),
             next_file: 0,
-            link: Link::default(),
+            link,
+            codes: Default::default(),
+            peek: None,
             tapped: None,
             workspace: 0,
             workspaces: 1,
             dresses: HashMap::new(),
             moving: Moving::default(),
+            chosen: Chosen::default(),
+            corners: Corners::default(),
+            manners: Manners::default(),
 
             hint: None,
+            fingers: Default::default(),
             put_aside: Vec::new(),
             focus: None,
             drag: None,
@@ -222,49 +274,6 @@ impl State {
         self.windows.push(managed);
     }
 
-    /// Gives a new window its place once its size is known.
-    pub fn place(&mut self, index: usize, size: Size<i32, Logical>) {
-        self.put_on(index);
-        if self.windows[index].role != Role::App {
-            self.show_part(index, size);
-            return;
-        }
-        let free = self.free(self.monitor_at(self.pointer));
-        let others = self.windows.iter().filter(|other| other.visible()).count();
-        let managed = &mut self.windows[index];
-        managed.placed = true;
-        if managed.mode == Mode::Normal {
-            managed.area = Area::new(layout::open_at(free, size, others), size);
-            if let Some(surface) = managed.window.x11_surface() {
-                let _ = surface.configure(managed.area);
-            }
-        } else {
-            // It opens large and has no other size to return to yet.
-            let size = (free.size.w * 2 / 3, free.size.h * 2 / 3).into();
-            managed.before = Some(Area::new(layout::open_at(free, size, others), size));
-            self.show_as(index, self.windows[index].mode);
-            let size = size_of(&self.windows[index]);
-            self.windows[index].drawn(size);
-        }
-        let managed = &mut self.windows[index];
-        managed.motion = Some(Motion::open(Instant::now(), managed.outer()));
-        let window = managed.window.clone();
-        self.activate(Some(window));
-        self.dirty = true;
-    }
-
-    /// Shows a bar, a panel or the desktop. The shell says where it goes.
-    fn show_part(&mut self, index: usize, size: Size<i32, Logical>) {
-        let managed = &mut self.windows[index];
-        managed.placed = true;
-        managed.drawn(size);
-        if managed.role == Role::Panel {
-            let window = managed.window.clone();
-            self.activate(Some(window));
-        }
-        self.refit();
-    }
-
     /// Brings a window to the front and gives it the keyboard.
     pub fn activate(&mut self, window: Option<Window>) {
         if let Some(index) = window.as_ref().and_then(|window| self.find(window)) {
@@ -275,6 +284,9 @@ impl State {
             }
             let elsewhere = managed.workspace.filter(|_| managed.away);
             managed.away = false;
+            if let (Some(surface), Some(xwm)) = (managed.window.x11_surface(), &mut self.xwm) {
+                let _ = xwm.raise_window(surface);
+            }
             self.windows.push(managed);
             if let Some(number) = elsewhere {
                 self.show_workspace(number);
@@ -285,6 +297,9 @@ impl State {
     }
 
     pub fn set_focus(&mut self, focus: Option<Focus>) {
+        if self.focus != focus {
+            self.codes.wipe();
+        }
         if self.locked.is_some() {
             // It is remembered for later. The lock screen keeps the keyboard.
             self.focus = focus;
@@ -297,11 +312,6 @@ impl State {
             {
                 toplevel.send_pending_configure();
             }
-        }
-        if let (Some(Focus::Window(window)), Some(xwm)) = (&focus, &mut self.xwm)
-            && let Some(surface) = window.x11_surface()
-        {
-            let _ = xwm.raise_window(surface);
         }
         self.focus = focus.clone();
         if let Some(keyboard) = self.seat.get_keyboard() {
@@ -420,10 +430,32 @@ impl State {
     }
 
     pub fn show_workspace(&mut self, number: usize) {
+        self.swipe = None;
+        let old = self.workspace;
         self.workspace = number.min(self.workspaces - 1);
-        for managed in &mut self.windows {
+        let now = Instant::now();
+        for index in 0..self.windows.len() {
+            let wide = self.whole(self.monitor_of(self.windows[index].area)).size.w;
+            let managed = &mut self.windows[index];
             managed.workspace = managed.workspace.map(|own| own.min(self.workspaces - 1));
-            managed.away = managed.workspace.is_some_and(|own| own != self.workspace);
+            let was = std::mem::replace(
+                &mut managed.away,
+                managed.workspace.is_some_and(|own| own != self.workspace),
+            );
+            let news = managed.away != was || managed.held();
+            let Some(own) = managed.workspace.filter(|_| news && managed.in_use()) else {
+                continue;
+            };
+            // The workspaces lie beside each other, the first one on the left.
+            let other = if managed.away { self.workspace } else { old };
+            let side = if own < other { -wide } else { wide };
+            let (real, (shown, moves)) = (managed.real(), managed.shown(now));
+            let at = (moves && managed.slides(now)).then_some(shown);
+            managed.motion = Some(if managed.away {
+                Motion::to_side(now, real, shown, side)
+            } else {
+                Motion::from_side(now, real, at, side)
+            });
         }
         let gone = |managed: &Managed| self.is_active(&managed.window) && !managed.visible();
         if self.windows.iter().any(gone) || !matches!(self.focus, Some(Focus::Window(_))) {
@@ -472,6 +504,10 @@ impl State {
     }
 
     /// Gives a window of the shell its role and place.
+    pub fn has_dress(&self, pid: u32, title: String) -> bool {
+        self.dresses.contains_key(&(pid, title))
+    }
+
     pub fn put_on(&mut self, index: usize) {
         let managed = &mut self.windows[index];
         let Some(dress) = self.dresses.get(&(managed.pid, managed.names().0)).copied() else {
@@ -479,6 +515,7 @@ impl State {
         };
         managed.role = dress.role;
         managed.reserve = dress.reserve;
+        managed.edge = dress.edge;
         if dress.role != Role::App {
             managed.workspace = None;
             managed.away = false;
@@ -503,7 +540,8 @@ impl State {
         let rank = |index: usize| {
             let managed = &self.windows[index];
             match managed.role {
-                Role::Panel => 5,
+                Role::Glance => 6,
+                Role::Panel | Role::Keys => 5,
                 // Its menus are open, so they go over a window on the whole screen.
                 Role::Bar if self.is_active(&managed.window) => 5,
                 _ if Some(index) == full => 4,
@@ -519,6 +557,10 @@ impl State {
             .filter(|index| {
                 let managed = &self.windows[*index];
                 let moving = managed.shown(now).0.area.to_i32_up::<i32>();
+                // On its way to another workspace it must not cross a second screen.
+                if managed.slides(now) && self.monitor_of(managed.area) != Some(monitor) {
+                    return false;
+                }
                 managed.drawable(now) && (managed.outer().overlaps(here) || moving.overlaps(here))
             })
             .collect();
@@ -547,16 +589,16 @@ impl State {
         managed.minimized = true;
     }
 
-    /// Where a minimized window goes: its button, or else the lower edge.
+    /// Where a minimized window goes: its button, or else the bar's edge.
     pub fn button_of(&self, managed: &Managed) -> Area {
         managed.button.unwrap_or_else(|| {
-            let screen = self.whole(self.monitor_of(managed.area));
-            let size = (screen.size.w / 12, screen.size.h / 12);
-            let x = managed.area.loc.x + (managed.area.size.w - size.0) / 2;
-            Area::new(
-                (x, screen.loc.y + screen.size.h - size.1).into(),
-                size.into(),
-            )
+            let monitor = self.monitor_of(managed.area);
+            let bar = self
+                .windows
+                .iter()
+                .find(|other| other.role == Role::Bar && self.monitor_of(other.area) == monitor);
+            let edge = bar.map_or_else(Side::default, |bar| bar.edge);
+            layout::toward(self.whole(monitor), managed.area, edge)
         })
     }
 
@@ -658,10 +700,6 @@ fn tell_where(managed: &Managed, monitor: &Monitor) {
         let seen = Rectangle::new(place, monitor.area.size);
         output_update(&monitor.output, on(place, seen), popup.wl_surface());
     }
-}
-
-fn size_of(managed: &Managed) -> Size<i32, Logical> {
-    managed.window.geometry().size
 }
 
 #[derive(Default)]

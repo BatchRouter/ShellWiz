@@ -25,6 +25,21 @@ pub struct Window {
     pub maximized: bool,
     /// Counted from 0. `None` when it is on all workspaces.
     pub workspace: Option<usize>,
+    /// It belongs to another window.
+    pub dialog: bool,
+}
+
+impl Window {
+    /// What the app of the window is known by. A web app has a name of its own
+    /// beside the one of its browser.
+    pub fn known_as(&self) -> &str {
+        let index = shellwiz::catalog::desktop_entry::index();
+        if index.for_instance(&self.instance).is_some() {
+            &self.instance
+        } else {
+            &self.app_id
+        }
+    }
 }
 
 pub use crate::layouts::Bounds;
@@ -86,7 +101,7 @@ pub fn get() -> &'static dyn WindowManager {
 }
 
 /// The screen under the middle of a window, or the closest one.
-fn nearest(screens: &[Bounds], [left, top, right, bottom]: Bounds) -> Option<Bounds> {
+pub(crate) fn nearest(screens: &[Bounds], [left, top, right, bottom]: Bounds) -> Option<Bounds> {
     let (x, y) = ((left + right) / 2, (top + bottom) / 2);
     screens.iter().copied().min_by_key(|&[l, t, r, b]| {
         let (dx, dy) = (x - x.clamp(l, r - 1), y - y.clamp(t, b - 1));

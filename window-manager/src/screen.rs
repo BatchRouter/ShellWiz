@@ -11,16 +11,16 @@ use std::{
 use smithay::{
     backend::{
         renderer::{
-            ImportAll, ImportMem,
             damage::OutputDamageTracker,
             element::{
                 AsRenderElements, Kind,
                 memory::MemoryRenderBufferRenderElement,
                 solid::SolidColorRenderElement,
                 surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
+                texture::TextureRenderElement,
                 utils::RescaleRenderElement,
             },
-            gles::GlesRenderer,
+            gles::{GlesRenderer, GlesTexture},
         },
         winit::{self, WinitEvent, WinitGraphicsBackend},
     },
@@ -30,37 +30,42 @@ use smithay::{
         calloop::{
             EventLoop, Interest, LoopHandle, Mode as PollMode, PostAction,
             generic::Generic,
+            ping::make_ping,
             timer::{TimeoutAction, Timer},
         },
         wayland_server::Display,
         winit::{dpi::LogicalSize, window::Window as HostWindow},
     },
-    utils::{IsAlive, Logical, Physical, Point, Scale, Size, Transform},
+    utils::{IsAlive, Physical, Size, Transform},
     wayland::{compositor::with_states, shell::wlr_layer::Layer, socket::ListeningSocketSource},
     xwayland::{X11Wm, XWayland, XWaylandEvent},
 };
 
 use crate::{
     arrange::Known,
+    edge::Rounded,
     hardware::Hardware,
-    layout::{self, Area},
+    layout::Area,
+    messages::Role,
     monitors::{Monitor, Target},
-    motion::Shown,
     state::{State, client_state},
+    whole::{moving_window, small_picture, whole_window},
     windows::Managed,
 };
 
 smithay::backend::renderer::element::render_elements! {
-    pub Part<R> where R: ImportAll + ImportMem;
-    Surface=WaylandSurfaceRenderElement<R>,
-    Picture=MemoryRenderBufferRenderElement<R>,
+    pub Part<=GlesRenderer>;
+    Surface=WaylandSurfaceRenderElement<GlesRenderer>,
+    Rounded=Rounded,
+    Picture=MemoryRenderBufferRenderElement<GlesRenderer>,
     Line=SolidColorRenderElement,
+    Last=TextureRenderElement<GlesTexture>,
 }
 
 smithay::backend::renderer::element::render_elements! {
-    pub Elements<R> where R: ImportAll + ImportMem;
-    Part=Part<R>,
-    Small=RescaleRenderElement<Part<R>>,
+    pub Elements<=GlesRenderer>;
+    Part=Part,
+    Small=RescaleRenderElement<Part>,
 }
 
 /// What the pictures are drawn with.
@@ -87,6 +92,8 @@ struct Options {
     /// The size of the window to test in. Without it, the real screens are used.
     window: Option<(f64, f64)>,
     scale: Option<f64>,
+    /// The shell is started once more with this argument at the very end.
+    after: Option<OsString>,
     /// Started as soon as the window manager is ready.
     program: Vec<OsString>,
 }
@@ -95,6 +102,7 @@ fn options(args: Vec<OsString>) -> Result<Options, String> {
     let mut options = Options {
         window: None,
         scale: None,
+        after: None,
         program: Vec::new(),
     };
     let mut args = args.into_iter();
@@ -118,6 +126,7 @@ fn options(args: Vec<OsString>) -> Result<Options, String> {
                     .filter(|scale| (0.5..=4.0).contains(scale));
                 options.scale = Some(scale.ok_or("--scale needs a value from 0.5 to 4")?);
             }
+            Some("--after") => options.after = Some(value()?.into()),
             Some("--") => {
                 options.program = args.collect();
                 break;
@@ -141,6 +150,7 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
     let mut state = State::new(display.handle(), handle.clone(), screen)?;
     state.scale = options.scale.unwrap_or(1.0);
     state.displays.scale = options.scale;
+    state.find_typing();
     if let Screen::Window(window) = &state.screen {
         let size = window.window_size();
         state.host_resized(size);
@@ -163,6 +173,10 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
         Generic::new(apps, Interest::READ, PollMode::Level),
         |_, _, _| Ok(PostAction::Continue),
     )?;
+    // The same for a header that wants to be drawn in another look.
+    let (wake, woken) = make_ping()?;
+    handle.insert_source(woken, |(), (), _| {})?;
+    drop(crate::frame::WAKE.set(wake));
     if let Err(error) = state.open_link() {
         eprintln!("The shell cannot connect: {error}");
     }
@@ -180,6 +194,7 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
         state.update_list();
         state.update_displays();
         state.update_link();
+        state.update_peek();
         state.update_idle();
         let everywhere = std::mem::take(&mut state.dirty);
         let mut drawn = Vec::new();
@@ -198,7 +213,13 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
         }
         display.flush_clients()?;
     }
-    Ok(())
+    if let Some(argument) = &options.after {
+        state.after_all(argument);
+    }
+    match state.desktop.broken.take() {
+        Some(why) => Err(why.into()),
+        None => Ok(()),
+    }
 }
 
 /// A window on another desktop to test in.
@@ -358,7 +379,10 @@ impl State {
         };
         let background = if dark { BLACK } else { background() };
         let now = Instant::now();
-        let moving = self.windows.iter().any(|managed| managed.shown(now).1);
+        self.closing.retain(|closing| closing.moves(now));
+        let moving = !self.closing.is_empty()
+            || self.peek.is_some_and(|peek| peek.fades(now))
+            || self.windows.iter().any(|managed| managed.goes_on(now));
         let Self {
             screen, monitors, ..
         } = self;
@@ -432,10 +456,11 @@ impl State {
         index: usize,
         named_pointer: bool,
         own_pointer: bool,
-    ) -> Result<Vec<Elements<GlesRenderer>>, Box<dyn std::error::Error>> {
+    ) -> Result<Vec<Elements>, Box<dyn std::error::Error>> {
         let full = self.full_window(index).is_some();
         let now = Instant::now();
-        let order = self.drawn_order(index, now);
+        let order = self.peeked_order(index, self.drawn_order(index, now));
+        let peek = self.peek;
         let Self {
             screen,
             windows,
@@ -445,8 +470,10 @@ impl State {
             pointer,
             pointers,
             hint,
+            fingers,
             drag,
             locked,
+            closing,
             ..
         } = self;
         let Monitor {
@@ -454,7 +481,7 @@ impl State {
         } = &monitors[index];
         let scale = monitors[index].scale();
         let renderer = screen.renderer();
-        let mut all: Vec<Elements<GlesRenderer>> = Vec::new();
+        let mut all: Vec<Elements> = Vec::new();
         if let (CursorImageStatus::Surface(surface), true) = (&*cursor, own_pointer) {
             let hot = with_states(surface, |states| {
                 let data = states.data_map.get::<CursorImageSurfaceData>();
@@ -511,6 +538,16 @@ impl State {
                 }
             }
         };
+        if let Some(handle) = fingers.handle(index) {
+            let at = (handle.area.loc - here.loc).to_physical_precise_round(scale);
+            all.push(line(SolidColorRenderElement::from_buffer(
+                &handle.color,
+                at,
+                scale,
+                1.0,
+                Kind::Unspecified,
+            )));
+        }
         on_layer(Layer::Overlay, renderer, &mut all);
         if !full {
             on_layer(Layer::Top, renderer, &mut all);
@@ -526,7 +563,13 @@ impl State {
         }
         let hint = hint.as_ref().filter(|hint| hint.monitor == index);
         let below = hint.and(drag.as_ref()).map(|drag| &drag.window);
+        let mut closing = Some(closing.iter().rev());
         for place in order {
+            // Closed windows are under the bars and over the other windows.
+            if matches!(windows[place].role, Role::App | Role::Desktop) {
+                let last = closing.take().into_iter().flatten();
+                all.extend(last.filter_map(|one| one.element(renderer, here.loc, scale, now)));
+            }
             for (id, area) in windows[place].pictures.clone() {
                 let room = Area::new(windows[place].area.loc - here.loc + area.loc, area.size);
                 let shown = windows
@@ -537,12 +580,19 @@ impl State {
                 }
             }
             let managed = &mut windows[place];
-            let (shown, moving) = managed.shown(now);
-            if moving {
+            let (mut shown, moving) = managed.shown(now);
+            let peeked = peek.is_some_and(|peek| peek.shows(managed.id));
+            let faint = peek
+                .filter(|_| managed.role == Role::App)
+                .map_or(1.0, |peek| peek.faint(managed.id, now));
+            if moving && !peeked {
+                shown.solid *= faint;
                 all.extend(moving_window(renderer, managed, shown, here.loc, scale)?);
             } else {
-                managed.motion = None;
-                let (at, solid) = (managed.area.loc - here.loc, managed.solid);
+                if !moving {
+                    managed.motion = None;
+                }
+                let (at, solid) = (managed.area.loc - here.loc, managed.solid * faint);
                 all.extend(parts(whole_window(renderer, managed, at, scale, solid)?));
             }
             if let Some(hint) = hint.filter(|_| below == Some(&managed.window)) {
@@ -557,6 +607,8 @@ impl State {
                 )));
             }
         }
+        let last = closing.take().into_iter().flatten();
+        all.extend(last.filter_map(|one| one.element(renderer, here.loc, scale, now)));
         if full {
             on_layer(Layer::Top, renderer, &mut all);
         }
@@ -566,100 +618,19 @@ impl State {
     }
 }
 
-type Pieces = Result<Vec<Part<GlesRenderer>>, Box<dyn std::error::Error>>;
-
-fn parts(all: Vec<Part<GlesRenderer>>) -> impl Iterator<Item = Elements<GlesRenderer>> {
+fn parts(all: Vec<Part>) -> impl Iterator<Item = Elements> {
     all.into_iter().map(Elements::Part)
 }
 
-fn line(element: SolidColorRenderElement) -> Elements<GlesRenderer> {
+fn line(element: SolidColorRenderElement) -> Elements {
     Elements::Part(Part::Line(element))
-}
-
-/// A window with its header and lines, the uppermost first. `at` is the
-/// corner of its contents.
-fn whole_window(
-    renderer: &mut GlesRenderer,
-    managed: &mut Managed,
-    at: Point<i32, Logical>,
-    scale: f64,
-    solid: f32,
-) -> Pieces {
-    let corner: Point<i32, Physical> =
-        (at - managed.window.geometry().loc).to_physical_precise_round(scale);
-    let mut parts: Vec<Part<GlesRenderer>> =
-        managed
-            .window
-            .render_elements(renderer, corner, scale.into(), solid);
-    if !managed.header() {
-        return Ok(parts);
-    }
-    let contents = Area::new(at, managed.area.size);
-    let frame = layout::outer(contents);
-    let header = MemoryRenderBufferRenderElement::from_buffer(
-        renderer,
-        frame.loc.to_f64().to_physical(scale),
-        managed.frame.picture(),
-        Some(solid),
-        None,
-        Some((frame.size.w, layout::HEADER).into()),
-        Kind::Unspecified,
-    )?;
-    parts.push(header.into());
-    let color = managed.frame.line();
-    for (line, area) in managed.border.iter_mut().zip(layout::lines(contents)) {
-        line.update(area.size, color);
-        let at = area.loc.to_physical_precise_round(scale);
-        let kind = Kind::Unspecified;
-        parts.push(SolidColorRenderElement::from_buffer(line, at, scale, solid, kind).into());
-    }
-    Ok(parts)
-}
-
-/// A window on the way to its place: drawn as it is, and then made to fit.
-fn moving_window(
-    renderer: &mut GlesRenderer,
-    managed: &mut Managed,
-    shown: Shown,
-    screen: Point<i32, Logical>,
-    scale: f64,
-) -> Result<Vec<Elements<GlesRenderer>>, Box<dyn std::error::Error>> {
-    let outer = managed.outer();
-    let corner = shown.area.loc - screen.to_f64();
-    let corner: Point<i32, Logical> = corner.to_i32_round();
-    let at = corner + (managed.area.loc - outer.loc);
-    let parts = whole_window(renderer, managed, at, scale, shown.solid)?;
-    let origin = corner.to_physical_precise_round(scale);
-    let factor = Scale::from((
-        shown.area.size.w / f64::from(outer.size.w.max(1)),
-        shown.area.size.h / f64::from(outer.size.h.max(1)),
-    ));
-    let small = |part| Elements::Small(RescaleRenderElement::from_element(part, origin, factor));
-    Ok(parts.into_iter().map(small).collect())
-}
-
-/// A window in small, in the middle of `room`.
-fn small_picture(
-    renderer: &mut GlesRenderer,
-    managed: &mut Managed,
-    room: Area,
-    scale: f64,
-) -> Result<Vec<Elements<GlesRenderer>>, Box<dyn std::error::Error>> {
-    let whole = managed.outer().size;
-    let (place, factor) = layout::fit(whole, room);
-    // Drawn with the corner of its frame at the place, and then made smaller from there.
-    let contents = place + (managed.area.loc - managed.outer().loc);
-    let parts = whole_window(renderer, managed, contents, scale, 1.0)?;
-    let origin = place.to_physical_precise_round(scale);
-    let small = |part| Elements::Small(RescaleRenderElement::from_element(part, origin, factor));
-    Ok(parts.into_iter().map(small).collect())
 }
 
 fn draw_window(
     window: &mut WinitGraphicsBackend<GlesRenderer>,
     last: &mut Option<(Size<i32, Physical>, f64, OutputDamageTracker)>,
     scale: f64,
-    elements: &[Elements<GlesRenderer>],
+    elements: &[Elements],
     background: [f32; 4],
 ) -> Result<(), Box<dyn std::error::Error>> {
     let size = window.window_size();
@@ -699,7 +670,7 @@ mod tests {
     #[test]
     fn options_are_read() {
         let options = read(&[
-            "--window", "800x600", "--scale", "1.5", "--", "foot", "--scale",
+            "--window", "800x600", "--scale", "1.5", "--after", "--done", "--", "foot", "--scale",
         ])
         .ok()
         .unwrap();
@@ -708,6 +679,7 @@ mod tests {
             (Some((800.0, 600.0)), Some(1.5))
         );
         assert_eq!(options.program, ["foot", "--scale"]);
+        assert_eq!(options.after.as_deref(), Some("--done".as_ref()));
         for wrong in [
             &["--window"][..],
             &["--window", "8"],

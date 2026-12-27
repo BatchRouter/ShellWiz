@@ -6,6 +6,7 @@ fn row(name: &str, key: &str, keys: &[&str]) -> Row {
             schema: "s".into(),
             key: key.into(),
         },
+        action: "",
         category: 0,
         name: name.into(),
         common: true,

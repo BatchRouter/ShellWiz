@@ -11,10 +11,12 @@ mod quiet;
 #[path = "notify/screen.rs"]
 mod screen;
 
-pub use inbox::{Banner, DISMISSED, Inbox, MAX_REPLY, Note, Signal};
+pub use inbox::{Banner, DISMISSED, Heard, Inbox, MAX_REPLY, Note, Signal};
 pub use markup::plain;
 pub use quiet::{Quiet, problem, save};
+pub use screen::filled;
 
+use crate::sounds::{self, Event};
 use eframe::egui;
 use inbox::CLOSED;
 use quiet::Moment;
@@ -60,9 +62,60 @@ pub fn inbox() -> MutexGuard<'static, Inbox> {
         .unwrap_or_else(|e| e.into_inner())
 }
 
+/// Whether so many pop-ups are up that they need more than the room of a panel.
+pub fn tall_stack() -> bool {
+    inbox().notes.iter().filter(|n| n.banner.is_some()).count() > 3
+}
+
+/// Whether the line above the pop-ups was clicked since the last call.
+pub fn take_more_asked() -> bool {
+    std::mem::take(&mut inbox().more_asked)
+}
+
 /// The choices for quiet mode as they are now.
 pub fn quiet_choices() -> Quiet {
     inbox().quiet.clone()
+}
+
+/// A notification of our own that stays until somebody closes it. `urgency` 2
+/// also pops up in quiet mode.
+pub fn post(
+    app: &str,
+    title: &str,
+    body: &str,
+    urgency: u8,
+    actions: &[(&str, &str)],
+    own: Option<Heard>,
+) -> u32 {
+    let ask_screen = inbox().quiet.fullscreen;
+    let time = shellwiz::native::local_time();
+    let now = Moment {
+        minute: time.hour * 60 + time.minute,
+        fills_screen: ask_screen && screen::filled(),
+    };
+    let actions = actions.iter();
+    let note = Note {
+        order: order(),
+        app: app.into(),
+        title: cut(title, MAX_TITLE),
+        body: cut(body, MAX_BODY),
+        time: crate::clock::text().0,
+        actions: actions
+            .map(|(key, label)| ((*key).into(), (*label).into()))
+            .collect(),
+        urgency,
+        banner: Some(Banner::default()),
+        own,
+        ..Default::default()
+    };
+    let (id, signals) = inbox().push(note, 0, now);
+    send(signals);
+    id
+}
+
+/// Whether a note is still there.
+pub fn there(id: u32) -> bool {
+    inbox().notes.iter().any(|note| note.id == id)
 }
 
 /// Changes the choices for quiet mode and keeps them.
@@ -76,6 +129,37 @@ pub fn change_quiet(change: impl FnOnce(&mut Quiet)) {
 pub fn order() -> u64 {
     static ORDER: AtomicU64 = AtomicU64::new(0);
     ORDER.fetch_add(1, Ordering::Relaxed)
+}
+
+/// A notification for those who may not touch it.
+pub struct Arrived {
+    pub app: String,
+    pub title: String,
+    pub body: String,
+}
+
+/// What arrived after this moment and is still there, the newest first. In
+/// quiet mode only what would pop up.
+pub fn since(order: u64) -> Vec<Arrived> {
+    let time = shellwiz::native::local_time();
+    let now = Moment {
+        minute: time.hour * 60 + time.minute,
+        fills_screen: false,
+    };
+    arrived(&inbox(), order, now)
+}
+
+fn arrived(inbox: &Inbox, order: u64, now: Moment) -> Vec<Arrived> {
+    let notes = inbox.notes.iter().filter(|note| {
+        note.order > order && quiet::shows_banner(now, &inbox.quiet, note.urgency, &note.app)
+    });
+    notes
+        .map(|note| Arrived {
+            app: note.app.clone(),
+            title: note.title.clone(),
+            body: note.body.clone(),
+        })
+        .collect()
 }
 
 static SERVING: AtomicBool = AtomicBool::new(false);
@@ -214,6 +298,9 @@ impl Service {
         expire_timeout: i32,
         #[zbus(header)] header: Header<'_>,
     ) -> u32 {
+        let silent = hints
+            .get("suppress-sound")
+            .is_some_and(|value| value.downcast_ref::<bool>().unwrap_or_default());
         let mut note = note(
             app_name,
             app_icon,
@@ -237,8 +324,18 @@ impl Service {
             minute: time.hour * 60 + time.minute,
             fills_screen: ask_screen && screen::filled(),
         };
+        let heard = !silent && quiet::shows_banner(now, &inbox().quiet, note.urgency, &note.app);
+        let event = if note.urgency < 2 {
+            Event::Message
+        } else {
+            Event::Warning
+        };
         let (id, signals) = inbox().push(note, replaces_id, now);
         send(signals);
+        // Whoever shows notifications plays their sound as well.
+        if heard {
+            sounds::play(event);
+        }
         self.0.request_repaint_of(egui::ViewportId::ROOT);
         id
     }
@@ -338,6 +435,7 @@ fn note(
         resident,
         banner: Some(Banner {
             left: shown_for(expire, urgency >= 2),
+            ..Default::default()
         }),
         ..Default::default()
     }

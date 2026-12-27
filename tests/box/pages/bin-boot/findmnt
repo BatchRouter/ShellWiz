@@ -1,0 +1,3 @@
+#!/bin/sh
+# The drive that the made-up computer starts from.
+case $2 in FSTYPE) echo ext4 ;; *) echo /dev/sda2 ;; esac

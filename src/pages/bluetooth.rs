@@ -1,5 +1,6 @@
 //! Bluetooth: the adapter, paired devices and pairing.
-#[path = "../linux/pages/bluetooth.rs"]
+#[cfg_attr(target_os = "linux", path = "../linux/pages/bluetooth.rs")]
+#[cfg_attr(windows, path = "../windows/pages/bluetooth.rs")]
 mod native;
 
 use crate::center::{self, Job};
@@ -11,8 +12,12 @@ use wiz_ui::{Button, Icon, settings::settings_card};
 pub const PAGE: super::Page = super::Page {
     id: "bluetooth",
     title: "Bluetooth",
-    words: "wireless headphones headset mouse keyboard phone pair connect device battery",
-    rows: &["Use Bluetooth", "Visible to other devices"],
+    words: "wireless headphones headset mouse keyboard phone pair connect device battery manager",
+    rows: if native::HAS_COMPUTER {
+        &["Use Bluetooth", "Visible to other devices"]
+    } else {
+        &["Use Bluetooth"]
+    },
     show: |ui, shown| shown.state::<Bluetooth>().show(ui),
 };
 
@@ -47,6 +52,7 @@ enum Act {
     Power(bool),
     Connect(String),
     Disconnect(String),
+    OpenElsewhere,
     Remove(String),
     Find,
     StopFinding,
@@ -63,18 +69,20 @@ impl Bluetooth {
         self.collect(ui);
         let state = match &self.state {
             Some(Ok(state)) => state.clone(),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Looking for Bluetooth"),
         };
         if self.change.busy() {
             center::waiting(ui, "Waiting for the device");
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         let mut act = None;
-        if let Some((pairing, name)) = &self.pairing {
-            question(ui, pairing.prompt(), name, &mut self.code, &mut act);
-        }
+        center::question(ui, "pairing", self.pairing.is_some(), |ui| {
+            if let Some((pairing, name)) = &self.pairing {
+                question(ui, pairing.prompt(), name, &mut self.code, &mut act);
+            }
+        });
         self.power(ui, &state, &mut act);
         if state.adapter.powered {
             ui.add_enabled_ui(!self.change.busy() && self.pairing.is_none(), |ui| {
@@ -153,15 +161,25 @@ impl Bluetooth {
             for device in state.devices.iter().filter(|d| d.paired || d.connected) {
                 none = false;
                 ui.push_id(&device.path, |ui| {
-                    if self.removing.as_ref() == Some(&device.path) {
-                        self.confirm_remove(ui, device, act);
-                    } else {
-                        self.device(ui, device, act);
-                    }
+                    let asked = self.removing.as_ref() == Some(&device.path);
+                    center::question(ui, "remove", asked, |ui| {
+                        if asked {
+                            self.confirm_remove(ui, device, act);
+                        } else {
+                            self.device(ui, device, act);
+                        }
+                    });
                 });
             }
             if none {
                 center::muted(ui, "No paired devices yet.");
+            }
+            if !native::CONNECTS {
+                center::muted(ui, "Devices are connected in Windows Settings.");
+                let button = Button::secondary(Icon::Open, "Open Bluetooth settings");
+                if ui.add(button).clicked() {
+                    *act = Some(Act::OpenElsewhere);
+                }
             }
         });
     }
@@ -175,7 +193,8 @@ impl Bluetooth {
             {
                 self.removing = Some(device.path.clone());
             }
-            if device.connected {
+            if !native::CONNECTS {
+            } else if device.connected {
                 if ui
                     .add(Button::secondary(Icon::Close, "Disconnect"))
                     .clicked()
@@ -247,6 +266,9 @@ impl Bluetooth {
     }
 
     fn more_options(&mut self, ui: &mut Ui, state: &State, act: &mut Option<Act>) {
+        if !native::HAS_COMPUTER {
+            return;
+        }
         let pressed = center::more(ui, self.more, |ui| self.this_computer(ui, state, act));
         if pressed {
             self.more = !self.more;
@@ -316,6 +338,7 @@ impl Bluetooth {
                 self.change
                     .start(ui, move || native::set_power(&adapter, on));
             }
+            Act::OpenElsewhere => self.change.start(ui, native::open_page),
             Act::Connect(device) => self.change.start(ui, move || native::connect(&device)),
             Act::Disconnect(device) => self.change.start(ui, move || native::disconnect(&device)),
             Act::Remove(device) => self

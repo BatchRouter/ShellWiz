@@ -5,6 +5,7 @@ use std::{
     io::{ErrorKind, Read, Write},
     os::unix::net::{UnixListener, UnixStream},
     path::PathBuf,
+    time::{Duration, Instant},
 };
 
 use smithay::{
@@ -13,17 +14,19 @@ use smithay::{
 };
 
 use crate::{
+    clipboard::Listed,
+    devices::{Switch, held_with, read_switch},
+    gestures::Swipes,
     handlers::Focus,
-    layout::{self, Area},
-    messages::{Ask, Bounds, Desk, Key, News, Role, Screen, Step, Window},
-    protocols::Locked,
+    layout::Area,
+    messages::{Ask, Bounds, Desk, Key, Keyboard, News, Role, Step, Written},
     snap::Moving,
     state::State,
-    windows::{Dress, Managed, Mode},
+    windows::{Dress, Mode},
 };
 
 /// One message is never longer than this.
-const LONGEST: usize = 64 * 1024;
+const LONGEST: usize = 4 << 20;
 /// A program that does not read for this long is let go.
 const WAITING: usize = 1024 * 1024;
 
@@ -37,6 +40,17 @@ struct Partner {
     /// The version of the displays it knows.
     displays: u64,
     keys: Vec<Key>,
+    written: Vec<(Switch, Written)>,
+    /// What it knows about the keyboard.
+    keyboard: Option<Keyboard>,
+}
+
+/// A shortcut that somebody wants to hear about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wanted {
+    partner: u64,
+    id: i32,
+    pub repeats: bool,
 }
 
 #[derive(Default)]
@@ -44,6 +58,7 @@ pub struct Link {
     pub path: Option<PathBuf>,
     partners: Vec<Partner>,
     next: u64,
+    pub listed: Listed,
 }
 
 impl Drop for Link {
@@ -52,6 +67,25 @@ impl Drop for Link {
             let _ = fs::remove_file(path);
         }
     }
+}
+
+impl Link {
+    /// Whether this program still listens.
+    pub fn has(&self, pid: u32) -> bool {
+        self.partners.iter().any(|partner| partner.pid == pid)
+    }
+
+    fn list(&self) {
+        let pids = self.partners.iter().map(|partner| partner.pid);
+        self.listed.set(pids);
+    }
+}
+
+/// The socket is open to every program of the person, but keys are only
+/// pressed for the shell.
+fn our_shell(pid: u32) -> bool {
+    let program = std::fs::read_link(format!("/proc/{pid}/exe"));
+    program.is_ok_and(|path| path.file_name().is_some_and(|name| name == "shellwiz"))
 }
 
 pub fn bounds(area: Area) -> Bounds {
@@ -119,7 +153,10 @@ impl State {
             told: None,
             displays: 0,
             keys: Vec::new(),
+            written: Vec::new(),
+            keyboard: None,
         });
+        self.link.list();
         Ok(())
     }
 
@@ -138,6 +175,8 @@ impl State {
         let (asked, open) = partner.listen();
         if !open {
             self.link.partners.remove(index);
+            self.link.list();
+            self.codes.forget(pid);
         }
         for ask in asked {
             self.answer(ask, pid);
@@ -146,20 +185,52 @@ impl State {
     }
 
     /// The shortcut that this key is, and who wants to hear about it.
-    pub fn shortcut(&self, symbol: u32, held: &ModifiersState) -> Option<(u64, i32)> {
-        let same = |key: &&Key| {
-            (key.symbol, key.shift, key.ctrl, key.alt, key.logo)
-                == (symbol, held.shift, held.ctrl, held.alt, held.logo)
-        };
-        let mut found = self.link.partners.iter().rev();
-        found.find_map(|partner| Some((partner.id, partner.keys.iter().find(same)?.id)))
+    pub fn shortcut(&self, symbol: u32, held: &ModifiersState) -> Option<Wanted> {
+        let pressed = (symbol, held_with(held));
+        let locked = self.locked.is_some();
+        let mut partners = self.link.partners.iter().rev();
+        partners.find_map(|partner| {
+            let own = partner
+                .keys
+                .iter()
+                .filter(|_| !locked)
+                .find(|key| (key.symbol, [key.shift, key.ctrl, key.alt, key.logo]) == pressed);
+            let written = || {
+                let mut all = partner.written.iter();
+                all.find(|(switch, key)| *switch == pressed && (key.locked || !locked))
+            };
+            let (id, repeats) = own
+                .map(|key| (key.id, false))
+                .or_else(|| written().map(|(_, key)| (key.id, key.repeats)))?;
+            Some(Wanted {
+                partner: partner.id,
+                id,
+                repeats,
+            })
+        })
     }
 
-    pub fn tell_pressed(&mut self, (partner, id): (u64, i32)) {
+    /// Returns whether somebody was there to hear it.
+    pub fn tell_pressed(&mut self, wanted: Wanted) -> bool {
         let mut partners = self.link.partners.iter_mut();
-        if let Some(partner) = partners.find(|other| other.id == partner) {
-            partner.add(&News::Pressed { id });
-            partner.send();
+        let Some(partner) = partners.find(|other| other.id == wanted.partner) else {
+            return false;
+        };
+        partner.add(&News::Pressed { id: wanted.id });
+        partner.send();
+        true
+    }
+
+    /// Tells the shell how the keyboard is, when it does not know yet.
+    pub fn tell_keyboard(&mut self) {
+        let now = self.keyboard();
+        let partners = self.link.partners.iter_mut();
+        for partner in partners.filter(|partner| !partner.keys.is_empty()) {
+            if partner.keyboard.as_ref() != Some(&now) {
+                partner.add(&News::Keyboard(now.clone()));
+                partner.send();
+                partner.keyboard = Some(now.clone());
+            }
         }
     }
 
@@ -203,7 +274,7 @@ impl State {
         }
     }
 
-    fn tell_shell(&mut self, news: &News) {
+    pub fn tell_shell(&mut self, news: &News) {
         let partners = self.link.partners.iter_mut();
         for partner in partners.filter(|partner| !partner.keys.is_empty()) {
             partner.add(news);
@@ -224,38 +295,10 @@ impl State {
             }
         }
         let desk = self.desk();
+        let before = self.link.partners.len();
         self.link.partners.retain_mut(|partner| partner.tell(&desk));
-    }
-
-    fn desk(&self) -> Desk {
-        let apps = self
-            .windows
-            .iter()
-            .filter(|managed| managed.placed && managed.role == Role::App);
-        let active = self
-            .windows
-            .iter()
-            .find(|managed| self.is_active(&managed.window));
-        let screens = self
-            .monitors
-            .iter()
-            .enumerate()
-            .map(|(index, monitor)| Screen {
-                name: monitor.output.name(),
-                area: bounds(monitor.area),
-                free: bounds(self.free(Some(index))),
-                scale: monitor.scale(),
-                primary: index == 0,
-            });
-        Desk {
-            windows: apps.map(Managed::about).collect(),
-            active: active
-                .filter(|managed| managed.role == Role::App)
-                .map(|managed| managed.id),
-            screens: screens.collect(),
-            workspace: self.workspace,
-            workspaces: self.workspaces,
-            locked: self.locked.as_ref().is_some_and(Locked::hidden),
+        if self.link.partners.len() != before {
+            self.link.list();
         }
     }
 
@@ -263,10 +306,18 @@ impl State {
         let of = |state: &Self, id| state.windows.iter().position(|managed| managed.id == id);
         match ask {
             Ask::Activate { id } => {
+                // A window that is peeked at is in its place already, so it
+                // must not come out of its button.
+                let peeked = self.peek.is_some_and(|peek| peek.shows(id));
+                self.end_peek();
                 if let Some(index) = of(self, id) {
                     self.choose(index);
                 }
+                if let Some(index) = of(self, id).filter(|_| peeked) {
+                    self.windows[index].motion = None;
+                }
             }
+            Ask::Peek { id } => self.peek_at(id, pid),
             Ask::Minimize { id } => {
                 if let Some(index) = of(self, id) {
                     self.minimize(index);
@@ -299,8 +350,7 @@ impl State {
             }
             Ask::SeeThrough { id, percent } => {
                 if let Some(index) = of(self, id) {
-                    // Nobody finds a window again that cannot be seen at all.
-                    self.windows[index].solid = f32::from(percent.clamp(20, 100)) / 100.0;
+                    self.windows[index].see_through(percent);
                 }
             }
             Ask::MoveTo { id, workspace } => {
@@ -317,6 +367,19 @@ impl State {
             }
             Ask::ShowDesktop { on } => self.show_desktop(on),
             Ask::SignOut => self.leave(),
+            Ask::Type { id, text } => self.type_into(id, text),
+            Ask::Codes { codes, off, offset } => self.codes.set(pid, codes, off, offset),
+            Ask::Scroll { at, clicks } => self.scroll_down(at, clicks),
+            Ask::Stroke { codes } if our_shell(pid) => self.stroke(&codes),
+            Ask::Stroke { .. } => eprintln!("Only the shell may press keys."),
+            Ask::Keymap => {
+                let news = self.keymap();
+                let mut partners = self.link.partners.iter_mut();
+                if let Some(partner) = partners.rfind(|partner| partner.pid == pid) {
+                    partner.add(&news);
+                    partner.send();
+                }
+            }
             Ask::Lock => self.lock_screen(),
             Ask::Idle { dark, lock } => self.set_idle(dark, lock),
             Ask::Locking { on, sleep } => self.set_locking(on, sleep),
@@ -325,6 +388,7 @@ impl State {
                 role,
                 area: place,
                 reserve,
+                edge,
             } => {
                 let place = place.and_then(area);
                 self.dress(
@@ -334,6 +398,7 @@ impl State {
                         role,
                         area: place,
                         reserve: reserve.max(0),
+                        edge,
                     },
                 );
             }
@@ -346,6 +411,21 @@ impl State {
                 let stick = stick.clamp(0, 100);
                 self.moving = Moving { snap, stick };
             }
+            Ask::Opening { at } => self.chosen.opening = at,
+            Ask::Swipes { workspaces, on } => self.swipes = Swipes { workspaces, on },
+            Ask::Edges { on } => self.fingers.on = on,
+            Ask::Pointer { theme, size } => self.pointers.choose(&theme, size),
+            Ask::Corners { on, rest } => self.corners.choose(on, Duration::from_millis(rest)),
+            Ask::Habits(habits) => self.chosen.habits = habits,
+            Ask::Manners { apps } => self.manners.apps = apps,
+            Ask::Expect { app, manner } => {
+                self.manners.expect(app, manner, Instant::now());
+            }
+            Ask::Settle { id, manner } => {
+                if let Some(index) = of(self, id) {
+                    self.settle(index, &manner);
+                }
+            }
             Ask::Keys { keys } => {
                 let partner = self
                     .link
@@ -354,6 +434,15 @@ impl State {
                     .rfind(|partner| partner.pid == pid);
                 if let Some(partner) = partner {
                     partner.keys = keys;
+                }
+                self.tell_keyboard();
+            }
+            Ask::Written { keys } => {
+                let mut partners = self.link.partners.iter_mut();
+                if let Some(partner) = partners.rfind(|partner| partner.pid == pid) {
+                    let known = keys.into_iter();
+                    let known = known.filter_map(|key| Some((read_switch(&key.keys)?, key)));
+                    partner.written = known.collect();
                 }
             }
             Ask::Capture {
@@ -376,6 +465,17 @@ impl State {
                 }
             }
             Ask::Animate { on } => crate::motion::turn(on),
+            Ask::Night(night) => {
+                let news = self.set_night(night);
+                let mut partners = self.link.partners.iter_mut();
+                if let Some(partner) = partners.rfind(|partner| partner.pid == pid) {
+                    partner.add(&news);
+                    partner.send();
+                }
+            }
+            Ask::Typing(typing) => self.use_typing(typing),
+            Ask::Mouse(mouse) => self.use_pointing(|devices| devices.mouse = mouse),
+            Ask::Touchpad(pad) => self.use_pointing(|devices| devices.pad = pad),
             Ask::Displays { on } => {
                 let refused = self.try_displays(&on).err();
                 let mut partners = self.link.partners.iter_mut();
@@ -479,35 +579,6 @@ impl Partner {
     }
 }
 
-impl Managed {
-    fn about(&self) -> Window {
-        let (title, app) = self.names();
-        Window {
-            id: self.id,
-            pid: self.pid,
-            title,
-            app,
-            instance: self
-                .window
-                .x11_surface()
-                .map(|surface| surface.instance())
-                .unwrap_or_default(),
-            area: bounds(if self.header() {
-                layout::outer(self.area)
-            } else {
-                self.area
-            }),
-            minimized: self.minimized,
-            maximized: self.mode == Mode::Maximized,
-            fullscreen: self.mode == Mode::Fullscreen,
-            on_top: self.on_top,
-            solid: (self.solid * 100.0).round() as u8,
-            workspace: self.workspace,
-            stuck: self.stuck,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -524,6 +595,8 @@ mod tests {
             told: None,
             displays: 0,
             keys: Vec::new(),
+            written: Vec::new(),
+            keyboard: None,
         };
         (partner, other)
     }

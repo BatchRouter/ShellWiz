@@ -7,7 +7,8 @@ use windows_sys::Win32::Foundation::{ERROR_SUCCESS, LocalFree};
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::Power::*;
 use windows_sys::Win32::System::SystemServices::{
-    GUID_SLEEP_SUBGROUP, GUID_STANDBY_TIMEOUT, GUID_VIDEO_POWERDOWN_TIMEOUT, GUID_VIDEO_SUBGROUP,
+    GUID_LIDCLOSE_ACTION, GUID_POWERBUTTON_ACTION, GUID_SLEEP_SUBGROUP, GUID_STANDBY_TIMEOUT,
+    GUID_SYSTEM_BUTTON_SUBGROUP, GUID_VIDEO_POWERDOWN_TIMEOUT, GUID_VIDEO_SUBGROUP,
 };
 use windows_sys::core::{GUID, s, w};
 
@@ -21,6 +22,10 @@ pub(super) enum Source {
 pub(super) enum Timeout {
     Screen,
     Sleep,
+    /// What closing the lid does.
+    Lid,
+    /// What the power button does.
+    Button,
 }
 
 pub(super) struct Plan {
@@ -103,14 +108,14 @@ impl Plan {
                     match status(unsafe { write(null_mut(), &self.id, subgroup, setting, before) })
                     {
                         Ok(()) => Err(format!(
-                            "Could not apply the timeout. The previous value was restored. {error}"
+                            "Could not apply the setting. The previous value was restored. {error}"
                         )),
                         Err(restore) => Err(format!(
-                            "Could not apply the timeout or restore the previous value. {error} {restore}"
+                            "Could not apply the setting or restore the previous value. {error} {restore}"
                         )),
                     }
                 }
-                _ => Err(format!("Could not apply or verify the timeout. {error}")),
+                _ => Err(format!("Could not apply or verify the setting. {error}")),
             };
         }
         Ok(())
@@ -122,6 +127,8 @@ impl Timeout {
         match self {
             Self::Screen => (&GUID_VIDEO_SUBGROUP, &GUID_VIDEO_POWERDOWN_TIMEOUT),
             Self::Sleep => (&GUID_SLEEP_SUBGROUP, &GUID_STANDBY_TIMEOUT),
+            Self::Lid => (&GUID_SYSTEM_BUTTON_SUBGROUP, &GUID_LIDCLOSE_ACTION),
+            Self::Button => (&GUID_SYSTEM_BUTTON_SUBGROUP, &GUID_POWERBUTTON_ACTION),
         }
     }
 }
@@ -132,6 +139,12 @@ pub(super) fn has_battery() -> bool {
     // 128 means there is no system battery. An unknown status leaves battery
     // settings available so the user can still inspect the saved plan value.
     !read || power.BatteryFlag != 128
+}
+
+pub(super) fn has_lid() -> bool {
+    let mut can = SYSTEM_POWER_CAPABILITIES::default();
+    // SAFETY: a room of this function.
+    unsafe { GetPwrCapabilities(&mut can) && can.LidPresent }
 }
 
 const POWER_MODES: [GUID; 3] = [

@@ -170,28 +170,37 @@ fn readable(file: &File) -> bool {
     unsafe { libc::poll(&mut wanted, 1, 100) > 0 }
 }
 
+/// How the conversation ended.
+enum End {
+    /// By `passwd` itself.
+    Closed,
+    Refused(&'static str),
+    /// It took the current password, and there is no new one to give.
+    Accepted,
+}
+
 /// Answers each question once. A question that comes back means the last
-/// answer was not accepted.
+/// answer was not accepted. The flag says whether a new password was sent.
 fn talk(
     terminal: &mut File,
     current: &Secret,
-    new: &Secret,
+    new: Option<&Secret>,
     limit: Duration,
-) -> (String, bool, Option<&'static str>) {
+) -> (String, bool, End) {
     let deadline = Instant::now() + limit;
     let mut output = String::new();
     let mut answered = 0;
     let mut asked: Vec<Prompt> = Vec::new();
     loop {
         if Instant::now() >= deadline {
-            return (output, asked.contains(&Prompt::New), Some(FAILED));
+            return (output, asked.contains(&Prompt::New), End::Refused(FAILED));
         }
         if !readable(terminal) {
             continue;
         }
         let mut bytes = [0; 512];
         match terminal.read(&mut bytes) {
-            Ok(0) | Err(_) => return (output, asked.contains(&Prompt::New), None),
+            Ok(0) | Err(_) => return (output, asked.contains(&Prompt::New), End::Closed),
             Ok(count) => output.push_str(&String::from_utf8_lossy(&bytes[..count])),
         }
         let Some(question) = prompt(&output[answered..]) else {
@@ -204,44 +213,57 @@ fn talk(
             } else {
                 WRONG
             };
-            return (output, sent_new, Some(why));
+            return (output, sent_new, End::Refused(why));
         }
         asked.push(question);
         answered = output.len();
-        let answer = match question {
-            Prompt::Current => current,
-            Prompt::New | Prompt::Repeat => new,
+        let answer = match (question, new) {
+            (Prompt::Current, _) => current,
+            (Prompt::New | Prompt::Repeat, Some(new)) => new,
+            // Only a password that was asked for has been checked.
+            (Prompt::New | Prompt::Repeat, None) if asked.contains(&Prompt::Current) => {
+                return (output, false, End::Accepted);
+            }
+            (Prompt::New | Prompt::Repeat, None) => {
+                return (output, false, End::Refused(FAILED));
+            }
         };
         // Written in two parts, so no joined copy of the password exists.
         if terminal.write_all(answer.0.as_bytes()).is_err() || terminal.write_all(b"\n").is_err() {
-            return (output, sent_new, Some(FAILED));
+            return (output, sent_new, End::Refused(FAILED));
         }
     }
 }
 
-/// Runs `command` as `passwd` and answers its questions.
+/// Runs `command` as `passwd` and answers its questions. Without a new password
+/// it stops once the current one was taken, and nothing changes.
 pub fn converse(
     command: Command,
     current: &Secret,
-    new: &Secret,
+    new: Option<&Secret>,
     limit: Duration,
 ) -> Result<(), &'static str> {
-    if !current.typable() || !new.typable() {
+    if !current.typable() || !new.is_none_or(Secret::typable) {
         return Err("A password has a character that cannot be typed.");
     }
     let (master, slave) = terminal().ok_or(FAILED)?;
     let mut child = start(command, slave).ok_or("Passwords cannot be changed here.")?;
     let mut master = File::from(master);
-    let (output, sent_new, gave_up) = talk(&mut master, current, new, limit);
+    let (output, sent_new, end) = talk(&mut master, current, new, limit);
     // Hanging up ends `passwd`, which may not let us signal it.
     drop(master);
-    if let Some(why) = gave_up {
+    let early = match end {
+        End::Closed => None,
+        End::Refused(why) => Some(Err(why)),
+        End::Accepted => Some(Ok(())),
+    };
+    if let Some(result) = early {
         let _ = child.kill();
         std::thread::spawn(move || child.wait());
-        return Err(why);
+        return result;
     }
     match child.wait() {
-        Ok(status) if status.success() => Ok(()),
+        Ok(status) if status.success() && new.is_some() => Ok(()),
         _ => Err(reason(&output, sent_new)),
     }
 }
@@ -249,7 +271,26 @@ pub fn converse(
 /// Changes the person's own password. `passwd` also brings the keyring
 /// along, which storing a hash would not.
 pub fn change_own(current: &Secret, new: &Secret) -> Result<(), &'static str> {
-    converse(Command::new("/usr/bin/passwd"), current, new, LIMIT)
+    converse(passwd(), current, Some(new), LIMIT)
+}
+
+/// Whether this is the person's own password. `passwd` asks for it before the
+/// new one, and is left at that question.
+pub fn check_own(current: &Secret) -> Result<(), &'static str> {
+    converse(passwd(), current, None, LIMIT).map_err(|why| match why {
+        WRONG => "That is not your password.",
+        _ => "Your password could not be checked.",
+    })
+}
+
+fn passwd() -> Command {
+    // For trying the pages out with a made-up one.
+    if cfg!(debug_assertions)
+        && let Some(program) = std::env::var_os("SHELLWIZ_PASSWD")
+    {
+        return Command::new(program);
+    }
+    Command::new("/usr/bin/passwd")
 }
 
 #[cfg(test)]
@@ -288,9 +329,24 @@ mod tests {
         converse(
             command,
             &secret(current),
-            &secret(new),
+            (!new.is_empty()).then(|| secret(new)).as_ref(),
             Duration::from_secs(5),
         )
+    }
+
+    #[test]
+    fn only_the_right_password_passes_and_nothing_is_changed() {
+        assert_eq!(run(FAKE, "old-one", ""), Ok(()));
+        assert_eq!(run(FAKE, "guess", ""), Err(WRONG));
+        assert_eq!(run("exit 0", "old-one", ""), Err(FAILED));
+        // Nobody asked for the current one here.
+        let skips = "printf 'New password: '; read -r new; exit 0";
+        assert_eq!(run(skips, "old-one", ""), Err(FAILED));
+        let mark = std::env::temp_dir().join(format!("passwd-mark-{}", std::process::id()));
+        let changes = format!("{FAKE}\necho changed >{}", mark.display());
+        assert_eq!(run(&changes, "old-one", ""), Ok(()));
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!mark.exists());
     }
 
     #[test]
@@ -319,7 +375,7 @@ mod tests {
         let (current, new) = (secret("a"), secret("b"));
         let started = Instant::now();
         assert_eq!(
-            converse(command, &current, &new, Duration::from_millis(200)),
+            converse(command, &current, Some(&new), Duration::from_millis(200)),
             Err(FAILED)
         );
         assert!(started.elapsed() < Duration::from_secs(3));

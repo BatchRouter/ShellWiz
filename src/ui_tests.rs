@@ -594,7 +594,9 @@ fn dragging_a_start_pin_to_another_tile_requests_its_new_position() {
     launcher.pinned = true;
     let (_, output) = launcher.frame(Modifiers::NONE, []);
     let source = button_center(&output, "Notepad++");
-    let target = button_center(&output, "Notepad");
+    // Beside the middle of the tile, where a drop moves.
+    let tile = button_bounds(&output, "Notepad");
+    let target = tile.center() + vec2(tile.width() * 0.4, 0.0);
     launcher.frame(Modifiers::NONE, [Event::PointerMoved(source)]);
     assert!(
         launcher
@@ -617,6 +619,28 @@ fn dragging_a_start_pin_to_another_tile_requests_its_new_position() {
     );
 }
 
+#[test]
+fn dropping_a_start_pin_on_the_middle_of_another_asks_for_a_folder() {
+    use crate::model::folders::{self, FolderEdit};
+    let mut launcher = Launcher::new();
+    launcher.pinned = true;
+    let (_, output) = launcher.frame(Modifiers::NONE, []);
+    let source = button_center(&output, "Notepad++");
+    let target = button_center(&output, "Notepad");
+    launcher.frame(Modifiers::NONE, [Event::PointerMoved(source)]);
+    launcher.frame(Modifiers::NONE, [pointer_button(source, true)]);
+    launcher.frame(Modifiers::NONE, [Event::PointerMoved(target)]);
+    let action = launcher
+        .frame(Modifiers::NONE, [pointer_button(target, false)])
+        .0;
+    assert!(action.is_none(), "No order changes, got {action:?}");
+    let [app, onto] = ["Notepad++.exe", "Notepad.exe"].map(PathBuf::from);
+    assert_eq!(
+        folders::asked(&launcher.context),
+        [FolderEdit::Join { app, onto }]
+    );
+}
+
 fn button_center(output: &FullOutput, label: &str) -> Pos2 {
     button_bounds(output, label).center()
 }
@@ -625,10 +649,17 @@ fn button_bounds(output: &FullOutput, label: &str) -> Rect {
     find_button_bounds(output, label).unwrap_or_else(|| panic!("{label} has no accessible bounds"))
 }
 
+/// Whether a control is called this, also when it goes on with its state.
+fn is_called(said: &str, name: &str) -> bool {
+    said.strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(", "))
+}
+
 fn find_button_bounds(output: &FullOutput, label: &str) -> Option<Rect> {
     let update = output.platform_output.accesskit_update.as_ref()?;
     let bounds = update.nodes.iter().find_map(|(_, node)| {
-        (node.label() == Some(label))
+        node.label()
+            .is_some_and(|said| is_called(said, label))
             .then(|| node.bounds())
             .flatten()
     })?;

@@ -2779,12 +2779,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
-name = "wiz-ui"
+name = "wiz-base"
 version = "0.4.0"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=88a321cd643efb5a602453bf31d7c1ddab7afe04#88a321cd643efb5a602453bf31d7c1ddab7afe04"
+source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=bf703bc76b1582bc51911875769af5852b671fde#bf703bc76b1582bc51911875769af5852b671fde"
+dependencies = [
+ "libc",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "wiz-ui"
+version = "0.8.0"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36#891a30a0714d50de58800c0841cd8f591117dd36"
 dependencies = [
  "egui",
  "png",
+ "wiz-base",
 ]
 
 [[package]]

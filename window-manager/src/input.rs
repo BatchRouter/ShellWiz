@@ -1,5 +1,7 @@
 //! Mouse and keyboard: what belongs to a frame stays here, the rest goes to the apps.
 
+use std::time::Duration;
+
 use egui::pos2;
 use smithay::{
     backend::input::{
@@ -10,11 +12,14 @@ use smithay::{
     backend::renderer::element::solid::SolidColorBuffer,
     desktop::{Window, WindowSurfaceType, layer_map_for_output},
     input::{
-        keyboard::{FilterResult, ModifiersState, keysyms},
+        keyboard::{FilterResult, Keycode, ModifiersState, keysyms},
         pointer::{AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, MotionEvent},
     },
-    reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{Logical, Point, SERIAL_COUNTER},
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
+    utils::{Clock, Logical, Monotonic, Point, SERIAL_COUNTER},
     wayland::shell::wlr_layer::Layer,
 };
 
@@ -22,6 +27,7 @@ use crate::{
     handlers::Focus,
     layout::{self, Area, Edges, Hit},
     layouts::Command,
+    link::Wanted,
     messages::{Role, Step},
     monitors::Monitor,
     screen::Screen,
@@ -39,16 +45,20 @@ pub struct Drag {
     start: Area,
     /// Without edges, the window moves.
     edges: Edges,
+    /// Letting go of it ends the drag.
+    pub button: MouseButton,
 }
 
 /// Keys that no app gets.
 enum Own {
-    Shortcut((u64, i32)),
+    Shortcut(Wanted),
     Close,
     /// The menu of the window in use.
     Menu,
     /// Another session, by its number.
     Terminal(i32),
+    /// Another keyboard layout, and whether it is the one before.
+    Layout(bool),
     Step(Step),
 }
 
@@ -88,25 +98,49 @@ impl State {
                 self.swallow::<B>(event);
                 return;
             }
-            if let E::PointerButton { .. } | E::PointerAxis { .. } = event {
+            // Nor is the finger: without its start the rest of it means nothing.
+            if let E::PointerButton { .. } | E::PointerAxis { .. } | E::TouchDown { .. } = event {
                 return;
             }
         }
+        // Another place may be written in after this.
+        if matches!(
+            event,
+            E::PointerButton { .. }
+                | E::TouchDown { .. }
+                | E::TabletToolTip { .. }
+                | E::TabletToolButton { .. }
+        ) {
+            self.codes.wipe();
+        }
         match event {
-            InputEvent::Keyboard { event } => self.key::<B>(&event),
+            InputEvent::Keyboard { event } => {
+                let (code, time) = (event.key_code(), Event::time_msec(&event));
+                self.key_at(code, event.state(), time);
+            }
             InputEvent::PointerMotion { event } => {
                 let at = layout::within(&self.areas(), self.pointer + event.delta());
                 self.pointer_to(at, Event::time_msec(&event));
+                self.pick();
             }
             InputEvent::PointerMotionAbsolute { event } => {
                 let area = self.whole(self.monitor_at(self.pointer));
                 let at = event.position_transformed(area.size) + area.loc.to_f64();
                 self.pointer_to(at, Event::time_msec(&event));
+                self.pick();
             }
-            InputEvent::PointerButton { event } => self.button::<B>(&event),
+            InputEvent::PointerButton { event } => {
+                let (button, code) = (event.button(), event.button_code());
+                self.button_at(button, code, event.state(), Event::time_msec(&event));
+            }
             InputEvent::PointerAxis { event } => self.wheel::<B>(&event),
-            _ => {}
+            other => {
+                if !self.touch(&other) {
+                    self.gesture(other);
+                }
+            }
         }
+        self.look_at_corner();
     }
 
     /// Remembers that a key is held, and tells nobody.
@@ -124,53 +158,62 @@ impl State {
         }
     }
 
-    fn key<B: InputBackend>(&mut self, event: &B::KeyboardKeyEvent) {
+    pub fn key_at(&mut self, code: Keycode, state: KeyState, time: u32) {
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
-        let (serial, time) = (SERIAL_COUNTER.next_serial(), Event::time_msec(event));
-        let pressed = event.state() == KeyState::Pressed;
-        let own = keyboard.input(
-            self,
-            event.key_code(),
-            event.state(),
-            serial,
-            time,
-            |state, held, key| {
-                let locked = state.locked.is_some();
-                let plain = key.raw_latin_sym_or_raw_current_sym().map(|key| key.raw());
-                state.tap(key.raw_code().raw(), plain, pressed && !locked, time);
-                let key = key.modified_sym().raw();
-                let own = if locked {
-                    // Only the way to another session stays open.
-                    match key {
-                        keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => {
-                            Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
-                        }
-                        _ => return FilterResult::Forward,
+        let serial = SERIAL_COUNTER.next_serial();
+        let pressed = state == KeyState::Pressed;
+        let mut typed = None;
+        let own = keyboard.input(self, code, state, serial, time, |state, held, key| {
+            let locked = state.locked.is_some();
+            let chord = held.ctrl || held.alt || held.logo;
+            typed = Some((key.modified_sym().raw(), chord));
+            let plain = key.raw_latin_sym_or_raw_current_sym().map(|key| key.raw());
+            state.tap(key.raw_code().raw(), plain, pressed && !locked, time);
+            let key = key.modified_sym().raw();
+            let wanted = || plain.and_then(|key| state.shortcut(key, held));
+            let own = if locked {
+                // Only the way to another session stays open, and what
+                // changes nothing but the sound or the light.
+                match key {
+                    keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12 => {
+                        Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
                     }
-                } else if let Some(step) = state.step(plain, held, pressed) {
-                    Own::Step(step)
-                } else if held.alt && key == keysyms::KEY_F4 {
-                    Own::Close
-                } else if held.alt && plain == Some(keysyms::KEY_space) && state.has_shell() {
-                    Own::Menu
-                } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12)
-                    .contains(&key)
-                {
-                    Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
-                } else if let Some(shortcut) = plain.and_then(|key| state.shortcut(key, held)) {
-                    Own::Shortcut(shortcut)
-                } else {
-                    return FilterResult::Forward;
-                };
-                FilterResult::Intercept(own)
-            },
-        );
+                    _ => match wanted() {
+                        Some(wanted) => Own::Shortcut(wanted),
+                        None => return FilterResult::Forward,
+                    },
+                }
+            } else if let Some(step) = state.step(plain, held, pressed) {
+                Own::Step(step)
+            } else if held.alt && key == keysyms::KEY_F4 {
+                Own::Close
+            } else if held.alt && plain == Some(keysyms::KEY_space) && state.has_shell() {
+                Own::Menu
+            } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&key)
+            {
+                Own::Terminal((key - keysyms::KEY_XF86Switch_VT_1) as i32 + 1)
+            } else if let Some(wanted) = wanted() {
+                Own::Shortcut(wanted)
+            } else if let Some(back) = plain.and_then(|key| state.devices.switches(key, held)) {
+                Own::Layout(back)
+            } else {
+                return FilterResult::Forward;
+            };
+            FilterResult::Intercept(own)
+        });
+        self.codes_key(code.raw(), typed, own.is_some(), pressed);
         // Letting go of Alt ends the choice. The app must hear of it too.
         if self.switching && !pressed && !keyboard.modifier_state().alt {
             self.switching = false;
             self.tell_step(Step::Done);
+        }
+        if self
+            .repeating
+            .is_some_and(|(held, _)| pressed || held == code)
+        {
+            self.stop_repeating();
         }
         match own.filter(|_| pressed) {
             Some(Own::Step(step)) => {
@@ -191,7 +234,22 @@ impl State {
                     self.tell_menu(index, false);
                 }
             }
-            Some(Own::Shortcut(shortcut)) => self.tell_pressed(shortcut),
+            Some(Own::Shortcut(wanted)) => {
+                self.tell_pressed(wanted);
+                if wanted.repeats {
+                    self.repeat(code, wanted);
+                }
+            }
+            Some(Own::Layout(back)) => {
+                keyboard.with_xkb_state(self, |mut layouts| {
+                    if back {
+                        layouts.cycle_prev_layout();
+                    } else {
+                        layouts.cycle_next_layout();
+                    }
+                });
+                self.tell_keyboard();
+            }
             Some(Own::Terminal(number)) => {
                 if let Screen::Hardware(hardware) = &mut self.screen {
                     hardware.switch_to(number);
@@ -199,6 +257,31 @@ impl State {
             }
             None => {}
         }
+    }
+
+    fn stop_repeating(&mut self) {
+        if let Some((_, timer)) = self.repeating.take() {
+            self.handle.remove(timer);
+        }
+    }
+
+    /// Presses a shortcut again and again until its key is let go.
+    fn repeat(&mut self, code: Keycode, wanted: Wanted) {
+        const DELAY: Duration = Duration::from_millis(400);
+        const BETWEEN: Duration = Duration::from_millis(60);
+        /// Another session can take the keyboard before the key is let go.
+        const MOST: u32 = 100;
+        let mut times = 0;
+        let timer = Timer::from_duration(DELAY);
+        let added = self.handle.insert_source(timer, move |_, _, state| {
+            times += 1;
+            if times < MOST && state.tell_pressed(wanted) {
+                return TimeoutAction::ToDuration(BETWEEN);
+            }
+            state.repeating = None;
+            TimeoutAction::Drop
+        });
+        self.repeating = added.ok().map(|timer| (code, timer));
     }
 
     /// What a key means for going through the windows. While that goes on, it
@@ -370,16 +453,21 @@ impl State {
         }
     }
 
-    fn button<B: InputBackend>(&mut self, event: &B::PointerButtonEvent) {
-        let pressed = event.state() == ButtonState::Pressed;
-        let left = event.button() == Some(MouseButton::Left);
-        if !pressed && left {
+    pub fn button_at(
+        &mut self,
+        button: Option<MouseButton>,
+        code: u32,
+        state: ButtonState,
+        time: u32,
+    ) {
+        let pressed = state == ButtonState::Pressed;
+        let left = button == Some(MouseButton::Left);
+        if !pressed {
             // A header hears of the release wherever the pointer is by now.
-            let held = self
-                .windows
-                .iter_mut()
-                .any(|managed| managed.frame.release());
-            if let Some(drag) = self.drag.take() {
+            let mut windows = self.windows.iter_mut();
+            let held = left && windows.any(|managed| managed.frame.release());
+            let ends = |drag: &mut Drag| button == Some(drag.button);
+            if let Some(drag) = self.drag.take_if(ends) {
                 self.end_drag(drag);
                 return;
             }
@@ -389,6 +477,8 @@ impl State {
         }
         let under = self.under(self.pointer);
         if pressed {
+            // Super was held for the click, not to open Start.
+            self.tapped = None;
             match &under {
                 Under::Surface(_, _, Some(Focus::Window(window)))
                 | Under::Header(window)
@@ -399,7 +489,10 @@ impl State {
                         self.ask_alive(index);
                     }
                     let role = index.map(|index| self.windows[index].role);
-                    if matches!(role, Some(Role::App | Role::Panel)) && !self.is_active(window) {
+                    let ready = index.is_none_or(|index| self.in_front(index));
+                    if matches!(role, Some(Role::App | Role::Panel))
+                        && !(ready && self.is_active(window))
+                    {
                         self.activate(Some(window.clone()));
                     }
                 }
@@ -408,19 +501,14 @@ impl State {
                 Under::Nothing => self.set_focus(None),
             }
         }
+        if pressed && self.drag_from_anywhere(&under, button) {
+            return;
+        }
         match &under {
             // While a menu is open or a button is down, the apps hear everything.
             _ if self.button_down() => {}
-            Under::Header(window) if left && pressed => {
-                if let Some(index) = self.find(window) {
-                    self.windows[index].frame.press();
-                }
-                return;
-            }
-            Under::Header(window) if pressed && event.button() == Some(MouseButton::Right) => {
-                if let Some(index) = self.find(window) {
-                    self.tell_menu(index, false);
-                }
+            Under::Header(window) if pressed => {
+                self.press_header(window, button, time);
                 return;
             }
             Under::Edge(window, edges) if left && pressed => {
@@ -431,10 +519,10 @@ impl State {
         }
         if let Some(pointer) = self.seat.get_pointer() {
             let event = ButtonEvent {
-                button: event.button_code(),
-                state: event.state(),
+                button: code,
+                state,
                 serial: SERIAL_COUNTER.next_serial(),
-                time: Event::time_msec(event),
+                time,
             };
             pointer.button(self, &event);
             pointer.frame(self);
@@ -465,6 +553,37 @@ impl State {
         }
         pointer.axis(self, frame);
         pointer.frame(self);
+    }
+
+    /// Turns the wheel without a hand, for a picture of a whole page.
+    pub fn scroll_down(&mut self, at: [i32; 2], clicks: u32) {
+        // A drag or a held button is somebody's hand.
+        if self.locked.is_some() || self.drag.is_some() || self.button_down() {
+            return;
+        }
+        let time = Clock::<Monotonic>::new().now().as_millis();
+        let at = Point::from((at[0], at[1])).to_f64();
+        if clicks == 0 {
+            self.pointer_to(at, time);
+            self.dirty = true;
+        }
+        // Some apps ignore the first turn after a movement, so it is not moved
+        // each time. Somebody else who moved it wants to stop this.
+        let away = self.pointer - at;
+        if away.x.hypot(away.y) > 3.0 {
+            return;
+        }
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        for _ in 0..clicks.min(20) {
+            let frame = AxisFrame::new(time)
+                .source(AxisSource::Wheel)
+                .value(Axis::Vertical, 15.0)
+                .v120(Axis::Vertical, 120);
+            pointer.axis(self, frame);
+            pointer.frame(self);
+        }
     }
 
     /// Whether an app has the pointer for itself, as it does with a button held.
@@ -513,6 +632,7 @@ impl State {
             from: self.pointer,
             start,
             edges: Edges::default(),
+            button: MouseButton::Left,
         });
         self.set_cursor(CursorImageStatus::Named(CursorIcon::Default));
     }
@@ -534,6 +654,7 @@ impl State {
             from: self.pointer,
             start,
             edges,
+            button: MouseButton::Left,
         });
         self.set_cursor(CursorImageStatus::Named(edge_cursor(edges)));
     }

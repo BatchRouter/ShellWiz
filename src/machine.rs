@@ -5,6 +5,8 @@ use wiz_ui::{Icon, fonts, icons, settings::settings_card};
 
 #[cfg_attr(target_os = "linux", path = "linux/machine.rs")]
 mod native_pages;
+#[cfg(windows)]
+pub use native_pages::open as open_page;
 
 /// Windows has every page. A Linux desktop has the ones it installed.
 #[cfg(windows)]
@@ -18,6 +20,12 @@ fn has_page(_id: &str) -> bool {
 #[cfg(target_os = "linux")]
 use native_pages::{external, has_page};
 
+/// Whether something is left that has no page here yet.
+#[cfg(target_os = "linux")]
+pub fn more_tools() -> bool {
+    !external().is_empty()
+}
+
 #[derive(Default)]
 pub struct Machine {
     display: crate::display_controls::DisplayControls,
@@ -28,43 +36,28 @@ pub struct Machine {
     error: Option<&'static str>,
 }
 
-const TILES: &[(&str, &str, &str, &str)] = &[
-    ("taskbar", "Taskbar", "Start, pins and search", "widgets"),
-    ("themes", "Themes", "Colors, icons and animations", "paint"),
-    ("network", "Network", "Wi-Fi and Ethernet", "wifi"),
-    ("sound", "Sound", "Devices and app volume", "speaker"),
+const TILES: &[(&str, &str, &str)] = &[
+    ("taskbar", "Taskbar", "Start, pins and search"),
+    ("themes", "Themes", "Colors, icons and animations"),
+    ("network", "Network", "Wi-Fi and Ethernet"),
+    ("bluetooth", "Bluetooth", "Devices and pairing"),
+    ("sound", "Sound", "Devices and app volume"),
+    ("display", "Display", "Resolution and refresh rate"),
+    ("power", "Power & sleep", "Screen and sleep timers"),
+    ("clock", "Date & time", "Clock, format and time zone"),
+    ("mouse", "Mouse", "Pointer, buttons and wheel"),
+    ("keyboard", "Keyboard", "Key repeat and delay"),
+    ("printers", "Printers", "Printers and print jobs"),
+    ("apps", "Apps", "Installed, startup and default"),
+    ("accounts", "Accounts", "Name, picture and other accounts"),
     (
-        "display",
-        "Display",
-        "Resolution and refresh rate",
-        "monitor",
+        "language",
+        "Language & region",
+        "Display language and formats",
     ),
-    (
-        "power",
-        "Power & sleep",
-        "Screen and sleep timers",
-        "battery-charging",
-    ),
-    (
-        "clock",
-        "Date & time",
-        "Clock, format and time zone",
-        "clock",
-    ),
-    ("mouse", "Mouse", "Pointer, buttons and wheel", "mouse"),
-    ("keyboard", "Keyboard", "Key repeat and delay", "keyboard"),
-    (
-        "access",
-        "Accessibility",
-        "Text and visual effects",
-        "accessibility",
-    ),
-    (
-        "storage",
-        "Storage",
-        "Drive space and folders",
-        "hard-drive",
-    ),
+    ("access", "Accessibility", "Text and visual effects"),
+    ("updates", "Updates", "Waiting updates and history"),
+    ("storage", "Storage", "Drive space and folders"),
     (
         "shell",
         if cfg!(windows) {
@@ -73,14 +66,8 @@ const TILES: &[(&str, &str, &str, &str)] = &[
             "Desktop shell"
         },
         "Startup and recovery",
-        "settings",
     ),
-    (
-        "about",
-        "About this PC",
-        "Hardware and software",
-        "desktop-tower",
-    ),
+    ("about", "About this PC", "Hardware and software"),
 ];
 
 pub fn home(ui: &mut Ui) -> Option<&'static str> {
@@ -89,9 +76,14 @@ pub fn home(ui: &mut Ui) -> Option<&'static str> {
     let cols = if ui.available_width() >= 588. { 2 } else { 1 };
     let width =
         (ui.available_width() - ui.spacing().item_spacing.x * (cols - 1) as f32) / cols as f32;
-    for row in TILES.chunks(cols) {
+    // Not every system has every page.
+    let tiles: Vec<_> = TILES
+        .iter()
+        .filter(|tile| crate::pages::known(tile.0).is_some())
+        .collect();
+    for row in tiles.chunks(cols) {
         ui.horizontal(|ui| {
-            for &(id, title, sub, icon) in row {
+            for &&(id, title, sub) in row {
                 let (r, response) = ui.allocate_exact_size(vec2(width, 75.), Sense::click());
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(
@@ -102,19 +94,14 @@ pub fn home(ui: &mut Ui) -> Option<&'static str> {
                 });
                 let p = ui.painter();
                 let focus = response.has_focus();
-                p.rect(
-                    r,
-                    10,
-                    if response.hovered() || focus {
-                        c.hover
-                    } else {
-                        c.surface
-                    },
-                    egui::Stroke::new(1.0_f32, if focus { c.accent } else { c.line }),
-                    egui::StrokeKind::Inside,
-                );
+                if response.hovered() || focus {
+                    let edge = if focus { c.accent } else { c.hover };
+                    let edge = egui::Stroke::new(1.0_f32, edge);
+                    p.rect(r, 10, c.hover, edge, egui::StrokeKind::Inside);
+                }
                 let center = r.left_center() + vec2(34., 0.);
-                crate::sunset::paint(p, Rect::from_center_size(center, Vec2::splat(35.)), icon);
+                let picture = crate::pages::page_pictures::of(id);
+                crate::sunset::paint(p, Rect::from_center_size(center, Vec2::splat(35.)), picture);
                 let glyph =
                     Rect::from_center_size(r.right_center() - vec2(19., 0.), Vec2::splat(15.));
                 icons::paint(p, glyph, Icon::ChevronRight, c.muted, c.muted);
@@ -156,7 +143,7 @@ impl Machine {
             _ => {}
         }
         if let Some(message) = self.error {
-            ui.label(message);
+            crate::center::failed(ui, message);
         }
     }
 
@@ -228,7 +215,7 @@ impl Machine {
                     ui.label("No displays found.");
                 }
                 Err(message) => {
-                    ui.label(message.as_str());
+                    crate::center::caution(ui, message);
                 }
             }
         });
@@ -254,11 +241,7 @@ impl Machine {
             let used = disk.total.saturating_sub(disk.free);
             let progress = used as f32 / disk.total as f32;
             settings_card(ui, &format!("Local disk ({})", disk.name), None, |ui| {
-                ui.add(
-                    egui::ProgressBar::new(progress)
-                        .desired_width(ui.available_width())
-                        .desired_height(7.),
-                );
+                wiz_ui::progress(ui, "Used", progress);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!(
                         "{:.1} GiB free of {:.1} GiB",
@@ -273,12 +256,7 @@ impl Machine {
                 });
             });
         }
-        let label = if cfg!(windows) {
-            "Open Windows storage settings"
-        } else {
-            "Open disk usage"
-        };
-        if has_page("storagesense") && ui.button(label).clicked() {
+        if cfg!(windows) && ui.button("Open Windows storage settings").clicked() {
             self.open("storagesense");
         }
     }

@@ -14,7 +14,7 @@ use wiz_ui::{Button, Icon, Slider, palette, settings::settings_card};
 pub const PAGE: super::Page = super::Page {
     id: "greeter",
     title: "Sign-in screen",
-    words: "login greeter background user list automatic",
+    words: "login window greeter background user list automatic",
     rows: &[],
     show: |ui, shown| shown.state::<Greeter>().show(ui),
 };
@@ -61,12 +61,12 @@ impl Greeter {
         let status = match &self.screen {
             Some(Ok(Some(status))) => status.clone(),
             Some(Ok(None)) => {
-                return center::muted(
+                return center::info(
                     ui,
                     "This computer's sign-in screen cannot be changed from here.",
                 );
             }
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Reading the sign-in screen settings"),
         };
         let free = !self.save.busy();
@@ -154,7 +154,7 @@ impl Greeter {
                     .show(ui, |ui| {
                         ui.set_width(width - 22.);
                         if let Some(error) = &self.error {
-                            center::warning(ui, error);
+                            center::failed(ui, error);
                         }
                         if self.save.busy() {
                             center::waiting(

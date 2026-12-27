@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "The window manager of the Wiz desktop on Linux"
 license = "Apache-2.0"
+repository = "https://github.com/BatchRouter/ShellWiz"
 publish = false
 
 [workspace]
@@ -19,7 +20,7 @@ smithay = { version = "0.7.1", default-features = false, features = [
 ] }
 xcursor = "0.3"
 zbus = "5"
-wiz-ui = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "88a321cd643efb5a602453bf31d7c1ddab7afe04" }
+wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "891a30a0714d50de58800c0841cd8f591117dd36" }
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

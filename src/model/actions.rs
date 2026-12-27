@@ -42,6 +42,44 @@ impl Model {
         }
         self.theme_error = None;
         wiz_ui::theme::apply(ctx, wiz_ui::Product::ShellWiz, choice);
+        // A theme replaces a color of one's own.
+        self.appearance.accent_from_picture = false;
+        let look = wiz_ui::theme::look(ctx);
+        if look.accent.is_some() {
+            let accent = None;
+            self.choose_look(ctx, wiz_ui::Look { accent, ..look });
+        }
+    }
+
+    /// Dark or light, the contrast and the accent, for all apps.
+    pub fn choose_look(&mut self, ctx: &egui::Context, look: wiz_ui::Look) {
+        if self.persist
+            && let Err(error) = wiz_ui::theme::write_look(look)
+        {
+            self.theme_error = Some(format!("Couldn’t save colors. {error}"));
+            return;
+        }
+        self.theme_error = None;
+        wiz_ui::theme::apply_look(ctx, wiz_ui::Product::ShellWiz, look);
+    }
+
+    /// Any color as the accent. Apps that only know themes get the closest one.
+    pub fn choose_accent(&mut self, ctx: &egui::Context, accent: egui::Color32) {
+        self.choose_colors(ctx, Some(wiz_ui::palette::nearest(accent)));
+        if self.theme_error.is_none() {
+            let accent = Some(accent);
+            let look = wiz_ui::theme::look(ctx);
+            self.choose_look(ctx, wiz_ui::Look { accent, ..look });
+        }
+    }
+
+    /// Uses what the options about colors say now.
+    pub fn follow_brightness(&mut self, ctx: &egui::Context) {
+        let before = wiz_ui::theme::look(ctx);
+        let look = crate::looks::wanted(&self.appearance, before);
+        if look != before {
+            self.choose_look(ctx, look);
+        }
     }
 
     pub fn choose_animations(&mut self, ctx: &egui::Context, on: bool) {
@@ -75,18 +113,17 @@ impl Model {
         if !self.persist || !(self.shared || self.session) {
             return;
         }
-        let now = Instant::now();
-        if now < self.next_prefs_refresh {
-            ctx.request_repaint_after(self.next_prefs_refresh - now);
+        let Some(path) = config_path() else { return };
+        // Another window or program can change them.
+        let watch = || wiz_ui::watch::Files::new(ctx, vec![path.clone()]);
+        self.prefs_due |= self.prefs_file.get_or_insert_with(watch).changed();
+        if !self.prefs_due {
             return;
         }
-        self.next_prefs_refresh = now + PREFS_REFRESH;
-        ctx.request_repaint_after(PREFS_REFRESH);
-
-        let Some(bytes) = config_path().and_then(|path| Preferences::load(&path).ok().flatten())
-        else {
+        let Some(bytes) = Preferences::load(&path).ok().flatten() else {
             return;
         };
+        self.prefs_due = false;
         if self.prefs_bytes.as_ref() == Some(&bytes) {
             return;
         }
@@ -101,6 +138,7 @@ impl Model {
         self.prefs_bytes = Some(bytes);
         self.saved_settings = saved;
         self.pins = prefs.entries();
+        self.folders = Arc::new(prefs.shown_folders());
         self.taskbar_pins = prefs.taskbar_entries();
         self.apply_settings(settings);
     }
@@ -131,6 +169,7 @@ impl Model {
                 self.prefs_bytes = Some(bytes);
                 self.pin_edits.clear();
                 self.pins = prefs.entries();
+                self.folders = Arc::new(prefs.shown_folders());
                 self.taskbar_pins = prefs.taskbar_entries();
                 self.apply_settings(self.saved_settings);
             }
@@ -148,6 +187,7 @@ impl Model {
     pub fn reset_pins(&mut self) {
         self.taskbar_pins = None;
         self.pins = default_pins(&self.apps);
+        self.folders = Default::default();
         self.save_pin_edit(PinEdit::Reset);
     }
 
@@ -188,12 +228,27 @@ impl Model {
     pub fn pin(&mut self, entry: Entry) {
         let edit = if let Some(i) = self.pins.iter().position(|p| p.path == entry.path) {
             self.pins.remove(i);
+            folders::normalize(Arc::make_mut(&mut self.folders), &self.pins);
             PinEdit::Remove(entry.path)
         } else {
             let pin = StoredPin::from(&entry);
             self.pins.push(entry);
             PinEdit::Add(pin)
         };
+        self.save_pin_edit(edit);
+    }
+
+    pub fn edit_folder(&mut self, edit: FolderEdit) {
+        let edit = PinEdit::Folder(edit);
+        // Shown at once, also where nothing is saved.
+        let mut now = Preferences {
+            pins: self.pins.iter().map(StoredPin::from).collect(),
+            folders: self.folders.to_vec(),
+            ..Preferences::default()
+        };
+        edit.apply(&mut now, &self.apps);
+        self.pins = now.entries();
+        self.folders = Arc::new(now.shown_folders());
         self.save_pin_edit(edit);
     }
 
@@ -204,9 +259,15 @@ impl Model {
         } else {
             ""
         };
-        if target == self.last_query {
+        // A new index can answer what was just asked with more.
+        #[cfg(target_os = "linux")]
+        let lists = catalog::lists_made();
+        #[cfg(not(target_os = "linux"))]
+        let lists = 0;
+        if target == self.last_query && lists == self.lists_made {
             return;
         }
+        self.lists_made = lists;
         self.query_id += 1;
         self.latest.store(self.query_id, Ordering::Release);
         self.last_query = target.into();

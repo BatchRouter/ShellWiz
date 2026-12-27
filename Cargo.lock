@@ -136,6 +136,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "allocator-api2"
+version = "0.2.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
+
+[[package]]
 name = "android-activity"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -768,6 +774,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
+name = "curve25519-dalek"
+version = "4.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00ec63202285a38b173f6a32e4d8accb41002d00329bffad4e59b9f2741dc8e2"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "curve25519-dalek-derive",
+ "digest",
+ "fiat-crypto",
+ "rustc_version",
+ "subtle",
+]
+
+[[package]]
+name = "curve25519-dalek-derive"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f46882e17999c6cc590af592290432be3bce0428cb0d5f8b6715e4dc7b383eb3"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "data-url"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -796,6 +828,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
 dependencies = [
  "bitflags 2.13.2",
+ "block2 0.6.2",
+ "libc",
  "objc2 0.6.5",
 ]
 
@@ -851,10 +885,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "ed25519"
+version = "2.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
+dependencies = [
+ "signature",
+]
+
+[[package]]
+name = "ed25519-dalek"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
+dependencies = [
+ "curve25519-dalek",
+ "ed25519",
+ "sha2",
+ "subtle",
+]
+
+[[package]]
 name = "eframe"
 version = "0.34.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f98fe83b2589105b69dd25ca1e0fa2135a6e864d502fd8e08978f937e128cfef"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -874,6 +927,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
+ "pollster",
  "profiling",
  "raw-window-handle",
  "static_assertions",
@@ -881,6 +935,7 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
+ "wgpu",
  "windows-sys 0.61.2",
  "winit",
 ]
@@ -975,6 +1030,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b53f0d33a479321da6b0caa71366c9f67e8a2c149762d90bdc0d16e601ee8ecb"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "emojis"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "589871e639330783bc20ad89d32ac1b049e02c273d96c907ca27478c8bc674a2"
+dependencies = [
+ "phf",
 ]
 
 [[package]]
@@ -1114,15 +1178,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "fiat-crypto"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
+
+[[package]]
 name = "filewiz"
-version = "0.1.6"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=5384b736f8f692134fb06e67672546c972ad7812#5384b736f8f692134fb06e67672546c972ad7812"
+version = "0.2.1"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=65126024acb1e2e1c08a4532e84c036b5966d7f5#65126024acb1e2e1c08a4532e84c036b5966d7f5"
 dependencies = [
  "copywiz-core",
  "eframe",
  "image",
  "libc",
- "png",
  "raw-window-handle",
  "serde",
  "serde_json",
@@ -1130,6 +1199,7 @@ dependencies = [
  "windows-core",
  "windows-sys 0.61.2",
  "winresource",
+ "wiz-base",
  "wiz-ui",
  "x11rb",
 ]
@@ -1386,6 +1456,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpu-allocator"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "51255ea7cfaadb6c5f1528d43e92a82acb2b96c43365989a28b2d44ee38f8795"
+dependencies = [
+ "hashbrown 0.16.1",
+ "log",
+ "presser",
+ "thiserror 2.0.21",
+ "windows",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1403,6 +1486,8 @@ version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
 dependencies = [
+ "allocator-api2",
+ "equivalent",
  "foldhash",
 ]
 
@@ -1653,15 +1738,15 @@ dependencies = [
 
 [[package]]
 name = "keywiz"
-version = "0.1.5"
-source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=ee0187b28e3b51b43df41b7352e1974b91253adf#ee0187b28e3b51b43df41b7352e1974b91253adf"
+version = "0.2.1"
+source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=8c061d99e6c7cc41966ef7d4d64869537987295c#8c061d99e6c7cc41966ef7d4d64869537987295c"
 dependencies = [
  "eframe",
- "png",
  "serde",
  "serde_json",
  "windows-sys 0.61.2",
  "winresource",
+ "wiz-base",
  "wiz-ui",
 ]
 
@@ -1969,6 +2054,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags 2.13.2",
+ "block2 0.6.2",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-core-graphics",
@@ -2222,6 +2308,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ordered-float"
+version = "5.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f59006ce1e204c30956638535b74d317bca99477b9356dfaec54c37f6f600ab"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "ordered-stream"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2405,6 +2500,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "pollster"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2f3a9f18d041e6d0e102a0a46750538147e5e8992d3b4873aaafee2520b00ce3"
+
+[[package]]
 name = "polycool"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2436,6 +2537,12 @@ checksum = "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661"
 dependencies = [
  "zerovec",
 ]
+
+[[package]]
+name = "presser"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 
 [[package]]
 name = "proc-macro-crate"
@@ -2496,6 +2603,12 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+
+[[package]]
+name = "range-alloc"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca45419789ae5a7899559e9512e58ca889e41f04f1f2445e9f4b290ceccd1d08"
 
 [[package]]
 name = "raw-window-handle"
@@ -2569,7 +2682,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "rustix 1.1.6",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2590,6 +2703,33 @@ dependencies = [
  "svgtypes",
  "tiny-skia",
  "usvg",
+]
+
+[[package]]
+name = "rfd"
+version = "0.17.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20dafead71c16a34e1ff357ddefc8afc11e7d51d6d2b9fbd07eaa48e3e540220"
+dependencies = [
+ "block2 0.6.2",
+ "dispatch2",
+ "js-sys",
+ "libc",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "percent-encoding",
+ "pollster",
+ "raw-window-handle",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "web-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2772,9 +2912,12 @@ dependencies = [
 
 [[package]]
 name = "shellwiz"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
+ "base64",
+ "ed25519-dalek",
  "eframe",
+ "emojis",
  "filewiz",
  "flate2",
  "image",
@@ -2786,10 +2929,15 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "shellwiz-pictures",
+ "skrifa",
+ "wayland-client",
+ "wayland-protocols",
  "windows",
  "windows-core",
  "windows-sys 0.61.2",
  "winresource",
+ "wiz-base",
  "wiz-icons",
  "wiz-ui",
  "x11rb",
@@ -2797,6 +2945,10 @@ dependencies = [
  "zbus",
  "zip",
 ]
+
+[[package]]
+name = "shellwiz-pictures"
+version = "0.1.0"
 
 [[package]]
 name = "shlex"
@@ -2813,6 +2965,12 @@ dependencies = [
  "errno",
  "libc",
 ]
+
+[[package]]
+name = "signature"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
 
 [[package]]
 name = "simd-adler32"
@@ -2973,6 +3131,12 @@ checksum = "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731"
 dependencies = [
  "float-cmp",
 ]
+
+[[package]]
+name = "subtle"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "svgtypes"
@@ -3608,6 +3772,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "js-sys",
  "log",
+ "parking_lot",
  "portable-atomic",
  "profiling",
  "raw-window-handle",
@@ -3667,19 +3832,31 @@ version = "29.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "97ace1c17727311c22a46e4e3faf56ea6de81af99dcc839bdfb54857b94d448d"
 dependencies = [
+ "arrayvec",
+ "bit-set",
  "bitflags 2.13.2",
+ "bytemuck",
  "cfg-if",
  "cfg_aliases",
+ "gpu-allocator",
+ "hashbrown 0.16.1",
  "libloading",
  "log",
  "naga",
+ "once_cell",
+ "ordered-float",
+ "parking_lot",
  "portable-atomic",
  "portable-atomic-util",
+ "profiling",
+ "range-alloc",
  "raw-window-handle",
  "renderdoc-sys",
  "thiserror 2.0.21",
  "wgpu-naga-bridge",
  "wgpu-types",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]
@@ -3934,7 +4111,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=88a321cd643efb5a602453bf31d7c1ddab7afe04#88a321cd643efb5a602453bf31d7c1ddab7afe04"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36#891a30a0714d50de58800c0841cd8f591117dd36"
 dependencies = [
  "ahash",
  "android-activity",
@@ -4001,20 +4178,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "wiz-base"
+version = "0.4.0"
+source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=bf703bc76b1582bc51911875769af5852b671fde#bf703bc76b1582bc51911875769af5852b671fde"
+dependencies = [
+ "libc",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "wiz-icons"
-version = "0.6.0"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=012f27d4b07d74f66b9180c3fa627867ffd4e2fe#012f27d4b07d74f66b9180c3fa627867ffd4e2fe"
+version = "0.8.0"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36#891a30a0714d50de58800c0841cd8f591117dd36"
 dependencies = [
  "resvg",
 ]
 
 [[package]]
 name = "wiz-ui"
-version = "0.4.0"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=88a321cd643efb5a602453bf31d7c1ddab7afe04#88a321cd643efb5a602453bf31d7c1ddab7afe04"
+version = "0.8.0"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36#891a30a0714d50de58800c0841cd8f591117dd36"
 dependencies = [
+ "eframe",
  "egui",
  "png",
+ "rfd",
+ "wgpu",
+ "windows-sys 0.61.2",
+ "wiz-base",
+ "x11rb",
 ]
 
 [[package]]

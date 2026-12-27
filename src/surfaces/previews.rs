@@ -1,14 +1,25 @@
-use std::collections::{HashMap, hash_map::Entry};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    time::Instant,
+};
 
 use eframe::egui::{Align, Rect, Ui, pos2, vec2};
 use wiz_ui::{Icon, fonts};
 
+use super::badges;
 use super::{
     Action, BarApp, Task, View, at, bar_apps, clipped_text, colors, control, icon_control, panel,
     row_background, task_icon,
 };
-use crate::{native, tasks::ops::Op};
+use crate::bar_edge::Dock;
+use crate::{
+    native,
+    panels::players::{Command, Player, Players},
+    tasks::ops::Op,
+};
 
+#[path = "peek.rs"]
+mod peek;
 #[cfg_attr(target_os = "linux", path = "../linux/thumbnail.rs")]
 mod thumbnail;
 pub(super) use thumbnail::Thumbnail;
@@ -21,6 +32,8 @@ const MAX_COLUMNS: usize = 6;
 const CARD_HEIGHT: f32 = 150.0;
 const TITLE_HEIGHT: f32 = 34.0;
 const PAGER_HEIGHT: f32 = 30.0;
+/// The buttons of a music player.
+const PLAYER_HEIGHT: f32 = 36.0;
 
 pub(super) type WindowId = (isize, u32);
 
@@ -31,6 +44,9 @@ pub(crate) struct Previews {
     page: usize,
     destination: isize,
     thumbnails: HashMap<WindowId, Thumbnail>,
+    /// Asked only while the previews of an app with a player are open.
+    players: Players,
+    peek: peek::Peek,
 }
 
 impl Previews {
@@ -41,6 +57,8 @@ impl Previews {
             page: 0,
             destination: 0,
             thumbnails: HashMap::new(),
+            players: Players::default(),
+            peek: Default::default(),
         }
     }
 
@@ -64,19 +82,23 @@ impl Previews {
     }
 
     pub fn rect(&self, bar: Rect, bounds: Rect, data: &View<'_>) -> Rect {
-        let count = self.app(data).map_or(1, |app| app.windows.len());
+        let app = self.app(data);
+        let player = app.as_ref().is_some_and(|app| {
+            let ids = badges::ids(app);
+            badges::shown().has_player(&ids) || self.players.of_app(&ids).is_some()
+        });
+        let player = if player { PLAYER_HEIGHT } else { 0.0 };
+        let count = app.map_or(1, |app| app.windows.len());
+        let dock = Dock::of(&data.appearance);
+        let room = dock.room(bounds, bar, GAP);
         let margin = INSET.min(bounds.width() * 0.25);
-        let available = (bounds.width() - 2.0 * margin).max(0.0);
+        let available = (room.width() - 2.0 * margin).max(0.0);
         let columns = columns(available, count);
         let width = available.min(2.0 * INSET + row_width(columns, CARD_WIDTH));
-        let bottom = (bar.top() - GAP).clamp(bounds.top(), bounds.bottom());
         let pager = if count > columns { PAGER_HEIGHT } else { 0.0 };
         let height =
-            (CARD_HEIGHT + 2.0 * INSET + pager).min((bottom - bounds.top() - INSET).max(0.0));
-        let min_left = bounds.left() + margin;
-        let max_left = (bounds.right() - margin - width).max(min_left);
-        let left = (self.center_x - width * 0.5).clamp(min_left, max_left);
-        at(left, bottom - height, width, height)
+            (CARD_HEIGHT + 2.0 * INSET + pager + player).min((room.height() - INSET).max(0.0));
+        dock.against(room, vec2(width, height), self.center_x, margin)
     }
 
     pub fn show(&mut self, ui: &mut Ui, data: &View<'_>, destination: isize) -> Option<Action> {
@@ -96,7 +118,7 @@ impl Previews {
         let pages = count.div_ceil(columns);
         let mut cards = content;
         let palette = colors();
-        panel(ui.painter(), surface, 11.0, palette.panel, palette.line);
+        crate::depth::panel(ui.painter(), surface, 11.0, palette.panel, palette.line);
         self.page = self.page.min(pages - 1);
         if pages > 1 {
             let height = PAGER_HEIGHT.min(content.height() * 0.4);
@@ -109,6 +131,21 @@ impl Previews {
             }
         }
 
+        let ids = badges::ids(&app);
+        if badges::shown().has_player(&ids) {
+            self.players.start(ui.ctx());
+            self.players.set_open(true);
+        }
+        if let Some(player) = self.players.of_app(&ids) {
+            let height = PLAYER_HEIGHT.min(cards.height() * 0.3);
+            cards.max.y -= height;
+            let row = at(cards.left(), cards.bottom(), cards.width(), height);
+            if let Some(command) = player_buttons(ui, row, &player) {
+                self.players.press(&player.id, command);
+                ui.ctx().request_repaint();
+            }
+        }
+
         let first = self.page * columns;
         let visible = &app.windows[first..(first + columns).min(count)];
         let client_size = native::dim(destination);
@@ -117,6 +154,8 @@ impl Previews {
         let width = (cards.width() - (columns - 1) as f32 * GAP).max(0.0) / columns as f32;
         let left = cards.center().x - row_width(visible.len(), width) * 0.5;
         let mut action = None;
+        let pointer = ui.input(|input| input.pointer.hover_pos());
+        let mut over = None;
         for (index, task) in visible.iter().enumerate() {
             let rect = at(
                 left + index as f32 * (width + GAP),
@@ -124,8 +163,13 @@ impl Previews {
                 width,
                 cards.height(),
             );
+            // Cards touch here, so the peek goes straight to the next one.
+            let reach = rect.expand2(vec2(GAP * 0.5, 0.0));
+            if pointer.is_some_and(|at| reach.contains(at) && ui.clip_rect().contains(at)) {
+                over = Some(task.id);
+            }
             let thumb = thumbnail_area(rect);
-            let live = self.show_thumbnail(ui, task, thumb, client_size);
+            let live = |ui: &Ui| self.show_thumbnail(ui, task, thumb, client_size);
             let choice = window_card(ui, rect, thumb, task, data, live);
             action = action.or(match choice {
                 Some(Choice::Window(op)) => Some(Action::WindowOp(op, task.id, task.pid)),
@@ -136,6 +180,14 @@ impl Previews {
                 )),
                 None => None,
             });
+        }
+        if matches!(action, Some(Action::WindowOp(Op::Activate, ..))) {
+            self.peek.hand_over();
+        } else if let Some(wait) = self
+            .peek
+            .over(Instant::now(), over.filter(|_| data.appearance.peek))
+        {
+            ui.ctx().request_repaint_after(wait);
         }
         action
     }
@@ -182,6 +234,35 @@ fn columns(surface_width: f32, count: usize) -> usize {
 
 fn row_width(count: usize, card_width: f32) -> f32 {
     count as f32 * card_width + (count - 1) as f32 * GAP
+}
+
+/// Only the buttons that the player says it can do.
+fn player_buttons(ui: &Ui, row: Rect, player: &Player) -> Option<Command> {
+    let (icon, label) = if player.playing {
+        (Icon::Pause, "Pause")
+    } else {
+        (Icon::Play, "Play")
+    };
+    let buttons: Vec<_> = [
+        (Icon::Back, "Previous", player.previous, Command::Previous),
+        (icon, label, player.toggle, Command::Toggle),
+        (Icon::Forward, "Next", player.next, Command::Next),
+    ]
+    .into_iter()
+    .filter(|button| button.2)
+    .collect();
+    let side = 32.0_f32.min(row.height());
+    let width = buttons.len() as f32 * (side + GAP) - GAP;
+    let mut pressed = None;
+    for (index, (icon, label, _, command)) in buttons.into_iter().enumerate() {
+        let left = row.center().x - width * 0.5 + index as f32 * (side + GAP);
+        let rect = at(left, row.center().y - side * 0.5, side, side);
+        let color = colors().text;
+        if icon_control(ui, rect, ("preview_player", label), label, icon, color).clicked() {
+            pressed = Some(command);
+        }
+    }
+    pressed
 }
 
 fn page_controls(ui: &mut Ui, rect: Rect, page: usize, pages: usize) -> usize {
@@ -258,7 +339,7 @@ pub(super) fn window_card(
     thumb: Rect,
     task: &Task,
     data: &View<'_>,
-    live: bool,
+    live: impl FnOnce(&Ui) -> bool,
 ) -> Option<Choice> {
     let title = if task.title.is_empty() {
         &task.app
@@ -276,8 +357,7 @@ pub(super) fn window_card(
     };
     let painter = ui.painter();
     let palette = colors();
-    let card =
-        control(ui, rect, ("preview_activate", task.id, task.pid), &label).on_hover_text(label);
+    let card = control(ui, rect, ("preview_activate", task.id, task.pid), &label);
     row_background(painter, rect, &card, active, true);
 
     let header = TITLE_HEIGHT.min(rect.height());
@@ -302,7 +382,7 @@ pub(super) fn window_card(
             data,
         );
     }
-    clipped_text(
+    let cut = clipped_text(
         painter,
         at(left, rect.top(), close.left() - left - 3.0, header),
         title,
@@ -311,6 +391,8 @@ pub(super) fn window_card(
         palette.text,
         Align::Min,
     );
+    // It covers the taskbar, so it only shows when it says more than the card.
+    let card = if cut { card.on_hover_text(label) } else { card };
     let close = icon_control(
         ui,
         close,
@@ -322,7 +404,7 @@ pub(super) fn window_card(
 
     if thumb.is_positive() {
         panel(painter, thumb, 4.0, palette.bg, palette.line);
-        if !live && thumb.width().min(thumb.height()) >= 26.0 {
+        if !live(ui) && thumb.width().min(thumb.height()) >= 26.0 {
             let show_label = thumb.height() >= 72.0;
             let center = thumb.center() - vec2(0.0, if show_label { 9.0 } else { 0.0 });
             task_icon(painter, center, thumb.height().min(30.0), task, data);
@@ -539,6 +621,31 @@ mod tests {
             click(&ctx, &mut previews, &tasks, second, PointerButton::Secondary).0,
             Some(Action::TaskMenu(key, 210.0, Some((2, 42)))) if key == "editor"
         ));
+    }
+
+    #[test]
+    fn a_player_shows_only_the_buttons_it_can_do() {
+        let ctx = context();
+        let tasks = [Task {
+            package: Some("/usr/share/applications/editor.desktop".into()),
+            ..task(1)
+        }];
+        let mut previews = Previews::new("editor".into(), 210.0);
+        previews.players.set_players(vec![Player {
+            desktop: "editor".into(),
+            previous: true,
+            toggle: true,
+            playing: true,
+            next: false,
+            ..Default::default()
+        }]);
+        let (_, output) = frame(&ctx, &mut previews, &tasks, []);
+        assert!(button_center(&output, "Previous").is_some());
+        assert!(button_center(&output, "Pause").is_some());
+        assert!(button_center(&output, "Next").is_none());
+        previews.players.set_players(Vec::new());
+        let (_, output) = frame(&ctx, &mut previews, &tasks, []);
+        assert!(button_center(&output, "Pause").is_none());
     }
 
     #[test]

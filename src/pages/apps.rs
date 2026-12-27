@@ -1,17 +1,22 @@
 //! Default apps, startup apps, connected devices and installed apps.
-#[path = "../linux/pages/apps.rs"]
+#[cfg_attr(not(target_os = "linux"), path = "apps/no_file_window.rs")]
+mod file_window;
+#[cfg_attr(not(target_os = "linux"), path = "apps/no_media.rs")]
+mod media;
+#[cfg_attr(target_os = "linux", path = "../linux/pages/apps.rs")]
+#[cfg_attr(windows, path = "../windows/pages/apps.rs")]
 mod native;
 
-use crate::{
-    center::{self, Job},
-    desktop::switch_row,
-    packages::{Change, ChangeKind},
-};
+use crate::center::{self, Job};
 use eframe::egui::{
-    ColorImage, ComboBox, Id, Image, Sense, TextureHandle, TextureOptions, Ui, load::SizedTexture,
-    vec2,
+    Align, ColorImage, ComboBox, Id, Image, Sense, TextureHandle, TextureOptions, Ui,
+    load::SizedTexture, vec2,
 };
-use native::{Action, App, Media, Plan, Role, Source, Startup};
+#[cfg(windows)]
+pub(crate) use native::approve_elevated;
+use native::{App, Plan, Role, Source, Startup};
+#[cfg(target_os = "linux")]
+pub(crate) use native::{can_remove, start_usual};
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -31,7 +36,8 @@ const AWAY: Duration = Duration::from_secs(3);
 const ICON: f32 = 24.;
 /// More than this appears only when asked for.
 const FIRST: usize = 12;
-const DELAYS: [u32; 6] = [0, 5, 10, 20, 30, 60];
+/// The cards above can still fill in this time.
+const SETTLING: Duration = Duration::from_millis(700);
 
 struct Installed {
     app: native::Installed,
@@ -51,10 +57,12 @@ pub struct Apps {
     seen: Option<Instant>,
     roles: Job<Vec<Role>>,
     role_list: Option<Vec<Role>>,
+    #[cfg(target_os = "linux")]
+    window: file_window::Card,
     startup: Job<Vec<Startup>>,
     startup_list: Option<Vec<Startup>>,
-    media: Job<Option<Media>>,
-    media_now: Option<Media>,
+    #[cfg(target_os = "linux")]
+    media: media::Card,
     installed: Job<Vec<native::Installed>>,
     installed_list: Option<Vec<Installed>>,
 
@@ -65,13 +73,17 @@ pub struct Apps {
 
     adding: Option<Adding>,
     dropping: Option<String>,
-    more_media: bool,
 
     search: String,
     all: bool,
     removal: Option<Removal>,
+    /// An app that search asked to remove.
+    asked: Option<PathBuf>,
+    /// Since when its question is kept in sight.
+    followed: Option<Instant>,
     planning: Job<Result<Plan, String>>,
-    removing: Job<Result<(), String>>,
+    /// `Ok(false)` when the app's own uninstaller goes on by itself.
+    removing: Job<Result<bool, String>>,
     removed: Option<String>,
 }
 
@@ -80,6 +92,7 @@ enum Place {
     #[default]
     Defaults,
     Startup,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Media,
     Installed,
 }
@@ -94,6 +107,12 @@ struct Adding {
 }
 
 impl Apps {
+    #[cfg(target_os = "linux")]
+    pub fn ask(&mut self, app: PathBuf) {
+        self.asked = Some(app);
+        self.followed = None;
+    }
+
     pub fn show(&mut self, ui: &mut Ui) {
         self.update(ui);
         self.defaults_card(ui);
@@ -113,12 +132,11 @@ impl Apps {
         if let Some(roles) = self.roles.finished() {
             self.role_list = Some(roles);
         }
+        self.take_window();
         if let Some(startup) = self.startup.finished() {
             self.startup_list = Some(startup);
         }
-        if let Some(media) = self.media.finished() {
-            self.media_now = media;
-        }
+        self.take_media();
         if let Some(installed) = self.installed.finished() {
             self.installed_list = Some(installed.into_iter().map(|app| painted(ui, app)).collect());
         }
@@ -132,6 +150,7 @@ impl Apps {
                     if let Some(removal) = &mut self.removal {
                         removal.plan = Some(plan);
                     }
+                    self.followed = self.followed.map(|_| Instant::now());
                 }
                 Err(error) => {
                     self.removal = None;
@@ -145,7 +164,16 @@ impl Apps {
                 .take()
                 .and_then(|removal| self.name_of(&removal.path));
             match result {
-                Ok(()) => self.removed = name.map(|name| format!("{name} was removed.")),
+                Ok(gone) => {
+                    self.removed = name.map(|name| match gone {
+                        true => format!("{name} was removed."),
+                        false => format!("The uninstaller of {name} was opened."),
+                    });
+                    // Search filled this in, and nothing is left to find.
+                    if self.followed.take().is_some() {
+                        self.search.clear();
+                    }
+                }
                 Err(error) => self.fail(Place::Installed, error),
             }
             self.read(ui);
@@ -154,8 +182,9 @@ impl Apps {
 
     fn read(&mut self, ui: &Ui) {
         self.roles.start(ui, native::roles);
+        self.read_window(ui);
         self.startup.start(ui, native::startup);
-        self.media.start(ui, native::media);
+        self.read_media(ui);
         let edge = (ICON * ui.ctx().pixels_per_point()).round() as u32;
         self.installed.start(ui, move || native::installed(edge));
     }
@@ -180,7 +209,7 @@ impl Apps {
         if self.place == place
             && let Some(error) = &self.error
         {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
     }
 
@@ -198,6 +227,18 @@ impl Apps {
             let Some(roles) = &self.role_list else {
                 return center::waiting(ui, "Reading your apps");
             };
+            if !native::CHOOSES {
+                for role in roles {
+                    let current = role.current.as_ref();
+                    let name = current.map_or("Not chosen", |app| &app.name);
+                    center::row(ui, role.name, "", |ui| center::muted(ui, name));
+                }
+                let button = Button::secondary(Icon::More, "Choose default apps");
+                if ui.add(button).clicked() {
+                    self.save(ui, Place::Defaults, native::open_choices);
+                }
+                return;
+            }
             let mut chosen = None;
             for role in roles {
                 let current = role.current.as_ref();
@@ -216,6 +257,7 @@ impl Apps {
                 }
                 self.save(ui, Place::Defaults, move || native::choose(job, &app.id));
             }
+            self.window_row(ui);
         });
     }
 
@@ -251,21 +293,33 @@ impl Apps {
     }
 
     fn startup_row(&mut self, ui: &mut Ui, entry: &Startup) {
-        let file = entry.file.clone();
-        if self.dropping.as_ref() == Some(&file) {
-            let (yes, no) = center::row(ui, &format!("Remove {}?", entry.name), "", |ui| {
-                let no = ui.add(Button::secondary(Icon::Close, "Cancel")).clicked();
-                let yes = ui.add(Button::primary(Icon::Trash, "Remove")).clicked();
-                (yes, no)
-            });
-            if yes || no {
-                self.dropping = None;
+        let asked = self.dropping.as_ref() == Some(&entry.file);
+        center::question(ui, ("startup", &entry.file), asked, |ui| {
+            if asked {
+                self.ask_drop(ui, entry);
+            } else {
+                self.startup_controls(ui, entry);
             }
-            if yes {
-                self.save(ui, Place::Startup, move || native::remove_startup(&file));
-            }
-            return;
+        });
+    }
+
+    fn ask_drop(&mut self, ui: &mut Ui, entry: &Startup) {
+        let (yes, no) = center::row(ui, &format!("Remove {}?", entry.name), "", |ui| {
+            let no = ui.add(Button::secondary(Icon::Close, "Cancel")).clicked();
+            let yes = ui.add(Button::primary(Icon::Trash, "Remove")).clicked();
+            (yes, no)
+        });
+        if yes || no {
+            self.dropping = None;
         }
+        if yes {
+            let file = entry.file.clone();
+            self.save(ui, Place::Startup, move || native::remove_startup(&file));
+        }
+    }
+
+    fn startup_controls(&mut self, ui: &mut Ui, entry: &Startup) {
+        let file = entry.file.clone();
         let mut on = entry.on;
         let mut delay = entry.delay;
         let mut drop = false;
@@ -275,12 +329,12 @@ impl Apps {
                 let label = format!("Remove {}", entry.name);
                 drop = ui.add(Button::icon(Icon::Trash, &label)).clicked();
             }
-            if entry.on {
+            if entry.on && !native::DELAYS.is_empty() {
                 ComboBox::from_id_salt(("delay", &entry.file))
                     .width(120.)
                     .selected_text(wait(entry.delay))
                     .show_ui(ui, |ui| {
-                        for seconds in DELAYS {
+                        for &seconds in native::DELAYS {
                             ui.selectable_value(&mut delay, seconds, wait(seconds));
                         }
                     });
@@ -356,76 +410,10 @@ impl Apps {
         }
     }
 
-    fn media_card(&mut self, ui: &mut Ui) {
-        let Some(media) = self.media_now.clone() else {
-            return;
-        };
-        settings_card(ui, "When you connect a device", None, |ui| {
-            self.problem(ui, Place::Media);
-            let mut wanted = media.clone();
-            switch_row(ui, "Make drives ready to use", &mut wanted.mount);
-            switch_row(ui, "Open their folder", &mut wanted.open);
-            let mut ask = !wanted.never;
-            switch_row(ui, "Ask or open an app for what is on them", &mut ask);
-            wanted.never = !ask;
-            let mut change = None;
-            for (key, old, new) in [
-                (native::MOUNT, media.mount, wanted.mount),
-                (native::OPEN, media.open, wanted.open),
-                (native::NEVER, media.never, wanted.never),
-            ] {
-                if old != new {
-                    change = Some((key, new));
-                }
-            }
-            if let Some((key, on)) = change
-                && !self.change.busy()
-            {
-                self.media_now = Some(wanted);
-                self.save(ui, Place::Media, move || native::set_media(key, on));
-            }
-            if media.never {
-                return;
-            }
-            let pressed = center::more(ui, self.more_media, |ui| {
-                for content in &media.contents {
-                    let mut action = content.action.clone();
-                    center::row(ui, content.name, "", |ui| {
-                        ComboBox::from_id_salt(content.kind)
-                            .width(210.)
-                            .selected_text(label_of(&content.action))
-                            .show_ui(ui, |ui| {
-                                let apps = content.apps.iter().cloned().map(Action::App);
-                                for one in [Action::Ask, Action::Nothing, Action::Folder]
-                                    .into_iter()
-                                    .chain(apps)
-                                {
-                                    let label = label_of(&one).to_owned();
-                                    ui.selectable_value(&mut action, one, label);
-                                }
-                            });
-                    });
-                    if action != content.action && !self.change.busy() {
-                        let kind = content.kind;
-                        for one in self.media_now.iter_mut().flat_map(|m| &mut m.contents) {
-                            if one.kind == kind {
-                                one.action = action.clone();
-                            }
-                        }
-                        self.save(ui, Place::Media, move || native::set_content(kind, &action));
-                    }
-                }
-            });
-            if pressed {
-                self.more_media = !self.more_media;
-            }
-        });
-    }
-
     fn installed_card(&mut self, ui: &mut Ui) {
         settings_card(ui, "Installed apps", None, |ui| {
             if self.removing.busy() {
-                center::waiting(ui, "Removing the app. It may ask for your password.");
+                center::waiting(ui, native::REMOVING);
             } else if let Some(removed) = &self.removed {
                 center::muted(ui, removed);
             }
@@ -433,6 +421,7 @@ impl Apps {
             let Some(list) = self.installed_list.take() else {
                 return center::waiting(ui, "Reading your apps");
             };
+            self.answer_search(ui, &list);
             let field = wiz_ui::text_edit(ui, &mut self.search).hint_text("Search your apps");
             ui.add(field.id(Id::new("installed-apps-search")));
             let wanted = self.search.trim().to_lowercase();
@@ -461,6 +450,42 @@ impl Apps {
         });
     }
 
+    /// Finds the app that search asked to remove, and asks about it.
+    fn answer_search(&mut self, ui: &Ui, list: &[Installed]) {
+        if self.asked.is_none() || self.planning.busy() || self.removing.busy() {
+            return;
+        }
+        let Some(path) = self.asked.take() else {
+            return;
+        };
+        self.removal = None;
+        match list.iter().find(|one| one.app.path == path) {
+            Some(one) => {
+                self.search.clone_from(&one.app.name);
+                self.ask_removal(ui, &one.app);
+                self.followed = Some(Instant::now());
+            }
+            None => self.fail(
+                Place::Installed,
+                "This app was not found in the list.".into(),
+            ),
+        }
+    }
+
+    fn ask_removal(&mut self, ui: &Ui, app: &native::Installed) {
+        self.error = None;
+        self.removed = None;
+        self.removal = Some(Removal {
+            path: app.path.clone(),
+            source: app.source.clone(),
+            plan: None,
+        });
+        if native::needs_plan(&app.source) {
+            let path = app.path.clone();
+            self.planning.start(ui, move || native::plan(&path));
+        }
+    }
+
     fn installed_row(&mut self, ui: &mut Ui, one: &Installed) {
         let app = &one.app;
         let asking = self
@@ -469,7 +494,7 @@ impl Apps {
             .is_some_and(|removal| removal.path == app.path);
         let free = self.removal.is_none() && !self.removing.busy();
         let mut remove = false;
-        ui.horizontal(|ui| {
+        let row = ui.horizontal(|ui| {
             match &one.icon {
                 Some(icon) => {
                     let source = SizedTexture::new(icon.id(), vec2(ICON, ICON));
@@ -478,36 +503,43 @@ impl Apps {
                 None => {
                     let (rect, _) = ui.allocate_exact_size(vec2(ICON, ICON), Sense::hover());
                     let ink = wiz_ui::palette(ui.ctx()).muted;
-                    wiz_ui::icons::paint(ui.painter(), rect.shrink(3.), Icon::File, ink, ink);
+                    wiz_ui::icons::paint(
+                        ui.painter(),
+                        rect.shrink(3.),
+                        Icon::Application,
+                        ink,
+                        ink,
+                    );
                 }
             }
-            remove = center::row(ui, &app.name, &app.detail, |ui| match app.source {
-                Source::Other => {
+            remove = center::row(ui, &app.name, &app.detail, |ui| {
+                if !native::removable(&app.source) {
                     center::muted(ui, "Managed elsewhere");
-                    false
+                    return false;
                 }
-                _ => {
-                    let label = format!("Remove {}", app.name);
-                    ui.add_enabled(free, Button::icon(Icon::Trash, &label))
-                        .clicked()
-                }
+                let label = format!("Remove {}", app.name);
+                ui.add_enabled(free, Button::icon(Icon::Trash, &label))
+                    .clicked()
             });
         });
         if remove {
-            self.error = None;
-            self.removed = None;
-            self.removal = Some(Removal {
-                path: app.path.clone(),
-                source: app.source.clone(),
-                plan: None,
-            });
-            if app.source == Source::System {
-                let path = app.path.clone();
-                self.planning.start(ui, move || native::plan(&path));
-            }
+            self.followed = None;
+            self.ask_removal(ui, app);
         }
-        if asking {
-            ui.indent(("removal", &app.path), |ui| self.question(ui, &app.name));
+        center::question(ui, ("removal", &app.path), asking, |ui| {
+            if asking {
+                ui.indent(("removal", &app.path), |ui| self.question(ui, &app.name));
+            }
+        });
+        if asking
+            && self
+                .followed
+                .is_some_and(|since| since.elapsed() < SETTLING)
+        {
+            let below = ui.min_rect().bottom();
+            let seen = row.response.rect.with_max_y(below);
+            ui.scroll_to_rect(seen, Some(Align::Center));
+            ui.ctx().request_repaint();
         }
     }
 
@@ -518,16 +550,12 @@ impl Apps {
         if self.removing.busy() {
             return;
         }
-        match (&removal.source, &removal.plan) {
-            (Source::System, None) => {
-                return center::waiting(ui, "Checking what else would go");
-            }
-            (Source::System, Some(plan)) => plan_text(ui, &plan.changes),
-            (Source::Launcher, _) => center::muted(
-                ui,
-                "This moves only its menu entry to the Trash. The program itself stays.",
-            ),
-            _ => center::muted(ui, "Your own files from this app stay."),
+        if !native::needs_plan(&removal.source) {
+            center::muted(ui, native::note(&removal.source));
+        } else if let Some(plan) = &removal.plan {
+            plan_text(ui, plan);
+        } else {
+            return center::waiting(ui, "Checking what else would go");
         }
         let mut yes = false;
         ui.horizontal(|ui| {
@@ -544,28 +572,15 @@ impl Apps {
                 removal.source.clone(),
                 removal.plan.clone(),
             );
-            self.removing.start(ui, move || match source {
-                Source::Flatpak { id, own } => native::remove_flatpak(&id, own),
-                Source::Launcher => native::remove_launcher(&path),
-                _ => native::remove_package(&plan.ok_or("This app cannot be removed from here.")?),
-            });
+            self.removing
+                .start(ui, move || native::remove(&path, &source, plan));
         }
     }
 }
 
 /// The person agrees to exactly this, so nothing is cut short.
-fn plan_text(ui: &mut Ui, changes: &[Change]) {
-    let names = |wanted: &dyn Fn(&Change) -> bool| {
-        changes
-            .iter()
-            .skip(1)
-            .filter(|change| wanted(change))
-            .map(|change| change.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let gone = names(&|change| change.kind == ChangeKind::Remove);
-    let other = names(&|change| change.kind != ChangeKind::Remove);
+fn plan_text(ui: &mut Ui, plan: &Plan) {
+    let (gone, other) = native::others(plan);
     if gone.is_empty() && other.is_empty() {
         center::muted(ui, "Nothing else is removed. Your own files stay.");
         return;
@@ -594,15 +609,6 @@ fn wait(seconds: u32) -> String {
         0 => "At once".into(),
         60 => "After 1 minute".into(),
         _ => format!("After {seconds} s"),
-    }
-}
-
-fn label_of(action: &Action) -> &str {
-    match action {
-        Action::Ask => "Ask me",
-        Action::Nothing => "Do nothing",
-        Action::Folder => "Open the folder",
-        Action::App(app) => &app.name,
     }
 }
 

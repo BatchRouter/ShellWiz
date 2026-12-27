@@ -7,17 +7,32 @@ mod about;
 mod accessibility;
 #[cfg(target_os = "linux")]
 mod accounts;
-#[cfg(target_os = "linux")]
-mod apps;
+#[cfg(windows)]
+#[path = "pages/accounts/reading.rs"]
+mod accounts;
+#[cfg(any(target_os = "linux", windows))]
+pub(crate) mod apps;
 #[cfg(target_os = "linux")]
 mod backup;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod bluetooth;
+#[cfg(target_os = "linux")]
+mod boot;
+#[cfg(target_os = "linux")]
+mod changes;
+#[cfg(target_os = "linux")]
+mod color;
+#[cfg(any(target_os = "linux", windows))]
+mod command_list;
 mod date;
 mod desktop;
 #[cfg(target_os = "linux")]
-mod disks;
+pub(crate) mod disks;
 mod display;
+#[cfg(target_os = "linux")]
+mod docks;
+#[cfg(target_os = "linux")]
+mod file_kinds;
 #[cfg(target_os = "linux")]
 mod firewall;
 #[cfg(target_os = "linux")]
@@ -26,55 +41,86 @@ mod fonts;
 mod gestures;
 #[cfg(target_os = "linux")]
 mod greeter;
+#[cfg(target_os = "linux")]
+mod hardware;
 mod home;
 mod icons;
-mod keyboard;
 #[cfg(target_os = "linux")]
+pub(crate) mod keep;
+mod keyboard;
+#[cfg(any(target_os = "linux", windows))]
 mod language;
 #[cfg(target_os = "linux")]
 pub(crate) mod lock_screen;
 mod more_tools;
 mod mouse;
-#[cfg(target_os = "linux")]
 mod multitasking;
 mod network;
 #[cfg(target_os = "linux")]
 mod notifications;
-mod power;
 #[cfg(target_os = "linux")]
+mod online;
+mod our_pictures;
+pub mod page_pictures;
+#[cfg(target_os = "linux")]
+mod passwords;
+#[cfg(target_os = "linux")]
+pub(crate) mod permissions;
+#[cfg(any(windows, target_os = "linux"))]
+mod pointer;
+mod power;
+#[cfg(any(target_os = "linux", windows))]
 mod printers;
 #[cfg(target_os = "linux")]
 mod privacy;
+mod problems;
+#[cfg(target_os = "linux")]
+mod scanners;
 mod shell;
 mod shortcuts;
 mod sound;
+mod sounds;
+#[cfg(target_os = "linux")]
+mod sources;
 mod storage;
+#[cfg(target_os = "linux")]
+mod tablet;
 mod taskbar;
 mod themes;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod updates;
 #[cfg(target_os = "linux")]
 mod vpn;
+mod welcome;
+#[cfg(target_os = "linux")]
+pub use welcome::first::take as first_start;
 
 // Parts that only some systems have inside a page.
 #[cfg(target_os = "linux")]
 mod background;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod batteries;
+#[cfg(target_os = "linux")]
+mod cleanup;
 #[cfg(target_os = "linux")]
 mod connections;
 #[cfg(target_os = "linux")]
+mod data_used;
+#[cfg(target_os = "linux")]
 mod date_time;
 #[cfg(target_os = "linux")]
-mod layouts;
+pub(crate) mod layouts;
 #[cfg(target_os = "linux")]
 mod look;
 #[cfg(target_os = "linux")]
-mod monitors;
+pub(crate) mod monitors;
+mod night;
 #[cfg(target_os = "linux")]
 mod options;
 #[cfg(target_os = "linux")]
-mod shortcut_keys;
+mod own_bars;
+#[cfg(target_os = "linux")]
+pub(crate) mod shortcut_keys;
 #[cfg(target_os = "linux")]
 mod sound_devices;
 
@@ -83,7 +129,10 @@ use eframe::egui::Ui;
 use std::{
     any::{Any, TypeId},
     collections::HashMap,
-    sync::OnceLock,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 use wiz_ui::settings::SettingsPage;
 
@@ -108,6 +157,16 @@ pub struct Choice {
     pub near: &'static str,
 }
 
+/// The one change this program was started for with administrator rights.
+#[cfg(windows)]
+pub(crate) fn as_administrator(arguments: &[String]) -> Result<(), String> {
+    match arguments.split_first() {
+        Some((what, rest)) if what == "startup" => apps::approve_elevated(rest),
+        Some((what, rest)) if what == "printer" => printers::change_elevated(rest),
+        _ => Err("This change is not known.".into()),
+    }
+}
+
 /// The options this computer has. On Linux the first call only starts to look,
 /// because the desktop has to be asked for each of them.
 pub fn choices() -> &'static [Choice] {
@@ -129,29 +188,98 @@ pub fn choices() -> &'static [Choice] {
     FOUND.get_or_init(find)
 }
 
-/// The sidebar. Its search also knows the options, once they were found.
-pub fn groups() -> &'static [(&'static str, &'static [SettingsPage<'static>])] {
-    static WITH_OPTIONS: OnceLock<&[(&str, &[SettingsPage<'static>])]> = OnceLock::new();
-    let choices = choices();
-    if choices.is_empty() {
-        return GROUPS;
+/// Pages for a device or service that this computer may not have.
+const SOMETIMES: &[&str] = &[
+    "color",
+    "tablet",
+    "thunderbolt",
+    "boot",
+    "sources",
+    "scanners",
+    "online",
+    "windows",
+];
+
+/// Whether what a page is about is here.
+pub fn present(id: &str) -> bool {
+    match id {
+        #[cfg(target_os = "linux")]
+        "color" => color::present(),
+        #[cfg(target_os = "linux")]
+        "tablet" => tablet::present(),
+        #[cfg(target_os = "linux")]
+        "thunderbolt" => docks::present(),
+        #[cfg(target_os = "linux")]
+        "boot" => boot::present(),
+        #[cfg(target_os = "linux")]
+        "sources" => sources::present(),
+        #[cfg(target_os = "linux")]
+        "online" => online::present(),
+        _ => true,
     }
-    WITH_OPTIONS.get_or_init(|| {
-        let known = |page: &SettingsPage<'static>| {
-            let own = choices.iter().filter(|choice| choice.page.id == page.id);
-            let options = own.flat_map(|choice| [choice.place.title, choice.place.card]);
-            let keywords: Vec<_> = page.keywords.iter().copied().chain(options).collect();
-            SettingsPage {
-                keywords: keywords.leak(),
-                ..*page
-            }
-        };
-        let groups = GROUPS.iter().map(|(name, pages)| {
-            let pages: Vec<_> = pages.iter().map(known).collect();
-            (*name, &*pages.leak())
+}
+
+type Groups = &'static [(&'static str, &'static [SettingsPage<'static>])];
+
+/// Whether the list at the side has the page. Search finds scanners also before
+/// one was found, because only that page looks for them.
+fn listed(id: &str) -> bool {
+    match id {
+        #[cfg(target_os = "linux")]
+        "scanners" => scanners::listed(),
+        #[cfg(target_os = "linux")]
+        "windows" => crate::machine::more_tools(),
+        _ => present(id),
+    }
+}
+
+/// The pages of `SOMETIMES` that were asked for, one bit for each.
+static ASKED: AtomicUsize = AtomicUsize::new(0);
+
+/// A page was asked for, so the list at the side has to have it. Whether its
+/// device is here can still be unknown then, and the page says it when not.
+pub fn opened(id: &str) {
+    if let Some(bit) = SOMETIMES.iter().position(|other| *other == id) {
+        ASKED.fetch_or(1 << bit, Ordering::Relaxed);
+    }
+}
+
+/// The sidebar. Its search also knows the options, once they were found.
+pub fn groups() -> Groups {
+    // Each list is made once, because the sidebar borrows it for good.
+    static MADE: Mutex<Vec<((usize, bool), Groups)>> = Mutex::new(Vec::new());
+    let here = SOMETIMES
+        .iter()
+        .enumerate()
+        .fold(ASKED.load(Ordering::Relaxed), |here, (bit, id)| {
+            here | usize::from(listed(id)) << bit
         });
-        groups.collect::<Vec<_>>().leak()
-    })
+    let choices = choices();
+    let key = (here, !choices.is_empty());
+    let mut made = MADE.lock().unwrap_or_else(|held| held.into_inner());
+    if let Some((_, groups)) = made.iter().find(|(other, _)| *other == key) {
+        return groups;
+    }
+    let shown = |page: &SettingsPage<'static>| {
+        let bit = SOMETIMES.iter().position(|id| *id == page.id);
+        bit.is_none_or(|bit| here >> bit & 1 == 1)
+    };
+    let known = |page: &SettingsPage<'static>| {
+        let own = choices.iter().filter(|choice| choice.page.id == page.id);
+        let options = own.flat_map(|choice| [choice.place.title, choice.place.card]);
+        let keywords: Vec<_> = page.keywords.iter().copied().chain(options).collect();
+        SettingsPage {
+            keywords: keywords.leak(),
+            ..*page
+        }
+    };
+    let groups = GROUPS.iter().map(|(name, pages)| {
+        let pages: Vec<_> = pages.iter().filter(|page| shown(page)).map(known).collect();
+        (*name, &*pages.leak())
+    });
+    let groups: Groups = groups.collect::<Vec<_>>().leak();
+    made.push((key, groups));
+    groups
 }
 
 /// The option on a page that a search most likely means. None when it is the
@@ -219,7 +347,6 @@ pub struct Shown<'a> {
 
 impl Shown<'_> {
     /// What a page or a part of it remembers while the window is open.
-    #[cfg(target_os = "linux")]
     pub fn state<T: Default + 'static>(&mut self) -> &mut T {
         self.views.pages.get()
     }
@@ -249,7 +376,6 @@ impl Shown<'_> {
 pub struct States(HashMap<TypeId, Box<dyn Any>>);
 
 impl States {
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn get<T: Default + 'static>(&mut self) -> &mut T {
         self.0
             .entry(TypeId::of::<T>())
@@ -264,6 +390,8 @@ pub fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
     if let Some(page) = ALL.iter().find(|page| page.id == shown.id) {
         (page.show)(ui, shown);
     }
+    #[cfg(target_os = "linux")]
+    keep::show(ui);
 }
 
 /// The lasting name of a page, from one that may not last.
@@ -307,7 +435,7 @@ pages! {
     "": [home,],
     "Connections": [
         network,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         bluetooth,
         #[cfg(target_os = "linux")]
         vpn,
@@ -321,8 +449,16 @@ pages! {
         #[cfg(target_os = "linux")]
         gestures,
         keyboard,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         printers,
+        #[cfg(target_os = "linux")]
+        scanners,
+        #[cfg(target_os = "linux")]
+        color,
+        #[cfg(target_os = "linux")]
+        tablet,
+        #[cfg(target_os = "linux")]
+        docks,
     ],
     "Appearance": [
         themes,
@@ -333,24 +469,31 @@ pages! {
         icons,
     ],
     "Apps": [
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         apps,
         #[cfg(target_os = "linux")]
-        notifications,
+        file_kinds,
         #[cfg(target_os = "linux")]
+        notifications,
         multitasking,
         shortcuts,
     ],
     "Personal": [
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         accounts,
+        #[cfg(target_os = "linux")]
+        online,
         #[cfg(target_os = "linux")]
         lock_screen,
         #[cfg(target_os = "linux")]
         greeter,
         #[cfg(target_os = "linux")]
+        passwords,
+        #[cfg(target_os = "linux")]
         privacy,
         #[cfg(target_os = "linux")]
+        permissions,
+        #[cfg(any(target_os = "linux", windows))]
         language,
         date,
         accessibility,
@@ -358,14 +501,24 @@ pages! {
     "System": [
         power,
         #[cfg(target_os = "linux")]
+        boot,
+        #[cfg(any(target_os = "linux", windows))]
         updates,
+        #[cfg(target_os = "linux")]
+        sources,
         storage,
         #[cfg(target_os = "linux")]
         disks,
         #[cfg(target_os = "linux")]
+        hardware,
+        #[cfg(target_os = "linux")]
         backup,
+        #[cfg(target_os = "linux")]
+        changes,
         shell,
         more_tools,
+        welcome,
+        problems,
         about,
     ],
 }
@@ -442,6 +595,22 @@ mod tests {
         let wheel = [choice("", "Mouse wheel")];
         assert_eq!(meant(&wheel, "mouse", title), None);
         assert!(meant(&wheel, "mouse", "wheel").is_some());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_page_is_in_the_list_once_it_was_asked_for() {
+        let has = |id: &str| {
+            let mut pages = groups().iter().flat_map(|(_, pages)| pages.iter());
+            pages.any(|page| page.id == id)
+        };
+        // Search finds this one before a scanner was found.
+        assert!(present("scanners"));
+        for id in ["scanners", "thunderbolt"] {
+            assert!(!has(id), "{id}");
+            opened(id);
+            assert!(has(id), "{id}");
+        }
     }
 
     #[test]

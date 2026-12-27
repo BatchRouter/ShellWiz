@@ -1,6 +1,8 @@
 //! Tray icons of running apps: StatusNotifierItem over the session bus.
 //! ShellWiz is the watcher when the desktop has none, and a host of it otherwise.
 use super::menu::{self, Menu};
+#[path = "tray_items/old.rs"]
+mod old;
 use eframe::egui;
 use std::{
     collections::HashMap,
@@ -111,6 +113,7 @@ pub(super) fn start(ctx: &egui::Context) {
         .spawn(|| {
             let _ = service();
         });
+    old::start();
 }
 
 /// Changes whenever an item appears, leaves or looks different.
@@ -119,13 +122,17 @@ pub(super) fn generation() -> u64 {
 }
 
 pub(super) fn read() -> Result<Vec<Item>, String> {
-    service()?;
-    Ok(shared()
-        .items()
-        .iter()
-        .filter(|live| !live.passive)
-        .map(|live| live.item.clone())
-        .collect())
+    let older = old::read();
+    if let Err(error) = service() {
+        return if older.is_empty() {
+            Err(error)
+        } else {
+            Ok(older)
+        };
+    }
+    let items = shared().items();
+    let shown = items.iter().filter(|live| !live.passive);
+    Ok(shown.map(|live| live.item.clone()).chain(older).collect())
 }
 
 struct Watcher(Mutex<Sender<Event>>);
@@ -319,6 +326,16 @@ impl Tray {
             .map(|owner| owner.to_string())
     }
 
+    /// The name of the program behind a bus name.
+    fn program(&self, owner: &str) -> Option<String> {
+        let bus = DBusProxy::new(&self.connection).ok()?;
+        let process = bus
+            .get_connection_unix_process_id(owner.try_into().ok()?)
+            .ok()?;
+        let name = std::fs::read_to_string(format!("/proc/{process}/comm")).ok()?;
+        Some(name.trim().to_owned())
+    }
+
     fn is_watcher(&self) -> bool {
         let own = self.connection.unique_name().map(|name| name.as_str());
         self.owner(WATCHER).as_deref() == own
@@ -408,7 +425,13 @@ impl Tray {
             return;
         };
         let registered = key.registered();
-        let live = live(key, owner, properties);
+        let mut live = live(key, owner, properties);
+        // Every app built on Chromium says the same here.
+        if live.item.id.starts_with("chrome_status_icon")
+            && let Some(program) = self.program(&live.owner)
+        {
+            live.item.id = format!("{} {program}", live.item.id);
+        }
         let mut items = shared().items();
         if let Some(old) = items.iter_mut().find(|old| old.item.key == live.item.key) {
             *old = live;
@@ -549,8 +572,24 @@ fn find(key: &Key) -> Result<Live, String> {
         .ok_or_else(|| ITEM_GONE.into())
 }
 
+/// Where the last click was, in our own session. The X server hears nothing of
+/// clicks on the taskbar there.
+static CLICKED: Mutex<Option<(i32, i32)>> = Mutex::new(None);
+
+pub(super) fn remember_pointer(ctx: &egui::Context) {
+    let place = crate::native::corner().zip(ctx.pointer_latest_pos());
+    let place = place.map(|((left, top), at)| {
+        let at = at * ctx.pixels_per_point();
+        (left + at.x.round() as i32, top + at.y.round() as i32)
+    });
+    *CLICKED.lock().unwrap_or_else(|e| e.into_inner()) = place;
+}
+
 /// The mouse position on the screen, where apps open their own windows.
 fn pointer() -> (i32, i32) {
+    if let Some(place) = *CLICKED.lock().unwrap_or_else(|e| e.into_inner()) {
+        return place;
+    }
     use x11rb::protocol::xproto::ConnectionExt as _;
     crate::wm::x11::server()
         .and_then(|server| {
@@ -578,6 +617,9 @@ fn ask(connection: &Connection, key: &Key, method: &str) -> zbus::Result<()> {
 
 /// A click, or a right click. Returns a menu when ShellWiz has to draw it.
 pub(super) fn act(key: &Key, context: bool) -> Result<Option<Menu>, String> {
+    if old::has(key) {
+        return old::act(key, context).map(|()| None);
+    }
     let connection = service()?;
     let live = find(key)?;
     let has_menu = live.menu.is_some();

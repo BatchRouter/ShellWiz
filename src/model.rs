@@ -14,20 +14,29 @@ use std::sync::{
 use std::{
     collections::HashMap,
     fs,
-    io::{self, ErrorKind, Write},
+    io::{self, ErrorKind},
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, Sender},
     time::{Duration, Instant},
 };
 
-const PREFS_REFRESH: Duration = Duration::from_millis(750);
-static NEXT_PREFS_TEMP: AtomicU64 = AtomicU64::new(0);
-
 mod actions;
+pub mod folders;
+use folders::{Folder, FolderEdit};
 mod loading;
 use loading::{Event, default_pins, stored_defaults};
 mod options;
-pub use options::{Appearance, BarSize, Grouping, HideBar, Launcher, SearchStyle, StartMark};
+#[cfg(any(target_os = "linux", windows))]
+pub use options::CornerWait;
+pub use options::TouchTargets;
+pub use options::{
+    Appearance, BarPosition, BarShape, BarSize, BatteryText, Brightness, Grouping, HideBar,
+    Launcher, Room, SearchStyle, StartMark, StartSize, TextSize,
+};
+#[cfg(target_os = "linux")]
+pub use options::{IconSize, IconSort};
+#[cfg(target_os = "linux")]
+pub use options::{LockNotes, NewWindows};
 mod preferences;
 use preferences::{DesktopSettings, PinEdit, PreferenceEdits, Preferences, StoredPin, config_path};
 
@@ -55,15 +64,36 @@ pub struct View<'a> {
 }
 #[derive(Clone, Debug)]
 pub enum Action {
+    /// Shows or hides the keys on the screen.
+    ScreenKeys,
     Notifications,
     WindowsTray,
     KeyWiz,
     SnapLayouts,
     Multitasking,
     Toggle,
+    /// The keyboard goes to the taskbar.
+    Taskbar,
+    /// The keyboard goes to the icons on the desktop.
+    #[cfg(target_os = "linux")]
+    DesktopKeys,
     Dismiss,
     Launch(Entry),
+    /// Opens these files in an app.
+    #[cfg(target_os = "linux")]
+    OpenWith(Entry, Vec<PathBuf>),
+    /// Starts one of an app's own tasks.
+    #[cfg(target_os = "linux")]
+    AppTask(Entry, String),
     Copy(String),
+    /// The light look, or the dark one.
+    Light(bool),
+    /// Goes to where this app can be removed, which asks first.
+    #[cfg(any(windows, target_os = "linux"))]
+    Uninstall(Entry),
+    /// On other systems an app asks for the rights itself.
+    #[cfg(windows)]
+    OpenAsAdmin(Entry),
     Pin(Entry),
     MovePin(usize, usize),
     WindowGroup(String, f32),
@@ -72,10 +102,15 @@ pub enum Action {
     CloseGroup(Vec<(isize, u32)>),
     Task(isize),
     MinimizeAll,
+    /// All open windows and workspaces at once.
+    #[cfg(target_os = "linux")]
+    Overview,
     /// Puts all open windows beside each other.
     TileAll,
     /// Takes that back.
     TileUndo,
+    /// Sets of windows, and rules for how windows open.
+    Windows(crate::window_sets::Wish),
     Exit,
     Settings,
     SettingsPage(&'static str),
@@ -88,6 +123,13 @@ pub enum Action {
     TrayApps,
     Shortcuts,
     Calendar,
+    /// The last things that were copied.
+    Clipboard,
+    /// Emoji and other signs to type.
+    Emoji,
+    /// The panel of the drive and in-use signs.
+    #[cfg(target_os = "linux")]
+    Signs,
     /// The file manager.
     Files,
     TaskManager,
@@ -95,6 +137,11 @@ pub enum Action {
     Snap(crate::layouts::Command),
     #[cfg(not(windows))]
     Power(crate::power_menu::Power),
+    /// Start, with the choices for the power opened.
+    #[cfg(not(windows))]
+    PowerMenu,
+    #[cfg(target_os = "linux")]
+    Deed(crate::deeds::Deed),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
@@ -112,6 +159,11 @@ pub enum Panel {
     TrayApps,
     Shortcuts,
     Calendar,
+    Clipboard,
+    #[cfg(target_os = "linux")]
+    Emoji,
+    #[cfg(target_os = "linux")]
+    Signs,
     #[cfg(not(windows))]
     Snap,
 }
@@ -124,9 +176,13 @@ pub struct Model {
     pub apps: Vec<Entry>,
     pub places: Vec<Entry>,
     pub pins: Vec<Entry>,
+    /// Which pinned apps Start shows together.
+    pub(crate) folders: Arc<Vec<Folder>>,
     taskbar_pins: Option<Vec<Entry>>,
     pub files: Vec<Entry>,
     pub tasks: Vec<Task>,
+    /// Whether `tasks` was read already.
+    pub tasks_known: bool,
     pub active: isize,
     pub icons: HashMap<isize, NativeIcon>,
     pub searching: bool,
@@ -152,9 +208,13 @@ pub struct Model {
     query_id: u64,
     latest: Arc<AtomicU64>,
     last_query: String,
+    /// How many indexes had been made when it was asked.
+    lists_made: u64,
     prefs_bytes: Option<Vec<u8>>,
     saved_settings: DesktopSettings,
-    next_prefs_refresh: Instant,
+    prefs_file: Option<wiz_ui::watch::Files>,
+    /// The saved settings are to be read again.
+    prefs_due: bool,
     pin_edits: Vec<PinEdit>,
     save_when_loaded: bool,
     persist: bool,

@@ -7,11 +7,27 @@ mod catalog;
 #[path = "../setup/download.rs"]
 mod download;
 #[cfg(windows)]
+#[path = "../setup/listed.rs"]
+mod listed;
+#[cfg(windows)]
 #[path = "../setup/local.rs"]
 mod local;
 #[cfg(windows)]
+#[allow(dead_code, reason = "setup needs a part of it")]
+#[path = "../registry.rs"]
+mod registry;
+#[cfg(windows)]
+#[path = "../setup/remove.rs"]
+mod remove;
+#[cfg(windows)]
+#[path = "../setup/running.rs"]
+mod running;
+#[cfg(windows)]
 #[path = "../setup/ui.rs"]
 mod ui;
+#[cfg(windows)]
+#[path = "../setup/update.rs"]
+mod update;
 
 #[cfg(windows)]
 use std::env;
@@ -48,6 +64,10 @@ fn run(mode: Option<&str>) -> Result<(), String> {
             return Ok(());
         }
         Some("--verify-downloads") => return verify_downloads(),
+        Some(shellwiz::renew::OPTION) => return update::run(),
+        Some(remove::OPTION) => {
+            return remove::run(env::args().nth(2).as_deref() == Some(remove::QUIET));
+        }
         Some("--capture") | None => {}
         Some(_) => return Err("Unknown ShellWiz Setup option.".into()),
     }

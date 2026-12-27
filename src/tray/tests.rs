@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn hover_labels_reflect_live_states_and_only_include_present_battery() {
     let mut status = Status {
-        network: Network::Offline,
+        network: Reach::Offline.into(),
         audio: Some(Audio {
             volume: 37,
             muted: true,
@@ -15,11 +15,12 @@ fn hover_labels_reflect_live_states_and_only_include_present_battery() {
         status.hover_label(),
         "Network: Offline\nVolume: Muted (37%)"
     );
-    status.network = Network::Unknown;
+    status.network = Reach::Unknown.into();
     status.audio = None;
     status.battery = Some(Battery {
         percent: Some(19),
         power: BatteryPower::OnBattery,
+        minutes: None,
     });
     assert_eq!(
         status.hover_label(),
@@ -149,4 +150,35 @@ fn rapid_volume_requests_keep_the_latest_value_during_worker_refresh() {
     mem::take(&mut state.pending);
     state.publish(status(34));
     assert_eq!(state.status.audio.unwrap().volume, 34);
+}
+
+#[test]
+fn the_battery_text_is_what_was_chosen() {
+    let mut battery = Battery {
+        percent: Some(64),
+        power: BatteryPower::OnBattery,
+        minutes: Some(135),
+    };
+    assert_eq!(battery.text(BatteryText::None), None);
+    assert_eq!(battery.text(BatteryText::Percent).unwrap(), "64%");
+    assert_eq!(battery.text(BatteryText::TimeLeft).unwrap(), "2:15");
+    battery.minutes = Some(5);
+    assert_eq!(battery.text(BatteryText::TimeLeft).unwrap(), "0:05");
+    battery.minutes = None;
+    assert_eq!(battery.text(BatteryText::TimeLeft).unwrap(), "64%");
+    battery.percent = None;
+    assert_eq!(battery.text(BatteryText::Percent), None);
+}
+
+#[test]
+fn the_network_is_named_with_its_kind_and_vpn() {
+    let network = Network {
+        reach: Reach::Limited,
+        link: Link::Wifi(2),
+        vpn: true,
+    };
+    assert_eq!(
+        network.label(),
+        "Wi-Fi with a fair signal, Limited internet access, VPN on"
+    );
 }

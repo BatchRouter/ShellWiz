@@ -29,11 +29,21 @@ impl Pointers {
         let size = std::env::var("XCURSOR_SIZE")
             .ok()
             .and_then(|size| size.parse().ok());
-        Self {
+        let mut all = Self {
             theme: CursorTheme::load(&name),
-            size: size.filter(|size| (8..=256).contains(size)).unwrap_or(24),
+            size: 24,
             ready: HashMap::new(),
+        };
+        all.choose(&name, size.unwrap_or(24));
+        all
+    }
+
+    pub fn choose(&mut self, theme: &str, size: u32) {
+        self.theme = CursorTheme::load(theme);
+        if (8..=256).contains(&size) {
+            self.size = size;
         }
+        self.ready.clear();
     }
 
     pub fn get(&mut self, icon: CursorIcon, scale: f64) -> Pointer {
@@ -103,5 +113,22 @@ fn arrow(size: u32) -> Image {
         delay: 0,
         pixels_rgba: pixels,
         pixels_argb: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_choice_forgets_the_old_pictures() {
+        let mut pointers = Pointers::new();
+        pointers.choose("there is no such theme", 24);
+        pointers.get(CursorIcon::Default, 1.0);
+        pointers.choose("there is no such theme", 48);
+        assert_eq!((pointers.size, pointers.ready.len()), (48, 0));
+        // One that no hand could hold is not taken.
+        pointers.choose("there is no such theme", 4000);
+        assert_eq!(pointers.size, 48);
     }
 }

@@ -18,7 +18,7 @@ use crate::{
     layout::{self, Area, Edges, Limits},
     layouts::Command,
     list::Line,
-    messages::Role,
+    messages::{Manner, Role, Side},
     motion::{Motion, Shown},
     places::Places,
 };
@@ -46,6 +46,7 @@ pub struct Dress {
     pub role: Role,
     pub area: Option<Area>,
     pub reserve: i32,
+    pub edge: Side,
 }
 
 pub struct Managed {
@@ -66,6 +67,8 @@ pub struct Managed {
     pub on_top: bool,
     /// The part of the screen that it was put into.
     pub part: Option<Command>,
+    /// How it opens, until it has, and whether that is a rule for its app.
+    pub manner: Option<(Manner, bool)>,
     /// How much of it can be seen, 1 for all.
     pub solid: f32,
     pub role: Role,
@@ -80,6 +83,7 @@ pub struct Managed {
     pub pictures: Vec<(u64, Area)>,
     /// Units that a bar keeps free at its edge of the screen.
     pub reserve: i32,
+    pub edge: Side,
     /// The parts that take clicks, counted from its corner. `None` is all of it.
     pub parts: Option<Vec<Area>>,
     pub pid: u32,
@@ -113,12 +117,14 @@ impl Managed {
             workspace: None,
             on_top: false,
             part: None,
+            manner: None,
             solid: 1.0,
             role: Role::App,
             motion: None,
             button: None,
             pictures: Vec::new(),
             reserve: 0,
+            edge: Side::default(),
             parts: None,
             pid: 0,
             stuck: false,
@@ -131,6 +137,12 @@ impl Managed {
         }
     }
 
+    /// Lets what is behind it shine through.
+    pub fn see_through(&mut self, percent: u8) {
+        // Nobody finds a window again that cannot be seen at all.
+        self.solid = f32::from(percent.clamp(20, 100)) / 100.0;
+    }
+
     pub fn visible(&self) -> bool {
         self.placed && !self.minimized && !self.away && self.window.alive()
     }
@@ -140,12 +152,27 @@ impl Managed {
         self.framed && self.role == Role::App && self.mode != Mode::Fullscreen
     }
 
-    /// Its look on the screen right now, and whether it is still moving.
-    pub fn shown(&self, now: Instant) -> (Shown, bool) {
-        let real = Shown {
+    /// Whether it has a place on its workspace.
+    pub fn in_use(&self) -> bool {
+        self.placed && !self.minimized
+    }
+
+    /// Whether fingers hold it on its way.
+    pub fn held(&self) -> bool {
+        self.motion.is_some_and(|motion| motion.held_still())
+    }
+
+    /// Its look when nothing moves.
+    pub fn real(&self) -> Shown {
+        Shown {
             area: self.outer().to_f64(),
             solid: self.solid,
-        };
+        }
+    }
+
+    /// Its look on the screen right now, and whether it is still moving.
+    pub fn shown(&self, now: Instant) -> (Shown, bool) {
+        let real = self.real();
         let moving = self.motion.and_then(|motion| motion.at(now, real));
         (moving.unwrap_or(real), moving.is_some())
     }
@@ -153,15 +180,24 @@ impl Managed {
     /// Whether it is drawn: also on its way out.
     pub fn drawable(&self, now: Instant) -> bool {
         let leaving = || self.motion.is_some_and(|motion| motion.leaves()) && self.shown(now).1;
-        self.visible() || self.placed && !self.away && self.window.alive() && leaving()
+        self.visible() || self.placed && self.window.alive() && leaving()
+    }
+
+    /// Whether its next picture is another one without anybody doing anything.
+    pub fn goes_on(&self, now: Instant) -> bool {
+        self.shown(now).1 && !self.held()
+    }
+
+    /// Whether it is on its way to or from another workspace.
+    pub fn slides(&self, now: Instant) -> bool {
+        self.motion.is_some_and(|motion| motion.slides()) && self.shown(now).1
     }
 
     /// Whether this place on the desktop belongs to the window.
     pub fn takes(&self, at: Point<f64, Logical>) -> bool {
         let at = at - self.area.loc.to_f64();
-        self.parts
-            .as_ref()
-            .is_none_or(|parts| parts.iter().any(|part| part.to_f64().contains(at)))
+        let inside = |parts: &Vec<Area>| parts.iter().any(|part| part.to_f64().contains(at));
+        self.role != Role::Glance && self.parts.as_ref().is_none_or(inside)
     }
 
     /// Its place together with the header.
@@ -275,6 +311,10 @@ impl Managed {
                 set(xdg_toplevel::State::Fullscreen, mode == Mode::Fullscreen);
             });
             toplevel.send_pending_configure();
+        }
+        if self.placed && !resizing && area.size == self.area.size {
+            // The app has nothing new to draw, so nothing would move the window.
+            self.drawn(area.size);
         }
     }
 

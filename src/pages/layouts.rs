@@ -4,6 +4,8 @@ mod native;
 
 use crate::center::{self, Job};
 use eframe::egui::{Align, ComboBox, Ui};
+#[cfg(target_os = "linux")]
+pub(crate) use native::read;
 use native::{Change, Group, Names, Source, Status};
 use std::time::{Duration, Instant};
 use wiz_ui::{Button, Icon, settings::settings_card};
@@ -39,14 +41,14 @@ impl Layouts {
         settings_card(ui, "Keyboard layouts", None, |ui| {
             let status = match &self.status {
                 Some(Ok(status)) => status.clone(),
-                Some(Err(error)) => return center::muted(ui, error),
+                Some(Err(error)) => return center::caution(ui, error),
                 None => return center::waiting(ui, "Reading the keyboard settings"),
             };
             if std::mem::take(&mut self.reveal) {
                 ui.scroll_to_cursor(Some(Align::TOP));
             }
             if let Some(error) = &self.error {
-                center::warning(ui, error);
+                center::failed(ui, error);
             }
             let mut change = None;
             ui.add_enabled_ui(!self.change.busy(), |ui| {
@@ -102,43 +104,46 @@ impl Layouts {
         for (index, source) in status.sources.iter().enumerate() {
             let name = name_of(&self.names, source);
             ui.push_id(index, |ui| {
-                if self.removing.as_ref() == Some(source) {
-                    let question = format!("Remove {name}?");
-                    let detail = "It leaves this list only. You can add it again.";
-                    center::row(ui, &question, detail, |ui| {
-                        if ui.add(Button::quiet(Icon::Back, "Cancel")).clicked() {
-                            self.removing = None;
+                let asked = self.removing.as_ref() == Some(source);
+                center::question(ui, "remove", asked, |ui| {
+                    if asked {
+                        let question = format!("Remove {name}?");
+                        let detail = "It leaves this list only. You can add it again.";
+                        center::row(ui, &question, detail, |ui| {
+                            if ui.add(Button::quiet(Icon::Back, "Cancel")).clicked() {
+                                self.removing = None;
+                            }
+                            if ui.add(Button::primary(Icon::Close, "Remove")).clicked() {
+                                self.removing = None;
+                                *change = Some(Change::Remove(source.clone()));
+                            }
+                        });
+                        return;
+                    }
+                    let detail = if source.kind != "xkb" {
+                        "Input method"
+                    } else if index == 0 && last > 0 {
+                        "Used first"
+                    } else {
+                        ""
+                    };
+                    center::row(ui, &name, detail, |ui| {
+                        let may_remove = source.kind != "xkb" || layouts > 1;
+                        if ui
+                            .add_enabled(may_remove, Button::icon(Icon::Close, "Remove"))
+                            .clicked()
+                        {
+                            self.removing = Some(source.clone());
                         }
-                        if ui.add(Button::primary(Icon::Close, "Remove")).clicked() {
-                            self.removing = None;
-                            *change = Some(Change::Remove(source.clone()));
+                        for (earlier, allowed, icon, label) in [
+                            (false, index < last, Icon::ChevronDown, "Move down"),
+                            (true, index > 0, Icon::Up, "Move up"),
+                        ] {
+                            if ui.add_enabled(allowed, Button::icon(icon, label)).clicked() {
+                                *change = Some(Change::Move(source.clone(), earlier));
+                            }
                         }
                     });
-                    return;
-                }
-                let detail = if source.kind != "xkb" {
-                    "Input method"
-                } else if index == 0 && last > 0 {
-                    "Used first"
-                } else {
-                    ""
-                };
-                center::row(ui, &name, detail, |ui| {
-                    let may_remove = source.kind != "xkb" || layouts > 1;
-                    if ui
-                        .add_enabled(may_remove, Button::icon(Icon::Close, "Remove"))
-                        .clicked()
-                    {
-                        self.removing = Some(source.clone());
-                    }
-                    for (earlier, allowed, icon, label) in [
-                        (false, index < last, Icon::ChevronDown, "Move down"),
-                        (true, index > 0, Icon::Up, "Move up"),
-                    ] {
-                        if ui.add_enabled(allowed, Button::icon(icon, label)).clicked() {
-                            *change = Some(Change::Move(source.clone(), earlier));
-                        }
-                    }
                 });
             });
         }
@@ -151,7 +156,10 @@ impl Layouts {
         }
         wiz_ui::text_edit(ui, &mut self.search)
             .hint_text("Search for a language to add a layout")
-            .desired_width(ui.available_width().min(320.))
+            .desired_width(
+                ui.available_width()
+                    .min(320. * crate::sizes::text(ui.ctx())),
+            )
             .show(ui);
         let query = self.search.trim();
         if query.is_empty() {

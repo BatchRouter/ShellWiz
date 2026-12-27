@@ -41,8 +41,10 @@ pub fn read() -> Vec<Player> {
         .filter_map(|name| {
             let values = control::properties(&bus, &name, PATH, PLAYER).ok()?;
             let app = control::properties(&bus, &name, PATH, APP).ok();
-            let app = app.as_ref().and_then(|app| text(app.get("Identity")?));
-            Some(player(name, app, &values))
+            let root = |key| app.as_ref().and_then(|app| text(app.get(key)?));
+            let mut found = player(name, root("Identity"), &values);
+            found.desktop = root("DesktopEntry").unwrap_or_default();
+            Some(found)
         })
         .collect()
 }
@@ -86,6 +88,7 @@ fn player(id: String, app: Option<String>, values: &Properties) -> Player {
     let playing = values.get("PlaybackStatus").and_then(text).as_deref() == Some("Playing");
     Player {
         app: app.unwrap_or_else(|| cut(id.trim_start_matches(PREFIX).to_owned())),
+        desktop: String::new(),
         title: data.get("xesam:title").and_then(text).unwrap_or_default(),
         artist: cut(artists.join(", ")),
         art: data

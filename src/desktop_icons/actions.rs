@@ -30,6 +30,11 @@ impl Icons {
         };
         let path = item.entry.path.clone();
         let one = self.selected.len() < 2;
+        if matches!(item.origin, Origin::Stack(_)) {
+            let label = if self.opened(item) { "Close" } else { "Open" };
+            pick(ui, label, Act::Open(item.clone()));
+            return;
+        }
         pick(ui, "Open", Act::Open(item.clone()));
         if one && item.entry.kind != Kind::Folder && !item.mime.is_empty() {
             ui.menu_button("Open with", |ui| {
@@ -77,15 +82,62 @@ impl Icons {
         }
         match item.origin {
             Origin::Drive => pick(ui, "Eject", Act::Eject(path.clone())),
-            Origin::Trash if native::trash_has_files() => {
-                pick(ui, "Empty Trash", Act::Ask(Question::EmptyTrash));
-            }
+            Origin::Trash => self.trash_entries(ui, acts),
             _ => {}
         }
+        let mut pick = |ui: &mut Ui, label: &str, act: Act| {
+            if ui.button(label).clicked() {
+                acts.push(act);
+                ui.close();
+            }
+        };
         if one && item.origin != Origin::Trash {
             ui.separator();
             pick(ui, "Properties", Act::Properties(path));
         }
+    }
+
+    /// The entries of the desktop's own menu that need nothing from the
+    /// pointer.
+    pub(super) fn own_entries(&mut self, ui: &mut Ui) {
+        let templates = native::templates();
+        if native::folder().is_some() && !templates.is_empty() {
+            ui.menu_button("New from template", |ui| {
+                ui.set_min_width(190.);
+                for template in templates {
+                    let name = template.file_name().unwrap_or_default().to_string_lossy();
+                    if ui.button(name.as_ref()).clicked() {
+                        self.new_from(ui, template.clone());
+                        ui.close();
+                    }
+                }
+            });
+        }
+        if ui.button("Edit widgets").clicked() {
+            crate::widgets::ask_to_edit();
+            ui.close();
+        }
+    }
+
+    /// The new file gets its name field as soon as it shows up.
+    fn new_from(&mut self, ui: &Ui, template: PathBuf) {
+        let Some(folder) = native::folder() else {
+            return;
+        };
+        if self.work.busy() {
+            self.tell("Wait until the last change is done.");
+            return;
+        }
+        let work = leaving::keep(move || native::from_template(&template, &folder));
+        self.work.start(ui, move || match work() {
+            Ok(path) => {
+                let name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned());
+                (Ok(String::new()), name)
+            }
+            Err(error) => (Err(error), None),
+        });
     }
 
     /// Selected files of the desktop folder. Shortcuts and drives stay.
@@ -112,32 +164,16 @@ impl Icons {
             ),
             Question::EmptyTrash => (
                 "Empty the Trash?",
-                "Everything in it is deleted for good.".to_owned(),
+                trash_menu::warning(&self.trash),
                 "Empty Trash",
             ),
         };
-        let mut answer = None;
-        let frame = egui::Frame::popup(ui.style()).inner_margin(20);
-        let modal = egui::Modal::new(ui.id().with("question")).frame(frame);
-        let dialog = modal.show(ui.ctx(), |ui| {
-            ui.set_width(380.);
-            ui.label(fonts::heading(ui.ctx(), title).size(18.));
-            ui.add_space(6.);
-            ui.label(detail);
-            ui.add_space(12.);
-            ui.horizontal(|ui| {
-                if ui.button(yes).clicked() {
-                    answer = Some(true);
-                }
-                if ui.button("Cancel").clicked() {
-                    answer = Some(false);
-                }
-            });
-        });
-        if answer.is_none() && dialog.should_close() {
-            answer = Some(false);
-        }
-        let Some(answer) = answer else { return };
+        // Both lose something or start something unknown, so Cancel has the
+        // keyboard.
+        let dialog = wiz_ui::Dialog::new(title, &detail).yes(yes).danger();
+        let Some(answer) = dialog.show(ui.ctx()) else {
+            return;
+        };
         let question = self.question.take();
         if !answer {
             return;
@@ -156,6 +192,16 @@ impl Icons {
         match act {
             Act::Go(action) => return Some(action),
             Act::Open(item) if item.origin == Origin::Trash => self.run(ui, native::open_trash),
+            Act::Open(Item {
+                origin: Origin::Stack(pile),
+                ..
+            }) => {
+                if !self.open_stacks.remove(&pile) {
+                    self.open_stacks.insert(pile);
+                }
+                self.stale = true;
+                ui.ctx().request_repaint();
+            }
             Act::Open(item) if !native::trusted(&item) => {
                 self.question = Some(Question::Trust(item.entry));
             }
@@ -199,9 +245,13 @@ impl Icons {
             Act::Properties(path) => self.properties = Some(Properties::open(path)),
             Act::Eject(drive) => self.run(ui, move || native::eject(&drive)),
             Act::Ask(question) => self.question = Some(question),
+            // Saved where it is picked, which needs the model.
+            Act::Choose(_) => {}
+            Act::Restore(thrown) => self.restore(ui, thrown),
+            // Done where the displays are known.
             Act::Arrange => {
-                self.cells.clear();
-                self.save();
+                self.tidy = true;
+                ui.ctx().request_repaint();
             }
             Act::Terminal => {
                 if let Some(folder) = native::folder() {
@@ -210,6 +260,10 @@ impl Icons {
             }
         }
         None
+    }
+
+    pub(super) fn opened(&self, item: &Item) -> bool {
+        matches!(item.origin, Origin::Stack(pile) if self.open_stacks.contains(&pile))
     }
 
     fn run(&mut self, ui: &Ui, work: impl FnOnce() -> Result<(), String> + Send + 'static) {

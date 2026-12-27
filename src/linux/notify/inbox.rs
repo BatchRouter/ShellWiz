@@ -9,7 +9,6 @@ use std::{
 
 /// Limits that keep a flood of notifications small in memory.
 pub const MAX_NOTES: usize = 40;
-pub const MAX_BANNERS: usize = 3;
 pub const MAX_REPLY: usize = 1000;
 /// Apps that left just before their notification was handled.
 const MAX_LEFT: usize = 256;
@@ -27,6 +26,9 @@ pub enum Signal {
     /// Goes only to the sender, named first, because it carries typed text.
     Reply(String, u32, String),
 }
+
+/// Hears which button of a note of our own was chosen.
+pub type Heard = Arc<dyn Fn(&str) + Send + Sync>;
 
 #[derive(Clone, Default)]
 pub struct Note {
@@ -58,6 +60,8 @@ pub struct Note {
     pub resident: bool,
     /// Set while a pop-up is on screen.
     pub banner: Option<Banner>,
+    /// Set on our own notes: their buttons are heard here and not on the bus.
+    pub own: Option<Heard>,
 }
 
 impl Note {
@@ -75,10 +79,24 @@ impl Note {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Banner {
     /// Time still to show. None stays until closed.
     pub left: Option<Duration>,
+    /// When the time was last counted.
+    pub counted: Option<Instant>,
+    /// Has slid in.
+    pub shown: bool,
+    /// As last drawn, 0 before that.
+    pub height: f32,
+    /// How far it is dragged sideways, and where this drag began.
+    pub drag: f32,
+    pub from: f32,
+    pub grabbed: bool,
+    /// Counts the drags that ended, so each one moves on its own.
+    pub lets_go: u32,
+    /// Was thrown away and is leaving.
+    pub away: bool,
 }
 
 #[derive(Default)]
@@ -92,8 +110,10 @@ pub struct Inbox {
     pub open: HashSet<(bool, String)>,
     /// The last egui pass that drew the history.
     pub panel_pass: Option<u64>,
-    pub hovered: Option<u32>,
-    pub ticked: Option<Instant>,
+    /// The pointer is on the pop-ups.
+    pub held: bool,
+    /// The "more" line was clicked.
+    pub more_asked: bool,
 }
 
 impl Inbox {
@@ -128,14 +148,6 @@ impl Inbox {
             return (id, signals);
         }
         self.notes.insert(0, note);
-        let extra: Vec<u32> = self
-            .notes
-            .iter()
-            .filter(|n| n.banner.is_some())
-            .skip(MAX_BANNERS)
-            .map(|n| n.id)
-            .collect();
-        signals.extend(extra.into_iter().filter_map(|id| self.retire(id)));
         while self.notes.len() > MAX_NOTES {
             if let Some(old) = self.notes.pop() {
                 signals.push(Signal::Closed(old.id, DROPPED));
@@ -176,6 +188,11 @@ impl Inbox {
             note.live_actions().iter().any(|(known, _)| known == key)
         };
         if !offered {
+            return Vec::new();
+        }
+        if let Some(own) = note.own.clone() {
+            own(key);
+            self.notes.retain(|note| note.id != id);
             return Vec::new();
         }
         let mut signals = vec![Signal::Action(id, key.to_owned())];

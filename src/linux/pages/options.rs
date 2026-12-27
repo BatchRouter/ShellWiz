@@ -1,11 +1,15 @@
 //! Choices the desktop keeps as plain values. `tables` lists them page by page.
+#[path = "options/risky.rs"]
+mod risky;
 #[path = "options/tables.rs"]
 mod tables;
 
 use crate::{
     control::{self, Desktop},
     power::{self, Source, Timeout},
+    session,
     sketch::Scene,
+    wm::ours,
 };
 use std::{collections::HashMap, path::Path, time::Duration};
 
@@ -109,6 +113,12 @@ const TIMER: &str = "timer";
 const MODE: &str = "mode";
 const INTERNET: &str = "internet";
 
+/// The cards of a page, whether or not this computer has them.
+#[cfg(test)]
+pub fn cards(id: &str) -> &'static [Card] {
+    tables::cards(id)
+}
+
 pub fn has(id: &str) -> bool {
     !tables::cards(id).is_empty()
 }
@@ -120,6 +130,7 @@ pub fn read(id: &str) -> Page {
         .iter()
         .filter(|card| (card.only)())
         .collect();
+    let own = session::own() && ours::get().is_some();
     let mut values = HashMap::new();
     let mut seen = Vec::new();
     let rows = cards
@@ -150,16 +161,20 @@ pub fn read(id: &str) -> Page {
     let mut page = Page {
         cards: Vec::new(),
         values,
-        missing: missing(),
+        missing: missing(own),
     };
     for card in cards {
         let shown = |rows: &'static [Row]| {
             rows.iter()
+                .filter(|row| !own || tables::works_here(id, row))
                 .filter(|row| row.schema.is_empty() || page.printed(row, row.key).is_some())
                 .copied()
                 .collect::<Vec<_>>()
         };
         let (rows, more) = (shown(card.rows), shown(card.more));
+        if page.idle(&rows) {
+            continue;
+        }
         // A button alone says nothing.
         if rows.iter().chain(&more).any(|row| !row.schema.is_empty()) {
             page.cards.push(Shown { card, rows, more });
@@ -190,7 +205,8 @@ fn name(schema: &str, key: &str) -> String {
 }
 
 impl Row {
-    fn schema(&self) -> String {
+    /// Where this desktop keeps it. Empty when it does not.
+    pub fn schema(&self) -> String {
         if matches!(self.schema, TIMER | MODE | INTERNET) {
             return self.schema.to_owned();
         }
@@ -204,6 +220,19 @@ impl Row {
 }
 
 impl Page {
+    /// The same page with other values, such as the ones it came with.
+    pub fn with_values(&self, values: HashMap<String, String>) -> Page {
+        Page {
+            values,
+            ..self.clone()
+        }
+    }
+
+    /// The value of any key of a row, without its type and quotes.
+    pub fn text_of(&self, row: &Row, key: &str) -> Option<String> {
+        self.printed(row, key).map(plain)
+    }
+
     fn printed(&self, row: &Row, key: &str) -> Option<&str> {
         self.values
             .get(&name(&row.schema(), key))
@@ -255,6 +284,19 @@ impl Page {
     pub fn corner(&self, row: &Row, index: usize) -> Corner {
         let list = control::strings(self.printed(row, row.key).unwrap_or_default());
         Corner::parse(list.get(index).map_or("", String::as_str))
+    }
+
+    /// Whether these are corners of the screen that all do nothing. Then our
+    /// own ones are enough.
+    fn idle(&self, rows: &[Row]) -> bool {
+        let mut corners = rows
+            .iter()
+            .filter_map(|row| match row.kind {
+                Kind::Corner(index) => Some(self.corner(row, index).on),
+                _ => None,
+            })
+            .peekable();
+        corners.peek().is_some() && !corners.any(|on| on)
     }
 
     pub fn has_all(&self, row: &Row, names: &[&str]) -> bool {
@@ -319,7 +361,9 @@ pub fn store(changes: Vec<Change>) -> Result<(), String> {
             }
             MODE => power::write_mode(&change.value)?,
             INTERNET => check_internet(change.value == "true")?,
-            schema => control::set(schema, change.key, &change.value)?,
+            schema => risky::change(schema, change.key, || {
+                control::set(schema, change.key, &change.value)
+            })?,
         }
     }
     Ok(())
@@ -345,7 +389,8 @@ pub fn reset(id: &str) -> Result<(), String> {
             for key in keys {
                 let place = name(&row.schema(), key);
                 if !done.contains(&place) {
-                    control::reset(&row.schema(), key)?;
+                    let schema = row.schema();
+                    risky::change(&schema, key, || control::reset(&schema, key))?;
                     done.push(place);
                 }
             }
@@ -383,8 +428,15 @@ fn mode() -> Option<String> {
 }
 
 /// What the system says it cannot do, so no choice leads nowhere.
-fn missing() -> Vec<&'static str> {
+/// Values that cannot be chosen on this computer.
+fn missing(own: bool) -> Vec<&'static str> {
     let mut missing = Vec::new();
+    if own {
+        missing.push("toggle-shade");
+    }
+    if control::desktop() == Desktop::Gnome {
+        missing.extend(["toggle-above", "toggle-stuck"]);
+    }
     if !power::allows("CanHibernate") {
         missing.push("hibernate");
     }
@@ -419,7 +471,7 @@ fn touchpad() -> bool {
     input_devices(|properties, absolute| properties & 1 != 0 && absolute)
 }
 
-fn touchscreen() -> bool {
+pub(in crate::pages) fn touchscreen() -> bool {
     input_devices(|properties, absolute| properties & 2 != 0 && absolute)
 }
 
@@ -562,20 +614,8 @@ pub fn fonts() -> Vec<String> {
     names
 }
 
-const PLAYERS: [&str; 3] = ["pw-play", "paplay", "aplay"];
-
 pub fn play(file: &str) -> Result<(), String> {
-    if !Path::new(file).is_file() {
-        return Err("The sound file is gone.".into());
-    }
-    let mut problem = String::new();
-    for player in PLAYERS {
-        match control::run(player, &[file], Duration::from_secs(20)) {
-            Ok(_) => return Ok(()),
-            Err(error) => problem = error,
-        }
-    }
-    Err(format!("The sound could not be played. {problem}"))
+    crate::sounds::play_file(Path::new(file))
 }
 
 pub fn pick_sound() -> Result<Option<String>, String> {

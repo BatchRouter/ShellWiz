@@ -1,10 +1,18 @@
 //! The Start menu: its frame, footer and notes.
 use super::*;
 
+mod folder;
+pub(super) mod size;
+
 impl Surfaces {
     pub fn menu(&mut self, ui: &mut Ui, data: &View<'_>) -> Option<Action> {
-        let surface = ui.max_rect();
+        let whole = ui.max_rect();
         let launcher = data.appearance.launcher == Launcher::Middle;
+        let full = size::full(data.appearance);
+        let compact = size::of(data.appearance) == StartSize::Compact;
+        let surface = if full { size::column(whole) } else { whole };
+        // What the larger buttons of a full screen push down.
+        let lower = if full { 11.0 } else { 0.0 };
         let inset = match surface.width() {
             ..400.0 => 14.0,
             _ if launcher => 20.0,
@@ -16,61 +24,35 @@ impl Surfaces {
         let top = surface.top() + if launcher { 4.0 } else { 0.0 };
         let footer_height = if launcher { 45.0 } else { 55.0 };
         let footer_top = surface.bottom() - footer_height;
-        let painter = ui.painter();
-        painter.rect_filled(surface, 12.0, colors().panel);
-        painter.rect_filled(
-            Rect::from_min_max(pos2(surface.left(), footer_top), surface.right_bottom()),
-            egui::CornerRadius {
-                nw: 0,
-                ne: 0,
-                sw: 12,
-                se: 12,
-            },
-            colors().bg,
-        );
-        painter.rect_stroke(
-            surface,
-            12.0,
-            Stroke::new(1.0_f32, colors().line),
-            StrokeKind::Inside,
-        );
-        painter.hline(
-            surface.shrink(1.0).x_range(),
-            footer_top,
-            Stroke::new(1.0_f32, colors().line),
-        );
+        frame(ui.painter(), whole, surface, full);
         let search = if launcher {
             let width = surface.width();
             at(surface.left(), surface.top(), width, LAUNCHER_FIELD)
         } else {
-            at(left, top + 20.0, right - left, 43.0)
+            at(left, top + 16.0 + lower / 2.75, right - left, 43.0 + lower)
         };
+        let finished = self.begin_search(ui.ctx(), data);
         let keys = self.search(ui, data, search, launcher);
         let query_present = !self.query.trim().is_empty();
-        if !query_present {
+        // Actions take the place of all of it, under their own heading.
+        let asking = self.work.asking();
+        let folder = self.folder.is_some() && !query_present && !asking;
+        if !query_present && !asking && !folder {
             self.scope = Scope::All;
             let (label, icon) = if self.all_apps {
                 ("Back", Icon::Back)
             } else {
                 ("All apps", Icon::List)
             };
-            let rect = at(right - 89.0, top + 77.0, 89.0, 28.0);
-            if labeled_control(ui, rect, "all_apps", label, icon, true).clicked() {
+            let high = size::hit(data.appearance, 28.0);
+            let rect = at(right - 89.0, top + 77.0 + lower / 2.0, 89.0, high);
+            if compact {
+                self.all_apps = false;
+            } else if labeled_control(ui, rect, "all_apps", label, icon, false).clicked() {
                 self.all_apps = !self.all_apps;
                 self.selected = None;
                 self.focus_search = true;
                 self.reset_scroll = true;
-            }
-            if !self.all_apps && data.pins.len() > 1 && right - left >= 350.0 {
-                text(
-                    ui.painter(),
-                    pos2(rect.left() - 12.0, rect.center().y),
-                    Align2::RIGHT_CENTER,
-                    "Drag pins to reorder",
-                    11.0,
-                    fonts::REGULAR,
-                    colors().muted,
-                );
             }
         }
         let heading = if query_present {
@@ -81,19 +63,21 @@ impl Surfaces {
             "Pinned"
         };
         if query_present {
-            if self
-                .scope
-                .show(ui, at(left, top + 76., right - left, 30.), data.file_search)
-            {
+            let high = size::hit(data.appearance, 30.0);
+            if self.scope.show(
+                ui,
+                at(left, top + 76.0 + lower / 2.0, right - left, high),
+                data.file_search,
+            ) {
                 self.selected = None;
                 self.focus_search = true;
                 self.reset_scroll = true;
                 ui.ctx().request_repaint();
             }
-        } else {
+        } else if !asking && !folder {
             text(
                 ui.painter(),
-                pos2(left + 2.0, top + 91.0),
+                pos2(left + 2.0, top + 91.0 + lower),
                 Align2::LEFT_CENTER,
                 heading,
                 15.0,
@@ -101,36 +85,45 @@ impl Surfaces {
                 colors().text,
             );
         }
-        let query = self.query.trim();
-        let mut answers = Vec::new();
-        if self.scope == Scope::All {
-            answers = crate::zones::answers(query, data.appearance.clock_12h);
-            if answers.is_empty() {
-                answers.extend(crate::calculator::answer(query));
-            } else {
-                // The time goes on while the answer is there.
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_secs(1));
-            }
+        let found = self.found(ui.ctx(), data);
+        // A folder that is down to one app is none any more.
+        if found.open.is_none() && folder {
+            self.folder = None;
+            ui.ctx().request_repaint();
         }
-        let mut groups = menu_groups(data, self.all_apps, query, !keys.changed, self.scope);
-        if !answers.is_empty() {
-            let items = answers.iter().map(|answer| MenuItem::Answer(answer));
-            groups.insert(
-                0,
-                Group {
-                    label: "Result",
-                    layout: GroupLayout::Rows,
-                    items: items.collect(),
-                },
+        let frame = found.open.as_ref().map(|open| {
+            let width = right - left;
+            let frame = folder::frame(data.appearance, left, top, width, open.apps.len());
+            let row = at(
+                left,
+                top + 77.0 + lower / 2.0,
+                width,
+                size::hit(data.appearance, 30.0),
             );
-        }
-        let searchable = self.all_apps || !query.is_empty();
-        let searching = self.scope.includes(Scope::Files)
+            self.folder_header(ui, row, frame, open);
+            frame
+        });
+        let query = self.query.trim().to_owned();
+        let query = query.as_str();
+        let groups = search::results(
+            data,
+            self.all_apps,
+            query,
+            !keys.changed,
+            self.scope,
+            &found,
+        );
+        let searchable = self.all_apps || !query.is_empty() || found.only;
+        let searching = !found.only
+            && self.scope.includes(Scope::Files)
             && data.file_search
             && query.chars().count() >= 2
             && (data.searching || keys.changed);
         let count = groups.iter().map(|group| group.items.len()).sum::<usize>();
+        if !query.is_empty() && !searching {
+            let found = crate::access::counted(count, "result");
+            crate::access::say(ui.ctx(), "results", &found);
+        }
         let before = self.selected;
         self.selected = move_selection(before, count, keys.move_by, searchable);
         let item = |index| {
@@ -151,6 +144,25 @@ impl Surfaces {
             .filter(|_| keys.launch || keys.pin)
             .and_then(item)
             .and_then(|item| item.action(keys.pin));
+        let mut asked = entries::Asked::default();
+        match selected.and_then(item) {
+            Some(MenuItem::Extra(row)) if keys.launch => asked.row = Some(row.clone()),
+            Some(item) if keys.actions && query_present => asked.show = item.about(),
+            Some(MenuItem::Folder(folder)) if keys.launch => {
+                asked.folder = Some(folder.apps[0].path.clone());
+            }
+            Some(MenuItem::Entry(entry))
+                if keys.actions
+                    && !self.all_apps
+                    && data.pins.iter().any(|pin| pin.path == entry.path) =>
+            {
+                asked.show = Some(search::Shows::Pin(entry.clone()));
+            }
+            Some(MenuItem::Recent(recent)) if keys.actions => {
+                asked.show = Some(search::Shows::Recent(recent.entry.clone()));
+            }
+            _ => {}
+        }
 
         let mut body_bottom = footer_top - 9.0;
         if let Some(status) = data.status {
@@ -160,15 +172,15 @@ impl Surfaces {
                 ui.painter(),
                 status_rect,
                 6.0,
-                Color32::from_rgb(44, 35, 29),
-                Color32::from_rgb(99, 73, 52),
+                colors().surface,
+                colors().warning,
             );
             icon(
                 ui.painter(),
                 pos2(left + 16.0, status_rect.center().y),
                 16.0,
                 Icon::Warning,
-                Color32::from_rgb(255, 195, 139),
+                colors().warning,
             );
             clipped_text(
                 ui.painter(),
@@ -186,7 +198,7 @@ impl Surfaces {
             );
         }
 
-        let body = Rect::from_min_max(pos2(left, top + 115.0), pos2(right, body_bottom));
+        let body = Rect::from_min_max(pos2(left, top + 115.0 + lower), pos2(right, body_bottom));
         let mut content = 0.0;
         if body.height() > 0.0 {
             let reset_scroll = std::mem::take(&mut self.reset_scroll);
@@ -205,7 +217,10 @@ impl Surfaces {
                     let shown = scroll.show(ui, |ui| {
                         let mut action = None;
                         let mut base_index = 0;
-                        if groups.is_empty() {
+                        // The offers below do not mean that something was found.
+                        let offers = !found.only && search::only_offers(&groups);
+                        let nothing = groups.is_empty() || offers;
+                        if nothing {
                             empty_results(ui, searching, query, self.scope);
                         }
                         for group in &groups {
@@ -213,16 +228,16 @@ impl Surfaces {
                                 ui,
                                 group,
                                 data,
-                                selected,
-                                base_index,
+                                selected.and_then(|at| at.checked_sub(base_index)),
                                 keys.move_by != 0,
                                 heading,
+                                &mut asked,
                             ) {
                                 action = Some(a);
                             }
                             base_index += group.items.len();
                         }
-                        if searching && count > 0 {
+                        if searching && count > 0 && !nothing {
                             body_note(ui, "Searching indexed files…");
                         }
                         action
@@ -242,12 +257,45 @@ impl Surfaces {
             }
         }
 
+        drop(groups);
+        if let Some(frame) = frame {
+            folder::taken_out(ui.ctx(), frame);
+        }
+        // Only what was chosen among the results is counted.
+        if query_present && let Some(action) = &action {
+            crate::learned::record(data.appearance.learn_from_use, &self.query, action);
+        }
+        if let Some(row) = asked.row {
+            action = self.perform(ui.ctx(), data, row.does);
+        } else if let Some(view) = asked.show {
+            self.show_actions(ui.ctx(), view);
+        }
+        if let Some(app) = asked.folder {
+            self.folder = Some(app);
+            self.selected = None;
+            self.focus_search = true;
+            self.reset_scroll = true;
+            ui.ctx().request_repaint();
+        }
+        let action = finished.or(action);
         let footer = if launcher {
             at(left, footer_top + 6.0, right - left, 34.0)
         } else {
-            at(left, footer_top + 10.0, right - left, 34.0)
+            let high = size::hit(data.appearance, 34.0);
+            at(left, footer_top + 27.0 - high / 2.0, right - left, high)
         };
         let action = footer_controls(ui, footer, data, launcher).or(action);
+        // A click beside the content of a full screen closes it.
+        let beside = |input: &egui::InputState| {
+            let pointer = input
+                .pointer
+                .interact_pos()
+                .filter(|_| input.pointer.primary_clicked());
+            pointer.is_some_and(|at| whole.contains(at) && !surface.contains(at))
+        };
+        if full && action.is_none() && ui.input(beside) {
+            return Some(Action::Dismiss);
+        }
         if matches!(action, Some(Action::Pin(_))) {
             self.focus_search = true;
             ui.ctx().request_repaint();
@@ -307,19 +355,20 @@ fn person(painter: &Painter, rect: Rect, data: &View<'_>) {
     );
 }
 
-fn footer_controls(ui: &Ui, rect: Rect, data: &View<'_>, launcher: bool) -> Option<Action> {
+fn footer_controls(ui: &mut Ui, rect: Rect, data: &View<'_>, launcher: bool) -> Option<Action> {
     if launcher {
         // The buttons at the other end need this much.
         key_hints(ui, rect.with_max_x(rect.right() - 190.0));
     } else {
         person(ui.painter(), rect, data);
     }
-    let exit = at(rect.right() - 30.0, rect.top(), 30.0, rect.height());
+    let side = size::hit(data.appearance, 30.0);
+    let exit = at(rect.right() - side, rect.top(), side, rect.height());
     // Without a taskbar underneath, signing out in the power menu is the way out.
     // A cross in the launcher would look like the one that closes a window.
     let closable = !crate::desktop::own_session() && (data.session || !launcher);
     let settings = if closable {
-        at(exit.left() - 36.0, rect.top(), 30.0, rect.height())
+        at(exit.left() - side - 6.0, rect.top(), side, rect.height())
     } else {
         exit
     };
@@ -461,4 +510,13 @@ pub(super) fn body_note(ui: &mut Ui, label: &str) {
         fonts::REGULAR,
         colors().muted,
     );
+}
+
+/// A full screen has no edge.
+fn frame(painter: &Painter, whole: Rect, surface: Rect, full: bool) {
+    if full {
+        crate::depth::fill(painter, whole, 0.0, colors().panel);
+    } else {
+        crate::tray::draw_surface(painter, surface);
+    }
 }

@@ -1,5 +1,8 @@
 //! The keyboard layouts the desktop keeps in its settings.
-use crate::control::{self, Desktop};
+use crate::{
+    control::{self, Desktop},
+    pages::keep::{self, Undo},
+};
 
 /// Cinnamon reads this script itself, so it says which settings it listens to.
 const CINNAMON_KEYBOARD: &str = "/usr/share/cinnamon/js/ui/keyboardManager.js";
@@ -460,10 +463,16 @@ pub fn show_keys(layout: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether a change takes away the layout that is in use, which is the first.
+fn turns_off(sources: &[Source], change: &Change) -> bool {
+    matches!(change, Change::Remove(source) if sources.first() == Some(source))
+}
+
 /// Reads again first, so a change made elsewhere is not undone.
 pub fn change(change: &Change) -> Result<(), String> {
     let store = store()?;
     let (list, options) = store.keys();
+    let mut before = None;
     let (schema, key, value) = match change {
         Change::PerWindow(on) => {
             let (schema, key) = per_window_key(store).ok_or(NOT_HERE)?;
@@ -479,12 +488,24 @@ pub fn change(change: &Change) -> Result<(), String> {
         }
         _ => {
             let most = (store != Store::Gnome).then_some(CINNAMON_MOST);
-            let sources = apply(&read_sources(store)?, change, most)?;
+            let old = read_sources(store)?;
+            let sources = apply(&old, change, most)?;
+            if turns_off(&old, change) {
+                before = Some(control::get(store.schema(), list).map_err(|_| unreadable())?);
+            }
             (store.schema(), list, write_sources(store, &sources))
         }
     };
     control::set(schema, key, &value)
-        .map_err(|_| "The desktop did not accept the change.".to_owned())
+        .map_err(|_| "The desktop did not accept the change.".to_owned())?;
+    if let Some(before) = before {
+        keep::start(Undo::new(
+            "keyboard layout",
+            "The old keyboard layout could not be put back.",
+            move || control::set(schema, key, &before),
+        ));
+    }
+    Ok(())
 }
 
 /// Reads the sections of the `.lst` file of the keyboard rules.

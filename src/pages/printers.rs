@@ -1,6 +1,9 @@
 //! Printers and their queues.
-#[path = "../linux/pages/printers.rs"]
+#[cfg_attr(target_os = "linux", path = "../linux/pages/printers.rs")]
+#[cfg_attr(windows, path = "../windows/pages/printers.rs")]
 mod native;
+#[cfg(windows)]
+pub(crate) use native::change_elevated;
 
 use crate::center::{self, Job};
 use eframe::egui::{self, Ui};
@@ -53,6 +56,9 @@ enum Act {
     TestPage(String, &'static str),
     Remove(String),
     Cancel(String),
+    /// With whether the document is paused now.
+    Hold(String, bool),
+    AddElsewhere,
     Search,
     Add(String, Found),
     Options(String),
@@ -64,13 +70,13 @@ impl Printers {
         self.collect(ui);
         let state = match &self.state {
             Some(Ok(state)) => state.clone(),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Looking for printers"),
         };
         if self.change.busy() {
             center::waiting(ui, "Talking to the printing service");
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         } else if let Some(note) = self.note {
             center::muted(ui, note);
         }
@@ -153,33 +159,17 @@ impl Printers {
                 *act = Some(Act::Default(name.clone()));
             }
         });
-        if self.removing.as_ref() == Some(name) {
-            self.confirm_remove(ui, printer, act);
-            return;
-        }
-        ui.horizontal(|ui| {
-            if matches!(printer.status, Status::Paused(_)) || printer.rejecting {
-                if ui.add(Button::secondary(Icon::Play, "Resume")).clicked() {
-                    *act = Some(Act::Resume(name.clone()));
-                }
-            } else if ui.add(Button::secondary(Icon::Stop, "Pause")).clicked() {
-                *act = Some(Act::Pause(name.clone()));
-            }
-            if let Some(page) = native::test_page()
-                && ui
-                    .add(Button::secondary(Icon::Document, "Print test page"))
-                    .clicked()
-            {
-                *act = Some(Act::TestPage(name.clone(), page));
-            }
-            if ui.add(Button::quiet(Icon::Trash, "Remove")).clicked() {
-                self.removing = Some(name.clone());
-            }
-            let open = self.open.as_ref() == Some(name);
-            if center::more_button(ui, open).clicked() {
-                *act = Some(Act::Options(name.clone()));
+        let asked = self.removing.as_ref() == Some(name);
+        center::question(ui, ("remove", name), asked, |ui| {
+            if asked {
+                self.confirm_remove(ui, printer, act);
+            } else {
+                self.actions(ui, printer, act);
             }
         });
+        if asked {
+            return;
+        }
         let open = self.open.as_ref() == Some(name);
         let choices = self.choices.as_ref().filter(|_| open);
         if open && choices.is_none() {
@@ -195,6 +185,33 @@ impl Printers {
                 None => {}
             },
         );
+    }
+
+    fn actions(&mut self, ui: &mut Ui, printer: &Printer, act: &mut Option<Act>) {
+        let name = &printer.name;
+        ui.horizontal(|ui| {
+            if matches!(printer.status, Status::Paused(_)) || printer.rejecting {
+                if ui.add(Button::secondary(Icon::Play, "Resume")).clicked() {
+                    *act = Some(Act::Resume(name.clone()));
+                }
+            } else if ui.add(Button::secondary(Icon::Stop, "Pause")).clicked() {
+                *act = Some(Act::Pause(name.clone()));
+            }
+            if let Some(page) = native::test_page()
+                && ui
+                    .add(Button::secondary(Icon::Printer, "Print test page"))
+                    .clicked()
+            {
+                *act = Some(Act::TestPage(name.clone(), page));
+            }
+            if ui.add(Button::quiet(Icon::Trash, "Remove")).clicked() {
+                self.removing = Some(name.clone());
+            }
+            let open = self.open.as_ref() == Some(name);
+            if native::HAS_OPTIONS && center::more_button(ui, open).clicked() {
+                *act = Some(Act::Options(name.clone()));
+            }
+        });
     }
 
     fn confirm_remove(&mut self, ui: &mut Ui, printer: &Printer, act: &mut Option<Act>) {
@@ -219,6 +236,13 @@ impl Printers {
 
     fn add_card(&mut self, ui: &mut Ui, state: &State, act: &mut Option<Act>) {
         settings_card(ui, "Add a printer", None, |ui| {
+            if !native::SEARCHES {
+                let button = Button::secondary(Icon::Add, "Add a printer in Windows");
+                if ui.add(button).clicked() {
+                    *act = Some(Act::AddElsewhere);
+                }
+                return;
+            }
             if self.search.busy() {
                 center::waiting(ui, "Searching. This can take a moment.");
                 return;
@@ -231,7 +255,7 @@ impl Printers {
             }
             let found = match &self.found {
                 Some(Ok(found)) => found,
-                Some(Err(error)) => return center::warning(ui, error),
+                Some(Err(error)) => return center::failed(ui, error),
                 None => return,
             };
             let mut none = true;
@@ -250,10 +274,15 @@ impl Printers {
                             });
                         }
                     });
-                    if let Some(adding) = &mut self.adding
-                        && adding.printer.uri == printer.uri
-                        && !name_form(ui, adding, &state.printers, act)
-                    {
+                    let adding = self
+                        .adding
+                        .as_mut()
+                        .filter(|adding| adding.printer.uri == printer.uri);
+                    let asked = adding.is_some();
+                    let keep = center::question(ui, "name", asked, |ui| {
+                        adding.is_none_or(|adding| name_form(ui, adding, &state.printers, act))
+                    });
+                    if !keep {
                         self.adding = None;
                     }
                 });
@@ -272,6 +301,7 @@ impl Printers {
         self.note = None;
         self.pending_note = match &act {
             Act::TestPage(..) => Some("The test page was sent to the printer."),
+            Act::Default(_) => native::default_note(),
             _ => None,
         };
         match act {
@@ -283,6 +313,8 @@ impl Printers {
                 .start(ui, move || native::print_test_page(&name, page)),
             Act::Remove(name) => self.change.start(ui, move || native::remove(&name)),
             Act::Cancel(job) => self.change.start(ui, move || native::cancel(&job)),
+            Act::Hold(job, paused) => self.change.start(ui, move || native::hold(&job, !paused)),
+            Act::AddElsewhere => self.change.start(ui, native::open_add_page),
             Act::Search => {
                 self.found = None;
                 self.adding = None;
@@ -354,6 +386,16 @@ fn waiting_job(ui: &mut Ui, job: &Waiting, act: &mut Option<Act>) {
             {
                 *act = Some(Act::Cancel(job.id.clone()));
             }
+            if let Some(paused) = job.paused {
+                let button = if paused {
+                    Button::secondary(Icon::Play, "Resume")
+                } else {
+                    Button::secondary(Icon::Stop, "Pause")
+                };
+                if ui.add(button).clicked() {
+                    *act = Some(Act::Hold(job.id.clone(), paused));
+                }
+            }
         });
     });
 }
@@ -404,12 +446,16 @@ fn detail(printer: &Printer) -> String {
         Status::Printing => "Printing".to_owned(),
         Status::Paused(reason) if reason.is_empty() => "Paused".to_owned(),
         Status::Paused(reason) => format!("Paused: {reason}"),
+        Status::Trouble(what) => what.clone(),
     };
     if printer.rejecting {
         detail.push_str(" · Not taking new documents");
     }
     if printer.default {
         detail.push_str(" · Default printer");
+    }
+    if printer.needs_permission {
+        detail.push_str(" · Changing it asks for permission");
     }
     detail
 }
@@ -426,6 +472,7 @@ mod tests {
             rejecting: true,
             default: true,
             automatic: false,
+            needs_permission: false,
             uri: String::new(),
         };
         assert_eq!(

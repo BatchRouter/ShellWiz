@@ -36,6 +36,7 @@ use smithay::{
         },
         idle_inhibit::{IdleInhibitHandler, IdleInhibitManagerState},
         idle_notify::{IdleNotifierHandler, IdleNotifierState},
+        pointer_gestures::PointerGesturesState,
         session_lock::{LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker},
         single_pixel_buffer::SinglePixelBufferState,
         tablet_manager::TabletSeatHandler,
@@ -63,12 +64,15 @@ pub struct Protocols {
     awake: Vec<WlSurface>,
     /// One of them can be seen.
     pub kept_awake: bool,
+    /// Where apps take text.
+    pub text: crate::text::Text,
     lock: SessionLockManagerState,
     /// These only have to stay alive.
     _others: (
         CursorShapeManagerState,
         FractionalScaleManagerState,
         IdleInhibitManagerState,
+        PointerGesturesState,
         SinglePixelBufferState,
         ViewporterState,
     ),
@@ -107,6 +111,7 @@ impl Protocols {
             idle: IdleNotifierState::new(display, handle.clone()),
             awake: Vec::new(),
             kept_awake: false,
+            text: crate::text::Text::offer(display),
             // Whoever locks can also unlock, so that is only for our own program.
             lock: SessionLockManagerState::new::<State, _>(display, move |client| {
                 let pid = client.get_data::<ClientState>().map_or(0, |own| own.pid);
@@ -116,6 +121,7 @@ impl Protocols {
                 CursorShapeManagerState::new::<State>(display),
                 FractionalScaleManagerState::new::<State>(display),
                 IdleInhibitManagerState::new::<State>(display),
+                PointerGesturesState::new::<State>(display),
                 SinglePixelBufferState::new::<State>(display),
                 ViewporterState::new::<State>(display),
             ),
@@ -344,6 +350,7 @@ smithay::delegate_dmabuf!(State);
 smithay::delegate_fractional_scale!(State);
 smithay::delegate_idle_inhibit!(State);
 smithay::delegate_idle_notify!(State);
+smithay::delegate_pointer_gestures!(State);
 smithay::delegate_session_lock!(State);
 smithay::delegate_single_pixel_buffer!(State);
 smithay::delegate_viewporter!(State);

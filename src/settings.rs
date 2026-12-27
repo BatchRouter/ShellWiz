@@ -3,8 +3,11 @@
 use crate::{
     Action, App, Mode, Model, Panel, art, desktop, mixer::Mixer, native, network::Network,
 };
-use eframe::egui::{self, Align2, Context, Rect, Ui, ViewportCommand, ViewportId, pos2, vec2};
-use wiz_ui::{Icon, Product, fonts, icons};
+use eframe::egui::{
+    self, Align, Align2, Context, Rect, Ui, ViewportCommand, ViewportId, pos2, vec2,
+};
+use std::time::Instant;
+use wiz_ui::{Button, Icon, Product, fonts, icons};
 
 pub const TITLE: &str = "Settings";
 /// The name of the settings window among the running apps.
@@ -14,6 +17,8 @@ pub const APP: &str = "Settings";
 pub struct Center {
     pub open: bool,
     focus: bool,
+    /// Since when a new window waits for the keyboard.
+    waits: Option<Instant>,
     viewport: Option<egui::ViewportBuilder>,
     views: Views,
     flyout: Views,
@@ -88,6 +93,7 @@ impl App {
             return;
         }
         if let Some(page) = page {
+            crate::pages::opened(page);
             self.model.settings = wiz_ui::settings::SettingsState::on_page(page);
         } else if !self.settings.open {
             self.model.settings = wiz_ui::settings::SettingsState::on_page("home");
@@ -99,6 +105,18 @@ impl App {
 }
 
 impl Center {
+    /// The Apps page shows this app and its question when it opens.
+    #[cfg(target_os = "linux")]
+    pub fn ask_to_remove(&mut self, app: std::path::PathBuf) {
+        self.views.pages.get::<crate::pages::apps::Apps>().ask(app);
+    }
+
+    /// Brings the window to the front with the next picture.
+    #[cfg(windows)]
+    pub fn raise(&mut self) {
+        self.focus = true;
+    }
+
     pub fn dismiss_flyout(&mut self) {
         self.flyout.retain("");
     }
@@ -108,6 +126,9 @@ impl Center {
         if std::mem::take(&mut self.focus) {
             ctx.send_viewport_cmd_to(id, ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd_to(id, ViewportCommand::Focus);
+        }
+        if self.viewport.is_none() {
+            self.waits = Some(Instant::now());
         }
         let builder = self
             .viewport
@@ -123,7 +144,7 @@ impl Center {
                     (area.y - 96.).clamp(450., 724.),
                 );
                 let offset = (area - size) * 0.5;
-                wiz_ui::frameless(egui::ViewportBuilder::default())
+                let window = wiz_ui::frameless(egui::ViewportBuilder::default())
                     .with_title(TITLE)
                     .with_taskbar(true)
                     .with_resizable(true)
@@ -134,7 +155,8 @@ impl Center {
                         work.top as f32 / scale + offset.y - 12.,
                     ))
                     .with_icon(art::icon())
-                    .with_active(true)
+                    .with_active(true);
+                wiz_ui::start::fit(window)
             })
             .clone();
         let mut closed = false;
@@ -143,9 +165,17 @@ impl Center {
             if closed {
                 return None;
             }
+            crate::access::window(ui.ctx(), TITLE);
+            let focused = ui.input(|i| i.viewport().focused) == Some(true);
+            self.waits.take_if(|_| focused);
+            self.waits
+                .take_if(|since| !crate::access::ask_for_keys(ui.ctx(), *since));
             let bounds = ui.max_rect();
             let mut page = crate::region(ui, bounds, "settings_window");
-            desktop::settings(&mut page, model, &mut self.views)
+            let action = desktop::settings(&mut page, model, &mut self.views);
+            #[cfg(debug_assertions)]
+            crate::text_check::look(page.ctx(), TITLE);
+            action
         });
         if closed
             || matches!(
@@ -170,7 +200,7 @@ impl Center {
         let r = ui.max_rect();
         let c = wiz_ui::theme::current(Product::ShellWiz);
         let footer = r.bottom() - 54.;
-        crate::tray::draw_surface(ui.painter(), r, footer);
+        crate::tray::draw_surface(ui.painter(), r);
         let center = pos2(r.left() + 28., r.top() + 29.);
         icons::paint(
             ui.painter(),
@@ -211,10 +241,15 @@ impl Center {
         }
         let left = Rect::from_min_size(pos2(r.left() + 14., footer + 10.), vec2(142., 34.));
         let right = Rect::from_min_size(pos2(r.right() - 185., footer + 10.), vec2(171., 34.));
-        if desktop::control(ui, left, "Quick settings", Icon::Back, false) {
+        if desktop::place(
+            ui,
+            left,
+            Align::Min,
+            Button::quiet(Icon::Back, "Quick settings"),
+        ) {
             return Some(Action::Quick);
         }
-        if desktop::control(ui, right, link, Icon::Settings, false) {
+        if desktop::place(ui, right, Align::Max, Button::quiet(Icon::Settings, link)) {
             return Some(Action::SettingsPage(page));
         }
         None

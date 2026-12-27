@@ -20,7 +20,7 @@ use std::{
 #[path = "../../window-manager/src/messages.rs"]
 pub mod messages;
 use messages::{Arranged, News, Refused, SOCKET};
-pub use messages::{Ask, Desk, Key, Role, Spot};
+pub use messages::{Ask, Desk, Key, Role, Side, Spot};
 
 /// Hears the ID of a shortcut, or nothing for the Super key.
 pub static PRESSED: OnceLock<fn(Option<i32>)> = OnceLock::new();
@@ -44,6 +44,8 @@ struct Latest {
     arranged: Option<Option<Refused>>,
     /// Whether the screen is locked, as it was said last.
     locked: Option<bool>,
+    /// Some display cannot change its colors.
+    untinted: bool,
     /// Goes up with every message.
     count: u64,
     ended: bool,
@@ -168,6 +170,23 @@ impl Ours {
                     self.news().snapped = Some((id as isize, part));
                     crate::native::wake();
                 }
+                Ok(News::Tint { unable }) => {
+                    let untinted = !unable.is_empty();
+                    if std::mem::replace(&mut self.news().untinted, untinted) != untinted {
+                        crate::native::wake();
+                    }
+                }
+                Ok(News::Keyboard(now)) => {
+                    crate::screen_keys::native::changed();
+                    crate::session_keys::heard(now);
+                }
+                Ok(News::Keymap { keys }) => crate::screen_keys::native::heard(keys),
+                Ok(News::Swiped { way }) => crate::swipes::swiped(way),
+                Ok(News::TextTouched) => crate::screen_keys::native::text_touched(),
+                Ok(News::Edge { from, low }) => crate::swipes::drawn_in(from, low),
+                Ok(News::Corner { corner }) => {
+                    crate::corners::entered(corner, crate::notices::filled());
+                }
                 Ok(News::Super) => PRESSED.get().into_iter().for_each(|hear| hear(None)),
                 Ok(News::Desk(desk)) => {
                     crate::native::covered::heard(&desk);
@@ -287,6 +306,10 @@ impl Ours {
         found.cloned().ok_or_else(|| GONE.into())
     }
 
+    pub fn untinted(&self) -> bool {
+        self.news().untinted
+    }
+
     pub fn next_snapped(&self) -> Option<(isize, layouts::Command)> {
         self.news().snapped.take()
     }
@@ -299,7 +322,11 @@ impl Ours {
     pub fn menu_state(&self, id: isize) -> Option<crate::surfaces::window_menu::State> {
         let window = self.window(id).ok()?;
         let (_, workspaces) = self.workspaces();
+        let app = known_as(&window);
+        let own = window.pid == std::process::id() || window.dialog || app.is_empty();
+        let kept = || crate::window_sets::saved().rule(&app).is_some();
         Some(crate::surfaces::window_menu::State {
+            kept: (!own).then(kept),
             maximized: window.maximized,
             on_top: window.on_top,
             solid: window.solid,
@@ -331,6 +358,16 @@ impl Ours {
     }
 }
 
+/// See `Window::known_as`.
+fn known_as(window: &messages::Window) -> String {
+    let window = Window {
+        app_id: window.app.clone(),
+        instance: window.instance.clone(),
+        ..Window::default()
+    };
+    window.known_as().to_owned()
+}
+
 impl WindowManager for Ours {
     fn windows(&self) -> Vec<Window> {
         let news = self.news();
@@ -344,6 +381,7 @@ impl WindowManager for Ours {
             minimized: window.minimized,
             maximized: window.maximized,
             workspace: window.workspace,
+            dialog: window.dialog,
         });
         windows.collect()
     }
@@ -451,7 +489,9 @@ impl WindowManager for Ours {
     }
 
     fn set_workspaces(&self, count: usize) -> Result<(), String> {
-        self.ask(&Ask::Workspaces { count })
+        self.ask(&Ask::Workspaces { count })?;
+        crate::input_settings::keep_workspaces(count);
+        Ok(())
     }
 
     fn move_to(&self, id: isize, workspace: Option<usize>) -> Result<(), String> {

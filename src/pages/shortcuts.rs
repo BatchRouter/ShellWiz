@@ -7,7 +7,7 @@ use wiz_ui::settings::settings_card;
 pub const PAGE: super::Page = super::Page {
     id: "shortcuts",
     title: "Shortcuts",
-    words: "keyboard hotkey shortcut keywiz searchwiz file results index window snap layout suggestions",
+    words: "keyboard hotkey shortcut keywiz searchwiz file results index window snap layout suggestions short codes text snippets abbreviation",
     rows: &[],
     show,
 };
@@ -46,4 +46,5 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
             },
         );
     }
+    shown.state::<crate::codes::Card>().show(ui);
 }

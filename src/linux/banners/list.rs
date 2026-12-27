@@ -209,6 +209,7 @@ fn show_group(
                     actions: &[],
                     reply: None,
                     clickable: false,
+                    swipe: false,
                     critical: false,
                     rows: 8,
                 };

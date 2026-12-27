@@ -184,8 +184,14 @@ fn async_sources(
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let mut cache = std::collections::VecDeque::<(String, Instant, Vec<Entry>)>::new();
+        #[cfg(target_os = "linux")]
+        let mut rules = crate::learned::rules::shown();
+        #[cfg(target_os = "linux")]
+        let mut lists = 0;
         while let Ok((mut generation, mut text)) = qrx.recv() {
-            while let Ok((g, q)) = qrx.recv_timeout(Duration::from_millis(100)) {
+            // Only the newest question is asked. No pause for more typing: the
+            // answer should be there while the key is still in mind.
+            while let Ok((g, q)) = qrx.try_recv() {
                 generation = g;
                 text = q;
             }
@@ -196,6 +202,18 @@ fn async_sources(
             if obsolete() {
                 continue;
             }
+            #[cfg(target_os = "linux")]
+            {
+                if catalog::lists_made() != lists {
+                    lists = catalog::lists_made();
+                    cache.clear();
+                }
+                let now = crate::learned::rules::read();
+                if now != rules {
+                    cache.clear();
+                    rules = now;
+                }
+            }
             let result = if verify && !text.eq_ignore_ascii_case("spacewiz.exe") {
                 Ok(Vec::new())
             } else if let Some((_, _, hits)) = cache
@@ -205,6 +223,9 @@ fn async_sources(
             {
                 Ok(hits.clone())
             } else {
+                #[cfg(target_os = "linux")]
+                let result = catalog::search_files_outside(&text, &rules.left_out, obsolete);
+                #[cfg(not(target_os = "linux"))]
                 let result = catalog::search_files(&text, obsolete);
                 if let Ok(hits) = &result {
                     cache.push_back((text, Instant::now(), hits.clone()));
@@ -238,6 +259,7 @@ impl Model {
         let saved_settings = prefs.settings();
         let latest = Arc::new(AtomicU64::new(0));
         let capture = std::env::args().nth(1).as_deref() == Some("--render");
+        let folders = Arc::new(prefs.shown_folders());
         let (pins, taskbar_pins) = (prefs.entries(), prefs.taskbar_entries());
         let pinned = taskbar_pins
             .iter()
@@ -265,7 +287,8 @@ impl Model {
             latest,
             prefs_bytes,
             saved_settings,
-            next_prefs_refresh: Instant::now(),
+            prefs_file: None,
+            prefs_due: true,
             pin_edits: Vec::new(),
             save_when_loaded: false,
             theme: saved_settings.theme,
@@ -273,12 +296,15 @@ impl Model {
             loaded: false,
             icons_loaded: false,
             last_query: String::new(),
+            lists_made: 0,
             apps: vec![],
             places: vec![],
             pins,
+            folders,
             taskbar_pins,
             files: vec![],
             tasks: vec![],
+            tasks_known: false,
             active: 0,
             icons: HashMap::new(),
             searching: false,
@@ -301,6 +327,9 @@ impl Model {
 
     pub fn poll(&mut self, ctx: &egui::Context, host: isize) {
         self.refresh_preferences(ctx);
+        for edit in folders::asked(ctx) {
+            self.edit_folder(edit);
+        }
         if self
             .status
             .as_ref()
@@ -367,6 +396,7 @@ impl Model {
                         }
                     }
                     self.tasks = fresh;
+                    self.tasks_known = true;
                 }
                 Event::Results(generation, result) if generation == self.query_id => {
                     self.searching = false;
@@ -385,6 +415,7 @@ impl Model {
         } else {
             fg
         };
+        folders::publish(ctx, self.folders.clone());
         self.active = active_window(&self.tasks, self.active, fg, host);
         (self.clock, self.date, self.long_date) = crate::clock::text();
         if self.appearance.clock_12h {

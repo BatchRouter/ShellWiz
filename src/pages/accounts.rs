@@ -1,12 +1,12 @@
 //! The person's own account and the other accounts.
+mod face;
 #[path = "../linux/pages/accounts.rs"]
 mod native;
 
 use crate::center::{self, Job};
-use eframe::egui::{
-    self, Align, ColorImage, ComboBox, Id, Image, Key, TextureHandle, TextureOptions, Ui, vec2,
-};
-use native::secret::{MOST_CHARACTERS, Secret};
+use eframe::egui::{self, Align, ColorImage, ComboBox, Id, Key, TextureHandle, TextureOptions, Ui};
+use native::secret::MOST_CHARACTERS;
+pub(crate) use native::secret::{Secret, check_own};
 use native::{Account, Change, Picture, Status};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -23,6 +23,8 @@ pub const PAGE: super::Page = super::Page {
 
 #[path = "accounts/details.rs"]
 mod details;
+#[path = "accounts/fingers.rs"]
+mod fingers;
 #[path = "accounts/groups.rs"]
 mod groups;
 
@@ -98,6 +100,7 @@ pub struct Accounts {
     drawn: u64,
     /// A change failed, so the reason is scrolled into view.
     reveal: bool,
+    fingers: fingers::Fingers,
 }
 
 impl Accounts {
@@ -111,7 +114,7 @@ impl Accounts {
         self.update(ui);
         let (me, status) = match &self.status {
             Some(Ok((me, status))) => (*me, status.clone()),
-            Some(Err(error)) => return center::muted(ui, error),
+            Some(Err(error)) => return center::caution(ui, error),
             None => return center::waiting(ui, "Reading the accounts"),
         };
         // The button that failed may have been far down the page.
@@ -121,7 +124,7 @@ impl Accounts {
         if self.change.busy() {
             center::waiting(ui, "Waiting for the system. It may ask for a password.");
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         } else if let Some(done) = self.done {
             center::muted(ui, done);
         }
@@ -130,6 +133,7 @@ impl Accounts {
         ui.add_enabled_ui(idle, |ui| {
             if let Some(account) = status.accounts.iter().find(|a| a.uid == me) {
                 self.own(ui, &status, account, &mut act);
+                self.fingers.show(ui);
             }
             self.others(ui, &status, me, &mut act);
             self.add(ui, &status, &mut act);
@@ -257,19 +261,7 @@ impl Accounts {
             .find(|picture| picture.path == account.icon)
             .map(|picture| self.texture(ui, picture));
         ui.horizontal(|ui| {
-            let size = vec2(32., 32.);
-            match texture {
-                Some(texture) => {
-                    ui.add(
-                        Image::new(&texture)
-                            .fit_to_exact_size(size)
-                            .corner_radius(16),
-                    );
-                }
-                None => {
-                    ui.add_space(size.x + ui.spacing().item_spacing.x);
-                }
-            }
+            face::face(ui, texture.as_ref(), account.title());
             center::row(ui, account.title(), &detail(account), controls)
         })
         .inner
@@ -370,7 +362,7 @@ fn automatic(ui: &mut Ui, account: &Account, label: &str, act: &mut Option<Act>)
 
 /// A labelled password box. Its undo history would keep copies, so it is
 /// emptied. True when Enter was pressed in it.
-fn secret_box(ui: &mut Ui, id: &str, label: &str, secret: &mut Secret) -> bool {
+pub(super) fn secret_box(ui: &mut Ui, id: &str, label: &str, secret: &mut Secret) -> bool {
     center::row(ui, label, "", |ui| {
         let output = wiz_ui::text_edit(ui, secret.buffer())
             .id(Id::new(id))

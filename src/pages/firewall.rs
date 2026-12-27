@@ -2,6 +2,7 @@
 #[path = "../linux/pages/firewall.rs"]
 mod native;
 
+use super::keep::{self, Undo};
 use crate::center::{self, Job};
 use eframe::egui::{ComboBox, Ui};
 use native::{Direction, Policy, Rule, Status};
@@ -11,7 +12,7 @@ use wiz_ui::{Button, Icon, settings::settings_card};
 pub const PAGE: super::Page = super::Page {
     id: "firewall",
     title: "Firewall",
-    words: "security protection incoming ports rules allow block",
+    words: "security protection incoming ports rules allow block configuration",
     rows: &["Firewall on"],
     show: |ui, shown| shown.state::<Firewall>().show(ui),
 };
@@ -57,11 +58,20 @@ impl Step {
         }
     }
 
-    fn take(self) -> Result<(), String> {
+    fn take(self, was: Option<bool>) -> Result<(), String> {
         match self {
-            Self::Turn(on) => native::turn(on),
-            Self::Incoming(policy) => native::set_default(Direction::Incoming, policy),
+            Self::Turn(on) => native::turn(on)?,
+            Self::Incoming(policy) => native::set_default(Direction::Incoming, policy)?,
         }
+        // Only a firewall that was known to be off can be put back.
+        if self == Self::Turn(true) && was == Some(false) && keep::remote() {
+            keep::start(Undo::new(
+                "firewall",
+                "The firewall could not be turned off again.",
+                || native::turn(false),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -95,10 +105,10 @@ impl Firewall {
                 logging,
             }) => (on, incoming, outgoing, logging),
             Some(Status::Missing) => {
-                return center::muted(ui, "No firewall that can be set up here is installed.");
+                return center::info(ui, "No firewall that can be set up here is installed.");
             }
             Some(Status::Other) => {
-                return center::muted(
+                return center::info(
                     ui,
                     "This system uses firewalld, so change the firewall with its own app.",
                 );
@@ -108,7 +118,7 @@ impl Firewall {
         if self.change.busy() {
             center::waiting(ui, "Waiting for the system. It may ask for your password.");
         } else if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         ui.add_enabled_ui(!self.change.busy(), |ui| {
             self.main_card(ui, on, incoming);
@@ -157,26 +167,27 @@ impl Firewall {
                     let mut wanted = on;
                     crate::desktop::switch_row(ui, "Firewall on", &mut wanted);
                     if wanted != on {
-                        self.step(ui, Step::Turn(wanted), native::remote_session());
+                        self.step(ui, Step::Turn(wanted), keep::remote());
                     }
                 }
                 None => {
                     center::muted(ui, "Whether the firewall is on cannot be read.");
                     ui.horizontal(|ui| {
                         if ui.add(Button::secondary(Icon::Check, "Turn on")).clicked() {
-                            self.step(ui, Step::Turn(true), native::remote_session());
+                            self.step(ui, Step::Turn(true), keep::remote());
                         }
                         if ui.add(Button::secondary(Icon::Close, "Turn off")).clicked() {
-                            self.step(ui, Step::Turn(false), native::remote_session());
+                            self.step(ui, Step::Turn(false), keep::remote());
                         }
                     });
                 }
             }
             ui.label("Connections from other computers");
             if let Some(policy) = policy(ui, incoming) {
-                self.step(ui, Step::Incoming(policy), native::remote_session());
+                self.step(ui, Step::Incoming(policy), keep::remote());
             }
-            self.question(ui);
+            let asked = self.warned.is_some_and(|step| step.cuts().is_some());
+            center::question(ui, "remote", asked, |ui| self.question(ui));
             center::muted(
                 ui,
                 "The exceptions further down apply whatever you choose here.",
@@ -220,13 +231,14 @@ impl Firewall {
             let mut chosen = current;
             ui.horizontal(|ui| {
                 ui.label("Write to the system log");
-                ComboBox::from_id_salt("firewall-log")
+                let list = ComboBox::from_id_salt("firewall-log")
                     .selected_text(log_level(current))
                     .show_ui(ui, |ui| {
                         for level in native::LOG_LEVELS {
                             ui.selectable_value(&mut chosen, level, log_level(level));
                         }
                     });
+                crate::access::name(&list.response, "Write to the system log");
             });
             if chosen != current {
                 self.change
@@ -238,7 +250,11 @@ impl Firewall {
     fn step(&mut self, ui: &Ui, step: Step, remote: bool) {
         self.warned = (remote && step.cuts().is_some()).then_some(step);
         if self.warned.is_none() {
-            self.change.start(ui, move || Change::Done(step.take()));
+            let was = match self.status {
+                Some(Status::Here { on, .. }) => on,
+                _ => None,
+            };
+            self.change.start(ui, move || Change::Done(step.take(was)));
         }
     }
 
@@ -246,9 +262,10 @@ impl Firewall {
         settings_card(ui, "Let something in", None, |ui| {
             let mut add = None;
             ui.horizontal(|ui| {
-                ComboBox::from_id_salt("firewall-service")
+                let list = ComboBox::from_id_salt("firewall-service")
                     .width(200.)
                     .show_index(ui, &mut self.service, SERVICES.len(), |i| SERVICES[i].0);
+                crate::access::name(&list, "What to let in");
                 if ui.add(Button::secondary(Icon::Plus, "Allow")).clicked() {
                     add = Some(
                         SERVICES[self.service]
@@ -266,7 +283,7 @@ impl Firewall {
             ui.horizontal(|ui| {
                 wiz_ui::text_edit(ui, &mut self.port)
                     .hint_text("Port number")
-                    .desired_width(120.)
+                    .desired_width(120. * crate::sizes::text(ui.ctx()))
                     .show(ui);
                 wiz_ui::radio_value(ui, &mut self.udp, false, "TCP");
                 wiz_ui::radio_value(ui, &mut self.udp, true, "UDP");
@@ -322,7 +339,7 @@ impl Firewall {
                         "Remove the exception \"{detail}\"? What it lets in or blocks follows the setting above again."
                     ),
                 );
-                if lets_in(rule) && native::remote_session() {
+                if lets_in(rule) && keep::remote() {
                     center::warning(ui, &remote_warning("Removing this exception"));
                 }
                 ui.horizontal(|ui| {

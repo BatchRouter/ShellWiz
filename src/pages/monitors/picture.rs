@@ -83,17 +83,18 @@ impl Monitors {
                 if main { colors.active } else { colors.bg },
                 Stroke::new(
                     if selected { 2.5_f32 } else { 1.0 },
-                    if selected || response.has_focus() {
-                        colors.accent
-                    } else {
-                        colors.line
-                    },
+                    if selected { colors.accent } else { colors.line },
                 ),
                 StrokeKind::Inside,
             );
+            if response.has_focus() {
+                // The chosen display already has an edge in this color.
+                let ring = Stroke::new(1.0_f32, colors.text);
+                painter.rect_stroke(rect.shrink(4.), 4, ring, StrokeKind::Inside);
+            }
             let inside = painter.with_clip_rect(rect.intersect(frame));
             inside.text(
-                rect.center() - vec2(0., 7.),
+                rect.center() - vec2(0., 7. * crate::sizes::text(ui.ctx())),
                 Align2::CENTER_CENTER,
                 numbers.join(" · "),
                 fonts::font(ui.ctx(), 19., fonts::HEADING),
@@ -105,7 +106,7 @@ impl Monitors {
                 names.join(", ")
             };
             inside.text(
-                rect.center() + vec2(0., 13.),
+                rect.center() + vec2(0., 13. * crate::sizes::text(ui.ctx())),
                 Align2::CENTER_CENTER,
                 detail,
                 fonts::font(ui.ctx(), 11.5, fonts::REGULAR),

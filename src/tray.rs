@@ -14,6 +14,7 @@ use wiz_ui::{
 
 use crate::{
     Action,
+    model::BatteryText,
     panels::{battery::Battery as Batteries, players::Players, tiles::Tiles},
 };
 
@@ -23,33 +24,53 @@ mod native;
 fn colors() -> wiz_ui::Palette {
     wiz_ui::theme::current(Product::ShellWiz)
 }
-const AMBER: Color32 = Color32::from_rgb(242, 194, 123);
 pub const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const VOLUME_FEEDBACK_SECONDS: f64 = 1.0;
 const VOLUME_WHEEL_STEP: i32 = 2;
+/// The room of one sign where there are three.
+pub(crate) const SIGN: f32 = 88.0 / 3.0;
+const TEXT_SIZE: f32 = 11.5;
 
 mod calendar;
+#[cfg(target_os = "linux")]
+pub use calendar::CITIES;
 use calendar::Date;
+pub mod week;
 #[cfg(any(test, target_os = "linux"))]
 pub use calendar::Month;
 mod glyphs;
-use glyphs::{battery_icon, chevron, network_icon, speaker_icon};
+use glyphs::{battery_icon, chevron, speaker_icon};
+mod network_glyph;
+use network_glyph::network_icon;
 mod quick;
+#[cfg(target_os = "linux")]
+pub mod signs;
 mod status;
-use status::{Audio, AudioChanges, Battery, BatteryPower, Network, StatusWorker};
+use status::{Audio, AudioChanges, Battery, BatteryPower, StatusWorker};
+pub(crate) use status::{Link, Network, Reach};
 
 #[derive(Default)]
 pub struct Tray {
     worker: Option<StatusWorker>,
     calendar_selection: Option<Date>,
+    #[cfg(target_os = "linux")]
+    clocks: crate::widgets::cities::Clocks,
     live_volume_wheel: bool,
     wheel_fraction: f32,
     volume_feedback_until: f64,
     tiles: Tiles,
     players: Players,
     batteries: Batteries,
+    #[cfg(target_os = "linux")]
+    lights: crate::pages::monitors::Lights,
+    battery_text: BatteryText,
     /// How high the quick panel was drawn last.
     quick_content: f32,
+    events: crate::events::list::Days,
+    #[cfg(target_os = "linux")]
+    timers: crate::timers::panel::Panel,
+    /// How high the events and timers below the month were drawn last.
+    extra_content: f32,
 }
 
 impl Tray {
@@ -67,12 +88,18 @@ impl Tray {
             worker.set_mute(!audio.muted);
         }
     }
-    pub fn indicator_width(&mut self, ctx: &Context) -> f32 {
-        if self.worker(ctx).snapshot().battery.is_some() {
-            88.0
-        } else {
-            64.0
-        }
+    pub fn indicator_width(&mut self, ctx: &Context, battery_text: BatteryText) -> f32 {
+        self.battery_text = battery_text;
+        let Some(battery) = self.worker(ctx).snapshot().battery else {
+            return 64.0;
+        };
+        let words = battery.text(battery_text).map_or(0.0, |words| {
+            let font = fonts::font(ctx, TEXT_SIZE, fonts::LABEL);
+            let color = colors().text;
+            let galley = ctx.fonts_mut(|fonts| fonts.layout_no_wrap(words, font, color));
+            galley.size().x.ceil() + 4.0
+        });
+        88.0 + words
     }
 
     pub fn indicators(&mut self, ui: &mut Ui, rect: Rect) -> String {
@@ -81,11 +108,20 @@ impl Tray {
         let mut status = self.worker(ui.ctx()).snapshot();
         let center = rect.center();
         let count = if status.battery.is_some() { 3.0 } else { 2.0 };
-        let pitch = rect.width() / count;
-        let first = center - vec2(pitch * (count - 1.0) * 0.5, 0.0);
-        let speaker = first + vec2(pitch, 0.0);
-        let speaker_hit =
-            Rect::from_center_size(speaker, vec2(pitch.min(20.0), 24.0)).intersect(rect);
+        // Text beside the battery widens only the room of the battery.
+        // In a column they stand on top of each other.
+        let tall = rect.height() > rect.width();
+        let length = if tall { rect.height() } else { rect.width() };
+        let pitch = if count > 2.0 { SIGN } else { length / 2.0 };
+        let (first, step, reach) = if tall {
+            let first = pos2(center.x, rect.top() + pitch * 0.5);
+            (first, vec2(0.0, pitch), vec2(24.0, pitch.min(20.0)))
+        } else {
+            let first = pos2(rect.left() + pitch * 0.5, center.y);
+            (first, vec2(pitch, 0.0), vec2(pitch.min(20.0), 24.0))
+        };
+        let speaker = first + step;
+        let speaker_hit = Rect::from_center_size(speaker, reach).intersect(rect);
         let now = ui.input(|input| input.time);
         if self.live_volume_wheel && status.audio.is_some() && ui.rect_contains_pointer(speaker_hit)
         {
@@ -120,7 +156,19 @@ impl Tray {
             speaker_icon(ui.painter(), speaker, 18.0, status.audio);
         }
         if let Some(battery) = status.battery {
-            battery_icon(ui.painter(), first + vec2(2.0 * pitch, 0.0), 18.0, battery);
+            let place = first + step * 2.0;
+            battery_icon(ui.painter(), place, 18.0, battery);
+            if let Some(words) = battery.text(self.battery_text) {
+                text(
+                    ui.painter(),
+                    place + vec2(13.0, 0.0),
+                    Align2::LEFT_CENTER,
+                    words,
+                    TEXT_SIZE,
+                    fonts::LABEL,
+                    colors().text,
+                );
+            }
         }
         let mut hint = status.hover_label();
         if self.live_volume_wheel && status.audio.is_some() {
@@ -152,6 +200,12 @@ impl Tray {
     }
 }
 
+/// The picture of the speaker, for other windows.
+#[cfg(target_os = "linux")]
+pub fn speaker(painter: &Painter, center: Pos2, size: f32, volume: u8, muted: bool) {
+    speaker_icon(painter, center, size, Some(Audio { volume, muted }));
+}
+
 fn at(x: f32, y: f32, width: f32, height: f32) -> Rect {
     Rect::from_min_size(pos2(x, y), vec2(width, height))
 }
@@ -177,28 +231,13 @@ fn volume_scroll_lines(event: &Event) -> Option<f32> {
     Some(lines.clamp(-50.0, 50.0))
 }
 
-pub(crate) fn draw_surface(painter: &Painter, surface: Rect, footer: f32) {
-    painter.rect_filled(surface, 12.0, colors().panel);
-    painter.rect_filled(
-        Rect::from_min_max(pos2(surface.left(), footer), surface.right_bottom()),
-        eframe::egui::CornerRadius {
-            nw: 0,
-            ne: 0,
-            sw: 12,
-            se: 12,
-        },
-        colors().bg,
-    );
+pub(crate) fn draw_surface(painter: &Painter, surface: Rect) {
+    crate::depth::fill(painter, surface, 12.0, colors().panel);
     painter.rect_stroke(
         surface,
         12.0,
         Stroke::new(1.0_f32, colors().line),
         StrokeKind::Inside,
-    );
-    painter.hline(
-        surface.shrink(1.0).x_range(),
-        footer,
-        Stroke::new(1.0_f32, colors().line),
     );
 }
 

@@ -116,7 +116,7 @@ pub fn get(schema: &str, key: &str) -> Result<String, String> {
     gsettings(&["get", schema, key]).map(|value| plain(&value).to_owned())
 }
 
-fn plain(value: &str) -> &str {
+pub fn plain(value: &str) -> &str {
     let value = value.split_once(' ').map_or(value, |(kind, rest)| {
         if kind.starts_with("uint") || kind.starts_with("int") {
             rest

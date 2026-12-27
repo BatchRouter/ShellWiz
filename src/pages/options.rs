@@ -1,8 +1,10 @@
 //! Pages, and parts of pages, that are a list of simple choices. Each one is
 //! stored as soon as it is made.
 #[path = "../linux/pages/options.rs"]
-mod native;
+pub(super) mod native;
+pub(super) use native::touchscreen;
 
+use super::keep;
 use crate::{
     center::{self, Job},
     mark::{self, Place},
@@ -13,6 +15,11 @@ use std::collections::{HashMap, HashSet};
 use wiz_ui::{Button, CONTROL_HEIGHT, Icon, Slider, fonts, palette, settings::settings_card};
 
 const PICKER: f32 = 208.;
+
+/// Larger text needs a wider field.
+fn picker(ui: &Ui) -> f32 {
+    PICKER * crate::sizes::text(ui.ctx())
+}
 
 #[derive(Default)]
 pub struct Options {
@@ -31,6 +38,9 @@ struct State {
     edit: Edit,
     /// The last time the page was drawn, to notice when it opens again.
     drawn: u64,
+    undone: u64,
+    /// The values are read again, and the old ones shown until then.
+    stale: bool,
 }
 
 /// The chosen file, or nothing when the person changed their mind.
@@ -44,8 +54,6 @@ struct Edit {
     text: Option<(Id, String)>,
     /// The question that needs a second click.
     asking: Option<&'static str>,
-    /// The question that has not been seen yet.
-    fresh: Option<&'static str>,
     sound: Option<(Row, Job<Picked>)>,
     act: Job<Result<(), String>>,
     clicks: u32,
@@ -99,6 +107,13 @@ impl Options {
         }
     }
 
+    /// Something else on the page has changed the values.
+    pub fn read_again(&mut self) {
+        for state in self.pages.values_mut() {
+            state.stale = true;
+        }
+    }
+
     /// Like [`Self::show`], and says so when this computer has none of it.
     pub fn page(&mut self, ui: &mut Ui, id: &'static str, nothing: &str) {
         self.show(ui, id);
@@ -124,6 +139,9 @@ impl State {
             self.error = None;
         }
         self.drawn = pass;
+        if std::mem::replace(&mut self.undone, keep::undone()) != keep::undone() {
+            self.page = None;
+        }
         if let Some(page) = self.read.finished()
             && self.waiting.is_empty()
             && !self.store.busy()
@@ -139,7 +157,8 @@ impl State {
         if let Some(result) = self.edit.act.finished() {
             self.error = result.err();
         }
-        if self.page.is_none() && !self.read.busy() && !self.store.busy() {
+        let stale = std::mem::take(&mut self.stale);
+        if stale || (self.page.is_none() && !self.read.busy() && !self.store.busy()) {
             self.read.start(ui, move || native::read(id));
         }
         let Some(page) = &mut self.page else {
@@ -147,7 +166,7 @@ impl State {
             return;
         };
         if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         let before = self.waiting.len();
         for shown in page.cards.clone() {
@@ -221,31 +240,28 @@ impl Edit {
         question: &str,
         ready: bool,
     ) -> bool {
-        if self.asking != Some(label) {
-            let button = Button::quiet(icon, label);
-            if ui.add_enabled(ready, button).clicked() {
-                self.asking = Some(label);
-                self.fresh = Some(label);
+        let asked = self.asking == Some(label);
+        center::question(ui, label, asked, |ui| {
+            if !asked {
+                let button = Button::quiet(icon, label);
+                if ui.add_enabled(ready, button).clicked() {
+                    self.asking = Some(label);
+                }
+                return false;
             }
-            return false;
-        }
-        center::warning(ui, question);
-        let answers = ui.horizontal(|ui| {
-            let yes = ui
-                .add_enabled(ready, Button::primary(Icon::Check, label))
-                .clicked();
-            let no = ui.add(Button::quiet(Icon::Close, "Cancel")).clicked();
-            if yes || no {
-                self.asking = None;
-            }
-            yes
-        });
-        if self.fresh == Some(label) {
-            // The question may start below the edge of the window.
-            answers.response.scroll_to_me(None);
-            self.fresh = None;
-        }
-        answers.inner
+            center::warning(ui, question);
+            ui.horizontal(|ui| {
+                let yes = ui
+                    .add_enabled(ready, Button::primary(Icon::Check, label))
+                    .clicked();
+                let no = ui.add(Button::quiet(Icon::Close, "Cancel")).clicked();
+                if yes || no {
+                    self.asking = None;
+                }
+                yes
+            })
+            .inner
+        })
     }
 
     fn row(
@@ -290,7 +306,7 @@ impl Edit {
                 let chosen = center::row(ui, row.title, row.detail, |ui| {
                     let mut chosen = None;
                     ComboBox::from_id_salt("value")
-                        .width(PICKER)
+                        .width(picker(ui))
                         .selected_text(current.map_or("Something else", |(name, _)| name))
                         .show_ui(ui, |ui| {
                             for (name, keys) in choices {
@@ -435,7 +451,7 @@ impl Edit {
             center::switch(ui, &mut new.on, row.title);
             ui.add_enabled_ui(old.on, |ui| {
                 ComboBox::from_id_salt("corner")
-                    .width(PICKER)
+                    .width(picker(ui))
                     .selected_text(known(&old.action).map_or("Run a command", |(_, name)| name))
                     .show_ui(ui, |ui| {
                         for (id, name) in native::CORNERS {
@@ -498,7 +514,7 @@ impl Edit {
         let field = wiz_ui::text_edit(ui, &mut text)
             .id(id)
             .hint_text(hint)
-            .desired_width(PICKER)
+            .desired_width(picker(ui))
             .show(ui)
             .response;
         if field.changed() || field.has_focus() {
@@ -522,7 +538,7 @@ impl Edit {
         };
         center::row(ui, row.title, row.detail, |ui| {
             ComboBox::from_id_salt("gesture")
-                .width(PICKER)
+                .width(picker(ui))
                 .selected_text(name(&old.action))
                 .show_ui(ui, |ui| {
                     for (id, name) in native::GESTURES {
@@ -593,7 +609,7 @@ fn one(change: Option<Option<Change>>) -> Vec<Change> {
 }
 
 /// Without the noise of binary fractions.
-fn written(value: f64) -> String {
+pub(super) fn written(value: f64) -> String {
     let text = format!("{value:.3}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
     if text == "-0" { "0" } else { text }.to_owned()
@@ -628,7 +644,7 @@ fn pick(
     center::row(ui, row.title, row.detail, |ui| {
         let mut chosen = None;
         ComboBox::from_id_salt("value")
-            .width(PICKER)
+            .width(picker(ui))
             .selected_text(name)
             .show_ui(ui, |ui| {
                 for (value, name) in choices.iter().filter(|(value, _)| page.can(value)) {
@@ -683,7 +699,7 @@ fn font(ui: &mut Ui, row: &Row, stored: &str, fonts: &mut Fonts) -> Option<Strin
         )
         .on_hover_text("Size");
         ComboBox::from_id_salt("font")
-            .width(PICKER)
+            .width(picker(ui))
             .selected_text(&old.family)
             .show_ui(ui, |ui| {
                 fonts.names(ui);

@@ -32,6 +32,16 @@ If ShellWiz is already running, right-click Start, then choose **Exit taskbar** 
 
 Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/SHA256SUMS)
 
+**Linux x64 preview**
+
+Look for these packages in the assets of a [ShellWiz preview](https://github.com/BatchRouter/ShellWiz/releases) from v0.1.17 onward. Choose one package for your system and check it against that preview's `SHA256SUMS`. See [the Linux guide](docs/linux.md) before trying the desktop.
+
+| Package | System |
+| --- | --- |
+| ./shellwiz-linux-x64.deb | Ubuntu 24.04 or Debian 13 |
+| ./shellwiz-linux-x64.rpm | Fedora |
+| ./shellwiz-linux-x64.pkg.tar.zst | Arch Linux |
+
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
 ![ShellWiz desktop with the Sky theme and the Themes page open](docs/themes.png)
@@ -58,6 +68,7 @@ Click Start on any display to search there. The Windows key and KeyWiz shortcuts
 - **Display** shows the monitor layout and scaling. Select a display, resolution and refresh rate. **Preview mode** tests a temporary mode before saving. Choose **Keep changes** within 15 seconds or the preview worker requests the previous mode. A hardware or driver change may prevent recovery.
 - **Network** shows adapter status, IP addresses, gateways and link speeds. Choose **Show nearby networks** to request Wi-Fi discovery. Windows may ask for location permission. Connect with a saved Windows profile or confirm a disconnect. Joining a new network, granting location access or enabling a disabled radio uses Windows. [Wi-Fi permission details](https://learn.microsoft.com/windows/win32/nativewifi/wi-fi-access-location-changes)
 - **Audio mixer** adjusts master and per-session volume and mute immediately. Select the playback device to **mix**. This leaves the system default and app routing unchanged. One app may have several sessions.
+- **Apps**, **Printers**, **Updates**, **Bluetooth**, **Language & region** and **Accounts** are settings pages of their own. Some steps still open the matching Windows page. [What each one does](docs/windows.md)
 - **Storage** shows free space and opens local drives in FileWiz. **About this PC** lists hardware and Windows details. **Windows settings** links to system pages such as Bluetooth, accounts, privacy and Windows Update that still require Windows.
 
 #### Themes and settings
@@ -65,7 +76,9 @@ Click Start on any display to search there. The Windows key and KeyWiz shortcuts
 Right-click Start or press **Ctrl+Alt+I** with the default KeyWiz shortcuts. Settings has its own resizable window and taskbar entry. Switch apps or open another taskbar panel without losing your place. Close the window to leave the shell running. Search settings with **Ctrl+F**, use the arrow keys to browse results, and clear the search to see all pages. The [DesignWiz gallery](https://github.com/BatchRouter/DesignWiz) demonstrates the shared controls.
 
 - **Themes** offers Sky, Teal, Mint, Moss, Gold, Amber, Coral and Rose. The first regular launch chooses Sky if this account has no saved preference. Selecting a palette immediately updates ShellWiz. Compatible Wiz apps check for changes about once a second. Choose **Use each app’s original colors** to return to product colors across launches.
-- **Taskbar** controls where apps open from, the Start button and its icon, alignment, search box, pinned apps, height and window names. **Clock** controls date visibility and time format. **Desktop** controls the independent desktop wallpaper and widgets. **Shortcuts** opens KeyWiz and provides SearchWiz and snap options where available.
+- The same page has a light look, a dark one and light by day. High contrast can be added to each. Take a color of your own, or let it follow the desktop picture.
+- Save looks: colors, taskbar, Start and background together. One click changes all of it, and on Linux a look can be sent as a file.
+- **Taskbar** controls where apps open from, the Start button and its icon, alignment, search box, pinned apps, height and window names. **Clock** controls the date, seconds, weekday, week number, time format and a second clock for another city. **Desktop** controls the independent desktop wallpaper and widgets. **Shortcuts** opens KeyWiz and provides SearchWiz and snap options where available.
 - **Windows shell** shows who owns this taskbar and which sign-in policy Windows has applied. Turn off **Replace Windows taskbar** for compatibility with tools that expect the original bar to stay visible. This choice follows you across displays. Resetting appearance leaves it alone.
 - **Icons** switches between Wiz Sunset and Windows defaults. [Wiz Sunset](https://batchrouter.github.io/DesignWiz/#wiz-sunset) uses multicolor vector artwork for recognized apps, files and folders in Start, taskbar groups, search and Wiz desktop shortcuts. It is on by default. Wiz products retain their own marks. ChatGPT, Steam, Discord, Slack, Chrome and other recognized apps have dedicated artwork. Unrecognized apps keep their native artwork on a rounded tile in Sunset mode. Choose Windows defaults to keep the original rendering.
 - Wiz apps use multicolor Sunset product icons at the current display scale. ShellWiz requests larger icons from Windows and scales them to the screen's pixel density. An app that only provides small artwork can still look soft. These settings leave Windows resources, other launchers and file associations unchanged. [Download the SVG and Windows ICO pack](https://github.com/BatchRouter/DesignWiz/releases/download/v0.6.0/Wiz-Sunset-0.6.0.zip) to customize shortcuts separately.
@@ -73,7 +86,9 @@ Right-click Start or press **Ctrl+Alt+I** with the default KeyWiz shortcuts. Set
 
 ### Setup
 
-Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. It leaves sign-in and startup alone. Close running Wiz programs before updating them. Setup asks you to close one that is still running. Setup refuses to replace files it cannot match to the previous install.
+Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. **Start when I sign in** is off until you choose it. It leaves the Windows sign-in alone. Close running Wiz programs before updating them. Setup asks you to close one that is still running. Setup refuses to replace files it cannot match to the previous install.
+
+To remove ShellWiz, FileWiz and KeyWiz, use the list of installed apps in Windows, or **Remove** in Setup. ShellWiz closes, the Windows taskbar comes back and nothing starts at sign-in any more. Your settings and downloaded tools stay. A file you changed stays too, and Setup names it.
 
 Optional downloads start unchecked. Setup asks GitHub for each selected BatchRouter project's latest stable Windows x64 ZIP. It checks the size and published SHA-256 digest and stages files under `Tools\<product>\<version>`. Existing standalone installations stay in place. The digest checks the download against release metadata. These local builds are unsigned. Restart ShellWiz to discover downloaded desktop apps. Find command-line tools in the install folder. Select [TaskWiz](https://github.com/BatchRouter/TaskWiz) in Setup to add the desktop task manager. Its terminal command is `twz`. The shortcuts panel falls back to Windows Task Manager when TaskWiz is unavailable.
 
@@ -129,6 +144,8 @@ Open **KeyWiz.exe**, or choose **KeyWiz** from Desktop shortcuts. Use **Ctrl+F**
 
 Matching works locally across Start menu shortcuts, registered package entries, open window titles and familiar folders. The launcher understands initials such as `vsc` and small typos such as `sapcewiz`. It also finds settings pages and actions such as mute or snap, and answers sums, unit conversions and questions such as `9:00 in Tokyo`. Searching for File Explorer opens FileWiz. The managed SearchWiz download or a working installation at `%LOCALAPPDATA%\Programs\SearchWiz\srw.exe` adds file results from the existing index. No new drive scan is started. Queries of two characters or more wait 100 ms for typing to settle. ShellWiz discards outdated results, keeps up to 12 hits per query, and caches recent hits in memory for 15 seconds.
 
+Press the right arrow key or right-click a result to open its folder, pin it or copy its path. Type `>` and a program with its arguments to start it, also in a terminal. Nothing is given to a shell. Type `kill` and a name to end a program with a window. It asks first and leaves out parts of the system.
+
 The taskbar Start tooltip shows the available launcher shortcut. The preferred combination is Ctrl+Alt+Space, with Ctrl+Alt+W and Ctrl+Alt+J as alternatives. The independent desktop also tries Win, Win+E, Win+D, Win+S, Win+I, Win+R and Ctrl+Esc. Windows can reserve these. Win+I opens ShellWiz Settings, and Win+R opens search. This build has no command-line Run dialog.
 
 ### FileWiz
@@ -161,13 +178,13 @@ File operations affect real files. Try a scratch folder first. Native Windows ha
 | `--preview` | Opens the design in one ordinary application window. |
 | `--bar` | Optional experimental appbar on the existing desktop. It may temporarily adjust the available work area. |
 
-The offline `.ewz` preview opens `ShellWiz-Preview.exe` without arguments. It displays ShellWiz in its own window without attaching to the Windows desktop, registering system-wide shortcuts or saving ShellWiz preferences.
+The [offline `.ewz` preview](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/ShellWiz-Setup.ewz) opens `ShellWiz-Preview.exe` without arguments. It displays ShellWiz in its own window without attaching to the Windows desktop, registering system-wide shortcuts or saving ShellWiz preferences.
 
 In the independent modes the desktop is a background window, registered with Windows as the desktop shell window. The taskbar is an independent native window with a hit region shaped around its visible controls. FileWiz and launched applications have their own windows. Windows still handles drawing, focus, window positioning, input and process isolation. The standalone host checks that the registered window belongs to its own wallpaper process.
 
 #### Which parts of Windows are replaced?
 
-On the current desktop, Explorer remains the shell. Its taskbar windows are hidden, including secondary ones. ShellWiz owns the visible taskbar and handles a tap of the Windows key. Explorer continues to provide the desktop, native notifications, system tray and work area. Each bar has a separate guard that checks the Windows shell process, taskbar class and display before it hides a visible bar. If ShellWiz exits, crashes or stops sending updates, the guard restores that bar. It leaves unrelated windows and already hidden bars alone. If both ShellWiz and its guard are forcibly ended together, save your work and sign out and back in to recover.
+On the current desktop, Explorer remains the shell. Its taskbar windows are hidden, including secondary ones. ShellWiz owns the visible taskbar and handles a tap of the Windows key. Explorer continues to provide the desktop, native notifications, system tray and work area. Each bar has a separate guard that checks the Windows shell process, taskbar class and display before it hides a visible bar. If ShellWiz exits, crashes or stops sending updates, the guard restores that bar. It leaves unrelated windows and already hidden bars alone. If both ShellWiz and its guard are forcibly ended together, the bar stays hidden. Open ShellWiz again and choose **Exit taskbar**, or sign out and back in.
 
 #### Try ShellWiz in place of Explorer at sign-in
 
@@ -190,7 +207,7 @@ See the [Explorer replacement checklist](docs/explorer-readiness.md) for the sig
 - The shared taskbar can appear on multiple displays. Fullscreen apps hide the bar on the display they cover. Move to that display’s bottom edge to reveal it. The separate experimental desktop still has one primary taskbar and a background covering the virtual display area.
 - The shared taskbar relies on Explorer for Windows notifications, tray apps and standard shortcuts. Jump lists, a standalone tray host, native task view, shell extensions and full Explorer compatibility are unfinished. Some Windows shortcuts, startup integrations and brokered apps can behave differently without Explorer.
 - FileWiz has no full Explorer namespace, archive browsing, cloud status overlays, thumbnail gallery or full Explorer context menu. Windows still owns file associations and system file dialogs.
-- Releases are for Windows x64. Linux is a preview you can build yourself. macOS is planned. See [ShellWiz on Linux and macOS](docs/linux.md).
+- ShellWiz has previews for Windows and Linux x64. macOS is planned. See [ShellWiz on Linux and macOS](docs/linux.md). The Linux preview also takes screenshots, keeps one floating on the screen and picks colors.
 
 ## Research and benchmarks
 

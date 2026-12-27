@@ -1,5 +1,5 @@
 //! Volume, network and battery state for the taskbar.
-use super::{Audio, AudioChanges, Battery, BatteryPower, Network};
+use super::{Audio, AudioChanges, Battery, BatteryPower, Network, Reach};
 use std::ptr::null;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eMultimedia, eRender};
@@ -15,21 +15,25 @@ use windows_sys::Win32::Networking::WinSock::{
 use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 
 pub(super) fn network() -> Network {
+    reach().into()
+}
+
+fn reach() -> Reach {
     let mut hint = NL_NETWORK_CONNECTIVITY_HINT::default();
     if unsafe { GetNetworkConnectivityHint(&mut hint) } != 0 {
-        return Network::Unknown;
+        return Reach::Unknown;
     }
     let level = hint.ConnectivityLevel;
     if level == NetworkConnectivityLevelHintInternetAccess {
-        Network::Online
+        Reach::Online
     } else if level == NetworkConnectivityLevelHintLocalAccess {
-        Network::Local
+        Reach::Local
     } else if level == NetworkConnectivityLevelHintConstrainedInternetAccess {
-        Network::Limited
+        Reach::Limited
     } else if level == NetworkConnectivityLevelHintNone {
-        Network::Offline
+        Reach::Offline
     } else {
-        Network::Unknown
+        Reach::Unknown
     }
 }
 
@@ -60,6 +64,10 @@ fn from_status(status: SYSTEM_POWER_STATUS) -> Option<Battery> {
     Some(Battery {
         percent: (status.BatteryLifePercent <= 100).then_some(status.BatteryLifePercent),
         power,
+        // Windows counts all batteries together, and says -1 for no time.
+        minutes: Some(status.BatteryLifeTime)
+            .filter(|&seconds| seconds != u32::MAX && seconds >= 60)
+            .map(|seconds| seconds / 60),
     })
 }
 

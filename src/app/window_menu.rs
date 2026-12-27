@@ -39,6 +39,10 @@ impl App {
             Wish::OnTop(on) => windows.keep_on_top(id, on),
             Wish::Solid(percent) => windows.make_solid(id, percent),
             Wish::MoveTo(workspace) => wm::get().move_to(id, workspace),
+            Wish::Keep(on) => {
+                self.keep_window(ctx, id, on);
+                Ok(())
+            }
             Wish::Dismiss => Ok(()),
         };
         if let Err(error) = done {
@@ -69,11 +73,11 @@ impl App {
         if menu.moved_to(place) {
             native::dress_panel(TITLE, place * scale);
         }
-        let id = egui::ViewportId::from_hash_of(TITLE);
-        ctx.show_viewport_immediate(id, builder, |ui, _| {
+        ctx.show_viewport_immediate(menu.window, builder, |ui, _| {
+            crate::access::window(ui.ctx(), "Window menu");
             let focused = ui.input(|input| input.viewport().focused) == Some(true);
             menu.shown |= focused;
-            let wish = menu.show(ui, state);
+            let wish = crate::depth::elsewhere((place * scale).min, || menu.show(ui, state));
             // A click anywhere else takes the keyboard away.
             wish.or_else(|| (menu.shown && !focused).then_some(Wish::Dismiss))
         })

@@ -19,10 +19,17 @@ pub const PAGE: super::Page = super::Page {
         "Quiet from",
         "Quiet while an app fills the screen",
         "Show each one for",
+        "Show a small bar for special keys",
     ],
     show: |ui, shown| {
         let twelve = shown.model.appearance.clock_12h;
         shown.state::<Notifications>().show(ui, twelve);
+        if crate::session::own() && crate::wm::ours::get().is_some() {
+            settings_card(ui, "Volume, brightness and other keys", None, |ui| {
+                let on = &mut shown.model.appearance.key_bar;
+                switch_row(ui, "Show a small bar for special keys", on);
+            });
+        }
         shown.options(ui);
     },
 };
@@ -52,7 +59,7 @@ impl Notifications {
             self.read.start(ui, native::read);
         }
         if let Some(error) = &self.error {
-            center::warning(ui, error);
+            center::failed(ui, error);
         }
         if native::serving() {
             quiet_cards(ui, twelve);
@@ -63,7 +70,7 @@ impl Notifications {
             if ui
                 .add_enabled(
                     !self.test.busy(),
-                    Button::secondary(Icon::Text, "Send a test notification"),
+                    Button::secondary(Icon::Bell, "Send a test notification"),
                 )
                 .clicked()
             {
@@ -140,7 +147,7 @@ impl Notifications {
 /// The choices for the pop-ups that we show ourselves.
 fn quiet_cards(ui: &mut Ui, twelve: bool) {
     if let Some(problem) = native::problem() {
-        center::warning(ui, problem);
+        center::failed(ui, problem);
     }
     let now = native::quiet_choices();
     let mut new = now.clone();

@@ -1,0 +1,15 @@
+wait windows
+move -900 -900
+move -900 -900
+sleep 1
+move 450 200
+move 500 200
+sleep 1
+shot 1-pointer
+say typed-there
+wait halfway
+sleep 1
+shot 2-halfway
+say typed-seen
+wait end
+shot 3-end

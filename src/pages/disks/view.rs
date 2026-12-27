@@ -158,7 +158,7 @@ impl Drive<'_> {
                 if button(ui, can.disconnect, Icon::Stop, "Disconnect") {
                     *pressed = Some(Press::Do(What::Disconnect(name())));
                 }
-                if button(ui, can.unlock, Icon::Lock, "Unlock") {
+                if button(ui, can.unlock, Icon::Unlock, "Unlock") {
                     *pressed = Some(Press::Ask(name(), Ask::Unlock(Default::default())));
                 }
                 if button(ui, can.lock, Icon::Lock, "Lock") {
@@ -180,9 +180,12 @@ impl Drive<'_> {
                     *pressed = Some(Press::Do(what));
                 }
             }
-            if let Some(form) = self.form.as_mut().filter(|form| form.part == block.name) {
-                question(ui, block, &mut form.ask, pressed);
-            }
+            let form = self.form.as_mut().filter(|form| form.part == block.name);
+            center::question(ui, ("ask", &block.name), form.is_some(), |ui| {
+                if let Some(form) = form {
+                    question(ui, block, &mut form.ask, pressed);
+                }
+            });
         });
     }
 }
