@@ -161,6 +161,7 @@ fn built_in() -> Vec<(&'static str, Do)> {
         ("XF86WWW", Do::App("Web browser")),
         ("XF86Mail", Do::App("Mail")),
         ("<Super>b", Do::Command("taskbar")),
+        ("<Super><Shift>b", Do::Command("desktop")),
         ("<Super>l", Do::Command("lock")),
         ("<Super>e", Do::Command("files")),
         ("<Super>v", Do::Command("clipboard")),

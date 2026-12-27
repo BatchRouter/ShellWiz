@@ -4,7 +4,7 @@
   access.py tree      one line for each control: window, role, name, states, value, place
   access.py focus     the control that has the keyboard
   access.py check DIR what is missing in the trees written to DIR/*.tree
-  access.py walk DIR NAME
+  access.py walk DIR NAME [MOST]
                       goes through a place with Tab and back with Shift+Tab. Writes
                       DIR/NAME.walk: each control that had the keyboard, and whether
                       something changed around it on the screen
@@ -188,7 +188,8 @@ def seen(before, after, at):
     """Whether something changed on or right around the control."""
     from PIL import Image, ImageChops
     x, y, width, height = (int(part) for part in at.split(","))
-    area = (max(x - 4, 0), max(y - 4, 0), x + width + 4, y + height + 4)
+    # The place of a text field is that of its text, and its edge is around it.
+    area = (max(x - 10, 0), max(y - 10, 0), x + width + 10, y + height + 10)
     one = Image.open(before).convert("RGB").crop(area)
     other = Image.open(after).convert("RGB").crop(area)
     return ImageChops.difference(one, other).getbbox() is not None
@@ -202,9 +203,16 @@ def walk_keys(folder, name, most=90):
         press("Tab")
         picture(after)
         row = focused(rows())
-        # The same control again means that Tab has been around.
         key = row and (row[0], row[1], row[2], row[5])
-        if key and key in keys:
+        if key and keys[-2:] == [key, key]:
+            print(f"NOT OK: {name}: Tab does not leave {row[2]}")
+            return
+        # The first two controls again mean that Tab has been around. One is
+        # not enough: a page can have several "More options" in one spot.
+        names = [key and key[:3] for key in keys + [key]]
+        if len(names) > 3 and names[-2:] == names[:2]:
+            del keys[-1], path[-1]
+            press("Shift_L+Tab")
             break
         keys.append(key)
         if row:
@@ -214,7 +222,12 @@ def walk_keys(folder, name, most=90):
                 unseen.append(row[2])
         else:
             path.append("nothing")
+            if path[-5:] == ["nothing"] * 5:
+                print(f"NOT OK: {name}: no control has the keyboard after {len(path)} times Tab")
+                return
         shutil.copy(after, before)
+    else:
+        print(f"NOT OK: {name}: Tab was not around after {most} times")
     table = rows()
     window = next((key[0] for key in keys if key), None)
     reached = {(key[1], key[2]) for key in keys if key}
@@ -228,8 +241,9 @@ def walk_keys(folder, name, most=90):
     for _ in range(min(len(keys), 8)):
         press("Shift_L+Tab")
         row = focused(rows())
-        back.append(row and (row[0], row[1], row[2], row[5]))
-    wanted = list(reversed(keys))[:len(back)]
+        back.append(row and (row[0], row[1], row[2]))
+    # A page that scrolls has its controls elsewhere on the way back.
+    wanted = [key and key[:3] for key in reversed(keys)][:len(back)]
     with open(os.path.join(folder, name + ".walk"), "w", encoding="utf-8") as out:
         print("\n".join(path), file=out)
     print(f"{name}: {len(keys)} stops, not seen {len(unseen)} {unseen[:6]}, "
@@ -243,7 +257,7 @@ if __name__ == "__main__":
         check(sys.argv[2])
     elif what == "walk":
         box_only()
-        walk_keys(sys.argv[2], sys.argv[3])
+        walk_keys(sys.argv[2], sys.argv[3], *map(int, sys.argv[4:]))
     elif what == "focus":
         row = focused(rows())
         print(line(row) if row else "nothing")

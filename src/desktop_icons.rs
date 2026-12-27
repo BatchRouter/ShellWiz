@@ -121,6 +121,11 @@ pub struct Icons {
     /// When the displays were last asked for, and how large the window was.
     displays: Option<(Instant, Vec2, Vec<Display>)>,
     selected: HashSet<String>,
+    /// The last call for the keyboard, and whether an icon still has to get it.
+    call: Option<u32>,
+    entering: bool,
+    /// Escape was pressed with nothing left to undo here.
+    pub left: bool,
     /// Parts of the desktop that widgets use.
     pub taken: Vec<Rect>,
     /// The last click. egui also counts two quick clicks on different icons.
@@ -170,6 +175,9 @@ impl Icons {
         let ground = ui.interact(whole, ui.id().with("ground"), Sense::CLICK | Sense::DRAG);
         crate::access::menu_place(ui.ctx(), self.menu_point(&desk, &places, whole));
         self.ground(ui, &ground, &desk, &places, &mut acts);
+        if std::mem::take(&mut self.entering) {
+            self.enter(ui);
+        }
         let sunset = model.appearance.sunset_icons;
         let pointer = ui.input(|input| input.pointer.latest_pos());
         for (index, &place) in places.iter().enumerate() {

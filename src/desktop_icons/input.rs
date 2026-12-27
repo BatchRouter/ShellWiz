@@ -209,6 +209,25 @@ impl Icons {
         }
     }
 
+    /// Whether the keyboard was sent here since the last time. An icon is only
+    /// chosen for somebody who asked: a window that closes also leaves the
+    /// keyboard here, and Delete must not hit a file that nobody picked.
+    pub fn called(&mut self, calls: u32) -> bool {
+        let called = self.call.replace(calls).is_some_and(|last| last != calls);
+        self.entering |= called;
+        called
+    }
+
+    /// Puts the keyboard on the chosen icon, or on the first one.
+    pub(super) fn enter(&self, ui: &Ui) {
+        let mut keys = self.items.iter().map(Item::key);
+        let chosen = keys.clone().find(|key| self.selected.contains(key));
+        if let Some(key) = chosen.or_else(|| keys.next()) {
+            let id = ui.id().with(("icon", &key));
+            ui.memory_mut(|memory| memory.request_focus(id));
+        }
+    }
+
     /// Where Shift+F10 opens a menu when no control has the keyboard: on the
     /// chosen icon, or in the middle of the desktop.
     pub(super) fn menu_point(&self, desk: &Desk, places: &[Spot], whole: Rect) -> Pos2 {
@@ -280,6 +299,7 @@ impl Icons {
                 out.cancel();
             }
             self.selected.clear();
+            self.left = true;
         }
         if pressed(Key::Delete) {
             acts.push(Act::Trash);

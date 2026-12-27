@@ -9,6 +9,7 @@ impl App {
         #[cfg(target_os = "linux")]
         if self.mode.background() {
             native::follow_desktop_look(ui.ctx());
+            self.answer_call(ui.ctx());
         }
         let d = self.desktop.as_mut()?;
         d.prepare(
@@ -49,7 +50,12 @@ impl App {
             let icons = d
                 .icons
                 .show(&mut layer, surface, &mut self.model, self.host.handle);
-            return d.widgets(&mut layer, surface, &self.model).or(icons);
+            let left = std::mem::take(&mut d.icons.left);
+            let action = d.widgets(&mut layer, surface, &self.model).or(icons);
+            if left {
+                self.leave_desktop();
+            }
+            return action;
         }
         let result = d.ui(&mut layer, surface, &self.model, self.mode.background());
         if !showing { result } else { None }

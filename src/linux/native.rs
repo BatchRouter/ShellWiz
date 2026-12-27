@@ -234,18 +234,35 @@ pub fn desktop_look() -> Option<usize> {
         .filter(|look| look & 0x100 != 0)
 }
 
-/// Draws the desktop again as soon as its settings change.
+/// Counts how often the keyboard was sent to the desktop, which is a program of
+/// its own.
+const CALLS: &str = "_SHELLWIZ_DESKTOP_KEYS";
+
+pub fn call_desktop() {
+    if let Some(server) = x11::server() {
+        server.set_root_number(CALLS, desktop_calls().wrapping_add(1));
+    }
+}
+
+pub fn desktop_calls() -> u32 {
+    x11::server()
+        .and_then(|server| server.root_number(CALLS))
+        .unwrap_or_default()
+}
+
+/// Draws the desktop again as soon as its settings change or it is called.
 pub fn follow_desktop_look(ctx: &eframe::egui::Context) {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let mut last = desktop_look();
+            let now = || (desktop_look(), desktop_calls());
+            let mut last = now();
             loop {
                 std::thread::sleep(std::time::Duration::from_millis(250));
-                let look = desktop_look();
-                if look != last {
-                    last = look;
+                let news = now();
+                if news != last {
+                    last = news;
                     ctx.request_repaint();
                 }
             }
@@ -451,6 +468,17 @@ impl Host {
     }
 
     pub fn check(&mut self, _bar: bool, _background: bool) {}
+
+    pub fn take_keyboard(&self) {
+        if let Some(ours) = ours::get() {
+            let title = self.title.to_owned();
+            if let Err(error) = ours.ask(&Ask::Keyboard { title, on: true }) {
+                crate::log(&error);
+            }
+        } else if let Some(server) = x11::server() {
+            server.take_focus(self.handle);
+        }
+    }
 
     fn screen(&self) -> RECT {
         self.display

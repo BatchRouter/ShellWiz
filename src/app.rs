@@ -5,6 +5,8 @@ use eframe::egui::Align;
 
 mod actions;
 mod background;
+#[cfg(target_os = "linux")]
+pub mod desktop_keys;
 mod draw;
 pub(crate) mod frames;
 #[cfg(target_os = "linux")]
@@ -48,6 +50,8 @@ pub(crate) struct App {
     pub(crate) mode: Mode,
     pub(crate) model: Model,
     pub(crate) desktop: Option<desktop::Desktop>,
+    #[cfg(target_os = "linux")]
+    pub(crate) visit: desktop_keys::Visit,
     pub(crate) ui: surfaces::Surfaces,
     pub(crate) window_picker: Option<surfaces::WindowPicker>,
     pub(crate) previews: Option<surfaces::Previews>,

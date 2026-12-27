@@ -115,7 +115,9 @@ The job keeps the pictures for three days. `pages.png` shows every page at once.
 | `pages/raw_smooth.sh` | Opens and closes Start three times and says how many pictures came late while it moved. Then nothing may move any more. Run with `LIMIT=90` |
 | `pages/raw_access.sh` | Reads the desktop, the taskbar, the panels and every page of Settings as a screen reader does, into one `.tree` file each. `to_fix.txt` lists controls without a name or a state. Run with `LIMIT=600` |
 | `pages/raw_access_session.sh` | The same for the switcher and the window menu, which only our own window manager has, and for Settings closed and opened again. Run with `LIMIT=150` |
-| `pages/raw_keyboard.sh` | Keys only, but for one click that gives the desktop the keyboard: Tab and Shift+Tab through the taskbar, panels and Start, the arrows, Shift+F10, Ctrl+arrows and Escape. `keys.txt` says `OK` or `NOT OK`, and a `.walk` file lists what had the keyboard. Run with `LIMIT=580`, and once with `LOOK=contrast` |
+| `pages/raw_keyboard.sh` | Keys only: Tab and Shift+Tab through the taskbar, panels, Start and the desktop, the arrows, Shift+F10, the menu key, Ctrl+arrows and Escape. `keys.txt` says `OK` or `NOT OK`, and a `.walk` file lists what had the keyboard. Run with `LIMIT=580`, and once with `LOOK=contrast` |
+| `pages/raw_keyboard_pages.sh` | Every settings page with Tab and Shift+Tab, with the same files. `PART=2/8` does the second of eight parts. Run with `LIMIT=1100` |
+| `pages/raw_desktop_keys_session.sh` | Super+Shift+B, the menu key and Escape on the desktop of our own session |
 | `pages/a11y.sh` | Starts the accessibility bus of the box. Source it before the program |
 | `access.py` | Reads the accessibility tree and checks it. It only works inside the box |
 | `pages/raw_all_texts.sh` | Every settings page, the panels, Start and the desktop with large text. The program writes down each text that ends in "…", is wider than its place or lies on another one. `LOOK="Largest 150"` is the text size and the scale. Run with `SIZE=1920x1440 LIMIT=420` |
