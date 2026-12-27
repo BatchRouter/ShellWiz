@@ -207,9 +207,12 @@ def walk_keys(folder, name, most=90):
         if key and keys[-2:] == [key, key]:
             print(f"NOT OK: {name}: Tab does not leave {row[2]}")
             return
-        # The first control again means that Tab has been around. A slider and
-        # the number beside it are two stops with one name.
-        if key and key in keys[:-1]:
+        # The first two controls again mean that Tab has been around. One is
+        # not enough: a page can have several "More options" in one spot.
+        names = [key and key[:3] for key in keys + [key]]
+        if len(names) > 3 and names[-2:] == names[:2]:
+            del keys[-1], path[-1]
+            press("Shift_L+Tab")
             break
         keys.append(key)
         if row:
