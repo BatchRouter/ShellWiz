@@ -1198,7 +1198,7 @@ checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 [[package]]
 name = "filewiz"
 version = "0.2.2"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=18f1a2ae087c59a8cf09901bee71fbf2251b82bc#18f1a2ae087c59a8cf09901bee71fbf2251b82bc"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=afbb8bb8cf811b23f364bb7e02344c09789e1fa8#afbb8bb8cf811b23f364bb7e02344c09789e1fa8"
 dependencies = [
  "contextwiz",
  "copywiz-core",
