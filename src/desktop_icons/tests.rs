@@ -186,6 +186,39 @@ fn desktop_actions_receive_the_whole_real_selection_or_nothing() {
         icons.menu_paths(&b),
         [a.entry.path.clone(), b.entry.path.clone()]
     );
+    let ids = |item: &Item, one| {
+        actions::commands(item, one)
+            .into_iter()
+            .map(|(command, _)| command.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(&a, false),
+        ["host.open", "host.cut", "host.copy", "host.trash"]
+    );
+    assert_eq!(
+        ids(&a, true),
+        [
+            "host.open",
+            "host.cut",
+            "host.copy",
+            "host.rename",
+            "host.trash",
+            "host.properties"
+        ]
+    );
+    let mut drive = item("drive", Origin::Drive);
+    drive.entry.kind = Kind::Folder;
+    assert_eq!(
+        ids(&drive, true),
+        ["host.open", "host.paste", "host.eject", "host.properties"]
+    );
+    icons.items[1].trusted = false;
+    assert!(icons.menu_paths(&a).is_empty());
+    icons.items[1].trusted = true;
+    icons.items[1].entry.kind = Kind::App;
+    assert!(icons.menu_paths(&a).is_empty());
+    icons.items[1].entry.kind = Kind::File;
     icons.selected.insert(trash.key());
     assert!(icons.menu_paths(&a).is_empty());
     assert!(icons.menu_paths(&trash).is_empty());
