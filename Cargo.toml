@@ -15,7 +15,7 @@ exclude = ["third-party/eframe"]
 
 [dependencies]
 contextwiz = { git = "https://github.com/BatchRouter/ContextWiz.git", rev = "1956da3a2fe8170864cb9dc87fe123208a81e618" }
-wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "566ca276d6c0a92b0090e9d8eb54b854d476b2e9", features = ["raster"] }
+wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "77b7a0547710d2fa23746f88babe0c946ee4b5dd", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
 wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "566ca276d6c0a92b0090e9d8eb54b854d476b2e9", features = ["window"] }
 keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "ff3adaf2018aa867dcad6a498382bd23aad481a8" }
