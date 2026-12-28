@@ -288,13 +288,23 @@ fn settings_search_reaches_shortcut_controls_and_recovers_from_an_empty_result()
 
 #[test]
 fn settings_home_tiles_keep_their_outline_before_and_during_hover() {
-    let mut settings = Personalization::new();
-    wiz_ui::motion::keep_still(&settings.context);
-    settings.click("Home");
-    let colors = wiz_ui::palette(&settings.context);
-    let idle = settings.frame([Event::PointerGone]);
-    let tile = find_button_bounds(&idle, "Open Taskbar").unwrap();
-    let hovered = settings.frame([Event::PointerMoved(tile.center())]);
+    let context = test_context();
+    let frame = |event| {
+        context.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400., 460.))),
+                events: vec![event],
+                ..RawInput::default()
+            },
+            |ui| {
+                assert!(crate::machine::home(ui).is_none());
+            },
+        )
+    };
+    let idle = frame(Event::PointerGone);
+    let tile = button_bounds(&idle, "Open Taskbar");
+    let colors = wiz_ui::palette(&context);
+    let hovered = frame(Event::PointerMoved(tile.center()));
     for (frame, fill) in [(idle, colors.surface), (hovered, colors.hover)] {
         assert!(frame.shapes.iter().any(|part| {
             matches!(&part.shape, egui::Shape::Rect(rect)
