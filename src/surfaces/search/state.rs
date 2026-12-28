@@ -101,7 +101,8 @@ pub(in crate::surfaces) struct State {
     /// What the view and the sentence belong to.
     query: String,
     view: Shows,
-    said: Option<String>,
+    pub(super) file_menu: Option<super::contexts::FileMenu>,
+    pub(super) said: Option<String>,
     doing: Option<Receiver<Outcome>>,
     trash: Fetch<Option<usize>>,
     programs: Fetch<Vec<Program>>,
@@ -186,6 +187,7 @@ impl Surfaces {
         }
         if state.query != self.query {
             state.query.clone_from(&self.query);
+            state.file_menu = None;
             state.view = Shows::Results;
             state.said = None;
             state.doing = None;

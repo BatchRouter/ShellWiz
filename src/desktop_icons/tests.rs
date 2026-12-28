@@ -157,3 +157,79 @@ fn arrow_keys_follow_the_direction() {
     assert_eq!(way((0, (0, 0)), vec2(0., 1.)), Some(2));
     assert_eq!(way((0, (0, 0)), vec2(0., -1.)), None);
 }
+
+#[test]
+fn desktop_actions_receive_the_whole_real_selection_or_nothing() {
+    let item = |name: &str, origin| Item {
+        entry: Entry {
+            label: name.into(),
+            path: Path::new("/Desktop").join(name),
+            kind: Kind::File,
+        },
+        origin,
+        mime: "text/plain".into(),
+        trusted: true,
+        icon: None,
+        thumbnail: false,
+        changed: None,
+        size: 0,
+    };
+    let a = item("notes.txt", Origin::Desktop);
+    let b = item("file with spaces", Origin::Desktop);
+    let trash = item("Trash", Origin::Trash);
+    let mut icons = Icons {
+        items: vec![a.clone(), b.clone(), trash.clone()],
+        selected: HashSet::from([a.key(), b.key()]),
+        ..Default::default()
+    };
+    assert_eq!(
+        icons.menu_paths(&b),
+        [a.entry.path.clone(), b.entry.path.clone()]
+    );
+    let ids = |item: &Item, one| {
+        actions::commands(item, one)
+            .into_iter()
+            .map(|(command, _)| command.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(&a, false),
+        ["host.open", "host.cut", "host.copy", "host.trash"]
+    );
+    assert_eq!(
+        ids(&a, true),
+        [
+            "host.open",
+            "host.cut",
+            "host.copy",
+            "host.rename",
+            "host.trash",
+            "host.properties"
+        ]
+    );
+    let mut drive = item("drive", Origin::Drive);
+    drive.entry.kind = Kind::Folder;
+    assert_eq!(
+        ids(&drive, true),
+        ["host.open", "host.paste", "host.eject", "host.properties"]
+    );
+    icons.items[1].trusted = false;
+    assert!(icons.menu_paths(&a).is_empty());
+    icons.items[1].trusted = true;
+    icons.items[1].entry.kind = Kind::App;
+    assert!(icons.menu_paths(&a).is_empty());
+    icons.items[1].entry.kind = Kind::File;
+    icons.selected.insert(trash.key());
+    assert!(icons.menu_paths(&a).is_empty());
+    assert!(icons.menu_paths(&trash).is_empty());
+    icons.selected.clear();
+    assert!(
+        icons
+            .menu_paths(&Item {
+                trusted: false,
+                ..a.clone()
+            })
+            .is_empty()
+    );
+    assert_eq!(icons.menu_paths(&a), [a.entry.path]);
+}

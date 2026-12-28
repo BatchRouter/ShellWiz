@@ -13,8 +13,6 @@ leave-out = ["-setup.exe", "install.ps1", "install.sh", ".AppImage", ".tar.gz"]
 website = ["docs/index.html", "docs/sitemap.xml"]
 # A tag publishes only files from a run where the Linux desktop jobs in ci.yml passed too.
 more-jobs = true
-# Take this out for the first release that is not a preview.
-preview = true
 summary = "An experimental Wiz desktop for Windows and Linux"
 description = """
 ShellWiz adds a taskbar with Start, search, snap layouts, sound, network
