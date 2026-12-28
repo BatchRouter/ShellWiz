@@ -82,6 +82,17 @@ impl Model {
         }
     }
 
+    pub fn choose_settings_borders(&mut self, ctx: &egui::Context, on: bool) {
+        self.theme_error = if self.persist {
+            wiz_ui::theme::write_settings_borders(ctx, on)
+                .err()
+                .map(|error| format!("Couldn’t save settings borders. {error}"))
+        } else {
+            wiz_ui::theme::apply_settings_borders(ctx, on);
+            None
+        };
+    }
+
     pub fn choose_animations(&mut self, ctx: &egui::Context, on: bool) {
         self.theme_error = if self.persist {
             wiz_ui::theme::write_animations(ctx, on)

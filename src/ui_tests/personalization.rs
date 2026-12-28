@@ -268,6 +268,21 @@ fn theme_settings_change_the_shell_and_reset_without_persisting_a_test_profile()
 }
 
 #[test]
+fn settings_borders_can_be_found_toggled_and_reset_in_a_local_preview() {
+    let mut settings = Personalization::new();
+    assert!(wiz_ui::theme::settings_borders(&settings.context));
+    let frame = wiz_ui::theme::look(&settings.context).frame;
+    settings.click("Search settings");
+    settings.frame([Event::Text("settings borders".into())]);
+    settings.click("Show settings borders");
+    assert!(!wiz_ui::theme::settings_borders(&settings.context));
+    assert_eq!(wiz_ui::theme::look(&settings.context).frame, frame);
+    assert!(wiz_ui::theme::settings_borders(&test_context()));
+    settings.click("Reset appearance");
+    assert!(wiz_ui::theme::settings_borders(&settings.context));
+}
+
+#[test]
 fn settings_search_reaches_shortcut_controls_and_recovers_from_an_empty_result() {
     let mut settings = Personalization::new();
     // Linux lists the desktop's shortcuts itself and has no KeyWiz card there.
@@ -287,7 +302,7 @@ fn settings_search_reaches_shortcut_controls_and_recovers_from_an_empty_result()
 }
 
 #[test]
-fn settings_home_tiles_keep_their_outline_before_and_during_hover() {
+fn settings_home_tiles_follow_the_border_choice_and_keep_focus_visible() {
     let context = test_context();
     let frame = |event| {
         context.run_ui(
@@ -304,14 +319,38 @@ fn settings_home_tiles_keep_their_outline_before_and_during_hover() {
     let idle = frame(Event::PointerGone);
     let tile = button_bounds(&idle, "Open Taskbar");
     let colors = wiz_ui::palette(&context);
-    let hovered = frame(Event::PointerMoved(tile.center()));
-    for (frame, fill) in [(idle, colors.surface), (hovered, colors.hover)] {
-        assert!(frame.shapes.iter().any(|part| {
+    let painted = |frame: &FullOutput, fill, stroke| {
+        frame.shapes.iter().any(|part| {
             matches!(&part.shape, egui::Shape::Rect(rect)
-                if rect.rect == tile && rect.fill == fill
-                    && rect.stroke == egui::Stroke::new(1.0_f32, colors.line))
-        }));
-    }
+                if rect.rect == tile && rect.fill == fill && rect.stroke == stroke)
+        })
+    };
+    let line = egui::Stroke::new(1.0_f32, colors.line);
+    assert!(painted(&idle, colors.surface, line));
+    let hover = Event::PointerMoved(tile.center());
+    assert!(painted(&frame(hover.clone()), colors.hover, line));
+
+    wiz_ui::theme::apply_settings_borders(&context, false);
+    // Move to another row. PointerGone retains the last interaction
+    // position for the rest of the pass.
+    let flat = frame(Event::PointerMoved(tile.center() + vec2(0., 85.)));
+    assert_eq!(button_bounds(&flat, "Open Taskbar"), tile);
+    let tile_is_painted = flat
+        .shapes
+        .iter()
+        .any(|part| matches!(&part.shape, egui::Shape::Rect(rect) if rect.rect == tile));
+    assert!(!tile_is_painted);
+    assert!(painted(&frame(hover), colors.hover, egui::Stroke::NONE));
+    frame(Event::PointerGone);
+    let focus = frame(Event::Key {
+        key: Key::Tab,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    });
+    let accent = egui::Stroke::new(1.0_f32, colors.accent);
+    assert!(painted(&focus, colors.hover, accent));
 }
 
 #[test]

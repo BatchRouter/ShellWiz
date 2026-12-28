@@ -37,8 +37,8 @@ fn show(ui: &mut Ui, shown: &mut Shown<'_>) {
 
 ## Layout
 
-- Group options in cards with `settings_card`. The shared control draws the outline and leaves space between groups. Give each card a short title and one subject. Put what people change most in the first card.
-- On Home, each clickable tile has a thin outline. Hovering highlights its surface, and keyboard focus gives it an accent outline.
+- Group options in cards with `settings_card`. The shared control follows **Show settings borders** and leaves space between groups. Give each card a short title and one subject. Put what people change most in the first card.
+- Home tiles follow **Show settings borders**, on by default. In both styles, hovering highlights a tile and keyboard focus gives it an accent outline.
 - One option is one row: its name on the left, one control on the right. Use `center::row` with a second, quieter line where the name alone is not clear.
 - Rows are 32 points high, or 42 with a second line. Settings cards have 12 points of padding. The shared control handles spacing between cards. The numbers are in `wiz_ui::metrics`. Do not invent others.
 - Put what few people need behind `center::more`.

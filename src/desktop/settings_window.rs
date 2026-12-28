@@ -93,6 +93,9 @@ pub fn settings(ui: &mut Ui, m: &mut Model, views: &mut crate::settings::Views) 
         m.theme = 0;
         m.choose_colors(&ctx, Some(Product::CoreWiz));
         m.choose_look(&ctx, wiz_ui::Look::default());
+        if m.theme_error.is_none() && !wiz_ui::theme::settings_borders(&ctx) {
+            m.choose_settings_borders(&ctx, true);
+        }
         if m.theme_error.is_none() {
             m.message("Appearance restored.");
         }
