@@ -72,6 +72,7 @@ const TILES: &[(&str, &str, &str)] = &[
 
 pub fn home(ui: &mut Ui) -> Option<&'static str> {
     let c = wiz_ui::palette(ui.ctx());
+    let borders = wiz_ui::theme::settings_borders(ui.ctx());
     let mut go = None;
     let cols = if ui.available_width() >= 588. { 2 } else { 1 };
     let width =
@@ -94,13 +95,18 @@ pub fn home(ui: &mut Ui) -> Option<&'static str> {
                 });
                 let p = ui.painter();
                 let focus = response.has_focus();
-                let fill = if response.hovered() || focus {
-                    c.hover
-                } else {
-                    c.surface
-                };
-                let edge = egui::Stroke::new(1.0_f32, if focus { c.accent } else { c.line });
-                p.rect(r, 10, fill, edge, egui::StrokeKind::Inside);
+                let highlight = response.hovered() || focus;
+                if borders || highlight {
+                    let fill = if highlight { c.hover } else { c.surface };
+                    let edge = if focus {
+                        egui::Stroke::new(1.0_f32, c.accent)
+                    } else if borders {
+                        egui::Stroke::new(1.0_f32, c.line)
+                    } else {
+                        egui::Stroke::NONE
+                    };
+                    p.rect(r, 10, fill, edge, egui::StrokeKind::Inside);
+                }
                 let center = r.left_center() + vec2(34., 0.);
                 let picture = crate::pages::page_pictures::of(id);
                 crate::sunset::paint(p, Rect::from_center_size(center, Vec2::splat(35.)), picture);

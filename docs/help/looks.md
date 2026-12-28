@@ -18,6 +18,10 @@ Pick one of the palettes, your own color, or one taken from the desktop picture.
 
 **Text size** makes all text of the desktop smaller or larger, and **Room between things** sets how close buttons, rows, taskbar apps and desktop icons are. Both work at once. Other apps keep their own size: for those, use **Settings → Fonts** on Linux.
 
+## Settings borders
+
+In **Settings → Themes**, turn off **Show settings borders** for a flat sidebar, groups and Home tiles. Compatible Wiz apps follow this choice as you change it. **Reset appearance** turns borders back on.
+
 ## The edges of windows
 
 **Window corners** makes the corners square, a little round or round, and **Line around windows** makes the line thin or thick. All Wiz apps follow at once. On Windows 10 the corners stay square. On Linux most other apps follow too, but apps that draw their own window, such as Chrome and Discord, keep their own corners.
