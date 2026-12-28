@@ -287,6 +287,24 @@ fn settings_search_reaches_shortcut_controls_and_recovers_from_an_empty_result()
 }
 
 #[test]
+fn settings_home_tiles_keep_their_outline_before_and_during_hover() {
+    let mut settings = Personalization::new();
+    wiz_ui::motion::keep_still(&settings.context);
+    settings.click("Home");
+    let colors = wiz_ui::palette(&settings.context);
+    let idle = settings.frame([Event::PointerGone]);
+    let tile = find_button_bounds(&idle, "Open Taskbar").unwrap();
+    let hovered = settings.frame([Event::PointerMoved(tile.center())]);
+    for (frame, fill) in [(idle, colors.surface), (hovered, colors.hover)] {
+        assert!(frame.shapes.iter().any(|part| {
+            matches!(&part.shape, egui::Shape::Rect(rect)
+                if rect.rect == tile && rect.fill == fill
+                    && rect.stroke == egui::Stroke::new(1.0_f32, colors.line))
+        }));
+    }
+}
+
+#[test]
 fn settings_home_routes_to_taskbar_and_filters_system_pages() {
     let mut settings = Personalization::new();
     settings.click("Home");
