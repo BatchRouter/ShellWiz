@@ -94,11 +94,13 @@ pub fn home(ui: &mut Ui) -> Option<&'static str> {
                 });
                 let p = ui.painter();
                 let focus = response.has_focus();
-                if response.hovered() || focus {
-                    let edge = if focus { c.accent } else { c.hover };
-                    let edge = egui::Stroke::new(1.0_f32, edge);
-                    p.rect(r, 10, c.hover, edge, egui::StrokeKind::Inside);
-                }
+                let fill = if response.hovered() || focus {
+                    c.hover
+                } else {
+                    c.surface
+                };
+                let edge = egui::Stroke::new(1.0_f32, if focus { c.accent } else { c.line });
+                p.rect(r, 10, fill, edge, egui::StrokeKind::Inside);
                 let center = r.left_center() + vec2(34., 0.);
                 let picture = crate::pages::page_pictures::of(id);
                 crate::sunset::paint(p, Rect::from_center_size(center, Vec2::splat(35.)), picture);
