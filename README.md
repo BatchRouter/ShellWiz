@@ -4,43 +4,43 @@
 
 ## Install
 
-**[Download the universal installer for ShellWiz (.ewz)](https://github.com/BatchRouter/StartWiz/releases/latest/download/StartWiz-Setup.ewz)**
+**[Download StartWiz to install ShellWiz on Windows (.ewz)](https://github.com/BatchRouter/StartWiz/releases/latest/download/StartWiz-Setup.ewz)**
 
-Windows 11 x64 only.
+Use StartWiz on Windows 11 x64. For Linux x64, see the [preview packages](#linux-x64-preview).
 
 Open the file with [ExeWiz](https://batchrouter.github.io/ExeWiz/). In StartWiz, select ShellWiz and choose **Install**. The download requires an internet connection. [Installer SHA-256 checksums](https://github.com/BatchRouter/StartWiz/releases/latest/download/SHA256SUMS)
 
 
 ---
 
-**Windows 11 x64 · v0.1.16 preview**
+**Windows 11 x64 · v0.1.18 preview**
 
 If ShellWiz is already running, right-click Start, then choose **Exit taskbar** in Settings before updating. Run in PowerShell from the folder where you want the preview files.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.16-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
+    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.18-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
     $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
-    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
-    $expected = '541034eaa0a62b67e79df65ef9609a5925b6919b612dad1af89d757dd94f2209'
+    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.18/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
+    $expected = 'e833506d347298920efb49d3eab2ff380a6462091394a45df2b7b749fb1806e2'
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
     Expand-Archive -LiteralPath $zip -DestinationPath $folder
     & (Join-Path $folder 'ShellWizSetup.exe')
 }
 ```
 
-Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/SHA256SUMS)
+Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.18/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.18/SHA256SUMS)
 
-**Linux x64 preview**
+### Linux x64 preview
 
-Look for these packages in the assets of a [ShellWiz preview](https://github.com/BatchRouter/ShellWiz/releases) from v0.1.17 onward. Choose one package for your system and check it against that preview's `SHA256SUMS`. See [the Linux guide](docs/linux.md) before trying the desktop.
+Choose one package for your system and check it against the [v0.1.18 checksums](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.18/SHA256SUMS). See [the Linux guide](docs/linux.md) before trying the desktop.
 
 | Package | System |
 | --- | --- |
-| ./shellwiz-linux-x64.deb | Ubuntu 24.04 or Debian 13 |
-| ./shellwiz-linux-x64.rpm | Fedora |
-| ./shellwiz-linux-x64.pkg.tar.zst | Arch Linux |
+| [shellwiz-linux-x64.deb](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.18/shellwiz-linux-x64.deb) | Ubuntu 24.04 or Debian 13 |
+| [shellwiz-linux-x64.rpm](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.18/shellwiz-linux-x64.rpm) | Fedora |
+| [shellwiz-linux-x64.pkg.tar.zst](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.18/shellwiz-linux-x64.pkg.tar.zst) | Arch Linux |
 
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
@@ -81,7 +81,7 @@ Right-click Start or press **Ctrl+Alt+I** with the default KeyWiz shortcuts. Set
 - **Taskbar** controls where apps open from, the Start button and its icon, alignment, search box, pinned apps, height and window names. **Clock** controls the date, seconds, weekday, week number, time format and a second clock for another city. **Desktop** controls the independent desktop wallpaper and widgets. **Shortcuts** opens KeyWiz and provides SearchWiz and snap options where available.
 - **Windows shell** shows who owns this taskbar and which sign-in policy Windows has applied. Turn off **Replace Windows taskbar** for compatibility with tools that expect the original bar to stay visible. This choice follows you across displays. Resetting appearance leaves it alone.
 - **Icons** switches between Wiz Sunset and Windows defaults. [Wiz Sunset](https://batchrouter.github.io/DesignWiz/#wiz-sunset) uses multicolor vector artwork for recognized apps, files and folders in Start, taskbar groups, search and Wiz desktop shortcuts. It is on by default. Wiz products retain their own marks. ChatGPT, Steam, Discord, Slack, Chrome and other recognized apps have dedicated artwork. Unrecognized apps keep their native artwork on a rounded tile in Sunset mode. Choose Windows defaults to keep the original rendering.
-- Wiz apps use multicolor Sunset product icons at the current display scale. ShellWiz requests larger icons from Windows and scales them to the screen's pixel density. An app that only provides small artwork can still look soft. These settings leave Windows resources, other launchers and file associations unchanged. [Download the SVG and Windows ICO pack](https://github.com/BatchRouter/DesignWiz/releases/download/v0.6.0/Wiz-Sunset-0.6.0.zip) to customize shortcuts separately.
+- Wiz apps use multicolor Sunset product icons at the current display scale. ShellWiz requests larger icons from Windows and scales them to the screen's pixel density. An app that only provides small artwork can still look soft. These settings leave Windows resources, other launchers and file associations unchanged. [Download the SVG and Windows ICO pack](https://github.com/BatchRouter/DesignWiz/releases/download/v0.8.0/Wiz-Sunset-0.8.0.zip) to customize shortcuts separately.
 - The preference lives in `%LOCALAPPDATA%\ShellWiz\theme.txt`. This feature uses the shared [CoreWiz](https://github.com/BatchRouter/CoreWiz) 0.2 theme API. Older apps need an update to follow ShellWiz. Logos and status warnings keep their identifying colors. Windows and third-party applications keep their own colors.
 
 ### Window styling on Windows
@@ -187,7 +187,7 @@ File operations affect real files. Try a scratch folder first. Native Windows ha
 | `--preview` | Opens the design in one ordinary application window. |
 | `--bar` | Optional experimental appbar on the existing desktop. It may temporarily adjust the available work area. |
 
-The [offline `.ewz` preview](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.16/ShellWiz-Setup.ewz) opens `ShellWiz-Preview.exe` without arguments. It displays ShellWiz in its own window without attaching to the Windows desktop, registering system-wide shortcuts or saving ShellWiz preferences.
+The [offline `.ewz` preview](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.18/ShellWiz-Setup.ewz) opens `ShellWiz-Preview.exe` without arguments. It displays ShellWiz in its own window without attaching to the Windows desktop, registering system-wide shortcuts or saving ShellWiz preferences.
 
 In the independent modes the desktop is a background window, registered with Windows as the desktop shell window. The taskbar is an independent native window with a hit region shaped around its visible controls. FileWiz and launched applications have their own windows. Windows still handles drawing, focus, window positioning, input and process isolation. The standalone host checks that the registered window belongs to its own wallpaper process.
 
