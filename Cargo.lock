@@ -648,13 +648,20 @@ dependencies = [
 
 [[package]]
 name = "contextwiz"
-version = "0.1.0"
-source = "git+https://github.com/BatchRouter/ContextWiz.git?rev=f2e4fb99dc82cfc954edc318ae64c4f882dbe10c#f2e4fb99dc82cfc954edc318ae64c4f882dbe10c"
+version = "0.2.0"
+source = "git+https://github.com/BatchRouter/ContextWiz.git?rev=bee6a917a56095e85f3d7769fa8499de18964274#bee6a917a56095e85f3d7769fa8499de18964274"
 dependencies = [
  "egui",
+ "image",
+ "libc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "pathdiff",
+ "resvg",
+ "serde",
+ "serde_json",
+ "url",
  "windows",
 ]
 
@@ -1198,7 +1205,7 @@ checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 [[package]]
 name = "filewiz"
 version = "0.2.2"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=afbb8bb8cf811b23f364bb7e02344c09789e1fa8#afbb8bb8cf811b23f364bb7e02344c09789e1fa8"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=e103939d68cf574589dc244aebee964b5e94be7d#e103939d68cf574589dc244aebee964b5e94be7d"
 dependencies = [
  "contextwiz",
  "copywiz-core",
@@ -2367,6 +2374,12 @@ dependencies = [
  "smallvec",
  "windows-link 0.2.1",
 ]
+
+[[package]]
+name = "pathdiff"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df94ce210e5bc13cb6651479fa48d14f601d9858cfe0467f43ae157023b938d3"
 
 [[package]]
 name = "peniko"

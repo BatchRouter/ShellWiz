@@ -128,6 +128,7 @@ impl Surfaces {
         let response = ui.place(
             edit_rect,
             egui::TextEdit::singleline(&mut self.query)
+                .interactive(self.work.file_menu.is_none())
                 .id(id)
                 .font(font)
                 .text_color(colors().text)

@@ -283,7 +283,7 @@ unsafe extern "system" fn route(
 struct Shape {
     bar: [i32; 4],
     menu: Option<[i32; 4]>,
-    tip: Option<[i32; 4]>,
+    extra: Vec<[i32; 4]>,
 }
 
 pub fn tooltip_bounds(ctx: &egui::Context) -> Option<egui::Rect> {
@@ -582,7 +582,13 @@ impl Host {
         }
     }
 
-    pub fn shape(&mut self, panel: Panel, popup: egui::Rect, px: f32, tip: Option<egui::Rect>) {
+    pub fn shape(
+        &mut self,
+        panel: Panel,
+        popup: egui::Rect,
+        px: f32,
+        extra: impl IntoIterator<Item = egui::Rect>,
+    ) {
         if self.bar_h != crate::bar_h() {
             self.reposition();
         }
@@ -601,7 +607,7 @@ impl Host {
         let shape = Shape {
             bar: [0, top, w, h],
             menu: (panel != Panel::Closed).then(|| pixels(popup)),
-            tip: tip.filter(|_| top < h).map(pixels),
+            extra: extra.into_iter().filter(|_| top < h).map(pixels).collect(),
         };
         if self.last_shape.as_ref() == Some(&shape) {
             return;
@@ -611,10 +617,12 @@ impl Host {
             if region.is_null() {
                 return;
             }
-            for (bounds, diameter) in [(shape.menu, 24.0), (shape.tip, 10.0)] {
-                let Some([x, y, right, bottom]) = bounds else {
-                    continue;
-                };
+            let parts = shape
+                .menu
+                .into_iter()
+                .map(|r| (r, 24.0))
+                .chain(shape.extra.iter().map(|&r| (r, 10.0)));
+            for ([x, y, right, bottom], diameter) in parts {
                 let radius = (diameter * px) as i32;
                 let part = CreateRoundRectRgn(x, y, right + 1, bottom + 1, radius, radius);
                 if !part.is_null() {

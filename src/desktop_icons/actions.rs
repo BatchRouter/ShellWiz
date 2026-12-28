@@ -1,6 +1,50 @@
 //! The menu, the questions and what is done with files.
 
 use super::*;
+use contextwiz::engine::Command;
+
+/// Keep the same ShellWiz operations and shortcuts in both menus. Only real,
+/// trusted selections may be passed to ContextWiz for extra commands.
+pub(super) fn commands(item: &Item, one: bool) -> Vec<(Command, Act)> {
+    let path = &item.entry.path;
+    let mut rows = Vec::new();
+    let mut add = |id: &str, title: &str, shortcut: &str, act| {
+        let mut command = Command::new(id, title);
+        command.shortcut = shortcut.into();
+        rows.push((command, act));
+    };
+    add("host.open", "Open", "Enter", Act::Open(item.clone()));
+    if item.origin == Origin::Desktop {
+        add("host.cut", "Cut", "Ctrl+X", Act::Copy(true));
+        add("host.copy", "Copy", "Ctrl+C", Act::Copy(false));
+    }
+    if one && item.entry.kind == Kind::Folder && item.origin != Origin::Trash {
+        add(
+            "host.paste",
+            "Paste into this folder",
+            "",
+            Act::Paste(path.clone()),
+        );
+    }
+    if item.origin == Origin::Desktop {
+        if one {
+            add("host.rename", "Rename", "F2", Act::Rename(item.clone()));
+        }
+        add("host.trash", "Move to Trash", "Delete", Act::Trash);
+    }
+    if item.origin == Origin::Drive {
+        add("host.eject", "Eject", "", Act::Eject(path.clone()));
+    }
+    if one && item.origin != Origin::Trash {
+        add(
+            "host.properties",
+            "Properties",
+            "",
+            Act::Properties(path.clone()),
+        );
+    }
+    rows
+}
 
 impl Icons {
     pub(super) fn start_rename(&mut self, item: &Item) {
@@ -23,94 +67,98 @@ impl Icons {
 
     pub(super) fn menu(&mut self, ui: &mut Ui, item: &Item, window: isize, acts: &mut Vec<Act>) {
         let mut keyboard = crate::access::menu_by_key(ui.ctx());
-        let mut pick = |ui: &mut Ui, label: &str, act: Act| {
-            let shortcut = match &act {
-                Act::Open(_) => "Enter",
-                Act::Copy(true) => "Ctrl+X",
-                Act::Copy(false) => "Ctrl+C",
-                Act::Rename(_) => "F2",
-                Act::Trash => "Delete",
-                _ => "",
-            };
-            let button = contextwiz::button(ui, label, shortcut, true);
-            if std::mem::take(&mut keyboard) {
-                button.request_focus();
-            }
-            if button.clicked() {
-                acts.push(act);
-                ui.close();
-            }
-        };
-        let path = item.entry.path.clone();
+        let paths = self.menu_paths(item);
         let one = self.selected.len() < 2;
         if matches!(item.origin, Origin::Stack(_)) {
             let label = if self.opened(item) { "Close" } else { "Open" };
-            pick(ui, label, Act::Open(item.clone()));
+            let button = contextwiz::button(ui, label, "Enter", true);
+            if keyboard {
+                button.request_focus();
+            }
+            if button.clicked() {
+                acts.push(Act::Open(item.clone()));
+                ui.close();
+            }
             return;
         }
-        pick(ui, "Open", Act::Open(item.clone()));
-        if one && item.entry.kind != Kind::Folder && !item.mime.is_empty() {
-            ui.menu_button("Open with", |ui| {
-                ui.set_min_width(190.);
-                match self.known_apps.get(&item.mime) {
-                    Some(apps) if apps.is_empty() => {
-                        ui.weak("No app is known for this type.");
-                    }
-                    Some(apps) => {
-                        for app in apps {
-                            pick(
-                                ui,
-                                &app.label,
-                                Act::OpenWith(app.path.clone(), path.clone()),
-                            );
-                        }
-                    }
-                    None => {
-                        if !self.apps.busy() {
-                            let mime = item.mime.clone();
-                            self.apps.start(ui, move || {
-                                let apps = native::apps_for(&mime);
-                                (mime, apps)
-                            });
-                        }
-                        ui.spinner();
+        let rows = commands(item, one);
+        if paths.is_empty() {
+            for (command, act) in rows {
+                if matches!(act, Act::Copy(true) | Act::Rename(_) | Act::Properties(_))
+                    || (!one && matches!(act, Act::Trash))
+                {
+                    contextwiz::separator(ui);
+                }
+                let button = contextwiz::button(ui, &command.label, &command.shortcut, true);
+                if std::mem::take(&mut keyboard) {
+                    button.request_focus();
+                }
+                if button.clicked() {
+                    acts.push(act);
+                    ui.close();
+                }
+                if one && command.id == "host.open" {
+                    self.open_with_menu(ui, item, acts);
+                }
+            }
+            if item.origin == Origin::Trash {
+                self.trash_entries(ui, acts);
+            }
+            return;
+        }
+
+        let (commands, actions): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
+        if let Some(result) = contextwiz::selection_menu(ui, &paths, &commands) {
+            match result {
+                Ok(id) => {
+                    if let Some((_, act)) =
+                        commands.iter().zip(actions).find(|(cmd, _)| cmd.id == id)
+                    {
+                        acts.push(act);
                     }
                 }
-            });
-        }
-        if item.origin == Origin::Desktop {
-            contextwiz::separator(ui);
-            pick(ui, "Cut", Act::Copy(true));
-            pick(ui, "Copy", Act::Copy(false));
-        }
-        if one && item.entry.kind == Kind::Folder && item.origin != Origin::Trash {
-            pick(ui, "Paste into this folder", Act::Paste(path.clone()));
-        }
-        if item.origin == Origin::Desktop {
-            contextwiz::separator(ui);
-            if one {
-                pick(ui, "Rename", Act::Rename(item.clone()));
+                Err(message) => self.tell(message),
             }
-            pick(ui, "Move to Trash", Act::Trash);
+            return;
         }
-        match item.origin {
-            Origin::Drive => pick(ui, "Eject", Act::Eject(path.clone())),
-            Origin::Trash => self.trash_entries(ui, acts),
-            _ => {}
+        contextwiz::separator(ui);
+        if one {
+            self.open_with_menu(ui, item, acts);
         }
-        if one && item.origin != Origin::Trash {
-            contextwiz::separator(ui);
-            if contextwiz::item(ui, "Properties", "", true) {
-                acts.push(Act::Properties(path));
+        if let Some(Err(message)) = contextwiz::native_menu(ui, &paths, window) {
+            self.tell(message);
+        }
+    }
+
+    fn open_with_menu(&mut self, ui: &mut Ui, item: &Item, acts: &mut Vec<Act>) {
+        if item.entry.kind == Kind::Folder || item.mime.is_empty() {
+            return;
+        }
+        ui.menu_button("Open with", |ui| {
+            ui.set_min_width(190.);
+            match self.known_apps.get(&item.mime) {
+                Some(apps) if apps.is_empty() => {
+                    ui.weak("No app is known for this type.");
+                }
+                Some(apps) => {
+                    for app in apps {
+                        if contextwiz::item(ui, &app.label, "", true) {
+                            acts.push(Act::OpenWith(app.path.clone(), item.entry.path.clone()));
+                        }
+                    }
+                }
+                None => {
+                    if !self.apps.busy() {
+                        let mime = item.mime.clone();
+                        self.apps.start(ui, move || {
+                            let apps = native::apps_for(&mime);
+                            (mime, apps)
+                        });
+                    }
+                    ui.spinner();
+                }
             }
-        }
-        let paths = self.menu_paths(item);
-        if !paths.is_empty() {
-            contextwiz::separator(ui);
-            if let Some(Err(message)) = contextwiz::native_menu(ui, &paths, window) {
-                self.tell(message);
-            }
-        }
+        });
     }
 
     /// Never hand extensions a virtual icon, a launcher that still has to be

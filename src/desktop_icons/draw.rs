@@ -32,6 +32,7 @@ impl Icons {
         }
         // One Enter opens, where the mouse takes two clicks.
         if response.has_focus()
+            && !egui::Popup::is_any_open(ui.ctx())
             && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter))
         {
             acts.push(Act::Open(item.clone()));
@@ -103,9 +104,11 @@ impl Icons {
         } else if cut {
             response.clone().on_hover_text(&item.entry.label);
         }
-        response.context_menu(|ui| {
-            contextwiz::menu(ui, |ui| self.menu(ui, &item, window, acts));
-        });
+        egui::Popup::context_menu(&response)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                contextwiz::menu(ui, |ui| self.menu(ui, &item, window, acts));
+            });
     }
 
     /// Returns whether the name did not fit.

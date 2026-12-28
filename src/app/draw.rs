@@ -4,6 +4,33 @@ use crate::bar_edge::Dock;
 #[cfg(target_os = "linux")]
 use crate::model::BarPosition;
 
+/// A floating taskbar is clipped at the OS level. Include each popup and
+/// dialog separately so the empty space between them still passes clicks
+/// through to the applications below.
+fn floating_areas(ctx: &egui::Context) -> Vec<Rect> {
+    let popups = egui::Popup::is_any_open(ctx);
+    let areas = ctx.memory(|memory| {
+        memory
+            .layer_ids()
+            .filter(|layer| {
+                layer.order == egui::Order::Middle
+                    || (popups && layer.order == egui::Order::Foreground)
+            })
+            .filter(|layer| memory.areas().is_visible(layer))
+            .filter_map(|layer| Some((layer, memory.area_rect(layer.id)?)))
+            .filter(|(_, rect)| rect.is_positive() && rect.is_finite())
+            .collect::<Vec<_>>()
+    });
+    // egui remembers visible areas for one more frame. Release a closed
+    // dialog's region as soon as it stops painting.
+    ctx.graphics(|graphics| {
+        areas
+            .into_iter()
+            .filter_map(|(layer, rect)| (!graphics.get(layer)?.is_empty()).then_some(rect))
+            .collect()
+    })
+}
+
 impl App {
     fn desktop_area(&mut self, ui: &mut Ui, area: Rect) -> Option<Action> {
         #[cfg(target_os = "linux")]
@@ -603,10 +630,14 @@ impl App {
         }
         #[cfg(target_os = "linux")]
         let action = action.or_else(|| notices::take_more_asked().then_some(Action::Notifications));
+        // File commands can outlive Start and its popup.
+        contextwiz::dialogs(&ctx);
         if self.mode.floating() {
-            let extra = native::tooltip_bounds(&ctx);
+            let extra = floating_areas(&ctx)
+                .into_iter()
+                .chain(native::tooltip_bounds(&ctx));
             #[cfg(target_os = "linux")]
-            let extra = extra.into_iter().chain(banner);
+            let extra = extra.chain(banner);
             self.host
                 .shape(self.model.panel, moving.0, ctx.pixels_per_point(), extra);
             self.show_around_panel(&ctx, moving.1);
@@ -674,6 +705,41 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn floating_dialogs_leave_the_space_between_them_free() {
+        let ctx = egui::Context::default();
+        for frame in 0..2 {
+            let _ = ctx.run_ui(Default::default(), |ui| {
+                for (title, left) in [("First", 12.), ("Second", 650.)] {
+                    egui::Window::new(title)
+                        .fixed_pos(egui::pos2(left, 12.))
+                        .fixed_size(egui::vec2(180., 110.))
+                        .show(ui.ctx(), |ui| {
+                            ui.label(title);
+                        });
+                }
+                let anchor = ui.button("Search result");
+                egui::Popup::menu(&anchor)
+                    .open_memory(Some(true.into()))
+                    .at_position(egui::pos2(350., 250.))
+                    .show(|ui| {
+                        ui.label("File actions");
+                    });
+                if frame == 0 {
+                    return;
+                }
+                let areas = floating_areas(ui.ctx());
+                assert!(areas.iter().any(|r| r.contains(egui::pos2(365., 260.))));
+                assert!(areas.iter().any(|r| r.contains(egui::pos2(45., 45.))));
+                assert!(areas.iter().any(|r| r.contains(egui::pos2(695., 45.))));
+                assert!(!areas.iter().any(|r| r.contains(egui::pos2(450., 45.))));
+            });
+        }
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            assert!(floating_areas(ui.ctx()).is_empty());
+        });
+    }
 
     #[test]
     fn a_panel_opened_with_a_key_takes_the_keyboard_at_its_first_control() {
