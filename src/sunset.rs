@@ -316,6 +316,35 @@ fn resized(source: Arc<ColorImage>, edge: usize) -> Arc<ColorImage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_app_icons_resolve_and_draw_at_taskbar_size() {
+        use std::path::Path;
+        for (exe, id) in [
+            (r"C:\Apps\NoteWiz.exe", "notewiz"),
+            ("Figma.exe", "figma"),
+            ("Postman.exe", "postman"),
+            ("ShareX.exe", "sharex"),
+        ] {
+            assert_eq!(window_id(Some(Path::new(exe)), None), Some(id));
+            assert_eq!(shortcut_id(Some(Path::new(exe)), None, ""), Some(id));
+            assert!(wiz_icons::render(id, 20).is_some());
+        }
+        assert_eq!(
+            shortcut_id(None, Some("com.batchrouter.NoteWiz"), ""),
+            Some("notewiz")
+        );
+        assert_eq!(
+            shortcut_id(
+                Some(Path::new("explorer.exe")),
+                None,
+                r"shell:AppsFolder\com.batchrouter.NoteWiz"
+            ),
+            Some("notewiz")
+        );
+        assert_eq!(window_id(Some(Path::new("other-notewiz.exe")), None), None);
+    }
+
     /// Opt in locally with open applications. Report only anonymous counts.
     #[test]
     #[ignore = "reads real window icons on the interactive Windows desktop"]

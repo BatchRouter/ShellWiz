@@ -4190,7 +4190,7 @@ dependencies = [
 [[package]]
 name = "wiz-icons"
 version = "0.8.0"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=566ca276d6c0a92b0090e9d8eb54b854d476b2e9#566ca276d6c0a92b0090e9d8eb54b854d476b2e9"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=77b7a0547710d2fa23746f88babe0c946ee4b5dd#77b7a0547710d2fa23746f88babe0c946ee4b5dd"
 dependencies = [
  "resvg",
 ]
