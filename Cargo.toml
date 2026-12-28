@@ -15,12 +15,12 @@ exclude = ["third-party/eframe"]
 
 [dependencies]
 contextwiz = { git = "https://github.com/BatchRouter/ContextWiz.git", rev = "1956da3a2fe8170864cb9dc87fe123208a81e618" }
-wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "77b7a0547710d2fa23746f88babe0c946ee4b5dd", features = ["raster"] }
+wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "b06f703e614d0c22d9ce2803d550a06e2d779ea9", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "566ca276d6c0a92b0090e9d8eb54b854d476b2e9", features = ["window"] }
-keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "ff3adaf2018aa867dcad6a498382bd23aad481a8" }
+wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "b06f703e614d0c22d9ce2803d550a06e2d779ea9", features = ["window"] }
+keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "20ed02805f56fd3e9c630acb2bcd41a70708ec10" }
 shellwiz-pictures = { path = "pictures" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "0fc30b3e7f592400494a1c06183806a9fc7fae3a" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "0484a373bf224cf92f8cb8b64307552bd620fbfe" }
 wiz-base = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "bf703bc76b1582bc51911875769af5852b671fde", default-features = false }
 raw-window-handle = "0.6"
 ed25519-dalek = { version = "2.1", default-features = false }
@@ -89,6 +89,6 @@ strip = "symbols"
 
 # Keeps the scale of the screen on Linux. See third-party/README.md in DesignWiz.
 [patch.crates-io]
-winit = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "566ca276d6c0a92b0090e9d8eb54b854d476b2e9" }
+winit = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "b06f703e614d0c22d9ce2803d550a06e2d779ea9" }
 # Gives every window a tree for screen readers. See third-party/README.md.
 eframe = { path = "third-party/eframe" }
