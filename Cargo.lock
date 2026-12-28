@@ -1213,7 +1213,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "winresource",
  "wiz-base",
- "wiz-ui 0.8.0 (git+https://github.com/BatchRouter/DesignWiz.git?rev=b6860075754083bfe7fc0a9c31762ccc57ed71ce)",
+ "wiz-ui",
  "x11rb",
 ]
 
@@ -1751,8 +1751,8 @@ dependencies = [
 
 [[package]]
 name = "keywiz"
-version = "0.2.1"
-source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=8c061d99e6c7cc41966ef7d4d64869537987295c#8c061d99e6c7cc41966ef7d4d64869537987295c"
+version = "0.2.2"
+source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=947cd4a7cc338111bad3cd2145081bbee133588e#947cd4a7cc338111bad3cd2145081bbee133588e"
 dependencies = [
  "eframe",
  "serde",
@@ -1760,7 +1760,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "winresource",
  "wiz-base",
- "wiz-ui 0.8.0 (git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36)",
+ "wiz-ui",
 ]
 
 [[package]]
@@ -2953,7 +2953,7 @@ dependencies = [
  "winresource",
  "wiz-base",
  "wiz-icons",
- "wiz-ui 0.8.0 (git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36)",
+ "wiz-ui",
  "x11rb",
  "xkeysym",
  "zbus",
@@ -4125,7 +4125,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36#891a30a0714d50de58800c0841cd8f591117dd36"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=b6860075754083bfe7fc0a9c31762ccc57ed71ce#b6860075754083bfe7fc0a9c31762ccc57ed71ce"
 dependencies = [
  "ahash",
  "android-activity",
@@ -4204,24 +4204,9 @@ dependencies = [
 [[package]]
 name = "wiz-icons"
 version = "0.8.0"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36#891a30a0714d50de58800c0841cd8f591117dd36"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=b6860075754083bfe7fc0a9c31762ccc57ed71ce#b6860075754083bfe7fc0a9c31762ccc57ed71ce"
 dependencies = [
  "resvg",
-]
-
-[[package]]
-name = "wiz-ui"
-version = "0.8.0"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36#891a30a0714d50de58800c0841cd8f591117dd36"
-dependencies = [
- "eframe",
- "egui",
- "png",
- "rfd",
- "wgpu",
- "windows-sys 0.61.2",
- "wiz-base",
- "x11rb",
 ]
 
 [[package]]
