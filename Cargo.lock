@@ -1186,7 +1186,7 @@ checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 [[package]]
 name = "filewiz"
 version = "0.2.2"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=f1e588b8094b62f8b532aadb9ac504e005696891#f1e588b8094b62f8b532aadb9ac504e005696891"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=ab62b971570e434d55273f06eaae9dfe92dbabb6#ab62b971570e434d55273f06eaae9dfe92dbabb6"
 dependencies = [
  "copywiz-core",
  "eframe",
@@ -1739,7 +1739,7 @@ dependencies = [
 [[package]]
 name = "keywiz"
 version = "0.2.2"
-source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=947cd4a7cc338111bad3cd2145081bbee133588e#947cd4a7cc338111bad3cd2145081bbee133588e"
+source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=ff3adaf2018aa867dcad6a498382bd23aad481a8#ff3adaf2018aa867dcad6a498382bd23aad481a8"
 dependencies = [
  "eframe",
  "serde",
@@ -4111,7 +4111,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=b6860075754083bfe7fc0a9c31762ccc57ed71ce#b6860075754083bfe7fc0a9c31762ccc57ed71ce"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=566ca276d6c0a92b0090e9d8eb54b854d476b2e9#566ca276d6c0a92b0090e9d8eb54b854d476b2e9"
 dependencies = [
  "ahash",
  "android-activity",
@@ -4190,7 +4190,7 @@ dependencies = [
 [[package]]
 name = "wiz-icons"
 version = "0.8.0"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=b6860075754083bfe7fc0a9c31762ccc57ed71ce#b6860075754083bfe7fc0a9c31762ccc57ed71ce"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=566ca276d6c0a92b0090e9d8eb54b854d476b2e9#566ca276d6c0a92b0090e9d8eb54b854d476b2e9"
 dependencies = [
  "resvg",
 ]
@@ -4198,7 +4198,7 @@ dependencies = [
 [[package]]
 name = "wiz-ui"
 version = "0.8.0"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=b6860075754083bfe7fc0a9c31762ccc57ed71ce#b6860075754083bfe7fc0a9c31762ccc57ed71ce"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=566ca276d6c0a92b0090e9d8eb54b854d476b2e9#566ca276d6c0a92b0090e9d8eb54b854d476b2e9"
 dependencies = [
  "eframe",
  "egui",
