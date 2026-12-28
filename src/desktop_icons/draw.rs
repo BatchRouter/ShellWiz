@@ -103,7 +103,9 @@ impl Icons {
         } else if cut {
             response.clone().on_hover_text(&item.entry.label);
         }
-        response.context_menu(|ui| self.menu(ui, &item, acts));
+        response.context_menu(|ui| {
+            contextwiz::menu(ui, |ui| self.menu(ui, &item, window, acts));
+        });
     }
 
     /// Returns whether the name did not fit.

@@ -509,13 +509,18 @@ impl App {
         }
         if showing && !self.capture && !self.verify {
             // While a tray icon is in the hand, Escape gives that up.
-            let escape = !self.ui.shelf.moving()
+            // A file menu can reach past Start. Let egui handle Escape and
+            // clicks on its commands before dismissing the containing panel.
+            let menu = self.model.panel == Panel::Start && egui::Popup::is_any_open(&ctx);
+            let escape = !menu
+                && !self.ui.shelf.moving()
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
                 && !(self.model.panel == Panel::Start && self.ui.back_from_search());
             #[cfg(target_os = "linux")]
             let escape = escape && !(self.model.panel == Panel::Emoji && crate::emoji::back());
             let outside = ctx.input(|i| {
-                i.pointer.any_pressed()
+                !menu
+                    && i.pointer.any_pressed()
                     && i.pointer
                         .interact_pos()
                         .is_some_and(|p| !popup.contains(p) && !bar.contains(p))

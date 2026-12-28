@@ -4,6 +4,7 @@ use eframe::egui::Context;
 
 mod command_line;
 mod content;
+mod contexts;
 mod extra;
 pub(super) use extra::{Extra, extra_button};
 #[cfg_attr(target_os = "linux", path = "../linux/search.rs")]
@@ -65,7 +66,7 @@ impl Surfaces {
         }
         let focused = ui.memory(|memory| memory.has_focus(id));
         let at_end = cursor_at_end(ui, id, &self.query);
-        let mut keys = if focused {
+        let mut keys = if focused && self.work.file_menu.is_none() {
             ui.input_mut(|input| {
                 let up = input.count_and_consume_key(Modifiers::NONE, Key::ArrowUp) as isize;
                 let down = input.count_and_consume_key(Modifiers::NONE, Key::ArrowDown) as isize;

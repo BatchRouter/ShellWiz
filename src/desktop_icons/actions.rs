@@ -21,9 +21,22 @@ impl Icons {
         });
     }
 
-    pub(super) fn menu(&mut self, ui: &mut Ui, item: &Item, acts: &mut Vec<Act>) {
+    pub(super) fn menu(&mut self, ui: &mut Ui, item: &Item, window: isize, acts: &mut Vec<Act>) {
+        let mut keyboard = crate::access::menu_by_key(ui.ctx());
         let mut pick = |ui: &mut Ui, label: &str, act: Act| {
-            if ui.button(label).clicked() {
+            let shortcut = match &act {
+                Act::Open(_) => "Enter",
+                Act::Copy(true) => "Ctrl+X",
+                Act::Copy(false) => "Ctrl+C",
+                Act::Rename(_) => "F2",
+                Act::Trash => "Delete",
+                _ => "",
+            };
+            let button = contextwiz::button(ui, label, shortcut, true);
+            if std::mem::take(&mut keyboard) {
+                button.request_focus();
+            }
+            if button.clicked() {
                 acts.push(act);
                 ui.close();
             }
@@ -66,7 +79,7 @@ impl Icons {
             });
         }
         if item.origin == Origin::Desktop {
-            ui.separator();
+            contextwiz::separator(ui);
             pick(ui, "Cut", Act::Copy(true));
             pick(ui, "Copy", Act::Copy(false));
         }
@@ -74,7 +87,7 @@ impl Icons {
             pick(ui, "Paste into this folder", Act::Paste(path.clone()));
         }
         if item.origin == Origin::Desktop {
-            ui.separator();
+            contextwiz::separator(ui);
             if one {
                 pick(ui, "Rename", Act::Rename(item.clone()));
             }
@@ -85,15 +98,54 @@ impl Icons {
             Origin::Trash => self.trash_entries(ui, acts),
             _ => {}
         }
-        let mut pick = |ui: &mut Ui, label: &str, act: Act| {
-            if ui.button(label).clicked() {
-                acts.push(act);
-                ui.close();
-            }
-        };
         if one && item.origin != Origin::Trash {
-            ui.separator();
-            pick(ui, "Properties", Act::Properties(path));
+            contextwiz::separator(ui);
+            if contextwiz::item(ui, "Properties", "", true) {
+                acts.push(Act::Properties(path));
+            }
+        }
+        let paths = self.menu_paths(item);
+        if !paths.is_empty() {
+            contextwiz::separator(ui);
+            if let Some(Err(message)) = contextwiz::native_menu(ui, &paths, window) {
+                self.tell(message);
+            }
+        }
+    }
+
+    /// Never hand extensions a virtual icon, a launcher that still has to be
+    /// trusted, or a subset of a mixed selection.
+    pub(super) fn menu_paths(&self, item: &Item) -> Vec<PathBuf> {
+        let ordinary = |item: &Item| {
+            item.trusted
+                && item.entry.path.is_absolute()
+                && item.entry.kind != Kind::App
+                && matches!(
+                    item.origin,
+                    Origin::Drive | Origin::Shortcut | Origin::Desktop
+                )
+        };
+        if !ordinary(item) {
+            return Vec::new();
+        }
+        if self.selected.len() <= 1 {
+            return vec![item.entry.path.clone()];
+        }
+        let mut paths = Vec::new();
+        for other in self
+            .items
+            .iter()
+            .filter(|other| self.selected.contains(&other.key()))
+        {
+            if other.origin != Origin::Desktop || !ordinary(other) {
+                return Vec::new();
+            }
+            paths.push(other.entry.path.clone());
+        }
+        if paths.len() == self.selected.len() && paths.contains(&item.entry.path) {
+            paths
+        } else {
+            Vec::new()
         }
     }
 
@@ -113,9 +165,8 @@ impl Icons {
                 }
             });
         }
-        if ui.button("Edit widgets").clicked() {
+        if contextwiz::item(ui, "Edit widgets", "", true) {
             crate::widgets::ask_to_edit();
-            ui.close();
         }
     }
 

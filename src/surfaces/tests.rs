@@ -765,3 +765,44 @@ fn an_action_and_a_page_of_the_same_name_are_two_results() {
     let clash = texts.iter().find(|text| text.contains("use of widget ID"));
     assert_eq!(clash, None);
 }
+
+#[test]
+fn start_pops_up_file_commands_at_the_pointer_and_runs_the_requested_row() {
+    let mut menu = Menu::new(0.0);
+    menu.apps[0] = Entry {
+        label: "Nova".into(),
+        path: std::env::temp_dir().join("Nova"),
+        kind: Kind::Folder,
+    };
+    let folder = menu.apps[0].clone();
+    menu.text("nova");
+    let at = Menu::row(&menu.frame(1.0, []).1, "Nova").center();
+    let pointer = |pos, button, pressed| egui::Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    menu.frame(
+        1.0,
+        [
+            egui::Event::PointerMoved(at),
+            pointer(at, egui::PointerButton::Secondary, true),
+        ],
+    );
+    menu.frame(0.02, [pointer(at, egui::PointerButton::Secondary, false)]);
+    let popup = menu.frame(1.0, []).1;
+    let open = Menu::row(&popup, "Open").center();
+    assert!(!menu.surfaces.work.asking());
+    menu.frame(
+        1.0,
+        [
+            egui::Event::PointerMoved(open),
+            pointer(open, egui::PointerButton::Primary, true),
+        ],
+    );
+    let result = menu
+        .frame(0.02, [pointer(open, egui::PointerButton::Primary, false)])
+        .0;
+    assert!(matches!(result, Some(Action::Launch(entry)) if entry == folder));
+}

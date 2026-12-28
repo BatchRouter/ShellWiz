@@ -647,6 +647,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "contextwiz"
+version = "0.1.0"
+source = "git+https://github.com/BatchRouter/ContextWiz.git?rev=f2e4fb99dc82cfc954edc318ae64c4f882dbe10c#f2e4fb99dc82cfc954edc318ae64c4f882dbe10c"
+dependencies = [
+ "egui",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "windows",
+]
+
+[[package]]
 name = "copywiz-core"
 version = "0.5.3"
 source = "git+https://github.com/BatchRouter/CopyWiz.git?rev=1fc198ab187bc354423012f5b585d677f6a4eb1c#1fc198ab187bc354423012f5b585d677f6a4eb1c"
@@ -1185,9 +1197,10 @@ checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 
 [[package]]
 name = "filewiz"
-version = "0.2.1"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=65126024acb1e2e1c08a4532e84c036b5966d7f5#65126024acb1e2e1c08a4532e84c036b5966d7f5"
+version = "0.2.2"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=18f1a2ae087c59a8cf09901bee71fbf2251b82bc#18f1a2ae087c59a8cf09901bee71fbf2251b82bc"
 dependencies = [
+ "contextwiz",
  "copywiz-core",
  "eframe",
  "image",
@@ -1200,7 +1213,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "winresource",
  "wiz-base",
- "wiz-ui",
+ "wiz-ui 0.8.0 (git+https://github.com/BatchRouter/DesignWiz.git?rev=b6860075754083bfe7fc0a9c31762ccc57ed71ce)",
  "x11rb",
 ]
 
@@ -1747,7 +1760,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "winresource",
  "wiz-base",
- "wiz-ui",
+ "wiz-ui 0.8.0 (git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36)",
 ]
 
 [[package]]
@@ -2915,6 +2928,7 @@ name = "shellwiz"
 version = "0.1.18"
 dependencies = [
  "base64",
+ "contextwiz",
  "ed25519-dalek",
  "eframe",
  "emojis",
@@ -2939,7 +2953,7 @@ dependencies = [
  "winresource",
  "wiz-base",
  "wiz-icons",
- "wiz-ui",
+ "wiz-ui 0.8.0 (git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36)",
  "x11rb",
  "xkeysym",
  "zbus",
@@ -4199,6 +4213,21 @@ dependencies = [
 name = "wiz-ui"
 version = "0.8.0"
 source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=891a30a0714d50de58800c0841cd8f591117dd36#891a30a0714d50de58800c0841cd8f591117dd36"
+dependencies = [
+ "eframe",
+ "egui",
+ "png",
+ "rfd",
+ "wgpu",
+ "windows-sys 0.61.2",
+ "wiz-base",
+ "x11rb",
+]
+
+[[package]]
+name = "wiz-ui"
+version = "0.8.0"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=b6860075754083bfe7fc0a9c31762ccc57ed71ce#b6860075754083bfe7fc0a9c31762ccc57ed71ce"
 dependencies = [
  "eframe",
  "egui",

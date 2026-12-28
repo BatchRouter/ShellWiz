@@ -24,7 +24,7 @@ fn restored(wanted: &Path, place: &Path) -> String {
 impl Icons {
     pub(super) fn trash_entries(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
         let mut pick = |ui: &mut Ui, label: &str, act: Act| {
-            let button = ui.button(label);
+            let button = contextwiz::button(ui, label, "", true);
             if button.clicked() {
                 acts.push(act);
                 ui.close();
@@ -37,7 +37,7 @@ impl Icons {
         let Some(last) = self.trash.recent.first() else {
             return;
         };
-        ui.separator();
+        contextwiz::separator(ui);
         let from = |thrown: &Thrown| format!("Was in {}", thrown.from.display());
         pick(ui, "Restore last deleted", Act::Restore(last.clone())).on_hover_text(from(last));
         ui.menu_button("Restore", |ui| {

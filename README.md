@@ -222,6 +222,10 @@ See the [Explorer replacement checklist](docs/explorer-readiness.md) for the sig
 
 The [Explorer readiness checklist](docs/explorer-readiness.md) covers crash recovery, sign-in and notification handling. Use a disposable Windows account for these checks. A successful launch alone cannot establish that the shell is ready for daily use.
 
+### File and folder menus
+
+Right-click a file or folder in Start search, Recent or pinned items. Pick **Open** or a Start command, or browse the system actions added by installed software. ShellWiz uses [ContextWiz](https://github.com/BatchRouter/ContextWiz) in these menus and on the Linux desktop. Applications, stacks and the Trash keep their own commands.
+
 ## Build from source
 
 ### Data and builds

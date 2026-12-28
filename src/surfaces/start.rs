@@ -265,6 +265,7 @@ impl Surfaces {
         if query_present && let Some(action) = &action {
             crate::learned::record(data.appearance.learn_from_use, &self.query, action);
         }
+        let popup = self.file_context(ui, data, &found.rules, &mut asked.show);
         if let Some(row) = asked.row {
             action = self.perform(ui.ctx(), data, row.does);
         } else if let Some(view) = asked.show {
@@ -277,7 +278,7 @@ impl Surfaces {
             self.reset_scroll = true;
             ui.ctx().request_repaint();
         }
-        let action = finished.or(action);
+        let action = popup.or(finished).or(action);
         let footer = if launcher {
             at(left, footer_top + 6.0, right - left, 34.0)
         } else {
@@ -293,7 +294,7 @@ impl Surfaces {
                 .filter(|_| input.pointer.primary_clicked());
             pointer.is_some_and(|at| whole.contains(at) && !surface.contains(at))
         };
-        if full && action.is_none() && ui.input(beside) {
+        if full && action.is_none() && !egui::Popup::is_any_open(ui.ctx()) && ui.input(beside) {
             return Some(Action::Dismiss);
         }
         if matches!(action, Some(Action::Pin(_))) {
