@@ -10,7 +10,7 @@ pub fn of(page: &str) -> &'static str {
         "windows" => "app",
         "multitasking" => "task-manager",
         "themes" => "paint",
-        "color" => "personalization",
+        "color" | "window_style" => "personalization",
         "icons" => "folder-pictures",
         "fonts" => "fonts",
         "network" => "wifi",

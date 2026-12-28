@@ -110,6 +110,8 @@ impl Model {
     }
 
     pub(super) fn refresh_preferences(&mut self, ctx: &egui::Context) {
+        #[cfg(windows)]
+        self.window_style.refresh();
         if !self.persist || !(self.shared || self.session) {
             return;
         }
@@ -284,4 +286,16 @@ pub(super) fn reorder<T>(list: &mut Vec<T>, from: usize, to: usize) -> bool {
     let item = list.remove(from);
     list.insert(to, item);
     true
+}
+
+#[cfg(windows)]
+impl Model {
+    pub(crate) fn window_style_controls(&mut self, ui: &mut egui::Ui) {
+        use crate::pages::window_style;
+        if self.session {
+            ui.weak("Window styling is available when ShellWiz runs on your Windows desktop.");
+        } else {
+            window_style::controls(ui, &mut self.window_style.current, self.persist);
+        }
+    }
 }

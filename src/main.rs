@@ -24,6 +24,8 @@ mod bar_size;
 mod bars;
 mod bindings;
 mod calculator;
+#[cfg(windows)]
+mod chrome;
 mod civil;
 #[cfg(target_os = "linux")]
 #[path = "linux/cleanup.rs"]
@@ -308,9 +310,21 @@ fn is_preview_executable(path: &std::path::Path) -> bool {
 #[cfg(windows)]
 fn dispatch() -> Result<(), String> {
     let arg = env::args().nth(1);
+    if arg.is_none()
+        && env::current_exe().is_ok_and(|exe| {
+            exe.file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case("ShellWiz-Window-Style.exe"))
+        })
+    {
+        return chrome::preview();
+    }
     let offline_preview =
         arg.is_none() && env::current_exe().is_ok_and(|exe| is_preview_executable(&exe));
     let mode = match arg.as_deref() {
+        Some("--window-style") => return chrome::preview(),
+        Some("--verify-chrome") => return session::verify_chrome(),
+        Some("--chrome-fixture") => return chrome::probe::fixture(),
+        Some("--chrome-probe") => return chrome::probe::run(),
         Some("--snap-guard") => return snap_pref::run_guard(),
         Some("--tray-guard") => return tray_guard::run_guard(),
         // For setup, when everything of ours was ended by force before.
@@ -695,6 +709,9 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
             let (launch_tx, launch_rx) = std::sync::mpsc::channel();
             #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
             let mut app = App {
+                #[cfg(windows)]
+                styling: (mode == Mode::Current && !isolated && !safe)
+                    .then(chrome::Styling::default),
                 replacement,
                 win_key,
                 bars,

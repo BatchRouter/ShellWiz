@@ -91,6 +91,11 @@ impl eframe::App for App {
     /// and a resized window can hide the bar that way: its shape is still that
     /// of the old size. So the bar is put back from here.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        #[cfg(windows)]
+        if let Some(styling) = &mut self.styling {
+            self.model.window_style.refresh();
+            styling.follow(ctx, &self.model.window_style.current);
+        }
         let hidden = ctx.input(|input| input.viewport().visible()) == Some(false);
         if !hidden || !self.mode.floating() {
             return;

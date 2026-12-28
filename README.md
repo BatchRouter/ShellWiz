@@ -84,6 +84,14 @@ Right-click Start or press **Ctrl+Alt+I** with the default KeyWiz shortcuts. Set
 - Wiz apps use multicolor Sunset product icons at the current display scale. ShellWiz requests larger icons from Windows and scales them to the screen's pixel density. An app that only provides small artwork can still look soft. These settings leave Windows resources, other launchers and file associations unchanged. [Download the SVG and Windows ICO pack](https://github.com/BatchRouter/DesignWiz/releases/download/v0.6.0/Wiz-Sunset-0.6.0.zip) to customize shortcuts separately.
 - The preference lives in `%LOCALAPPDATA%\ShellWiz\theme.txt`. This feature uses the shared [CoreWiz](https://github.com/BatchRouter/CoreWiz) 0.2 theme API. Older apps need an update to follow ShellWiz. Logos and status warnings keep their identifying colors. Windows and third-party applications keep their own colors.
 
+### Window styling on Windows
+
+Run `ShellWiz.exe --window-style` to try the preview without starting a taskbar or changing sign-in. On the current Windows desktop, open **Settings → Appearance → Window styling**. Outlines and title bars are off by default. You can enable either, exclude apps by executable name, or reset both options to off. Choices are saved in `%LOCALAPPDATA%\ShellWiz\window-chrome.json`.
+
+ShellWiz draws click-through overlays over standard Windows frames. The original window handles dragging, sizing, snapping and caption buttons. Outlines follow focus and disappear when maximized. Custom headers, elevated processes, packaged apps, dialogs, always-on-top windows and uncertain button layouts are skipped. Windows high contrast pauses styling. You may see the original caption while moving or resizing a window.
+
+Closing the standalone preview removes its overlays. If the taskbar is also running, turn both options off to stop styling there. Developers can run `ShellWiz.exe --verify-chrome` to check standard and custom frames on an isolated desktop.
+
 ### Setup
 
 Setup installs ShellWiz, FileWiz and KeyWiz into `%LOCALAPPDATA%\Programs\ShellWiz` and creates Start menu shortcuts under ShellWiz. Keep the four EXEs, README and notices together in the extracted folder. Setup needs no administrator privileges. **Start when I sign in** is off until you choose it. It leaves the Windows sign-in alone. Close running Wiz programs before updating them. Setup asks you to close one that is still running. Setup refuses to replace files it cannot match to the previous install.
@@ -171,6 +179,7 @@ File operations affect real files. Try a scratch folder first. Native Windows ha
 
 | Launch mode | Behavior |
 | --- | --- |
+| `--window-style` | Opens the standalone window styling preview on Windows. |
 | ShellWiz.exe with Explorer running, or `--current` | Replaces the Windows taskbar on each enabled display and keeps your apps open. |
 | `--overlay` | Keeps the Windows bars visible beneath ShellWiz for this run. |
 | `--session` | Starts a separate Win32 desktop. Use Ctrl+Alt+F11 or Return to Windows to come back. Save work and close Wiz windows before leaving. Run `--session` again to reach applications left there. Some apps reuse their original Windows instance. |
