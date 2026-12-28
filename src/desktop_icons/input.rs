@@ -52,44 +52,46 @@ impl Icons {
             }
         }
         menu.show(|ui| {
-            let mut keyboard = crate::access::menu_by_key(ui.ctx());
-            let mut pick = |ui: &mut Ui, label: &str, act: Act| {
-                let button = ui.button(label);
-                if std::mem::take(&mut keyboard) {
-                    button.request_focus();
+            contextwiz::menu(ui, |ui| {
+                let mut keyboard = crate::access::menu_by_key(ui.ctx());
+                let mut pick = |ui: &mut Ui, label: &str, act: Act| {
+                    let button = contextwiz::button(ui, label, "", true);
+                    if std::mem::take(&mut keyboard) {
+                        button.request_focus();
+                    }
+                    if button.clicked() {
+                        acts.push(act);
+                        ui.close();
+                    }
+                };
+                let folder = native::folder();
+                if let Some(folder) = folder {
+                    pick(ui, "New folder", Act::NewFolder);
+                    pick(ui, "New text file", Act::NewFile);
+                    pick(ui, "Paste", Act::Paste(folder.clone()));
+                    contextwiz::separator(ui);
+                    pick(
+                        ui,
+                        "Open as a folder",
+                        Act::Go(Action::Launch(Entry {
+                            label: "Desktop".into(),
+                            path: folder,
+                            kind: Kind::Folder,
+                        })),
+                    );
+                    pick(ui, "Open a terminal here", Act::Terminal);
                 }
-                if button.clicked() {
-                    acts.push(act);
-                    ui.close();
+                if !view::kept(&self.look) {
+                    pick(ui, "Arrange the icons", Act::Arrange);
                 }
-            };
-            let folder = native::folder();
-            if let Some(folder) = folder {
-                pick(ui, "New folder", Act::NewFolder);
-                pick(ui, "New text file", Act::NewFile);
-                pick(ui, "Paste", Act::Paste(folder.clone()));
-                ui.separator();
-                pick(
-                    ui,
-                    "Open as a folder",
-                    Act::Go(Action::Launch(Entry {
-                        label: "Desktop".into(),
-                        path: folder,
-                        kind: Kind::Folder,
-                    })),
-                );
-                pick(ui, "Open a terminal here", Act::Terminal);
-            }
-            if !view::kept(&self.look) {
-                pick(ui, "Arrange the icons", Act::Arrange);
-            }
-            self.own_entries(ui);
-            let chosen = self.view_menu(ui);
-            ui.separator();
-            let page = Action::SettingsPage("desktop");
-            pick(ui, "Background and widgets", Act::Go(page));
-            pick(ui, "Settings", Act::Go(Action::Settings));
-            acts.extend(chosen.map(Act::Choose));
+                self.own_entries(ui);
+                let chosen = self.view_menu(ui);
+                contextwiz::separator(ui);
+                let page = Action::SettingsPage("desktop");
+                pick(ui, "Background and widgets", Act::Go(page));
+                pick(ui, "Settings", Act::Go(Action::Settings));
+                acts.extend(chosen.map(Act::Choose));
+            })
         });
     }
 
