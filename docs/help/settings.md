@@ -24,6 +24,8 @@ With a touch screen, **Mouse & touchpad** has a card **Touch**. Without one, sea
 
 **Themes**, **Desktop**, **Taskbar**, **Icons**. Linux only: **Fonts**.
 
+On Windows, open **Window styling** to add outlines or title bars to apps with standard Windows frames. Both start off. Under **Excluded apps**, enter an executable name such as `notepad.exe` and choose **Exclude app**. Choose **Reset window styling** to turn both options off and clear the list. Windows high contrast pauses styling.
+
 ## Apps
 
 **Apps**, **Windows & workspaces**, **Shortcuts**. Linux only: **Open files with**, **Notifications**.

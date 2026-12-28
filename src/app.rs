@@ -26,6 +26,8 @@ mod window_menu;
 pub(crate) type LaunchResult = Result<Option<std::process::Child>, String>;
 
 pub(crate) struct App {
+    #[cfg(windows)]
+    pub(crate) styling: Option<crate::chrome::Styling>,
     pub(crate) replacement: replacement::Controller,
     pub(crate) win_key: Option<win_key::Listener>,
     pub(crate) bars: Option<bars::Bars>,

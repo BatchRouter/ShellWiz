@@ -173,6 +173,8 @@ pub struct Model {
     pub signin: Option<shellwiz::signin::SignInStatus>,
     pub settings: wiz_ui::settings::SettingsState,
     pub theme_error: Option<String>,
+    #[cfg(windows)]
+    pub(crate) window_style: crate::pages::window_style::Profile,
     pub apps: Vec<Entry>,
     pub places: Vec<Entry>,
     pub pins: Vec<Entry>,
@@ -220,6 +222,21 @@ pub struct Model {
     persist: bool,
 }
 pub const DEFAULT_BAR_PINS: usize = 6;
+
+pub(crate) fn lock_profile(path: &Path) -> io::Result<fs::File> {
+    let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
+    fs::create_dir_all(parent)?;
+    // Lock a separate file so replacing the profile does not replace the lock.
+    // Dropping the handle releases it, including when a process exits mid-save.
+    let lock = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path.with_extension("lock"))?;
+    lock.lock()?;
+    Ok(lock)
+}
 
 #[cfg(test)]
 mod tests;

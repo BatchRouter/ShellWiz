@@ -101,17 +101,7 @@ impl Preferences {
     }
 
     pub(super) fn update(path: &Path, edits: &PreferenceEdits<'_>) -> io::Result<(Self, Vec<u8>)> {
-        let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
-        fs::create_dir_all(parent)?;
-        // Lock a separate file so replacing desktop.json does not replace the lock.
-        // Dropping the handle releases it, including when a process exits mid-save.
-        let lock = fs::File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(path.with_extension("lock"))?;
-        lock.lock()?;
+        let _lock = super::lock_profile(path)?;
         let stored = Self::load(path)?;
         let known = stored
             .as_ref()

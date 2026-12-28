@@ -281,6 +281,8 @@ impl Model {
             shell_mode: Default::default(),
             signin: None,
             theme_error: None,
+            #[cfg(windows)]
+            window_style: crate::pages::window_style::Profile::new(ctx, !verify && !session),
             event_rx,
             query_tx,
             query_id: 0,
