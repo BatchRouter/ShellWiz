@@ -1,6 +1,6 @@
 [package]
 name = "shellwiz"
-version = "0.1.20"
+version = "0.1.21"
 edition = "2024"
 description = "An experimental Wiz desktop for Windows and Linux"
 license = "Apache-2.0"
@@ -18,9 +18,9 @@ contextwiz = { git = "https://github.com/BatchRouter/ContextWiz.git", rev = "5f9
 wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "b06f703e614d0c22d9ce2803d550a06e2d779ea9", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
 wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "b06f703e614d0c22d9ce2803d550a06e2d779ea9", features = ["window"] }
-keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "20ed02805f56fd3e9c630acb2bcd41a70708ec10" }
+keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "a37bfeacb2af053cc6a2eea8f170170ae4baac44" }
 shellwiz-pictures = { path = "pictures" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "4ff8c731e0ee5eead6ecfc09b6c4f69ecbbd097d" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "327bb0f7504b96602ba312b597d027b74378c388" }
 wiz-base = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "bf703bc76b1582bc51911875769af5852b671fde", default-features = false }
 raw-window-handle = "0.6"
 ed25519-dalek = { version = "2.1", default-features = false }
@@ -53,7 +53,7 @@ libc = "0.2"
 resvg = { version = "0.47", default-features = false }
 skrifa = { version = "0.40", default-features = false, features = ["std"] }
 x11rb = { version = "0.13", features = ["composite", "damage", "dpms", "randr", "render", "res", "shape", "xfixes", "xinput", "xkb", "xtest"] }
-zbus = "5"
+zbus = "5.19.2"
 xkeysym = "0.2"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }

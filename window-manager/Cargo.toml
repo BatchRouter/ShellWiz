@@ -19,7 +19,7 @@ smithay = { version = "0.7.1", default-features = false, features = [
     "backend_winit", "desktop", "renderer_gl", "wayland_frontend", "xwayland",
 ] }
 xcursor = "0.3"
-zbus = "5"
+zbus = "5.19.2"
 wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "b06f703e614d0c22d9ce2803d550a06e2d779ea9" }
 
 [lints.rust]
