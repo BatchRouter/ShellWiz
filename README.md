@@ -13,20 +13,20 @@ Open the file with [ExeWiz](https://batchrouter.github.io/ExeWiz/). In StartWiz,
 
 ---
 
-**Windows 11 x64 · v0.1.19**
+**Windows 11 x64 · v0.1.20**
 
-If ShellWiz is already running, right-click Start and choose **Exit taskbar** in Settings before updating. Download the [Windows ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.19/ShellWiz-windows-x64.zip). Check its SHA-256 digest against the matching entry in [SHA256SUMS](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.19/SHA256SUMS) before extracting it. Open ShellWizSetup.exe to install.
+If ShellWiz is already running, right-click Start and choose **Exit taskbar** in Settings before updating. Download the [Windows ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.20/ShellWiz-windows-x64.zip). Check its SHA-256 digest against the matching entry in [SHA256SUMS](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.20/SHA256SUMS) before extracting it. Open ShellWizSetup.exe to install.
 
 <details>
-<summary>Previous version 0.1.18 with its pinned ZIP checksum</summary>
+<summary>Previous version 0.1.19 with its pinned ZIP checksum</summary>
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.18-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
+    $folder = (New-Item -ItemType Directory ('ShellWiz-v0.1.19-' + [guid]::NewGuid().ToString('N').Substring(0, 8))).FullName
     $zip = Join-Path $folder 'ShellWiz-windows-x64.zip'
-    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.18/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
-    $expected = 'e833506d347298920efb49d3eab2ff380a6462091394a45df2b7b749fb1806e2'
+    Invoke-WebRequest 'https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.19/ShellWiz-windows-x64.zip' -UseBasicParsing -OutFile $zip
+    $expected = 'ecbd15fa1281f2f50da10f4c8786e7b029fe243135c3737841c8ba0e57b42c31'
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
     Expand-Archive -LiteralPath $zip -DestinationPath $folder
     & (Join-Path $folder 'ShellWizSetup.exe')
@@ -35,17 +35,17 @@ If ShellWiz is already running, right-click Start and choose **Exit taskbar** in
 
 </details>
 
-Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.19/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.19/SHA256SUMS)
+Setup installs for your account. For a portable session, open ShellWiz.exe from the extracted folder. The ZIP also includes independent builds of [FileWiz](https://github.com/BatchRouter/FileWiz) and [KeyWiz](https://github.com/BatchRouter/KeyWiz). [Download ZIP](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.20/ShellWiz-windows-x64.zip) · [SHA-256 manifest](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.20/SHA256SUMS)
 
 ### Linux x64 preview
 
-Choose one package for your system and check it against the [v0.1.19 checksums](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.19/SHA256SUMS). See [the Linux guide](docs/linux.md) before trying the desktop.
+Choose one package for your system and check it against the [v0.1.20 checksums](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.20/SHA256SUMS). See [the Linux guide](docs/linux.md) before trying the desktop.
 
 | Package | System |
 | --- | --- |
-| [shellwiz-linux-x64.deb](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.19/shellwiz-linux-x64.deb) | Ubuntu 24.04 or Debian 13 |
-| [shellwiz-linux-x64.rpm](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.19/shellwiz-linux-x64.rpm) | Fedora |
-| [shellwiz-linux-x64.pkg.tar.zst](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.19/shellwiz-linux-x64.pkg.tar.zst) | Arch Linux |
+| [shellwiz-linux-x64.deb](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.20/shellwiz-linux-x64.deb) | Ubuntu 24.04 or Debian 13 |
+| [shellwiz-linux-x64.rpm](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.20/shellwiz-linux-x64.rpm) | Fedora |
+| [shellwiz-linux-x64.pkg.tar.zst](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.20/shellwiz-linux-x64.pkg.tar.zst) | Arch Linux |
 
 [Website](https://batchrouter.github.io/ShellWiz/) · [Downloads](https://github.com/BatchRouter/ShellWiz/releases) · [Docs](https://batchrouter.github.io/ShellWiz/#quick-start) · [Contribute](CONTRIBUTING.md)
 
@@ -193,7 +193,7 @@ File operations affect real files. Try a scratch folder first. Native Windows ha
 | `--preview` | Opens the design in one ordinary application window. |
 | `--bar` | Optional experimental appbar on the existing desktop. It may temporarily adjust the available work area. |
 
-The [offline `.ewz` preview](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.19/ShellWiz-Setup.ewz) opens `ShellWiz-Preview.exe` without arguments. It displays ShellWiz in its own window without attaching to the Windows desktop, registering system-wide shortcuts or saving ShellWiz preferences.
+The [offline `.ewz` preview](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.20/ShellWiz-Setup.ewz) opens `ShellWiz-Preview.exe` without arguments. It displays ShellWiz in its own window without attaching to the Windows desktop, registering system-wide shortcuts or saving ShellWiz preferences.
 
 In the independent modes the desktop is a background window, registered with Windows as the desktop shell window. The taskbar is an independent native window with a hit region shaped around its visible controls. FileWiz and launched applications have their own windows. Windows still handles drawing, focus, window positioning, input and process isolation. The standalone host checks that the registered window belongs to its own wallpaper process.
 
@@ -228,9 +228,13 @@ See the [Explorer replacement checklist](docs/explorer-readiness.md) for the sig
 
 The [Explorer readiness checklist](docs/explorer-readiness.md) covers crash recovery, sign-in and notification handling. Use a disposable Windows account for these checks. A successful launch alone cannot establish that the shell is ready for daily use.
 
+### Start button artwork
+
+Under **Settings → Taskbar → Start button**, choose **Spark**, **Tiles** or **Wiz**. Spark uses four adjoining curves. Its transparent edge follows the outline through each tip at every taskbar size. Your current choice carries over after an update.
+
 ### File and folder menus
 
-ShellWiz and its bundled FileWiz 0.3.0 include [ContextWiz 0.2.0](https://github.com/BatchRouter/ContextWiz/releases/tag/v0.2.0). To customize available file actions, save a menu profile in ContextWiz Studio.
+ShellWiz and its bundled FileWiz 0.3.1 include [ContextWiz 0.2.1](https://github.com/BatchRouter/ContextWiz/releases/tag/v0.2.1). To customize available file actions, save a menu profile in ContextWiz Studio.
 
 Right-click a file or folder in Start search, Recent or pinned items. Pick **Open** or a Start command, or browse the system actions added by installed software. ShellWiz uses [ContextWiz](https://github.com/BatchRouter/ContextWiz) in these menus and on the Linux desktop. Applications, stacks and the Trash keep their own commands.
 
