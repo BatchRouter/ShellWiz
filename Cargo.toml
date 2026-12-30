@@ -14,13 +14,13 @@ default-run = "shellwiz"
 exclude = ["third-party/eframe"]
 
 [dependencies]
-contextwiz = { git = "https://github.com/BatchRouter/ContextWiz.git", rev = "5f91ca976fc3cd60741d22c31eaae28e553fbe1c" }
+contextwiz = { git = "https://github.com/BatchRouter/ContextWiz.git", rev = "5dcff3f244f187f0c169101965073183ebe2a810" }
 wiz-icons = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "b06f703e614d0c22d9ce2803d550a06e2d779ea9", features = ["raster"] }
 eframe = { version = "0.34.3", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
 wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "b06f703e614d0c22d9ce2803d550a06e2d779ea9", features = ["window"] }
-keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "a37bfeacb2af053cc6a2eea8f170170ae4baac44" }
+keywiz = { git = "https://github.com/BatchRouter/KeyWiz.git", rev = "e8bb44f444a61a3f0887619326124b5f8bafdf91" }
 shellwiz-pictures = { path = "pictures" }
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "327bb0f7504b96602ba312b597d027b74378c388" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "cabd5313d860d6c0198d878854e3077daedfb2d0" }
 wiz-base = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "bf703bc76b1582bc51911875769af5852b671fde", default-features = false }
 raw-window-handle = "0.6"
 ed25519-dalek = { version = "2.1", default-features = false }

@@ -648,27 +648,8 @@ dependencies = [
 
 [[package]]
 name = "contextwiz"
-version = "0.2.0"
-source = "git+https://github.com/BatchRouter/ContextWiz.git?rev=1956da3a2fe8170864cb9dc87fe123208a81e618#1956da3a2fe8170864cb9dc87fe123208a81e618"
-dependencies = [
- "egui",
- "image",
- "libc",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "pathdiff",
- "resvg",
- "serde",
- "serde_json",
- "url",
- "windows",
-]
-
-[[package]]
-name = "contextwiz"
-version = "0.2.1"
-source = "git+https://github.com/BatchRouter/ContextWiz.git?rev=5f91ca976fc3cd60741d22c31eaae28e553fbe1c#5f91ca976fc3cd60741d22c31eaae28e553fbe1c"
+version = "0.2.3"
+source = "git+https://github.com/BatchRouter/ContextWiz.git?rev=5dcff3f244f187f0c169101965073183ebe2a810#5dcff3f244f187f0c169101965073183ebe2a810"
 dependencies = [
  "egui",
  "image",
@@ -1223,10 +1204,10 @@ checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 
 [[package]]
 name = "filewiz"
-version = "0.3.2"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=327bb0f7504b96602ba312b597d027b74378c388#327bb0f7504b96602ba312b597d027b74378c388"
+version = "0.3.3"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=cabd5313d860d6c0198d878854e3077daedfb2d0#cabd5313d860d6c0198d878854e3077daedfb2d0"
 dependencies = [
- "contextwiz 0.2.0",
+ "contextwiz",
  "copywiz-core",
  "eframe",
  "image",
@@ -1777,8 +1758,8 @@ dependencies = [
 
 [[package]]
 name = "keywiz"
-version = "0.2.4"
-source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=a37bfeacb2af053cc6a2eea8f170170ae4baac44#a37bfeacb2af053cc6a2eea8f170170ae4baac44"
+version = "0.2.5"
+source = "git+https://github.com/BatchRouter/KeyWiz.git?rev=e8bb44f444a61a3f0887619326124b5f8bafdf91#e8bb44f444a61a3f0887619326124b5f8bafdf91"
 dependencies = [
  "eframe",
  "serde",
@@ -2960,7 +2941,7 @@ name = "shellwiz"
 version = "0.1.22"
 dependencies = [
  "base64",
- "contextwiz 0.2.1",
+ "contextwiz",
  "ed25519-dalek",
  "eframe",
  "emojis",

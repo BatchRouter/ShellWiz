@@ -229,7 +229,7 @@ Under **Settings → Taskbar → Start button**, choose **Spark**, **Tiles** or 
 
 ### File and folder menus
 
-ShellWiz uses [ContextWiz 0.2.1](https://github.com/BatchRouter/ContextWiz/releases/tag/v0.2.1). To customize available file actions, save a menu profile in ContextWiz Studio.
+ShellWiz uses [ContextWiz 0.2.3](https://github.com/BatchRouter/ContextWiz/releases/tag/v0.2.3). Menu shortcuts respect your search and the open command group. Press Space or Enter to activate a row after navigating with the arrow keys. While searching, Space separates words and Enter selects a result. To customize available file actions, save a menu profile in ContextWiz Studio.
 
 Right-click a file or folder in Start search, Recent or pinned items. Pick **Open** or a Start command, or browse the system actions added by installed software. ShellWiz uses [ContextWiz](https://github.com/BatchRouter/ContextWiz) in these menus and on the Linux desktop. Applications, stacks and the Trash keep their own commands.
 
