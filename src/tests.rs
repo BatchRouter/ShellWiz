@@ -17,6 +17,18 @@ fn offline_preview_executable_is_matched_by_case_insensitive_basename() {
 }
 
 #[test]
+fn preview_windows_leave_global_start_shortcuts_alone() {
+    for mode in [Mode::Preview, Mode::Secondary, Mode::Backdrop(1, 2)] {
+        assert!(!mode.binds_host_shortcuts(false));
+        assert!(!mode.binds_host_shortcuts(true));
+    }
+    for mode in [Mode::Current, Mode::Bar, Mode::Shell, Mode::Keys] {
+        assert!(mode.binds_host_shortcuts(false));
+        assert!(!mode.binds_host_shortcuts(true));
+    }
+}
+
+#[test]
 #[cfg(windows)]
 fn only_a_live_shared_taskbar_owns_the_windows_key() {
     assert!(Mode::Current.handles_win(false, false, false));

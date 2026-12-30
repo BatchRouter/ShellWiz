@@ -256,6 +256,9 @@ impl Mode {
     fn handles_win(self, verify: bool, capture: bool, native_start: bool) -> bool {
         cfg!(windows) && self == Self::Current && !verify && !capture && !native_start
     }
+    fn binds_host_shortcuts(self, isolated: bool) -> bool {
+        !isolated && !matches!(self, Self::Preview | Self::Secondary | Self::Backdrop(..))
+    }
 }
 #[cfg(windows)]
 fn report(err: &str) {
@@ -618,7 +621,7 @@ fn start(mode: Mode, attach: bool, offline_preview: bool) -> Result<(), String> 
                 mode.floating(),
                 mode == Mode::Shell || standalone,
                 mode.background(),
-                !isolated && !mode.background() && mode != Mode::Secondary,
+                mode.binds_host_shortcuts(isolated),
                 (mode.overlay() && !standalone) || mode == Mode::Keys,
                 display,
             );
