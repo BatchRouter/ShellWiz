@@ -32,7 +32,7 @@ If the computer loses power or the trial is killed with `kill -9`, nothing is pu
 
 ## Install a Linux package
 
-Download the package for your system from the [v0.1.19 release](https://github.com/BatchRouter/ShellWiz/releases/tag/v0.1.19) and the matching [SHA256SUMS](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.19/SHA256SUMS). The packages include the X11 and Wayland sessions. Installing adds choices to the login screen. Your usual session stays available. The Wayland lock screen is off by default and still needs independent review.
+Download the package for your system from the [v0.1.20 release](https://github.com/BatchRouter/ShellWiz/releases/tag/v0.1.20) and the matching [SHA256SUMS](https://github.com/BatchRouter/ShellWiz/releases/download/v0.1.20/SHA256SUMS). The packages include the X11 and Wayland sessions. Installing adds choices to the login screen. Your usual session stays available. The Wayland lock screen is off by default and still needs independent review.
 
 Open a terminal in the download folder. Run the command for your system only. Compare the checksum with the matching line in `SHA256SUMS` before installing.
 

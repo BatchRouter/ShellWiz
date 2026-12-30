@@ -1,7 +1,6 @@
 //! Original desktop artwork. The curves are pre-rendered once, then reused as a texture.
 use crate::wallpapers::Rgb;
-use eframe::egui::{self, Color32 as C, Pos2, Rect, Shape, Stroke};
-use std::f32::consts::TAU;
+use eframe::egui::{self, Color32 as C, Pos2, Rect, Shape, Stroke, Vec2};
 
 pub fn start_mark(p: &egui::Painter, r: Rect, style: crate::model::StartMark) {
     use crate::model::StartMark;
@@ -45,12 +44,16 @@ pub fn start_mark(p: &egui::Painter, r: Rect, style: crate::model::StartMark) {
             let steps = 12;
             let radius = size * 0.53;
             let feather = 1. / p.pixels_per_point();
+            // End each arc at the next arc's start. A jump to the opposite
+            // tip would draw the transparent rim through the middle.
+            let tips = [Vec2::RIGHT, Vec2::DOWN, Vec2::LEFT, Vec2::UP];
             for i in 0..4 * steps {
-                let dir = egui::Vec2::angled((i / steps) as f32 * TAU / 4.);
+                let quarter = (i / steps) as usize;
+                let from = tips[quarter];
+                let to = tips[(quarter + 1) % tips.len()];
                 let t = (i % steps) as f32 / steps as f32;
-                let v = dir * (1. - t).powi(2)
-                    + dir.rot90() * t.powi(2)
-                    + (dir + dir.rot90()) * (0.32 * t * (1. - t));
+                let v =
+                    from * (1. - t).powi(2) + to * t.powi(2) + (from + to) * (0.32 * t * (1. - t));
                 let color = blue.lerp_to_gamma(mint, 0.5 + (v.x - v.y) * 0.5);
                 mesh.colored_vertex(center + v * (radius - feather * 0.5), color);
                 mesh.colored_vertex(
@@ -129,4 +132,45 @@ fn hue([r, g, b]: Rgb, theme: usize) -> Rgb {
 /// Parametric folded waves, in one of three sets of colors.
 pub fn wallpaper(theme: usize) -> egui::ColorImage {
     crate::wallpapers::painting(2048, 1280, |color| hue(color, theme))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{BarSize, StartMark};
+
+    #[test]
+    fn spark_outline_stays_on_the_perimeter_at_every_tip() {
+        let ctx = egui::Context::default();
+        let center = egui::pos2(32.5, 32.5);
+        for (bar, scale) in [
+            (BarSize::Compact, 1.0),
+            (BarSize::Normal, 1.25),
+            (BarSize::Large, 2.0),
+        ] {
+            ctx.set_pixels_per_point(scale);
+            let size = bar.measures().start_mark;
+            let rect = Rect::from_center_size(center, Vec2::splat(size));
+            let output = ctx.run_ui(Default::default(), |ui| {
+                start_mark(ui.painter(), rect, StartMark::Spark);
+            });
+            let mesh = output
+                .shapes
+                .iter()
+                .find_map(|part| match &part.shape {
+                    Shape::Mesh(mesh) => Some(mesh),
+                    _ => None,
+                })
+                .expect("Spark mesh");
+            let mut segments = 0;
+            for [_, a, b] in mesh.triangles().filter(|tri| tri[0] == 0) {
+                let a = mesh.vertices[a as usize].pos - center;
+                let b = mesh.vertices[b as usize].pos - center;
+                assert!(a.x * b.y > a.y * b.x, "reversed arc at {segments}");
+                assert!((a - b).length() < size * 0.1, "rim crossed the Spark");
+                segments += 1;
+            }
+            assert_eq!(segments, 4 * 12);
+        }
+    }
 }
